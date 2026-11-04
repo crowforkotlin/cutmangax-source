@@ -1,0 +1,234 @@
+@file:Suppress(
+    "unused",
+    "SpellCheckingInspection"
+)
+
+package com.crow.mangax.tools.extensions
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import androidx.appcompat.widget.LinearLayoutCompat
+import androidx.core.view.setPadding
+import androidx.lifecycle.LifecycleCoroutineScope
+import coil3.asDrawable
+import coil3.asImage
+import coil3.decode.DecodeResult
+import coil3.decode.Decoder
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowConversionToBitmap
+import coil3.request.placeholder
+import coil3.request.transformations
+import coil3.size.Scale
+import coil3.transform.CircleCropTransformation
+import com.crow.base.application.app
+import com.crow.base.application.type.BaseValue
+import com.crow.base.tools.extensions.dp2px
+import com.crow.base.tools.extensions.newMaterialDialog
+import com.crow.base.tools.extensions.px2dp
+import com.crow.base.tools.extensions.showSnackBar
+import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.view.event.BaseEvent
+import com.crow.base.ui.viewmodel.BaseViewState
+import com.crow.mangax.R
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.model.factory.IMangaXFactory
+import com.crow.mangax.model.resp.MangaXContentInvalidResp
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.divider.MaterialDivider
+import com.squareup.moshi.JsonDataException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.koin.core.parameter.parametersOf
+import org.koin.core.qualifier.named
+import org.koin.java.KoinJavaComponent.getKoin
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
+import java.util.Locale
+import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
+
+const val MODE_COPY = 0
+const val MODE_HOT = 1
+
+val appComicCardHeight: Int by lazy {
+    val width = app.resources.displayMetrics.widthPixels
+    val height = app.resources.displayMetrics.heightPixels
+    (width.toFloat() / (3.0 - width.toFloat() / height.toFloat())).toInt()
+}
+val appComicCardWidth: Int by lazy { (appComicCardHeight / 1.25).toInt() }
+val appDp10 by lazy { app.px2dp(app.resources.getDimensionPixelSize(baseR.dimen.base_dp10).toFloat()).toInt() }
+val appEvent by lazy { BaseEvent.newInstance(BaseEvent.BASE_FLAG_TIME_1000 shl 1) }
+
+private val formatter  by lazy { DecimalFormat("###,###.##", DecimalFormatSymbols(Locale.US).also { it.groupingSeparator = '.' }) }
+
+/**
+ * 格式化热度字符串
+ *
+ * 2023-12-14 21:31:10 周四 下午
+ * @author crowforkotlin
+ */
+@SuppressLint("DefaultLocale")
+fun formatHotValue(value: Int): String {
+    return if(!MangaXPreferencesConfig.mHotAccurateDisplay)  {
+        return when {
+            value >= 10_000_000 -> {
+                String.format("%.1fW", value / 10_000.0)
+            }
+            value >= 1_000_000 -> {
+                String.format("%.1fW", value / 10_000.0)
+            }
+            value >= 100_000 -> {
+                String.format("%.1fW", value / 10_000.0)
+            }
+            value >= 10_000 -> {
+                String.format("%.1fW", value / 10_000.0)
+            }
+            value >= 1000 -> {
+                String.format("%.1fK", value / 1000.0)
+            }
+            else -> value.toString()
+        }
+    } else {
+        when {
+            value >= 10000 -> {
+                formatter.applyPattern("#,#### W")
+                formatter.format(value)
+            }
+
+            value >= 1000 -> {
+                formatter.applyPattern("#,### K")
+                formatter.format(value)
+            }
+
+            else -> value.toString()
+        }
+    }
+}
+
+/**
+ * 可扩展字符串
+ *
+ * 2023-12-14 21:30:25 周四 下午
+ * @author crowforkotlin
+ */
+fun String.getSpannableString(color: Int, start: Int, end: Int = length): SpannableString {
+    return SpannableString(this).also { it.setSpan(ForegroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+}
+
+/**
+ * 处理Token错误
+ *
+ * 2023-12-14 21:27:10 周四 下午
+ * @author crowforkotlin
+ */
+fun View.processTokenError(code: Int, msg: String?, onCancel: (MaterialAlertDialogBuilder) -> Unit = { }, onConfirm: (MaterialAlertDialogBuilder) -> Unit) {
+    runCatching { toTypeEntity<MangaXContentInvalidResp>(msg)?.mResults ?: throw JsonDataException("parse exception!") }
+        .onSuccess {
+            context.newMaterialDialog { dialog ->
+                dialog.setCancelable(false)
+                val linear = LinearLayoutCompat(context)
+                val divider = MaterialDivider(context)
+                val textView = TextView(context)
+                val dp10 = resources.getDimensionPixelSize(baseR.dimen.base_dp10)
+                linear.layoutParams = LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                linear.orientation = LinearLayoutCompat.VERTICAL
+                divider.layoutParams = LinearLayoutCompat.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.px2dp(resources.getDimensionPixelSize(baseR.dimen.base_dp1).toFloat()).toInt()).also {
+                    it.setMargins(0, dp10, 0, 0)
+                }
+                textView.text = context.getString(R.string.mangax_token_error)
+                textView.textSize = 18f
+                textView.setPadding(context.resources.getDimensionPixelSize(baseR.dimen.base_dp20))
+                textView.typeface = Typeface.DEFAULT_BOLD
+                textView.gravity = Gravity.CENTER or Gravity.CENTER_VERTICAL
+                linear.addView(divider)
+                linear.addView(textView)
+                dialog.setView(linear)
+                dialog.setTitle(context.getString(R.string.mangax_tips))
+                dialog.setPositiveButton(context.getString(R.string.mangax_confirm)) { _, _ -> onConfirm(dialog) }
+                dialog.setNegativeButton(context.getString(R.string.mangax_cancel)) { _, _ -> onCancel(dialog) }
+            }
+        }
+        .onFailure {
+            if (code == BaseViewState.Error.UNKNOW_HOST) this.showSnackBar(msg ?: app.getString(mangaR.string.mangax_loading_error))
+            else toast(app.getString(R.string.mangax_unknow_error))
+        }
+}
+
+inline fun LifecycleCoroutineScope.tryConvert(text: String, crossinline result: (String) -> Unit) : Job? {
+   return if (MangaXPreferencesConfig.mChineseConvert) { launch { result(MangaXChineseConverter.convert(text)) } } else {
+       result(text)
+       null
+   }
+}
+inline fun LifecycleCoroutineScope.convert(crossinline convert: suspend () -> Unit, default: () -> Unit) {
+    if (MangaXPreferencesConfig.mChineseConvert) { launch { convert() } } else default()
+}
+
+fun getImageUrlByProxy(url: String): String {
+    return if ((MangaXPreferencesConfig.mApiSecret?.length ?: 0) >= 20 && MangaXPreferencesConfig.mApiImageProxyEnable && url.isNotEmpty()) {
+        with(url.toHttpUrl()) { "${scheme}://${MangaXStrings.URL.WUYA_API_IMAGE}/${host}${encodedPath}" }
+    } else {
+        url
+    }
+}
+fun getImageUrlByResolution(imageUrl: String): String {
+    return when {
+        imageUrl.contains("c800x.") -> imageUrl.replace("c800x.", "c${MangaXPreferencesConfig.mResolution}x.")
+        imageUrl.contains("c1200x.") -> imageUrl.replace("c1200x.", "c${MangaXPreferencesConfig.mResolution}x.")
+        imageUrl.contains("c1500x.") -> imageUrl.replace("c1500x.", "c${MangaXPreferencesConfig.mResolution}x.")
+        else -> imageUrl
+    }
+}
+
+fun loadIcon(icon: String?, size: Float = 48f, onReady: (resource: Drawable) -> Unit) {
+    app.imageLoader.enqueue(
+        ImageRequest.Builder(app)
+            .data(if (icon == null) R.drawable.base_icon_app else getImageUrlByProxy(MangaXStrings.URL.MangaFuna.plus(icon)))
+            .allowConversionToBitmap(true)
+            .placeholder(R.drawable.base_icon_app)
+            .transformations(CircleCropTransformation())
+            .scale(Scale.FIT)
+            .decoderFactory { result, _, _->
+                Decoder {
+                    val size = app.dp2px(size).toInt()
+                    DecodeResult(image = Bitmap.createScaledBitmap(BitmapFactory.decodeStream(result.source.source().inputStream()), size, size, true).asImage(), false)
+                }
+            }
+            .target { onReady(it.asDrawable(app.resources)) }
+            .build()
+    )
+}
+
+fun<R> resolve(factory: IMangaXFactory<*, *>): R {
+    return getKoin().get<Any>(named(MangaXStrings.FactoryImpl)) {
+        parametersOf(BaseValue(MangaXStrings.FactoryImpl, factory))
+    } as R
+}
+
+fun fixEncodingIfNeeded(input: String): String {
+    val regex = Regex("[\u4E00-\u9FFF]")
+    if (regex.containsMatchIn(input)) {
+        return input
+    }
+    return try {
+        val decoded = input.toByteArray(Charsets.ISO_8859_1).decodeToString()
+        if (regex.containsMatchIn(decoded)) decoded else input
+    } catch (e: Exception) {
+        input
+    }
+}

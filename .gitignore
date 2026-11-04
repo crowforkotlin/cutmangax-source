@@ -1,0 +1,42 @@
+# Packaged and compiled artifacts.
+*.apk
+*.aab
+*.hprof
+*.iml
+*.log
+*.jks
+*.keystore
+
+# Build, tooling and native build directories.
+**/build/
+**/captures/
+**/.gradle/
+**/.kotlin/
+**/.cxx/
+**/.externalNativeBuild/
+**/.cache/
+
+# Finder metadata.
+**/.DS_Store
+
+# IntelliJ state: shared project files stay tracked, per-user state does not.
+.idea/caches/
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+
+# Local SDK path and release signing secrets (read by app/build.gradle.kts).
+local.properties
+
+# Local-only app module sources.
+/app/online/
+/app/internal/
+
+# OTA metadata and installer scratch files.
+/update.json
+/pastemangax_info.txt
+
+# OpenCC is consumed as a git submodule; its sources are never tracked here.
+/lib_mangax/src/main/jni/chinese_convert/OpenCC/

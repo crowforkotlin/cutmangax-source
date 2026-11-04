@@ -1,0 +1,9 @@
+<resources>
+	<!-- Base application theme. -->
+	<style name="Home.Theme.PasteMangaX" parent="MangaX.Theme.Material3">
+	</style>
+
+	<style name="Home.Theme.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+	</style>
+
+</resources>

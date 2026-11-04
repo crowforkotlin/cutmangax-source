@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="@dimen/base_dp3"
+        android:height="@dimen/base_dp45"
+        android:top="@dimen/base_dp7_5">
+        <shape>
+            <gradient
+                android:endColor="?attr/colorPrimary"
+                android:startColor="?attr/colorPrimary" />
+            <corners android:radius="@dimen/base_dp99" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,235 @@
+@file:Suppress(
+    "SpellCheckingInspection",
+    "unused"
+)
+
+package com.crow.mangax.model
+
+import android.os.Build
+import com.crow.base.tools.extensions.baseMMKV
+import com.crow.mangax.tools.extensions.MODE_COPY
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/* @formatter:off */
+
+private const val APP_THEME = "A-THEME"
+private const val APP_UPDATE_PREFIX = "A-UP"
+private const val APP_CHINESE_CONVERT = "A-CC"
+private const val APP_COVER_ORIGINAL = "A-CO"
+private const val APP_IMAGE_PROXY = "A-IMGP"
+private const val APP_FIRST_INIT = "A-FIRST-INIT"
+private const val APP_RESOLUTION = "A-RESOLUTION"
+private const val APP_API_PROXY = "A-AP"
+private const val APP_API_PROXY_KEY = "A-AP-KEY"
+private const val APP_NOTICE_VERSION = "A-NV"
+private const val APP_HOT_ACCURATE_DISPLAY = "A-HAD"
+private const val APP_HOT_SITE = "A-HOT-SITE"
+private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
+private const val APP_COPY_TOKEN = "A-COPY-TOKEN"
+private const val APP_COPY_SITE  = "A-COPY-SITE"
+private const val APP_COPY_ROUTE  = "A-COPY-ROUTE"
+private const val APP_HOT_ROUTE  = "A-HOT-ROUTE"
+private const val APP_COPY_DYNAMIC_ROUTE  = "A-COPY-DYNAMIC-ROUTE"
+private const val APP_COPY_DYNAMIC_SITE  = "A-COPY-DYNAMIC-SITE"
+private const val APP_COPY_NAME  = "A-COPY-NAME"
+private const val APP_DEVELOPER_MODE  = "A-DEVELOPER-MODE"
+private const val APP_MODE  = "A-APP-MODE"
+private const val APP_COPY_HEADER  = "A-COPY-HEADER"
+private const val APP_HOT_HEADER  = "A-HOT-HEADER"
+
+
+object MangaXPreferencesConfig {
+
+    /** 黑夜模式 0 follow system 1 light  2 dark */
+    val mTheme: Int get() = baseMMKV.getInt(APP_THEME, 0)
+    fun saveTheme(value: Int) { baseMMKV.putInt(APP_THEME, value) }
+
+    /** 书架更新前置 */
+    val mUpdatePrefix: Boolean get() = baseMMKV.getBoolean(APP_UPDATE_PREFIX, true)
+    fun saveUpdatePrefix(value: Boolean) { baseMMKV.putBoolean(APP_UPDATE_PREFIX, value) }
+
+    /** 热度精准显示 */
+    val mHotAccurateDisplay: Boolean get() = baseMMKV.getBoolean(APP_HOT_ACCURATE_DISPLAY, false)
+    fun saveHotAccurateDisplay(value: Boolean) { baseMMKV.putBoolean(APP_HOT_ACCURATE_DISPLAY, value) }
+
+    /** API代理是否启用 */
+    val mApiProxyEnable: Boolean get() = baseMMKV.getBoolean(APP_API_PROXY, false)
+    fun saveApiProxyEnable(value: Boolean) { baseMMKV.putBoolean(APP_API_PROXY, value) }
+
+    /** 图床代理是否启用 */
+    val mApiImageProxyEnable: Boolean get() = baseMMKV.getBoolean(APP_IMAGE_PROXY, false)
+    fun saveApiImageProxyEnable(value: Boolean) { baseMMKV.putBoolean(APP_IMAGE_PROXY, value) }
+
+    /** 是否是第一次初始化 */
+    val mAppFirstInit: Boolean get() = baseMMKV.getBoolean(APP_FIRST_INIT, true)
+    fun saveAppFirstInit(value: Boolean) { baseMMKV.putBoolean(APP_FIRST_INIT, value) }
+
+    /** 热辣站点 */
+    val mHotMangaSite: String get() = baseMMKV.getString(APP_HOT_SITE, MangaXStrings.URL.HotManga) ?: MangaXStrings.URL.HotManga
+    fun saveHotMangaSite(value: String) { baseMMKV.putString(APP_HOT_SITE, value) }
+
+    /** 复制漫画站点 */
+    val mCopyMangaSite: String get() = baseMMKV.getString(APP_COPY_SITE, MangaXStrings.URL.CopyManga) ?: MangaXStrings.URL.CopyManga
+    fun saveCopyMangaSite(value: String) { baseMMKV.putString(APP_COPY_SITE, value) }
+
+    val mDynamicSite: Boolean get() = baseMMKV.getBoolean(APP_COPY_DYNAMIC_SITE, true)
+    fun saveDynamicSite(value: Boolean) { baseMMKV.putBoolean(APP_COPY_DYNAMIC_SITE, value) }
+
+    val mDynamicRoute: Boolean get() = baseMMKV.getBoolean(APP_COPY_DYNAMIC_ROUTE, true)
+    fun saveDynamicRoute(value: Boolean) { baseMMKV.putBoolean(APP_COPY_DYNAMIC_ROUTE, value) }
+
+    /** 路线 "0", "1" */
+    val mCopyRoute: String get() = baseMMKV.getString(APP_COPY_ROUTE, "1") ?: "1"
+    fun saveCopyRoute(value: String) {
+        baseMMKV.putString(APP_COPY_ROUTE, value)
+        _mCopyHeader["region"] = value
+    }
+
+    val mHotRoute: String get() = baseMMKV.getString(APP_HOT_ROUTE, "1") ?: "1"
+    fun saveHotRoute(value: String) {
+        baseMMKV.putString(APP_HOT_ROUTE, value)
+        _mHotHeader["region"] = value
+    }
+
+    /** 分辨率 800、1200、1500 */
+    var mResolution = 1500
+        private set
+    fun saveResolution(value: Int) {
+        baseMMKV.putInt(APP_RESOLUTION, value)
+        mResolution = value
+    }
+
+    /** 简繁体转换 */
+    var mChineseConvert: Boolean = true
+        private set
+    fun saveChineseConvert(value: Boolean) {
+        baseMMKV.putBoolean(APP_CHINESE_CONVERT, value)
+        mChineseConvert = value
+    }
+
+    /** 封面原图 */
+    var mCoverOriginal: Boolean = false
+        private set
+    fun saveCoverOriginal(value: Boolean) {
+        baseMMKV.putBoolean(APP_COVER_ORIGINAL, value)
+        mCoverOriginal = value
+    }
+
+    /** API密钥 */
+    var mApiSecret: String? = null
+        private set
+    fun saveApiSecret(value: String?) {
+        baseMMKV.putString(APP_API_PROXY_KEY, value)
+        mApiSecret = value
+    }
+
+    /** 通知版本 */
+    val mNoticeVersion: Long get() = baseMMKV.getLong(APP_NOTICE_VERSION, 0)
+    fun saveNoticeVersion(value: Long) { baseMMKV.putLong(APP_NOTICE_VERSION, value) }
+
+    /** APP 模式 -> 热辣、拷贝 */
+    val mAppMode: Int get() = baseMMKV.getInt(APP_MODE, MODE_COPY)
+    fun saveAppMode(value: Int) { baseMMKV.putInt(APP_MODE, value) }
+
+    /** CopyToken */
+    var mCopyToken: String = ""
+        private set
+    fun saveCopyToken(value: String) {
+        baseMMKV.putString(APP_COPY_TOKEN, value)
+        mCopyToken = value
+        _mCopyHeader["authorization"] = "Token $value"
+    }
+
+    /** CopyName */
+    var mCopyName: String = ""
+        private set
+    fun saveCopyName(value: String) {
+        baseMMKV.putString(APP_COPY_NAME, value)
+        mCopyName = value
+    }
+
+    /** HotToken */
+    var mHotToken: String =  ""
+        private set
+    fun saveHotToken(value: String) {
+        baseMMKV.putString(APP_HOT_TOKEN, value)
+        _mHotHeader["authorization"] = "Token $value"
+        mHotToken = value
+    }
+
+    private val _mCopyHeader by lazy {
+        mutableMapOf<String, String>(
+            "user-agent" to "COPY/2.3.1",
+            "platform" to "3",
+            "source" to "copyApp",
+            "authorization" to "Token $mCopyToken",
+            "region" to mCopyRoute,
+            "dt" to SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(System.currentTimeMillis())),
+            "webp" to "1",
+            "referer" to "com.copymanga.app-2.3.1",
+            "version" to "2.3.1",
+            "accept" to "*/*",
+            "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
+            "device" to Build.ID,
+            "x-api-key" to (mApiSecret ?: ""),
+            "umstring" to "b4c89ca4104ea9a97750314d791520ac",
+            "pseudoid" to "eQcnVQUDUW08t8iH",
+//            "X-Forwarded-For" to "127.0.0.1",
+            MangaXStrings.PMXAPI to "1"
+        )
+    }
+    val mCopyHeader : Map<String, String> get() = _mCopyHeader
+
+    fun updateCopyHeader(update: MutableMap<String, String>.() -> Unit) { update(_mCopyHeader) }
+    fun saveCopyHeader(value: String) { baseMMKV.putString(APP_COPY_HEADER, value) }
+    fun readCopyHeader() : String { return baseMMKV.getString(APP_COPY_HEADER, "") ?: "" }
+
+    fun updateHotHeader(update: MutableMap<String, String>.() -> Unit) { update(_mHotHeader) }
+    fun saveHotHeader(value: String) { baseMMKV.putString(APP_HOT_HEADER, value) }
+    fun readHotHeader() : String { return baseMMKV.getString(APP_HOT_HEADER, "") ?: "" }
+
+    private val _mHotHeader by lazy {
+        mutableMapOf(
+            "user-agent" to "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
+            "platform" to "3",
+            "authorization" to "Token $mHotToken",
+            "webp" to "0",
+            "version" to "2024.04.28",
+            "Accept-Language" to Locale.getDefault().toString(),
+            "region" to mHotRoute,
+            MangaXStrings.PMXAPI to "2"
+        )
+    }
+    val mHotHeader: Map<String, String> get() = _mHotHeader
+
+    /** Developer mode */
+    var mDeveloperModeEnable: Boolean = false
+        private set
+    fun saveDeveloperMode(value: Boolean) {
+        baseMMKV.putBoolean(APP_DEVELOPER_MODE, value)
+        mDeveloperModeEnable = value
+        if (value) {
+            _mCopyHeader["X-Forwarded-For"] = "127.0.0.1"
+        } else {
+            _mCopyHeader.remove("X-Forwarded-For")
+        }
+    }
+
+    fun sync() {
+        mChineseConvert = baseMMKV.getBoolean(APP_CHINESE_CONVERT, true)
+        mResolution = baseMMKV.getInt(APP_RESOLUTION, 1500)
+        mApiSecret = baseMMKV.getString(APP_API_PROXY_KEY, null)
+        mCoverOriginal = baseMMKV.getBoolean(APP_COVER_ORIGINAL, false)
+        mCopyToken = baseMMKV.getString(APP_COPY_TOKEN, "") ?: ""
+        mHotToken = baseMMKV.getString(APP_HOT_TOKEN, "") ?: ""
+        mCopyName = baseMMKV.getString(APP_COPY_NAME, "") ?: ""
+        mDeveloperModeEnable = baseMMKV.getBoolean(APP_DEVELOPER_MODE, false)
+        if (mDeveloperModeEnable) {
+            _mCopyHeader["X-Forwarded-For"] = "127.0.0.1"
+        } else {
+            _mCopyHeader.remove("X-Forwarded-For")
+        }
+    }
+}

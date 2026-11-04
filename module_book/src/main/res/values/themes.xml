@@ -1,0 +1,8 @@
+<resources>
+
+	<style name="Book.Theme.PasteMangaX" parent="MangaX.Theme.Material3">
+	</style>
+
+	<style name="Book.Theme.Chapter" parent="Widget.Material3.Button.ElevatedButton" />
+
+</resources>

@@ -1,0 +1,496 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    tools:context=".ui.fragment.comic.ComicBottomSheetFragment">
+
+    <com.google.android.material.bottomsheet.BottomSheetDragHandleView
+        android:id="@+id/bottom_drag"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/base_dp20"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:id="@+id/linear"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/base_dp10"
+                android:layout_marginTop="@dimen/base_dp10"
+                android:text="@string/book_read_mode"
+                android:textSize="@dimen/base_sp14"
+                android:textStyle="bold" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="@dimen/base_dp10"
+                android:fadeScrollbars="true"
+                android:fillViewport="true"
+                android:scrollbarSize="0dp">
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/button_toggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal"
+                    app:checkedButton="@id/button_standard"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_standard"
+                        style="@style/Book.PasteMangaX.ToggleButton.Vertical"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/book_comic_standard"
+                        app:backgroundTint="@color/chip_background_color"
+                        app:icon="@drawable/book_ic_reader_standard_24dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_stript"
+                        style="@style/Book.PasteMangaX.ToggleButton.Vertical"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/book_comic_stript"
+                        app:backgroundTint="@color/chip_background_color"
+                        app:icon="@drawable/book_ic_reader_stript_24dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_page_horizontal_ltr"
+                        style="@style/Book.PasteMangaX.ToggleButton.Vertical"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/book_comic_page_horizontal_ltr"
+                        app:backgroundTint="@color/chip_background_color"
+                        app:icon="@drawable/book_ic_reader_ltr_24dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_page_horizontal_rtl"
+                        style="@style/Book.PasteMangaX.ToggleButton.Vertical"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/book_comic_page_horizontal_rtl"
+                        app:backgroundTint="@color/chip_background_color"
+                        app:icon="@drawable/book_ic_reader_rtl_24dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_page_vertical_ttb"
+                        style="@style/Book.PasteMangaX.ToggleButton.Vertical"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/book_comic_page_vertical_ttb"
+                        app:backgroundTint="@color/chip_background_color"
+                        app:icon="@drawable/book_ic_reader_ttb_24dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_page_vertical_btt"
+                        style="@style/Book.PasteMangaX.ToggleButton.Vertical"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/book_comic_page_vertical_btt"
+                        app:backgroundTint="@color/chip_background_color"
+                        app:icon="@drawable/book_ic_reader_btt_24dp" />
+
+                </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            </HorizontalScrollView>
+
+            <com.google.android.material.divider.MaterialDivider
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/base_dp1" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/base_dp10"
+                android:layout_marginTop="@dimen/base_dp10"
+                android:layout_marginEnd="@dimen/base_dp10"
+                android:text="@string/book_prefetch_count"
+                android:textSize="@dimen/base_sp14"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/base_dp10"
+                android:layout_marginTop="@dimen/base_dp10"
+                android:layout_marginEnd="@dimen/base_dp10"
+                android:textColor="@color/base_grey_500_75"
+                android:text="@string/book_prefetch_tips"
+                android:textStyle="bold" />
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/prefetch_slider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:thumbHeight="26dp"
+                app:thumbWidth="5dp"
+                android:layout_marginTop="@dimen/base_dp10"
+                android:stepSize="1"
+                app:labelBehavior="floating"
+                app:tickVisible="true"
+                android:valueFrom="0"
+                android:value="2"
+                android:valueTo="10"
+                 />
+
+            <com.google.android.material.divider.MaterialDivider
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/base_dp1" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/base_dp10"
+                android:layout_marginTop="@dimen/base_dp10"
+                android:layout_marginEnd="@dimen/base_dp10"
+                android:text="@string/book_reader_gesture_tips"
+                android:textSize="@dimen/base_sp14"
+                android:textStyle="bold" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/gesture_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="@dimen/base_dp10"
+                app:checkedChip="@+id/gesture_adaptive"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/gesture_close"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="true"
+                    android:elevation="0dp"
+                    android:text="@string/book_reader_close"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/gesture_adaptive"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:elevation="0dp"
+                    android:text="@string/book_reader_adaptive"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/gesture_left_right"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="true"
+                    android:elevation="0dp"
+                    android:text="@string/book_reader_left_right"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/gesture_l_shape"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="true"
+                    android:elevation="0dp"
+                    android:text="@string/book_reader_l_shape"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+            </com.google.android.material.chip.ChipGroup>
+
+            <LinearLayout
+                android:id="@+id/gesture_animation_layout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:animateLayoutChanges="true"
+                android:orientation="vertical">
+
+                <com.google.android.material.divider.MaterialDivider
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/base_dp1" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/base_dp10"
+                    android:layout_marginTop="@dimen/base_dp10"
+                    android:layout_marginEnd="@dimen/base_dp10"
+                    android:text="@string/book_reader_gesture_animation_tips"
+                    android:textSize="@dimen/base_sp14"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/gesture_animation_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="@dimen/base_dp10"
+                    app:checkedChip="@+id/gesture_animation_enable"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/gesture_animation_close"
+                        style="@style/Widget.Material3.Chip.Filter.Elevated"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checkable="true"
+                        android:elevation="0dp"
+                        android:text="@string/book_reader_close"
+                        app:checkedIconEnabled="false"
+                        app:chipBackgroundColor="@color/chip_background_color"
+                        app:chipStrokeColor="@color/base_grey_500_75"
+                        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/gesture_animation_enable"
+                        style="@style/Widget.Material3.Chip.Filter.Elevated"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:elevation="0dp"
+                        android:text="@string/book_enable"
+                        app:checkedIconEnabled="false"
+                        app:chipBackgroundColor="@color/chip_background_color"
+                        app:chipStrokeColor="@color/base_grey_500_75"
+                        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                </com.google.android.material.chip.ChipGroup>
+
+            </LinearLayout>
+
+            <com.google.android.material.divider.MaterialDivider
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/base_dp1" />
+
+            <TextView
+                android:id="@+id/scorll_tip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/base_dp10"
+                android:layout_marginTop="@dimen/base_dp10"
+                android:layout_marginEnd="@dimen/base_dp10"
+                android:text="@string/book_scrollpage"
+                android:textSize="@dimen/base_sp14"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:id="@+id/move_px_slider_frame"
+                android:layout_width="match_parent"
+                android:visibility="gone"
+                android:layout_height="wrap_content">
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/move_px_slider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/base_dp10"
+                    android:stepSize="1"
+                    app:thumbHeight="26dp"
+                    app:thumbWidth="5dp"
+                    app:labelBehavior="floating"
+                    app:tickVisible="false"
+                    tools:value="1000"
+                    tools:valueFrom="0"
+                    tools:valueTo="2000" />
+            </FrameLayout>
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/scroll_group"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="@dimen/base_dp10"
+                app:checkedChip="@+id/scroll_screen_half"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/scroll_custom"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="true"
+                    android:elevation="0dp"
+                    android:text="@string/book_custom_pixel"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/scroll_screen_half"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="true"
+                    android:elevation="0dp"
+                    android:text="@string/book_screen_height_half"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/scroll_page"
+                    style="@style/Widget.Material3.Chip.Filter.Elevated"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checkable="true"
+                    android:elevation="0dp"
+                    android:text="@string/book_page"
+                    app:checkedIconEnabled="false"
+                    app:chipBackgroundColor="@color/chip_background_color"
+                    app:chipStrokeColor="@color/base_grey_500_75"
+                    app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+
+            </com.google.android.material.chip.ChipGroup>
+
+            <!--  <TextView
+                  android:id="@+id/reader_bar_title"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_marginStart="@dimen/base_dp10"
+                  android:layout_marginTop="@dimen/base_dp10"
+                  android:layout_marginEnd="@dimen/base_dp10"
+                  android:text="@string/book_comic_infobar_config"
+                  android:textSize="@dimen/base_sp14"
+                  android:textStyle="bold" />
+
+              <com.google.android.material.chip.ChipGroup
+                  android:id="@+id/scroll_group"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:layout_margin="@dimen/base_dp10"
+                  app:checkedChip="@+id/scroll_screen_half"
+                  app:selectionRequired="true"
+                  app:singleSelection="true">
+
+                  <com.google.android.material.chip.Chip
+                      android:id="@+id/scroll_custom"
+                      style="@style/Widget.Material3.Chip.Filter.Elevated"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:checkable="true"
+                      android:elevation="0dp"
+                      android:text="@string/book_custom_pixel"
+                      app:checkedIconEnabled="false"
+                      app:chipBackgroundColor="@color/chip_background_color"
+                      app:chipStrokeColor="@color/base_grey_500_75"
+                      app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                  <com.google.android.material.chip.Chip
+                      android:id="@+id/scroll_screen_half"
+                      style="@style/Widget.Material3.Chip.Filter.Elevated"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:checkable="true"
+                      android:elevation="0dp"
+                      android:text="@string/book_screen_height_half"
+                      app:checkedIconEnabled="false"
+                      app:chipBackgroundColor="@color/chip_background_color"
+                      app:chipStrokeColor="@color/base_grey_500_75"
+                      app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+                  <com.google.android.material.chip.Chip
+                      android:id="@+id/scroll_page"
+                      style="@style/Widget.Material3.Chip.Filter.Elevated"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:checkable="true"
+                      android:elevation="0dp"
+                      android:text="@string/book_page"
+                      app:checkedIconEnabled="false"
+                      app:chipBackgroundColor="@color/chip_background_color"
+                      app:chipStrokeColor="@color/base_grey_500_75"
+                      app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+
+              </com.google.android.material.chip.ChipGroup>
+  -->
+            <!--
+                        <com.google.android.material.divider.MaterialDivider
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/base_dp1" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/base_dp10"
+                            android:layout_marginTop="@dimen/base_dp10"
+                            android:layout_marginEnd="@dimen/base_dp10"
+                            android:text="@string/book_volumn_key_top"
+                            android:textSize="@dimen/base_sp14"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/volumn_top_group"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_margin="@dimen/base_dp10"
+                            app:checkedChip="@+id/volumn_close"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <include layout="@layout/book_comic_volumn" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                        <com.google.android.material.divider.MaterialDivider
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/base_dp1" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/base_dp10"
+                            android:layout_marginTop="@dimen/base_dp10"
+                            android:layout_marginEnd="@dimen/base_dp10"
+                            android:text="@string/book_volumn_key_bottom"
+                            android:textSize="@dimen/base_sp14"
+                            android:textStyle="bold" />
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/volumn_bottom_group"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_margin="@dimen/base_dp10"
+                            app:checkedChip="@+id/volumn_close"
+                            app:selectionRequired="true"
+                            app:singleSelection="true">
+
+                            <include layout="@layout/book_comic_volumn" />
+
+                        </com.google.android.material.chip.ChipGroup>
+            -->
+
+        </LinearLayout>
+
+    </androidx.core.widget.NestedScrollView>
+
+</FrameLayout>

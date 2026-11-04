@@ -1,0 +1,412 @@
+package com.crow.module_book.ui.fragment.comic
+
+import android.content.res.ColorStateList
+import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.View
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.os.bundleOf
+import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.target
+import com.crow.base.application.app
+import com.crow.base.tools.coroutine.FlowBus
+import com.crow.base.tools.extensions.animateFadeIn
+import com.crow.base.tools.extensions.animateFadeOutInVisibility
+import com.crow.base.tools.extensions.onCollect
+import com.crow.base.tools.extensions.px2dp
+import com.crow.base.tools.extensions.px2sp
+import com.crow.base.tools.extensions.removeWhiteSpace
+import com.crow.base.tools.extensions.setClickListener
+import com.crow.base.tools.extensions.startActivity
+import com.crow.base.tools.extensions.toJson
+import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.viewmodel.doOnError
+import com.crow.base.ui.viewmodel.doOnLoading
+import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.database.entity.MangaXChapterEntity
+import com.crow.mangax.model.MangaXEvent
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
+import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.tools.extensions.getImageUrlByProxy
+import com.crow.mangax.tools.extensions.getSpannableString
+import com.crow.mangax.tools.extensions.navigate
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.module_book.R
+import com.crow.module_book.model.entity.BookType
+import com.crow.module_book.model.entity.comic.ComicActivityInfo
+import com.crow.module_book.model.intent.BookIntent
+import com.crow.module_book.model.resp.ComicChapterResp
+import com.crow.module_book.model.resp.comic_info.Status
+import com.crow.module_book.ui.activity.ComicActivity
+import com.crow.module_book.ui.adapter.comic.ComicChapterRvAdapter
+import com.crow.module_book.ui.fragment.BookInfoFragment
+import com.google.android.material.chip.Chip
+import kotlinx.coroutines.launch
+import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
+
+class ComicInfoFragment : BookInfoFragment() {
+
+    /**
+     * Regist FlowBus
+     *
+     * 2023-06-24 23:45:12 周六 下午
+     */
+    init {
+        FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).register(this) { chapterEntity ->
+            mVm.updateBookChapterOnDB(chapterEntity)
+        }
+    }
+
+    /**
+     * 漫画章节Rv
+     *
+     * 2023-06-15 23:00:16 周四 下午
+     */
+    private var mAdapter: ComicChapterRvAdapter? = null
+
+    /**
+     * 显示漫画信息页面
+     *
+     * 2023-06-15 23:00:25 周四 下午
+     */
+    private fun showComicInfoPage() {
+        val comicInfoPage = mVm.mComicInfoPage ?: return
+        val comic = comicInfoPage.mComic ?: return
+
+        addBookMoreSelector(comicInfoPage.mGroups)
+
+        // 在DB中查找已读章节
+        mVm.findReadedBookChapterOnDB(comic.mUuid, BookType.COMIC)
+
+        val cover = getImageUrlByProxy(comic.mCover)
+
+        mProgressFactory = MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ -> mBinding.bookInfoProgressText.text = MangaXProgressFactory.formateProgress(percentage) }
+
+        app.imageLoader.enqueue(
+            ImageRequest.Builder(mContext)
+                .listener(
+                    onSuccess = { _, _ ->
+                        mBinding.bookInfoLoading.isInvisible = true
+                        mBinding.bookInfoProgressText.isInvisible = true
+                    },
+                    onError = { _, _ -> mBinding.bookInfoProgressText.text = "-1%" },
+                )
+                .data(cover)
+                .target(mBinding.bookInfoImage)
+                .build()
+        )
+
+        mBinding.author.text = getString(R.string.book_author, comic.mAuthor.joinToString { it.mName })
+        mBinding.hot.text = getString(R.string.book_hot, formatHotValue(comic.mPopular))
+        mBinding.update.text = getString(R.string.book_update, comic.mDatetimeUpdated)
+        val status = when (comic.mStatus.mValue) {
+            Status.LOADING -> getString(R.string.BookComicStatus, comic.mStatus.mDisplay).getSpannableString(ContextCompat.getColor(mContext, R.color.book_green), 3)
+            Status.FINISH -> getString(R.string.BookComicStatus, comic.mStatus.mDisplay).getSpannableString(ContextCompat.getColor(mContext, R.color.book_red), 3)
+            else -> ". . ."
+        }.toString()
+        if (mChineseConvert) {
+            lifecycleScope.launch {
+                mBinding.chapter.text = MangaXChineseConverter.convert(getString(R.string.book_new_chapter, comic.mLastChapter.mName))
+                mBinding.status.text = MangaXChineseConverter.convert(status)
+                mBinding.name.text = MangaXChineseConverter.convert(comic.mName)
+                mBinding.desc.text = MangaXChineseConverter.convert(comic.mBrief.removeWhiteSpace())
+                val typedValue = TypedValue()
+                mContext.theme.resolveAttribute(com.google.android.material.R.attr.chipBackgroundColor, typedValue, true)
+                val colorStateList = ColorStateList.valueOf(typedValue.data)
+                comic.mTheme.forEach { theme ->
+                    mBinding.bookInfoThemeChip.addView(Chip(mContext).also {
+                        it.chipBackgroundColor = colorStateList
+                        it.text = MangaXChineseConverter.convert(theme.mName)
+                        it.textSize = app.px2sp(resources.getDimension(baseR.dimen.base_sp12_5))
+                        it.chipStrokeWidth = app.px2dp(resources.getDimension(baseR.dimen.base_dp1))
+                        it.isClickable = false
+                    })
+                }
+            }
+        } else {
+            mBinding.chapter.text = getString(R.string.book_new_chapter, comic.mLastChapter.mName)
+            mBinding.status.text = status
+            mBinding.name.text = comic.mName
+            mBinding.desc.text = comic.mBrief.removeWhiteSpace()
+            comic.mTheme.forEach { theme ->
+                mBinding.bookInfoThemeChip.addView(Chip(mContext).also {
+                    it.text = theme.mName
+                    it.textSize = app.px2sp(resources.getDimension(baseR.dimen.base_sp12_5))
+                    it.chipStrokeWidth = app.px2dp(resources.getDimension(baseR.dimen.base_dp1))
+                    it.isClickable = false
+                })
+            }
+        }
+    }
+
+    /**
+     * 处理添加漫画至书架 意图
+     *
+     * 2023-06-15 23:01:04 周四 下午
+     */
+    private fun processAddComicIntent(intent: BookIntent.AddComicToBookshelf) {
+        intent.mViewState
+            .doOnLoading { mBinding.bookInfoRefresh.autoRefreshAnimationOnly() }
+            .doOnError { _, _ ->
+                mBinding.bookInfoRefresh.finishRefresh(500)
+                toast(getString(mangaR.string.mangax_unknow_error))
+            }
+            .doOnSuccess {
+                mBinding.bookInfoRefresh.finishRefresh(500)
+                if (intent.isCollect == 1) {
+                    toast(getString(R.string.book_add_success))
+                    setButtonRemoveFromBookshelf()
+                } else {
+                    toast(getString(R.string.book_remove_success))
+                    setButtonAddToBookshelf()
+                }
+            }
+    }
+
+    /**
+     * 通知章节页面 显示出来
+     *
+     * 2023-06-15 23:00:49 周四 下午
+     */
+    private fun notifyChapterPageShowNow(comicChapterResp: ComicChapterResp, isChangeGroup: Boolean?) {
+
+        // 添加章节选择器
+        addBookChapterSlector(comicChapterResp, null, isChangeGroup)
+
+        // 开启协程 数据交给适配器去做出调整
+        mAdapter?.submitList(comicChapterResp.mList)
+    }
+
+    /**
+     * 处理章节
+     *
+     * 2023-06-15 23:01:51 周四 下午
+     */
+    override fun <T> showChapterPage(chapterResp: T?, invalidResp: String?, isChangeGroup: Boolean?) {
+        if (chapterResp == null) {
+            processChapterFailureResult(invalidResp)
+            return
+        }
+
+        if (chapterResp is ComicChapterResp) {
+
+            mBinding.bookInfoRefresh.finishRefresh(500)
+
+            if (mBinding.comicInfoErrorTips.isVisible) { mBinding.comicInfoErrorTips.animateFadeOutInVisibility() }
+
+            if (!mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeIn()
+
+            if (!mBinding.chapterList.isVisible) { mBinding.chapterList.animateFadeIn() }
+
+            notifyChapterPageShowNow(chapterResp, isChangeGroup)
+        }
+    }
+
+    /**
+     * 下拉刷新
+     *
+     * 2023-06-15 23:02:55 周四 下午
+     */
+    override fun onRefresh() {
+        if (mVm.mComicInfoPage == null) {
+            mVm.input(BookIntent.GetComicInfoPage(mPathword))
+        }
+        mVm.input(BookIntent.GetComicChapter(mPathword))
+    }
+
+    /**
+     * 初始化数据
+     *
+     * 2023-06-15 23:01:37 周四 下午
+     */
+    override fun onInitData() {
+
+        mVm.input(BookIntent.GetComicInfoPage(mPathword))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mVm.input(BookIntent.GetComicBrowserHistory(mPathword))
+    }
+
+    /**
+     * 初始化视图
+     *
+     * 2023-06-15 23:03:06 周四 下午
+     */
+    override fun initView(savedInstanceState: Bundle?) {
+
+        // 初始化父View
+        super.initView(savedInstanceState)
+
+        // 设置适配器
+        mBinding.chapterList.adapter = mAdapter!!
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        mAdapter = ComicChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { comic  ->
+            startComicActivity(comic.name, comic.comicPathWord, comic.comicId, comic.uuid, comic.prev, comic.next)
+        }
+        super.onViewCreated(view, savedInstanceState)
+    }
+
+    /**
+     * 初始化观察者
+     *
+     * 2023-06-15 23:07:45 周四 下午
+     */
+    override fun initObserver(saveInstanceState: Bundle?) {
+
+        mVm.mChapterEntity.onCollect(this) { chapter ->
+            if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) return@onCollect
+            if (mBaseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) == null && chapter != null) {
+                mAdapter?.mChapterName = fixEncodingIfNeeded(chapter.mChapterName)
+                mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@onCollect)
+                toast(getString(R.string.book_readed_chapter_offline, fixEncodingIfNeeded(chapter.mChapterName)))
+            }
+        }
+
+        mVm.onOutput { intent ->
+            when(intent) {
+                is BookIntent.GetComicChapter -> doOnBookPageChapterIntent<ComicChapterResp>(intent)
+                is BookIntent.GetComicInfoPage -> doOnBookPageIntent(intent) { showComicInfoPage() }
+                is BookIntent.AddComicToBookshelf -> processAddComicIntent(intent)
+                is BookIntent.GetComicBrowserHistory -> {
+                    intent.mViewState
+                        .doOnSuccess {
+                            intent.comicBrowser?.apply {
+                                if (mCollectId == null) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
+                                mAdapter?.apply {
+                                    mChapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
+                                    mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+                                    notifyItemRangeChanged(0, itemCount)
+                                    toast(getString(R.string.book_readed_chapter, mAdapter?.mChapterName?.run { fixEncodingIfNeeded(this) }))
+                                }
+                            }
+                         }
+                }
+            }
+        }
+    }
+
+    /**
+     * 初始化监听器
+     *
+     * 2023-06-15 23:08:01 周四 下午
+     */
+    override fun initListener() {
+        super.initListener()
+
+        // 卡片
+        mBinding.bookInfoCardview.setClickListener {
+            navigate(
+                resId =  mangaR.id.appImageFragment,
+                args = bundleOf(
+                    MangaXStrings.IMAGE_URL to mVm.mComicInfoPage?.mComic?.mCover,
+                    MangaXStrings.NAME to mVm.mComicInfoPage?.mComic?.mName
+                )
+            )
+        }
+
+        // 添加到书架
+        mBinding.bookInfoAddToBookshelf.setClickListener {
+            if (mVm.mComicInfoPage == null) return@setClickListener
+            if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+                toast(getString(R.string.book_add_invalid))
+                return@setClickListener
+            }
+            mVm.input(BookIntent.AddComicToBookshelf(mVm.mUuid ?: return@setClickListener, if (mBinding.bookInfoAddToBookshelf.tag == null) 1 else 0))
+        }
+
+        // 评论
+        mBinding.comment.setClickListener { navigateComment() }
+
+        // 阅读
+        mBinding.bookInfoReadnow.setClickListener {
+            if ((mAdapter ?: return@setClickListener).itemCount == 0 || mVm.mComicInfoPage == null) return@setClickListener
+            val chapter = mVm.mChapterEntity.value
+            if (chapter == null) {
+                val comic = mAdapter!!.snapshot().get(0)
+                val brwoser = mVm.mComicBrowser
+                if (brwoser == null) {
+                    startComicActivity(comic.name, comic.comicPathWord, comic.comicId , comic.uuid, comic.prev, comic.next)
+                } else {
+                    startComicActivity(brwoser.chapterName, brwoser.pathWord, brwoser.comicId , brwoser.chapterId, null, null)
+                }
+            } else {
+                val pathword = mVm.mComicInfoPage?.mComic?.mPathWord ?: return@setClickListener
+                startComicActivity(chapter.mChapterName, pathword, chapter.mBookUuid, chapter.mChapterCurrentUuid, chapter.mChapterPrevUuid, chapter.mChapterNextUuid)
+            }
+        }
+
+        mBinding.bookInfoDownload.setClickListener {
+            toast(getString(com.crow.mangax.R.string.mangax_in_development))
+            /*val list = mAdapter?.currentList
+            val groups = mVm.mComicInfoPage?.mGroups
+            if (list.isNullOrEmpty() || groups == null) {
+                toast("请先获取数据！")
+                return@doOnClickInterval
+            }
+            navigate(
+                mangaXFragments = MangaXFragments.DownloadComic,
+                bundle = bundleOf(
+                    MangaXStrings.VALUE to toJson(Download(groups, mBinding.chapterTabLayout.tabCount)).also { it.info() }
+                )
+            )*/
+
+        }
+    }
+
+    private fun startComicActivity(chapterName: String, pathword: String, comicUuid: String, uuid: String, prev: String?, next: String?) {
+        mContext.startActivity<ComicActivity> {
+            putExtra(ComicActivity.INFO, toJson(ComicActivityInfo(
+                mTitle = mName,
+                mSubTitle = chapterName,
+                mPathword = pathword,
+                mComicUuid = comicUuid,
+                mChapterCurrentUuid = uuid,
+                mChapterNextUuid = next,
+                mChapterPrevUuid = prev
+            )))
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            requireActivity().overrideActivityTransition(AppCompatActivity.OVERRIDE_TRANSITION_CLOSE, android.R.anim.fade_in, android.R.anim.fade_out)
+        } else {
+            requireActivity().overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mAdapter?.mChapterName = chapterName
+    }
+
+    /**
+     * Lifecycle onDestoryView
+     *
+     * 2023-06-15 23:08:14 周四 下午
+     */
+    override fun onDestroyView() {
+        super.onDestroyView()
+
+        // 漫画适配器置空
+        mAdapter = null
+    }
+
+    /**
+     * Lifectcle onStop
+     *
+     * 2023-06-24 23:32:57 周六 下午
+     */
+    override fun onStop() {
+        super.onStop()
+        mBaseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED)
+    }
+}

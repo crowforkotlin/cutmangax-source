@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.LinearLayout">
+
+    <com.google.android.material.divider.MaterialDivider
+        android:id="@+id/diver_top"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:foreground="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/content"
+        style="@style/Widget.Material3.Button.IconButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:foreground="?attr/selectableItemBackground"
+        android:gravity="start|center"
+        android:paddingTop="@dimen/base_dp20"
+        android:paddingBottom="@dimen/base_dp20"
+        android:textStyle="bold"
+        tools:drawableStartCompat="@drawable/user_ic_exit_24dp"
+        tools:text="@string/mine_gender" />
+
+    <com.google.android.material.divider.MaterialDivider
+        android:id="@+id/diver_bottom"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:foreground="?attr/selectableItemBackground" />
+
+</merge>

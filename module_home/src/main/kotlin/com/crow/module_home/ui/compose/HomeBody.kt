@@ -1,0 +1,441 @@
+package com.crow.module_home.ui.compose
+
+import android.view.Gravity
+import android.widget.TextView
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import com.crow.base.application.app
+import com.crow.base.tools.extensions.dpToPx
+import com.crow.base.tools.extensions.px2sp
+import com.crow.base.tools.extensions.pxToDp
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.appComicCardHeight
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.tools.extensions.getImageUrlByProxy
+import com.crow.mangax.tools.extensions.getImageUrlByResolution
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_home.R
+import com.crow.module_home.model.resp.homepage.Topices
+import com.crow.module_home.model.resp.homepage.results.RecComicsResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun Body(
+    _recommend: MutableState<List<RecComicsResult>>,
+    _topics: MutableState<List<Topices>>,
+    onClickRecommendRefresh: () -> Unit,
+    onClickRecomend: (name: String, pathword: String) -> Unit,
+    onClickTopic: (topic: Topices) -> Unit
+) {
+    val context = LocalContext.current
+    val dimen5 = dimensionResource(baseR.dimen.base_dp5)
+    val dimen10 = dimensionResource(baseR.dimen.base_dp10)
+    val dimen48 = dimensionResource(baseR.dimen.base_dp48)
+    val dimen16 = dimensionResource(baseR.dimen.base_dp16)
+    val textMeasure = rememberTextMeasurer()
+    Column {
+        HomeHeader(
+            title = context.getString(R.string.home_recommend_comic),
+            painterSize = Size(dimen16.dpToPx, dimen16.dpToPx),
+            textMeasurer = textMeasure,
+            modifier = Modifier
+                .padding(dimen5)
+                .fillMaxWidth()
+                .height(dimen48)
+                .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp99)))
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = null,
+                ),
+            titlePaddingStart = dimen5,
+            textStyle = TextStyle(
+                fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
+                fontWeight = FontWeight.Bold,
+                color = LocalContentColor.current
+            )
+        )
+        Recommend(_recommend, dimen10, dimen5, onClickRecomend)
+        ElevatedButton(
+            onClick = onClickRecommendRefresh,
+            shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp7_5)),
+            border = BorderStroke(
+                dimensionResource(baseR.dimen.base_dp0_5),
+                Color(context.getColor(com.crow.base.R.color.base_grey_500_75))
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = dimen5, end = dimen10, start = dimen10),
+            colors = ButtonDefaults.elevatedButtonColors()
+        ) {
+            Text(text = context.getString(R.string.home_refresh), fontWeight = FontWeight.Bold)
+        }
+
+        HomeHeader(
+            title = context.getString(R.string.home_topic_comic),
+            painterSize = Size(dimen16.dpToPx, dimen16.dpToPx),
+            textMeasurer = textMeasure,
+            modifier = Modifier
+                .padding(dimen5)
+                .fillMaxWidth()
+                .height(dimen48)
+                .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp99)))
+                .combinedClickable(
+                    onClick = { },
+                    onLongClick = null,
+                ),
+            titlePaddingStart = dimen5,
+            textStyle = TextStyle(
+                fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
+                fontWeight = FontWeight.Bold,
+                color = LocalContentColor.current
+            )
+        )
+        Topic(_topics, dimen10, onClickTopic)
+    }
+}
+
+@Composable
+fun Recommend(
+    _recommend: MutableState<List<RecComicsResult>>,
+    dimen10: Dp,
+    dimen5: Dp,
+    onClick: (name: String, pathword: String) -> Unit
+) {
+    val recommend by remember { _recommend }
+    Crossfade(targetState = recommend, label = "") { rec ->
+        Row(modifier = Modifier.padding(start = dimen10, end = dimen10)) {
+            repeat(3) {
+                val recommendValue = if (it < rec.size) rec[it].mComic else null
+                val pathword = recommendValue?.mPathWord ?: ""
+                val name = recommendValue?.mName ?: ""
+                val model = getImageUrlByProxy(getImageUrlByResolution(recommendValue?.mImageUrl ?: ""))
+                InfoCard(
+                    model = model,
+                    _name = name,
+                    text = if (recommendValue == null) "" else formatHotValue(recommendValue.mPopular),
+                    modifier = when (it) {
+                        0 -> Modifier.padding(end = dimen5).weight(1f)
+                        1 -> Modifier.padding(start = dimen5, end = dimen5).weight(1f)
+                        2 -> Modifier.padding(start = dimen5).weight(1f)
+                        else -> Modifier.weight(1f)
+                    },
+                    onClick = {
+                        onClick(name, pathword)
+                    }
+                )
+            }
+        }
+    }
+
+}
+
+@Composable
+fun Topic(
+    _topics: MutableState<List<Topices>>,
+    dimen10: Dp,
+    onClickTopic: (topic: Topices) -> Unit
+) {
+    var topics by remember { _topics }
+    LaunchedEffect(topics) {
+        if (topics.isNotEmpty()) {
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                topics = topics.map { it.copy(mTitle = async(Dispatchers.IO) { MangaXChineseConverter.convert(it.mTitle) }.await()) }
+            }
+        }
+    }
+    when (val topicSize = topics.size) {
+        0 -> {}
+        in 1..<4 -> {
+            val lastIndex = topicSize - 1
+            repeat(topicSize) {
+                val topic = if (it < topicSize) topics[it] else null
+                InfoCard(
+                    model = getImageUrlByProxy(getImageUrlByResolution(topic?.mImageUrl ?: "")),
+                    _name = topic?.mTitle ?: "",
+                    text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
+                    onClick = { topic?.let(onClickTopic) } ,
+                    modifier = when(it) {
+                        0 -> {
+                            Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
+                        }
+                        lastIndex -> {
+                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), bottom = dimen10, start = dimen10, end = dimen10)
+                        }
+                        else -> {
+                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), start = dimen10, end = dimen10)
+                        }
+                    }
+                )
+            }
+        }
+        else -> {
+            val lastIndex = topicSize - 1
+            repeat(4) {
+                val topic = if (it < topicSize) topics[it] else null
+                InfoCard(
+                    model = getImageUrlByProxy(getImageUrlByResolution(topic?.mImageUrl ?: "")),
+                    _name = topic?.mTitle ?: "",
+                    onClick = { topic?.let(onClickTopic) },
+                    text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
+                    modifier = when(it) {
+                        0 -> {
+                            Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
+                        }
+                        lastIndex -> {
+                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), bottom = dimen10, start = dimen10, end = dimen10)
+                        }
+                        else -> {
+                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), start = dimen10, end = dimen10)
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun InfoCard(
+    model: String,
+    _name: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    var name by remember { mutableStateOf(_name) }
+    val context = LocalContext.current
+    val dimen10 = dimensionResource(baseR.dimen.base_dp10)
+    var progressVisibility by remember { mutableStateOf(true) }
+    var progressPercentage by remember { mutableIntStateOf(0) }
+    if(MangaXPreferencesConfig.mChineseConvert) {
+        LaunchedEffect(Unit) {
+            name = MangaXChineseConverter.convert(_name)
+        }
+    }
+    MangaXProgressFactory.createProgressListener(model) { _, _, percentage, _, _ ->
+        progressPercentage = percentage
+    }
+    Column(modifier = modifier) {
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current).data(model).allowHardware(false).build(),
+                imageLoader = app.imageLoader,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier = Modifier
+                    .height(appComicCardHeight.pxToDp.dp)
+                    .clip(RoundedCornerShape(dimen10))
+                    .border(
+                        width = dimensionResource(baseR.dimen.base_dp1),
+                        color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
+                        shape = RoundedCornerShape(dimen10),
+                    )
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = null,
+                    )
+                    .drawWithContent { drawContent() },
+                onSuccess = {
+                    progressVisibility = false
+                },
+                onError = {
+                    progressVisibility = false
+                },
+                onLoading = {
+                    progressVisibility = true
+                }
+            )
+            if (progressVisibility) {
+                CircularProgressIndicator(
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                Text(
+                    text = MangaXProgressFactory.formateProgress(progressPercentage),
+                    modifier = Modifier.align(Alignment.Center),
+                    fontSize = dimen10.value.sp
+                )
+            }
+        }
+        AndroidView(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
+            factory = { context ->
+                TextView(context).apply {
+                    maxLines = 2
+                    minLines = 2
+                    gravity = Gravity.CENTER
+                    textSize = context.px2sp(context.resources.getDimension(baseR.dimen.base_sp12))
+                }
+            },
+            update = { it.text = name }
+        )
+        Text(
+            text = text,
+            fontSize = dimen10.value.sp,
+            style = TextStyle(fontWeight = FontWeight.Bold),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            minLines = 1
+        )
+    }
+}
+
+@Composable
+fun HomeHeader(
+    title: String,
+    painterSize: Size,
+    textMeasurer: TextMeasurer,
+    modifier: Modifier = Modifier,
+    titlePaddingStart: Dp = Dp.Hairline,
+    textStyle: TextStyle = TextStyle.Default
+) {
+    val dimen10 = dimensionResource(baseR.dimen.base_dp10).value
+    val gradientBlue10 = colorResource(mangaR.color.mangax_blue_10)
+    val gradientBlue80 = colorResource(mangaR.color.mangax_blue_80)
+    val gradientBlue90 = colorResource(mangaR.color.mangax_blue_90)
+    Canvas(modifier = modifier) {
+        drawRoundRect(
+            cornerRadius = CornerRadius(99f, 99f),
+            size = painterSize,
+            topLeft = Offset(dimen10,  (size.height - painterSize.height) / 2f),
+            brush = Brush.linearGradient(
+                colors = listOf(gradientBlue90, gradientBlue80, gradientBlue10),
+                start = Offset(0f, 0f),
+                end = Offset(painterSize.width, painterSize.height)
+            )
+        )
+        drawText(
+            textMeasurer,
+            title,
+            style = textStyle,
+            topLeft = Offset(
+                dimen10 + titlePaddingStart.toPx() + painterSize.width,
+                (size.height / 2f) - textMeasurer.measure(text = title, style = textStyle).size.height / 2f
+            )
+        )
+    }
+}
+
+@Preview
+@Composable
+fun PreviewBody() {
+    MangaXTheme {
+    }
+}
+
+@Composable
+private fun DrawOutlineText(
+    text: String,
+    textMaxLine: Int = Int.MAX_VALUE,
+    textMinLine: Int = 1,
+    textOverFlow: TextOverflow = TextOverflow.Ellipsis,
+    modifier: Modifier,
+    outlineFillTextStyle: TextStyle = getOutlineFillTextStyle(),
+    outlineStokeTextStyle: TextStyle = getOutlineStokeTextStyle(),
+) {
+    val textMeasureStoke = rememberTextMeasurer()
+    Text(
+        text = text,
+        maxLines = textMaxLine,
+        minLines = textMinLine,
+        overflow = textOverFlow,
+        modifier = modifier.drawBehind {
+            drawText(
+                textMeasurer = textMeasureStoke,
+                text = text,
+                overflow = textOverFlow,
+                style = outlineStokeTextStyle
+            )
+        },
+        style = outlineFillTextStyle,
+    )
+}
+
+private fun getOutlineStokeTextStyle(): TextStyle {
+    return TextStyle(
+        fontSize = 20.sp, color = Color.Black, drawStyle = Stroke(
+            width = 12f, miter = 5f, join = StrokeJoin.Round
+        )
+    )
+}
+
+private fun getOutlineFillTextStyle(): TextStyle {
+    return TextStyle(
+        fontSize = 20.sp,
+        color = Color.White,
+    )
+}
+
+private infix fun Int.floorMod(other: Int): Int = when (other) {
+    0 -> this
+    else -> this - floorDiv(other) * other
+}

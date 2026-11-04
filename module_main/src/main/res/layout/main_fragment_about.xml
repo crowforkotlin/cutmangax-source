@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/image"
+        android:layout_width="match_parent"
+        android:layout_height="483dp"
+        android:layout_gravity="bottom"
+        android:adjustViewBounds="true"
+        android:alpha="0.6"
+        android:importantForAccessibility="no"
+        tools:src="@drawable/main_nina2_394x907" />
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/ctl"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.constraintlayout.utils.widget.ImageFilterView
+            android:id="@+id/icon"
+            android:layout_width="@dimen/base_dp108"
+            android:layout_height="@dimen/base_dp108"
+            android:layout_marginTop="@dimen/base_dp10"
+            android:adjustViewBounds="true"
+            android:alpha="0.75"
+            android:contentDescription="@string/base_todo_textview"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/topbar"
+            app:round="@dimen/base_dp99"
+            tools:src="@drawable/base_icon_app" />
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/topbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:navigationIcon="@drawable/base_ic_back_24dp"
+            app:navigationIconTint="@color/mangax_color_asc"
+            app:title="@string/main_about"
+            app:titleTextAppearance="@style/MangaX.TextAppearance.Material3.ActionBar.Title.Bold" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/base_dp10"
+            android:layout_marginTop="@dimen/base_dp20"
+            android:layout_marginEnd="@dimen/base_dp10"
+            android:alpha="0.75"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/icon"
+            app:strokeColor="@color/mangax_grey_400_40"
+            app:strokeWidth="@dimen/base_dp1">
+
+            <TextView
+                android:id="@+id/content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="@dimen/base_dp10"
+                android:textSize="@dimen/base_sp13"
+                android:textStyle="bold"
+                tools:text="Hello\nHello\nText\nText\nWhat?" />
+
+        </com.google.android.material.card.MaterialCardView>
+
+        <!--<com.google.android.material.divider.MaterialDivider
+            android:id="@+id/dev_diver_top"
+            android:layout_width="0dp"
+            app:layout_constraintTop_toTopOf="@id/switch_dev"
+            app:layout_constraintStart_toStartOf="@id/switch_dev"
+            app:layout_constraintEnd_toEndOf="@id/switch_dev"
+            android:visibility="gone"
+            android:layout_height="wrap_content"/>
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switch_dev"
+            android:layout_width="0dp"
+            android:layout_marginTop="@dimen/base_dp10"
+            android:visibility="gone"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/base_dp10"
+            android:text="@string/main_developer_mode"
+            android:textSize="@dimen/base_sp12_5"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="@+id/cardview"
+            app:layout_constraintStart_toStartOf="@+id/cardview"
+            app:layout_constraintTop_toBottomOf="@+id/cardview" />
+        <com.google.android.material.divider.MaterialDivider
+            android:id="@+id/dev_diver_bottom"
+            android:layout_width="0dp"
+            android:visibility="gone"
+            app:layout_constraintTop_toBottomOf="@id/switch_dev"
+            app:layout_constraintStart_toStartOf="@id/switch_dev"
+            app:layout_constraintEnd_toEndOf="@id/switch_dev"
+            android:layout_height="wrap_content"/>
+-->
+        <TextView
+            android:id="@+id/version"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/base_dp10"
+            android:text="@string/base_todo_textview"
+            android:textSize="@dimen/base_sp12"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</FrameLayout>

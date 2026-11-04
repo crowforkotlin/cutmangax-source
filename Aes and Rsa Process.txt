@@ -1,0 +1,38 @@
+加密流程
+1： Native 存放一次Base64后的AesKey
+2：Native 存放一次Aes加密后的Rsa PrivateKey
+
+解密流程
+3：Native 取出Base64解密后的AesKey
+4：Native 取出RsaPrivateKey后用aes解密，得到private rsa
+
+远程仓库存放流程
+1：先随机生成一个AesKey  然后通过Rsa进行加密，在进行Base64存放
+注：aeskey密钥不应该太长
+
+远程仓库aes is：WFr4TCEbNBfjmtF+
+
+-----BEGIN PUBLIC KEY-----
+MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDWKdysaleAT2bopQfyH9+MTC3x
+5uscY79DNt3DNI+RfsuRVdQXR/ps7S+rV+LqD2lq9a0lSni4wtdLSljRRqROoEfp
+OLPVObyAPiImiF4pgoD27qqGhjVlhwTL55ct0r8ea8WHeG3I4MGXscSyu3Uj5i9T
+NXqm2vn+CphRIgEb2QIDAQAB
+-----END PUBLIC KEY-----
+
+
+-----BEGIN PRIVATE KEY-----
+MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBANYp3KxqV4BPZuil
+B/If34xMLfHm6xxjv0M23cM0j5F+y5FV1BdH+mztL6tX4uoPaWr1rSVKeLjC10tK
+WNFGpE6gR+k4s9U5vIA+IiaIXimCgPbuqoaGNWWHBMvnly3Svx5rxYd4bcjgwZex
+xLK7dSPmL1M1eqba+f4KmFEiARvZAgMBAAECgYA6bOs14kEC0Saa+0LCrC1ZYgL6
+xmuHsDKijJpNQc6U+8lfWdHllA5enwptLSnLfu7cbi+RR9LNXOJNOPgoB6SVCuUP
+GMfh4HE3eh8DeUx+iWZIKgwSAIIvWz7dJbE3JGuMLKxOWbbzRGntbiZhT+RP1Lrs
+gohdvkx1WI/Nnw0RsQJBAOou9LOBMfknkOcBHfGArn2vyva+hlwUwHEZ8dlRC8NB
+RPhRmmMgJpkXWIP/ycvvZUSzGVC76nDTRMvoNVCrhe0CQQDqHXOHB+bnBLTCNbrD
+kWFVPx2Ah/TuOwzRGYKThDhnDbLYYHs1Railfb9I+hxZcQtKk1yCUldYaGSqVQMM
+gLAdAkANUGodIoVC0xsL5yZaqqRBBROW/7IH3i4qv/zeDBuNGFLhg1IxvIw1O/yO
+VKaWb5/kTgJscqKbk4dfyG3vjjDpAkBkU6yvgCZmd/DSjV308zdH5d1JuHmxIeMT
+NKBtgSr+lrM+4NHL+YcVLHct2ekON1CEa/Qn8Qt3Wn1RNU8yK2/NAkEAjxfJIVrC
+oT7vGstaftRdmZlLg7mpLwB4Vf1hIwdiqsHtTuavBACuqk4Oo5EGLFT5ppZ9sOzQ
++NmstTfypANx7w==
+-----END PRIVATE KEY-----

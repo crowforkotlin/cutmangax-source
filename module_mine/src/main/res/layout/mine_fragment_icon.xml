@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/base_black">
+
+    <FrameLayout
+        android:id="@+id/content_frame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+            android:id="@+id/image"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            app:panEnabled="true"
+            app:quickScaleEnabled="true"
+            app:zoomEnabled="true"
+            tools:background="@drawable/base_icon_app" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/user_icon_edit"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center"
+            android:layout_marginBottom="@dimen/base_dp60"
+            android:text="@string/mine_change_icon"
+            android:textColor="#80FFFFFF"
+            android:textStyle="bold"
+            app:backgroundTint="#39FFFFFF"
+            app:closeIconEnabled="false"
+            app:cornerRadius="@dimen/base_dp7_5"
+            app:iconTint="@null"
+            app:strokeColor="@color/base_grey_500_75"
+            app:strokeWidth="@dimen/base_dp1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center"
+            android:gravity="center"
+            android:text="@string/mine_blank_black_tips"
+            android:textColor="@android:color/white"
+            android:textSize="@dimen/base_sp7" />
+
+    </FrameLayout>
+
+</FrameLayout>

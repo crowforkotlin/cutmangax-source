@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ResourceName">
+    <attr name="drawerlayoutBackground" format="color" />
+    <attr name="book_love_stroke" format="color"  />
+    <attr name="book_love_inside" format="color"  />
+</resources>

@@ -1,0 +1,29 @@
+name: Build & Ship
+
+on:
+  push:
+    branches:
+      - dev
+
+jobs:
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # Set the timeout of 45 minutes for this job
+
+    steps:
+      - uses: actions/checkout@v4  # Use checkout to support cloning local projects to runner environment
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu' # Use Zulu provide jdk
+          java-version: 17
+
+      - name: Build Application
+        run: ./gradlew app:assembleOnlineRelease
+
+      - name: Archive Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          if-no-files-found: ignore
+          path: app/build/outputs/apk/online/release

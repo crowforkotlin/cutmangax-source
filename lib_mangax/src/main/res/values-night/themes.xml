@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--深色主题 - 黑色 -->
+    <style name="MangaX.Theme.Material3" parent="Theme.Material3.Dark.NoActionBar" >
+        <item name="android:textColorHint">@color/mangax_white_70</item>
+        <item name="hintTextColor">@color/mangax_white_70</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:windowBackground">@color/mangax_white</item>
+
+        <item name="colorPrimary">@color/mangax_black</item>
+        <item name="colorPrimaryContainer">@color/mangax_white</item>
+        <item name="colorContainer">@color/mangax_white</item>
+        <item name="colorOnPrimary">@color/mangax_white</item>
+
+        <item name="colorSurfaceContainer">@color/mangax_white</item>
+        <item name="colorSurfaceContainerHigh">@color/mangax_white</item>
+        <item name="colorSurfaceContainerLow">@color/mangax_white</item>
+        <item name="colorSurfaceContainerHighest">@color/mangax_white</item>
+        <item name="colorSecondaryContainer">@color/mangax_blue_90</item>
+
+        <item name="colorOnSurfaceVariant">@color/mangax_color_asc</item>
+
+        <item name="drawableTint">@color/mangax_color_asc</item>
+        <item name="startIconTint">@color/mangax_color_asc</item>
+
+        <item name="chipBackgroundColor">@color/mangax_202020</item>
+        <item name="materialButtonStyle">@style/MangaX.Theme.Button</item>
+        <item name="appBarLayoutStyle">@style/MangaX.Theme.AppBar</item>
+        <item name="drawerlayoutBackground">@color/mangax_white</item>
+        <item name="tabStyle">@style/MangaX.Theme.TabStyle</item>
+
+        <item name="book_love_inside">#FF1744</item>
+        <item name="book_love_stroke">@color/mangax_color_asc</item>
+    </style>
+
+
+</resources>

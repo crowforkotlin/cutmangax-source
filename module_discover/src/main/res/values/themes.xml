@@ -1,0 +1,5 @@
+<resources>
+
+	<style name="Discover.Theme.PasteMangaX" parent="MangaX.Theme.Material3">
+	</style>
+</resources>

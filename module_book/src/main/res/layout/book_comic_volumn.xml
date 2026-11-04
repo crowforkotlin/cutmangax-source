@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    tools:parentTag="com.google.android.material.chip.ChipGroup">
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_close"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:checkable="true"
+        android:elevation="0dp"
+        android:text="@string/book_reader_close"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_lock_screen"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="0dp"
+        android:text="@string/book_lock_or_unlock_screen"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_comment"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="0dp"
+        android:text="@string/book_comment_on_off"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_next_page"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="0dp"
+        android:text="@string/book_next_page"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_prev_page"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="0dp"
+        android:text="@string/book_prev_page"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_next_chapter"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="0dp"
+        android:text="@string/book_next"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/volumn_prev_chapter"
+        style="@style/Widget.Material3.Chip.Filter.Elevated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:elevation="0dp"
+        android:text="@string/book_prev"
+        app:checkedIconEnabled="false"
+        app:chipBackgroundColor="@color/chip_background_color"
+        app:chipStrokeColor="@color/base_grey_500_75"
+        app:chipStrokeWidth="@dimen/base_dp0_5" />
+
+</merge>

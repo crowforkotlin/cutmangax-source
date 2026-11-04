@@ -1,0 +1,25 @@
+package com.crow.mangax.database.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/**
+ * MineComicInfoEntity
+ *
+ * 2024/2/6 21:04
+ * @author crowforkotlin
+ * @formatter:on
+ */
+@Entity(tableName = "copymanga_account_table")
+data class MangaXMineAccountEntity(
+    @PrimaryKey
+    @ColumnInfo(name = "username") val mUsername: String,
+    @ColumnInfo(name = "password") val mPassword: String?,
+    @ColumnInfo(name = "nickname") val mNickname: String,
+    @ColumnInfo(name = "gender") val mGender: String?,
+    @ColumnInfo(name = "token") val mToken: String,
+    @ColumnInfo(name = "icon") val mIcon: String?,
+    @ColumnInfo(name = "create_date") val mCreateDate: String,
+)
+

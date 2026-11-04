@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ResourceName">
+	<item name="base_header" type="id"/>
+	<item name="base_child" type="id"/>
+	<item name="app_main_fragment_fcv" type="id"/>
+	<item name="app_main_activity_fcv" type="id"/>
+	<item name="app_main_fragment_nav" type="id"/>
+	<item name="app_main_activity_nav" type="id"/>
+	<item name="main_menu_homepage" type="id"/>
+	<item name="main_menu_discovery_comic" type="id"/>
+	<item name="main_menu_bookshelf" type="id"/>
+	<item name="main_menu_anime" type="id"/>
+
+	<item name="appComicInfoFragment" type="id"/>
+	<item name="appTopicFragment" type="id"/>
+	<item name="appAboutFragment" type="id"/>
+	<item name="appStyleFragment" type="id"/>
+	<item name="appImageFragment" type="id"/>
+	<item name="appAnimeInfoFragment" type="id"/>
+	<item name="appMineLoginFragment" type="id"/>
+	<item name="appNovelInfoFragment" type="id"/>
+	<item name="appSearchFragment" type="id"/>
+
+</resources>

@@ -1,0 +1,17 @@
+<resources>
+
+    <style name="App.Theme.PasteMangaX" parent="MangaX.Theme.Material3">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowTranslucentNavigation">true</item>
+    </style>
+
+    <style name="App.Theme.PasteMangaX.Splash" parent="Theme.SplashScreen">
+
+        <!-- 指定App原来的主题，当SplashScreen结束时主题就能被复原，从而不影响APP的主题外观 -->
+        <item name="postSplashScreenTheme">@style/App.Theme.PasteMangaX</item>
+        <item name="windowSplashScreenBackground">@color/mangax_blue_10</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/app_ic_launcher_new</item>
+<!--        <item name="android:windowBackground">@drawable/base_icon_app</item>-->
+    </style>
+</resources>

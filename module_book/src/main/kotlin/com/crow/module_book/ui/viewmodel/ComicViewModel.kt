@@ -1,0 +1,299 @@
+package com.crow.module_book.ui.viewmodel
+
+import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
+import com.crow.base.application.app
+import com.crow.base.kotlin.BaseNotNullVar
+import com.crow.base.tools.extensions.baseMMKV
+import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
+import com.crow.mangax.R
+import com.crow.mangax.database.appMangaXDatabase
+import com.crow.mangax.database.entity.MangaXMineReaderComicEntity
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.module_book.model.entity.comic.ComicActivityInfo
+import com.crow.module_book.model.entity.comic.reader.ReaderContent
+import com.crow.module_book.model.entity.comic.reader.ReaderInfo
+import com.crow.module_book.model.entity.comic.reader.ReaderUiState
+import com.crow.module_book.model.intent.BookIntent
+import com.crow.module_book.model.resp.ComicPageResp
+import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
+import com.crow.module_book.model.source.ComicCommentDataSource
+import com.crow.module_book.network.BookRepository
+import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.viewmodel.comic.ComicChapterLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.Date
+import kotlin.coroutines.resume
+
+/*************************
+ * @Machine: RedmiBook Pro 15 Win11
+ * @Package: com.crow.module_book.ui.viewmodel
+ * @Time: 2023/6/28 22:06
+ * @Author: CrowForKotlin
+ * @Description: ComicViewModel
+ * @formatter:on
+ **************************/
+class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookIntent>() {
+
+    companion object {
+        const val CHAPTER_PRELOADED_INDEX = 3
+    }
+
+    /**
+     * 漫画信息
+     *
+     * 2024-01-28 00:25:53 周日 上午
+     * @author crowforkotlin
+     */
+    var mComicInfo: ComicActivityInfo by BaseNotNullVar(false)
+    val mPathword: String get() = mComicInfo.mPathword
+    val mComicUuid: String get() = mComicInfo.mComicUuid
+    val mCurrentChapterUuid: String get() = mComicInfo.mChapterCurrentUuid
+    var mChapterPrevUuid: String? = null
+    var mChapterNextUuid: String? = null
+    var mLoadingJob: Job? = null
+
+
+    private var mIsNext: Boolean = false
+
+    private val mChapterLoader = ComicChapterLoader()
+
+    /**
+     * UI State For InfoBar
+     *
+     * 2023-09-02 22:03:53 周六 下午
+     */
+    private val _uiState = MutableStateFlow<ReaderUiState?>(null)
+    val uiState : StateFlow<ReaderUiState?> get() = _uiState
+
+    /**
+     * 当接收到Comic时 UnitPage粘性状态回馈给视图，用于更新页面
+     *
+     * 2024-02-14 20:33:09 周三 下午
+     * @author crowforkotlin
+     */
+    private val _mUnitPages = MutableStateFlow<Int?>(null)
+    val mUnitPages: StateFlow<Int?> get() = _mUnitPages
+    val mChapterPageList: List<Pair<Int, ReaderContent>> get() = mChapterLoader._mChapterPageList
+    val mChapterPageMapper: Map<Int, ReaderContent> get() = mChapterLoader._mChapterPageMapper
+    var mCurrentChapterPageKey: Int = 0
+
+
+    var mReaderComic: MangaXMineReaderComicEntity? = null
+        private set
+
+    var mComicCommentFlowPage : Flow<PagingData<ComicCommentListResult>>? = null
+
+    /**
+     * 通过检查意图的类型并执行相应的代码来处理意图
+     *
+     * 2023-06-28 22:08:41 周三 下午
+     */
+    override fun dispatcher(intent: BookIntent) {
+        when(intent) {
+            is BookIntent.GetComicPage -> { viewModelScope.launch { getComicPage(intent) } }
+            is BookIntent.GetComicComment -> getComment(intent)
+            is BookIntent.SubmitComment -> submitComment(intent)
+        }
+    }
+
+    private fun submitComment(intent: BookIntent.SubmitComment) {
+        flowResult(intent, repository.submitComment(mCurrentChapterUuid, intent.content)) { value -> intent.copy(resp = value) }
+    }
+
+    private fun getComment(intent: BookIntent.GetComicComment) {
+        mComicCommentFlowPage = Pager(
+            config = PagingConfig(
+                pageSize = 20,
+                initialLoadSize = 20,
+                enablePlaceholders = true,
+            ),
+            pagingSourceFactory = {
+                ComicCommentDataSource { position, pagesize ->
+                    flowResult(repository.getComicComment(mCurrentChapterUuid, position, pagesize), intent) { value -> intent.copy(commentResp = value.mResults) }.mResults
+                }
+            }
+        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+    }
+
+    /**
+     * 获取漫画页
+     *
+     * 2023-06-28 22:17:41 周三 下午
+     */
+    private suspend fun getComicPage(intent: BookIntent.GetComicPage, isNext: Boolean? = null) {
+        return suspendCancellableCoroutine { continuation ->
+            viewModelScope.launch {
+                runCatching {
+                    flowResult(repository.getComicPage(intent.pathword, intent.uuid), intent) { value ->
+                        if (value.mCode == 210) {
+                            toast("\\d+".toRegex().find(value.mMessage)?.value?.let { app.getString(com.crow.module_book.R.string.book_request_time_limit, it) } ?: value.mMessage)
+                            intent.copy(comicpage = null)
+                        } else {
+                            intent.copy(comicpage = (toTypeEntity<ComicPageResp>(value.mResults) ?: error(app.getString(R.string.mangax_loading_error))).apply {
+                                val reader = mChapterLoader.obtainReaderContent(isNext, this)
+                                mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
+                                mChapterNextUuid = mChapterLoader.mLoadNextUuid
+                                if (intent.isReloadEnable) {
+                                    _mUnitPages.value = reader.mPages.first().mChapterID
+                                } else {
+                                    _mUnitPages.value = (_mUnitPages.value ?: 0) - 1
+                                }
+                                return@apply
+                            })
+                        }
+                    }
+                }
+                    .onFailure { continuation.resume(Unit) }
+                    .onSuccess { continuation.resume(Unit) }
+            }
+        }
+    }
+
+    /**
+     * 计算章节、页数累计和 的 百分比
+     *
+     * 2023-09-02 21:49:09 周六 下午
+     */
+    fun computePercent(pageIndex: Int, totalPage: Int, info: ReaderInfo): Float {
+        val ppc = 1f / info.mChapterCount
+        return ppc * info.mChapterIndex + ppc * (pageIndex / totalPage.toFloat())
+    }
+
+    /**
+     * 更新UiState同时设置当前章节的KEY ID，当阅读模式切换时能起到作用
+     *
+     * 2024-03-10 22:48:44 周日 下午
+     * @author crowforkotlin
+     */
+    fun updateUiState(readerUiState: ReaderUiState) {
+        mCurrentChapterPageKey = readerUiState.mChapterID
+        _uiState.value = readerUiState
+    }
+
+    /**
+     * 处理Comic滚动
+     *
+     * 2024-02-06 20:29:30 周二 下午
+     * @author crowforkotlin
+     */
+    fun onScroll(dy: Int, position: Int, fraction: Int) {
+//        "position $position \t $dy \t ${mChapterLoader.mPageTotalSize} \t ${mChapterLoader.mPageTotalSize + mChapterPageList.size * fraction - CHAPTER_PRELOADED_INDEX}".log()
+
+        if (dy < 0 && position - 2 < CHAPTER_PRELOADED_INDEX) {
+            loadPrevNextChapter(isNext = false)
+        }
+        else if (dy > 0 && position + 2 > mChapterLoader.mPageTotalSize + mChapterPageList.size * fraction - CHAPTER_PRELOADED_INDEX) {
+            loadPrevNextChapter(isNext = true)
+        }
+    }
+
+    /**
+     * 加载上一章或者下一章
+     *
+     * 2024-03-10 22:48:06 周日 下午
+     * @author crowforkotlin
+     */
+    private fun loadPrevNextChapter(isNext: Boolean) {
+        val prevJob = mLoadingJob
+        if (prevJob?.isActive == true) return
+        mLoadingJob = launchJob {
+            prevJob?.join()
+            if (isActive) {
+                mIsNext = isNext
+                val uuid = if (isNext) {
+                    mChapterNextUuid
+                } else {
+                    mChapterPrevUuid
+                }
+                getComicPage(BookIntent.GetComicPage(mPathword, uuid ?: return@launchJob, isNext, null), isNext)
+            }
+        }
+    }
+
+    /**
+     * 初始化漫画阅读信息、用于初始化工作，可恢复已阅读位置
+     *
+     * 2024-03-10 22:44:32 周日 下午
+     * @author crowforkotlin
+     */
+    fun initComicReader(complete: (MangaXMineReaderComicEntity) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            mReaderComic = appMangaXDatabase.mComicDao.getComic(MangaXPreferencesConfig.mCopyName, mComicUuid, mCurrentChapterUuid)
+            mReaderComic?.let(complete)
+        }
+    }
+
+    /**
+     * 更新当前漫画页面位置以及章节信息、偏移量
+     *
+     * 2024-03-10 22:41:51 周日 下午
+     * @author crowforkotlin
+     */
+    fun updatePos(position: Int, offset: Int, chapterID: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var comic = mReaderComic
+            comic = if (comic == null) {
+                val time = Date(System.currentTimeMillis())
+                MangaXMineReaderComicEntity(
+                    mAccount = MangaXPreferencesConfig.mCopyName,
+                    mComicUUID = mComicUuid,
+                    mChapterUUID = mCurrentChapterUuid,
+                    mChapterId = chapterID,
+                    mChapterPagePosition = position,
+                    mChapterPagePositionOffset = offset,
+                    mCreatedAt = time,
+                    mUpdatedAt = time
+                )
+            } else {
+                comic.copy(
+                    mChapterPagePosition = position,
+                    mChapterPagePositionOffset = offset,
+                    mChapterUUID = mCurrentChapterUuid,
+                    mChapterId = chapterID,
+                    mUpdatedAt = Date(System.currentTimeMillis())
+                )
+            }
+            mReaderComic = comic
+            appMangaXDatabase.mComicDao.upSertReaderComic(comic)
+        }
+    }
+
+    fun getChapterPagePos() = mReaderComic?.mChapterPagePosition ?: 1
+    fun getPosOffset() = mReaderComic?.mChapterPagePositionOffset ?: 1
+
+    /**
+     * 尝试更新当前漫画信息如果uuid不同则更新到数据库
+     *
+     * 2024-03-10 22:40:11 周日 下午
+     * @author crowforkotlin
+     */
+    inline fun tryUpdateReaderComicInfo(position: Int, offset: Int, chapterID: Int, readerInfo: ReaderInfo, update: (ComicActivityInfo) -> Unit) {
+        if (readerInfo.mChapterUuid != mCurrentChapterUuid) {
+            mComicInfo = mComicInfo.copy(
+                mChapterCurrentUuid = readerInfo.mChapterUuid,
+                mChapterNextUuid = readerInfo.mNextUUID,
+                mChapterPrevUuid = readerInfo.mPrevUUID,
+                mSubTitle = readerInfo.mChapterName
+            )
+            update(mComicInfo)
+            updatePos(position, offset, chapterID)
+        } else {
+            updatePos(position, offset, chapterID)
+        }
+    }
+}

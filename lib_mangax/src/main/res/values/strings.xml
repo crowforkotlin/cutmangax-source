@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mangax_refresh_success">"刷新成功~"</string>
+    <string name="mangax_unknow_error">加载错误？请重试！</string>
+    <string name="mangax_error">error : %s</string>
+
+    <string name="mangax_loading">加载中...</string>
+    <string name="mangax_loading_error">加载失败，请重试！</string>
+    <string name="mangax_loading_error_need_refresh">加载失败，请刷新重试！</string>
+    <string name="mangax_retry">重新加载</string>
+
+    <string name="mangax_unknow">未知</string>
+    <string name="mangax_cancel"><b>取消</b></string>
+    <string name="mangax_confirm"><b>确认</b></string>
+    <string name="mangax_dev_future">"正在开发中…"</string>
+    <string name="mangax_tips">提示</string>
+    <string name="mangax_loading_now">正在加载中，请稍等！</string>
+    <string name="mangax_in_development">此功能尚未开发完成…</string>
+    <string name="mangax_token_error">身份信息过期!\n您接下来的浏览将是访客模式！\n是否重新登录？</string>
+    <string name="mangax_token_error_relogin">身份信息过期，请重新登陆！</string>
+    <string name="mangax_zero">0%</string>
+    <string name="mangax_update_time"><b>更新时间</b></string>
+    <string name="mangax_hot"><b>热度</b></string>
+    <string name="mangax_site_tips">如果加载失败，可更改站点重新尝试！</string>
+    <string name="mangax_site_static">静态站点</string>
+    <string name="mangax_site_dynamic">动态站点</string>
+    <string name="mangax_all">全部</string>
+    <string name="mangax_restart_effect">重启APP后生效！</string>
+    <string name="mangax_theme_system">跟随系统</string>
+    <string name="mangax_theme_light">浅色</string>
+    <string name="mangax_theme_dark">深色</string>
+
+</resources>
