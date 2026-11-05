@@ -8,14 +8,14 @@ import com.squareup.moshi.Json
 data class BookshelfNovelResp(
 
     @Json(name =  "limit")
-    val mLimit: Int,
+    val mLimit: Int = 0,
 
     @Json(name =  "list")
-    val mList: List<BookshelfNovelResults>,
+    val mList: List<BookshelfNovelResults> = emptyList(),
 
     @Json(name =  "offset")
-    val mOffset: Int,
+    val mOffset: Int = 0,
 
     @Json(name =  "total")
-    val mTotal: Int
+    val mTotal: Int? = 0
 )

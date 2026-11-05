@@ -6,11 +6,11 @@ import com.squareup.moshi.Json
 data class NovelHistoryResult(
 
     @Json(name = "book")
-    val mBook: Book,
+    val mBook: Book = Book(),
 
     @Json(name = "last_chapter_id")
-    val mLastChapterId: String,
+    val mLastChapterId: String? = null,
 
     @Json(name = "last_chapter_name")
-    val mLastChapterName: String
+    val mLastChapterName: String? = null
 )

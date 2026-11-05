@@ -6,20 +6,20 @@ import com.squareup.moshi.Json
 data class ComicCommentListResult(
 
     @Json(name = "comment")
-    val mComment: String?,
+    val mComment: String = "",
 
     @Json(name = "create_at")
-    val mCreateAt: String?,
+    val mCreateAt: String = "",
 
     @Json(name = "id")
-    val mId: Int?,
+    val mId: Int = 0,
 
     @Json(name = "user_avatar")
-    val mUserAvatar: String?,
+    val mUserAvatar: String = "",
 
     @Json(name = "user_id")
-    val mUserId: String?,
+    val mUserId: String = "",
 
     @Json(name = "user_name")
-    val mUserName: String?
+    val mUserName: String? = null
 )

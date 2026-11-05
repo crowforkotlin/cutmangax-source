@@ -14,9 +14,9 @@ import com.squareup.moshi.Json
 data class FreeTypeResult(
 
     @Json(name =  "display")
-    val mDisplay: String,
+    val mDisplay: String = "",
 
     @Json(name =  "value")
-    val mValue: Int,
+    val mValue: Int = 0,
 )
 

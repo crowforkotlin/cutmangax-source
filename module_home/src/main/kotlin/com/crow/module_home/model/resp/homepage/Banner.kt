@@ -18,17 +18,17 @@ import com.squareup.moshi.Json
 data class Banner(
 
     @Json(name =  "brief")
-    val mBrief: String,
+    val mBrief: String = "",
 
     @Json(name =  "comic")
-    val mComic: PathwordResult?,
+    val mComic: PathwordResult? = null,
 
     @Json(name =  "cover")
-    val mImgUrl: String,
+    val mImgUrl: String? = null,
 
     @Json(name =  "out_uuid")
-    val mOutUuid: String,
+    val mOutUuid: String? = null,
 
     @Json(name =  "type")
-    val mType: Int,
+    val mType: Int = 0,
 )

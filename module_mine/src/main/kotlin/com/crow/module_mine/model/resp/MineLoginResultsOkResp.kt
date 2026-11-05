@@ -61,10 +61,10 @@ data class MineLoginResultsOkResp (
     val mMobile: Any? = null,
 
     @Json(name =  "mobile_region")
-    val mMobileRegion: Any?,
+    val mMobileRegion: Any? = null,
 
     @Json(name =  "nickname")
-    val mNickname: String? = null,
+    val mNickname: String = "",
 
     @Json(name =  "point")
     val mPoint: Int? = null,
@@ -82,7 +82,7 @@ data class MineLoginResultsOkResp (
     val mUserId: String? = null,
 
     @Json(name =  "username")
-    val mUsername: String? = null,
+    val mUsername: String = "",
 
     @Json(name =  "vip_downloads")
     val mVipDownloads: Int? = null,

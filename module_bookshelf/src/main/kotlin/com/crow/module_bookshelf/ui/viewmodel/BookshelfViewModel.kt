@@ -48,7 +48,7 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
             pagingSourceFactory = {
                 BookshelfComicDataSource { position, pagesize ->
                     flowResult(repository.getBookshelfComic(position, pagesize, mOrder), intent) { value ->
-                        if (mComicTotal == 0) mComicTotal = value.mResults.mTotal
+                        if (mComicTotal == 0) mComicTotal = value.mResults.mTotal.orZero()
                         intent.copy(bookshelfComicResp = value.mResults)
                     }.mResults
                 }
@@ -66,7 +66,7 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
             pagingSourceFactory = {
                 BookshelfNovelDataSource { position, pagesize ->
                     flowResult(repository.getBookshelfNovel(position, pagesize, mOrder), intent) { value ->
-                        if (mNovelTotal == 0) mNovelTotal = value.mResults.mTotal
+                        if (mNovelTotal == 0) mNovelTotal = value.mResults.mTotal.orZero()
                         intent.copy(bookshelfNovelResp = value.mResults)
                     }.mResults
                 }
@@ -89,3 +89,6 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
         }
     }
 }
+
+/** Treats a missing Int as 0 so paging arithmetic keeps compiling. */
+internal fun Int?.orZero(): Int = this ?: 0

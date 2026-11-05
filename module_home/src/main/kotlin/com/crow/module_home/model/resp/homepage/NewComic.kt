@@ -16,12 +16,12 @@ import com.squareup.moshi.Json
 data class NewComic(
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "datetime_created")
-    val mDatetimeCreated: String,
+    val mDatetimeCreated: String? = null,
 
     @Json(name =  "comic")
-    val mComic: ComicResultX,
+    val mComic: ComicResultX? = null,
 )
 

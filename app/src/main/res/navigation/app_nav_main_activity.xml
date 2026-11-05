@@ -6,7 +6,7 @@
     app:startDestination="@id/appMainfragment">
     <fragment
         android:id="@+id/appMainfragment"
-        android:name="com.crow.pastemanga.ui.fragment.MainFragment"
+        android:name="com.crow.cutmangax.ui.fragment.MainFragment"
         android:label="MainFragment"
         tools:layout="@layout/app_fragment_main">
         <argument
@@ -71,6 +71,38 @@
         tools:layout="@layout/main_fragment_image"
         android:label="ImageFragment" />
     <fragment
+        android:id="@id/appNovelDiscoverFragment"
+        android:name="com.crow.module_discover.ui.fragment.DiscoverNovelFragment"
+        tools:layout="@layout/discover_fragment_novel"
+        android:label="DiscoverNovelFragment" />
+    <fragment
+        android:id="@id/appDownloadManagerFragment"
+        android:name="com.crow.module_book.ui.fragment.comic.DownloadManagerFragment"
+        tools:layout="@layout/book_fragment_download_manager"
+        android:label="DownloadManagerFragment" />
+    <fragment
+        android:id="@id/appComicDownloadFragment"
+        android:name="com.crow.module_book.ui.fragment.comic.ComicDownloadFragment"
+        tools:layout="@layout/book_fragment_comic_download"
+        android:label="ComicDownloadFragment">
+        <argument
+            android:name="VALUE"
+            app:argType="string"
+            android:defaultValue="" />
+        <argument
+            android:name="book_uuid"
+            app:argType="string"
+            android:defaultValue="" />
+        <argument
+            android:name="book_name"
+            app:argType="string"
+            android:defaultValue="" />
+        <argument
+            android:name="path_word"
+            app:argType="string"
+            android:defaultValue="" />
+    </fragment>
+    <fragment
         android:id="@id/appAnimeInfoFragment"
         android:name="com.crow.module_anime.ui.fragment.AnimeInfoFragment"
         tools:layout="@layout/anime_fragment_info"
@@ -83,7 +115,7 @@
     <fragment
         android:id="@id/appSearchFragment"
         tools:layout="@layout/app_fragment_search"
-        android:name="com.crow.pastemanga.ui.fragment.SearchFragment"
+        android:name="com.crow.cutmangax.ui.fragment.SearchFragment"
         android:label="SearchFragment" />
 
 </navigation>

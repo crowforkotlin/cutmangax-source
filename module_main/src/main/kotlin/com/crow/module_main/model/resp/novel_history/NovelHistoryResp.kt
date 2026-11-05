@@ -5,14 +5,14 @@ import com.squareup.moshi.Json
 
 data class NovelHistoryResp(
     @Json(name = "limit")
-    val mLimit: Int,
+    val mLimit: Int = 0,
 
     @Json(name = "list")
-    val mList: List<NovelHistoryResult>,
+    val mList: List<NovelHistoryResult> = emptyList(),
 
     @Json(name = "offset")
-    val mOffset: Int,
+    val mOffset: Int = 0,
 
     @Json(name = "total")
-    val mTotal: Int
+    val mTotal: Int? = 0
 )

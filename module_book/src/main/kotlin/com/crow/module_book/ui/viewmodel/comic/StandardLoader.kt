@@ -26,7 +26,7 @@ object StandardLoader {
         pages.add(0, ReaderPrevNextInfo(
             mChapterID = chapterID,
             mChapterPagePos = 1,
-            mUuid = prevUUID,
+            mUuid = prevUUID.orEmpty(),
             mInfo = prevInfo,
             mIsNext = false
         ))
@@ -34,7 +34,7 @@ object StandardLoader {
             ReaderPrevNextInfo(
             mChapterID = chapterID,
             mChapterPagePos = pageSize,
-            mUuid = nextUUID,
+            mUuid = nextUUID.orEmpty(),
             mInfo = nextInfo,
             mIsNext = true
         ) )

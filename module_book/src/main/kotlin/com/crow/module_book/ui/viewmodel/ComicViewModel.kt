@@ -9,6 +9,9 @@ import com.crow.base.application.app
 import com.crow.base.kotlin.BaseNotNullVar
 import com.crow.base.tools.extensions.baseMMKV
 import com.crow.base.tools.extensions.toTypeEntity
+import kotlinx.coroutines.flow.flowOf
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.base.tools.extensions.baseMoshi
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.R
@@ -21,6 +24,10 @@ import com.crow.module_book.model.entity.comic.reader.ReaderInfo
 import com.crow.module_book.model.entity.comic.reader.ReaderUiState
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicPageResp
+import com.crow.module_book.model.resp.comic_page.Content
+import com.crow.module_book.model.resp.comic_page.Chapter
+import com.crow.module_book.model.resp.comic_page.Comic
+import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
 import com.crow.module_book.model.source.ComicCommentDataSource
 import com.crow.module_book.network.BookRepository
@@ -51,6 +58,9 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
 
     companion object {
         const val CHAPTER_PRELOADED_INDEX = 3
+
+        /** Marker message for the locally-served page envelope. */
+        const val LOCAL_SOURCE = "local"
     }
 
     /**
@@ -136,11 +146,25 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * 2023-06-28 22:17:41 周三 下午
      */
     private suspend fun getComicPage(intent: BookIntent.GetComicPage, isNext: Boolean? = null) {
+        // A downloaded chapter is read from disk: the pages are already there, and a
+        // downloaded chapter is exactly the case where the network may be gone.
+        //
+        // The local payload is re-encoded as the same envelope the API returns and fed
+        // through the identical success path below, rather than emitting the intent a
+        // second time: `input()` would re-enter this function and loop.
+        val offline = buildOfflineComicPage(intent)
+        val source = if (offline != null) {
+            val tree = baseMoshi.adapter(Any::class.java).toJsonValue(offline)
+            flowOf(MangaXResultResp(mCode = 200, mMessage = LOCAL_SOURCE, mResults = tree ?: emptyMap<String, Any?>()))
+        } else {
+            repository.getComicPage(intent.pathword, intent.uuid)
+        }
+
         return suspendCancellableCoroutine { continuation ->
             viewModelScope.launch {
                 runCatching {
-                    flowResult(repository.getComicPage(intent.pathword, intent.uuid), intent) { value ->
-                        if (value.mCode == 210) {
+                    flowResult(source, intent) { value ->
+                        if (value.mCode == 210 && value.mMessage != LOCAL_SOURCE) {
                             toast("\\d+".toRegex().find(value.mMessage)?.value?.let { app.getString(com.crow.module_book.R.string.book_request_time_limit, it) } ?: value.mMessage)
                             intent.copy(comicpage = null)
                         } else {
@@ -162,6 +186,44 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                     .onSuccess { continuation.resume(Unit) }
             }
         }
+    }
+
+
+    /**
+     * Builds the reader payload for a chapter that is already on disk.
+     *
+     * The download screen stores every page as `file://`-able path plus a manifest
+     * that records the order, so this only rebuilds the same [ComicPageResp] shape
+     * the API returns: chapter identity from the manifest and one [Content] per page.
+     * Returns null when the chapter is not fully downloaded.
+     */
+    private fun buildOfflineComicPage(intent: BookIntent.GetComicPage): ComicPageResp? {
+        val context = app
+        val bookUuid = mComicInfo.mComicUuid.ifBlank { intent.pathword }
+
+        val paths = ComicDownloadStore.localPagePaths(context, bookUuid, intent.uuid)
+        if (paths.isEmpty()) return null
+
+        val chapterName = ComicDownloadStore.localChapterName(context, bookUuid, intent.uuid).orEmpty()
+        val contents = paths.map { Content(mImageUrl = it) }.toMutableList()
+        val chapter = Chapter(
+            mUuid = intent.uuid,
+            mName = chapterName,
+            mComicPathWord = intent.pathword,
+            mCount = contents.size,
+            mContents = contents,
+            mWords = MutableList(contents.size) { it },
+            mPrev = mChapterPrevUuid.orEmpty(),
+            mNext = mChapterNextUuid.orEmpty()
+        )
+        return ComicPageResp(
+            mChapter = chapter,
+            mComic = Comic(
+                mUuid = bookUuid,
+                mName = mComicInfo.mTitle,
+                mPathWord = intent.pathword
+            )
+        )
     }
 
     /**
@@ -285,10 +347,10 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     inline fun tryUpdateReaderComicInfo(position: Int, offset: Int, chapterID: Int, readerInfo: ReaderInfo, update: (ComicActivityInfo) -> Unit) {
         if (readerInfo.mChapterUuid != mCurrentChapterUuid) {
             mComicInfo = mComicInfo.copy(
-                mChapterCurrentUuid = readerInfo.mChapterUuid,
-                mChapterNextUuid = readerInfo.mNextUUID,
-                mChapterPrevUuid = readerInfo.mPrevUUID,
-                mSubTitle = readerInfo.mChapterName
+                mChapterCurrentUuid = readerInfo.mChapterUuid.orEmpty(),
+                mChapterNextUuid = readerInfo.mNextUUID.orEmpty(),
+                mChapterPrevUuid = readerInfo.mPrevUUID.orEmpty(),
+                mSubTitle = readerInfo.mChapterName.orEmpty()
             )
             update(mComicInfo)
             updatePos(position, offset, chapterID)

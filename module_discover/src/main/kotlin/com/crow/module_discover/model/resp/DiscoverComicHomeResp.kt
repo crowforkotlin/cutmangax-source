@@ -7,14 +7,14 @@ import com.squareup.moshi.Json
 data class DiscoverComicHomeResp(
 
     @Json(name =  "limit")
-    val mLimit: Int,
+    val mLimit: Int = 0,
 
     @Json(name =  "list")
-    val mList: List<DiscoverComicHomeResult>,
+    val mList: List<DiscoverComicHomeResult> = emptyList(),
 
     @Json(name =  "offset")
-    val mOffset: Int,
+    val mOffset: Int = 0,
 
     @Json(name =  "total")
-    val mTotal: Int
+    val mTotal: Int? = 0
 )

@@ -6,14 +6,14 @@ import com.squareup.moshi.Json
 data class Comic(
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "restrict")
-    val mRestrict: Restrict,
+    val mRestrict: Restrict? = null,
 
     @Json(name =  "uuid")
-    val mUuid: String
+    val mUuid: String? = null
 )

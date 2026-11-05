@@ -335,13 +335,13 @@ class ComicPageVerticalFragment : ComicReaderFragment<BookFragmentComicPageBindi
                 val chapter = reader.mChapterInfo
                 FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).post(
                     MangaXChapterEntity(
-                        mBookName = reader.mComicName,
-                        mBookUuid = reader.mComicUuid,
+                        mBookName = reader.mComicName.orEmpty(),
+                        mBookUuid = reader.mComicUuid.orEmpty(),
                         mChapterType = BookType.COMIC,
-                        mChapterName = chapter.mChapterName,
-                        mChapterCurrentUuid = chapter.mChapterUuid,
-                        mChapterNextUuid = chapter.mNextUUID,
-                        mChapterPrevUuid = chapter.mPrevUUID
+                        mChapterName = chapter?.mChapterName.orEmpty(),
+                        mChapterCurrentUuid = chapter?.mChapterUuid.orEmpty(),
+                        mChapterNextUuid = chapter?.mNextUUID,
+                        mChapterPrevUuid = chapter?.mPrevUUID
                     )
                 )
             }

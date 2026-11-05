@@ -16,12 +16,12 @@ import com.squareup.moshi.Json
 data class MainAppUpdateHistoryResp(
 
     @Json(name =  "updates")
-    val mUpdates: MutableList<Update>,
+    val mUpdates: List<Update> = emptyList(),
 
     @Json(name =  "update_force")
-    val mForceUpdate: Boolean,
+    val mForceUpdate: Boolean = false,
 
     @Json(name =  "update_force_version_code")
-    val mForceUpdateVersionCode: Int,
+    val mForceUpdateVersionCode: Int = 0,
 )
 

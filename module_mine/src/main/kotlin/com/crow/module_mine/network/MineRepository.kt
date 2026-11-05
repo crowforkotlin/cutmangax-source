@@ -55,9 +55,9 @@ class MineRepository(val service: MineService) {
         return service.getUserUpdateInfo()
             .onEach { resp ->
                 if (resp.mCode != 200) return@onEach
-                resp.mResults.mInfo.apply {
+                resp.mResults.mInfo?.apply {
                     appMangaXDatabase.mMineDao.updateAccount((appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName) ?: return@onEach).copy(
-                        mGender = mGender.mDisplay,
+                        mGender = mGender?.mDisplay.orEmpty(),
                     ))
                 }
             }

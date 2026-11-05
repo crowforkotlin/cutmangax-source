@@ -34,7 +34,7 @@ class MineRvAdapter : ListAdapter<MineItem ,MineRvAdapter.VH>(
 
     inner class VH(val binding: MineFragmentRvBinding) : RecyclerView.ViewHolder(binding.root) {
 
-        init { itemView.setClickListener { getItem(absoluteAdapterPosition).mCallback() } }
+        init { itemView.setClickListener { getItem(absoluteAdapterPosition).mCallback?.invoke() } }
 
         fun onBind(item: MineItem) {
             binding.button.icon = ContextCompat.getDrawable(app, item.mDrawableId)

@@ -41,11 +41,11 @@ class DiscoverNovelAdapterAdapter(
         }
 
         fun onBind(item: DiscoverNovelHomeResult) {
-            binding.name.text = item.mName
-            binding.author.text = item.mAuthor.joinToString { it.mName }
+            binding.name.text = item.mName.orEmpty()
+            binding.author.text = item.mAuthor.joinToString { it.mName.orEmpty() }
             binding.hot.text = formatHotValue(item.mPopular)
-            binding.time.text = item.mDatetimeUpdated
-            loadCoverImage(item.mImageUrl)
+            binding.time.text = item.mDatetimeUpdated.orEmpty().orEmpty()
+            loadCoverImage(item.mImageUrl.orEmpty())
         }
     }
 

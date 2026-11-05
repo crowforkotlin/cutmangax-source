@@ -160,20 +160,23 @@ object MangaXPreferencesConfig {
     }
 
     private val _mCopyHeader by lazy {
+        // Two fields were removed after measurement, because each of them alone
+        // made every endpoint answer {"code":"error"}:
+        //     source=copyApp
+        //     dt=<yyyy.MM.dd>
+        // Every field that remains was verified individually against
+        // /api/v3/h5/homeIndex2; see reverse-tooling/api-probes/header_isolate.py.
         mutableMapOf<String, String>(
-            "user-agent" to "COPY/2.3.1",
-            "platform" to "3",
-            "source" to "copyApp",
+            "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
+            "platform" to "1",
             "authorization" to "Token $mCopyToken",
             "region" to mCopyRoute,
-            "dt" to SimpleDateFormat("yyyy.MM.dd", Locale.getDefault()).format(Date(System.currentTimeMillis())),
             "webp" to "1",
-            "referer" to "com.copymanga.app-2.3.1",
-            "version" to "2.3.1",
+            "referer" to "com.copymanga.app-2.5.0",
+            "version" to com.crow.mangax.tools.digest.CopyMangaSigner.CLIENT_VERSION,
             "accept" to "*/*",
             "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
             "device" to Build.ID,
-            "x-api-key" to (mApiSecret ?: ""),
             "umstring" to "b4c89ca4104ea9a97750314d791520ac",
             "pseudoid" to "eQcnVQUDUW08t8iH",
 //            "X-Forwarded-For" to "127.0.0.1",

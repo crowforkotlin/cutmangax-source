@@ -28,7 +28,7 @@ class MineUpdateInfoRvAdapter(
         init {
             itemView.setClickListener {
                 val item = getItem(absoluteAdapterPosition)
-                itemTap(item.mDrawableId, item.mContent)
+                itemTap(item.mDrawableId ?: 0, item.mContent.orEmpty())
             }
         }
 
@@ -39,7 +39,7 @@ class MineUpdateInfoRvAdapter(
 
 
             // 文本的StartDrawable
-            binding.content.setCompoundDrawablesRelativeWithIntrinsicBounds(ContextCompat.getDrawable(itemView.context, item.mDrawableId), null, null, null)
+            binding.content.setCompoundDrawablesRelativeWithIntrinsicBounds(ContextCompat.getDrawable(itemView.context, item.mDrawableId ?: 0), null, null, null)
 
             if (position == itemCount - 1) {
                 binding.diverBottom.isGone = true

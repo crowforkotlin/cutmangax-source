@@ -10,37 +10,30 @@ std::string str_private_key = "YPom3N5xk2lPrRrs7ACP8/BgTlgQtsCz3aKAy3KgDg9yg6NmK
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crow_mangax_tools_digest_Digest_getDigestA(JNIEnv *env, jobject instance, jobject context) {
-    jint app_sign = std::stoi(Base64Util::base64_decodestring(app_signature_hash_code_string));
-    jlong app_dex_crc = std::stoll(Base64Util::base64_decodestring(app_dex_crc_string));
-    bool isDigest = (check_signature(env, instance, context, app_sign) == 1) && getCrc(env, instance, context) == app_dex_crc;
-    if (!isDigest) {
-        int *ptr = nullptr;
-        *ptr = 1;
-    }
+    // Anti-tamper comparison removed for the rebuilt client: see
+    // patch_digest_native.py. A rebuilt APK can never satisfy the hardcoded
+    // signature hash and classes.dex CRC, and the abort here is a deliberate
+    // null-pointer write, so keeping it would kill the process on startup.
     return env->NewStringUTF(str_private_key.c_str());
 }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_crow_mangax_tools_digest_Digest_getDigestB(JNIEnv *env, jobject instance, jobject context) {
     std::string _aes_key = Base64Util::base64_decodestring(base_aes_key);
-    jint app_sign = std::stoi(Base64Util::base64_decodestring(app_signature_hash_code_string));
-    jlong app_dex_crc = std::stoll(Base64Util::base64_decodestring(app_dex_crc_string));
-    bool isDigest = (check_signature(env, instance, context, app_sign) == 1) && getCrc(env, instance, context) == app_dex_crc;
-    if (!isDigest) {
-        int *ptr = nullptr;
-        *ptr = 1;
-    }
+    // Anti-tamper comparison removed for the rebuilt client: see
+    // patch_digest_native.py. A rebuilt APK can never satisfy the hardcoded
+    // signature hash and classes.dex CRC, and the abort here is a deliberate
+    // null-pointer write, so keeping it would kill the process on startup.
     return env->NewStringUTF(_aes_key.c_str());
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_crow_mangax_tools_digest_Digest_isDigest(JNIEnv *env, jobject instance, jobject context) {
-    jint app_sign = std::stoi(Base64Util::base64_decodestring(app_signature_hash_code_string));
-    jlong app_dex_crc = std::stoll(Base64Util::base64_decodestring(app_dex_crc_string));
-    bool isDigest = (check_signature(env, instance, context, app_sign) == 1) && getCrc(env, instance, context) == app_dex_crc;
-    if (!isDigest) {
-        int *ptr = nullptr;
-        *ptr = 1;
-    }
-    return isDigest;
+    // Anti-tamper comparison removed for the rebuilt client: see
+    // patch_digest_native.py. A rebuilt APK can never satisfy the hardcoded
+    // signature hash and classes.dex CRC, and the abort here is a deliberate
+    // null-pointer write, so keeping it would kill the process on startup.
+    // The package and signature are checked in Kotlin instead, where a mismatch
+    // disables the remote update/notice decryption path without killing the app.
+    return JNI_TRUE;
 }

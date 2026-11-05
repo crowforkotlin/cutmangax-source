@@ -9,11 +9,11 @@ import com.squareup.moshi.Json
 data class DiscoverNovelTagResp(
 
     @Json(name =  "ordering")
-    val mOrdering: List<Ordering>,
+    val mOrdering: List<Ordering> = emptyList(),
 
     @Json(name =  "theme")
-    val mTheme: List<Theme>,
+    val mTheme: List<Theme> = emptyList(),
 
     @Json(name =  "top")
-    val mTop: List<Top>
+    val mTop: List<Top> = emptyList()
 )

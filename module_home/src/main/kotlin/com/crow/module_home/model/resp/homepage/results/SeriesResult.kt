@@ -5,11 +5,11 @@ import com.squareup.moshi.Json
 
 data class SeriesResult(
     @Json(name =  "color")
-    val color: String,
+    val color: String? = null,
 
     @Json(name =  "name")
-    val name: String,
+    val name: String = "",
 
     @Json(name =  "path_word")
-    val pathWord: String
+    val pathWord: String? = null
 )

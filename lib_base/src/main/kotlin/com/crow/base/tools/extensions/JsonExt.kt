@@ -100,14 +100,50 @@ val baseMoshi = Moshi.Builder()
     .add(KotlinJsonAdapterFactory())
     .build()
 
+/**
+ * Replaces explicit JSON nulls with absent members.
+ *
+ * Moshi's Kotlin adapter rejects a null for any non-null property, even one that
+ * declares a default value:
+ *
+ *     JsonDataException: Non-null value 'mPrev' (JSON name 'prev') was null at $.chapter.prev
+ *
+ * The live API sends those nulls routinely (`prev` on the first chapter, `free_type`,
+ * `img_type`), and the models declare the properties non-null because that is what
+ * the rest of the code expects. Removing the null members before decoding lets each
+ * property fall back to its own default instead of failing the whole response.
+ *
+ * Only members whose value is null are dropped; every real value survives.
+ */
+fun Any?.sanitiseJsonNulls(): Any? = when (this) {
+    is Map<*, *> -> {
+        val out = LinkedHashMap<Any?, Any?>(size)
+        for (key in keys) {
+            val member = get(key)
+            if (member != null) out[key] = member.sanitiseJsonNulls()
+        }
+        out
+    }
+
+    is List<*> -> {
+        val out = ArrayList<Any?>(size)
+        for (item in this) out.add(item.sanitiseJsonNulls())
+        out
+    }
+
+    else -> this
+}
+
 inline fun <reified T> toTypeEntity(value: Any?, moshi: Moshi = baseMoshi): T? {
     if (value == null) return null
-    return if (value is String) moshi.adapter(T::class.java).fromJson(value) else moshi.adapter(T::class.java).fromJsonValue(value)
+    return if (value is String) moshi.adapter(T::class.java).fromJson(value)
+    else moshi.adapter(T::class.java).fromJsonValue(value.sanitiseJsonNulls())
 }
 inline fun<reified T> toTypeEntity(value: Any?, vararg clazz: Class<*>, moshi: Moshi = baseMoshi): T? {
     if (value != null) {
         val type = Types.newParameterizedType(clazz.first(), *clazz.drop(1).toTypedArray())
-        return if (value is String) moshi.adapter<T>(type).fromJson(value) else moshi.adapter<T>(type).fromJsonValue(value)
+        return if (value is String) moshi.adapter<T>(type).fromJson(value)
+        else moshi.adapter<T>(type).fromJsonValue(value.sanitiseJsonNulls())
     } else {
         return null
     }

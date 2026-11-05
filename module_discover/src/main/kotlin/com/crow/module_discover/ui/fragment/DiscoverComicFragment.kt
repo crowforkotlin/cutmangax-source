@@ -88,6 +88,9 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
     companion object {
 
         const val COMIC = "Discover_Comic"
+
+        /** Argument the drawer uses to ask for the novel side of this screen. */
+        const val NOVEL_SECTION_ARG = "novel_section"
     }
 
     /** (Activity级别) 发现页VM */
@@ -227,6 +230,13 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
         }
     }
     override fun initData(savedInstanceState: Bundle?) {
+        // The drawer's novel entry arrives here with a flag. The discover screen has
+        // two halves and no visible switch, so this is what makes the novel side
+        // reachable at all.
+        if (arguments?.getBoolean(NOVEL_SECTION_ARG) == true) {
+            view?.post { showNovelSide() }
+            return
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             apply {
                 while(isActive) {
@@ -243,6 +253,20 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
         }
     }
 
+
+    /**
+     * Opens the novel half of the discover screen.
+     *
+     * `appNovelDiscoverFragment` is a destination of the activity graph, and this
+     * fragment sits in the nested one, so the activity's controller performs the
+     * navigation.
+     */
+    fun showNovelSide() {
+        runCatching {
+            requireActivity().navigate(mangaR.id.appNovelDiscoverFragment, null)
+        }
+    }
+
     /** 初始化视图 */
     override fun initView(savedInstanceState: Bundle?) {
 
@@ -253,7 +277,7 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
         mBaseErrorViewStub = baseErrorViewStub(mBinding.error, viewLifecycleOwner.lifecycle) { mBinding.refresh.autoRefresh() }
 
         // 设置适配器
-        mBinding.list.adapter = DiscoverComicAdapter(viewLifecycleOwner.lifecycleScope) { navigateComicInfo(it.mName, it.mPathWord) }
+        mBinding.list.adapter = DiscoverComicAdapter(viewLifecycleOwner.lifecycleScope) { navigateComicInfo(it.mName.orEmpty(), it.mPathWord.orEmpty()) }
             .also { mAdapter = it }
             .withLoadStateFooter(MangaXLoadStateAdapter { mAdapter?.retry() })
 
@@ -369,15 +393,15 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
                     theme.forEach {
                         val chip = Chip(mContext)
                         chip.chipBackgroundColor = chipColor
-                        viewLifecycleOwner.lifecycleScope.tryConvert(it.mName, chip::setText)
+                        viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty(), chip::setText)
                         chip.textSize = chipTextSize
                         chip.setClickListener { _ ->
                             dialog.cancel()
-                            viewLifecycleOwner.lifecycleScope.tryConvert(it.mName) { text ->
+                            viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty()) { text ->
                                 mSubtitlePrefix = text
                             }
                             mToolbarSubtitle?.animateFadeIn()
-                            mVm.setTheme(it.mPathWord)
+                            mVm.setTheme(it.mPathWord.orEmpty())
                             updateComic()
                         }
                         binding.moreChipGroup.addView(chip)
@@ -395,14 +419,14 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
                         val chip = Chip(mContext)
                         chip.chipBackgroundColor = chipColor
                         chip.textSize = chipTextSize
-                        viewLifecycleOwner.lifecycleScope.tryConvert(it.mName, chip::setText)
+                        viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty(), chip::setText)
                         chip.setClickListener { _ ->
                             dialog.cancel()
-                            viewLifecycleOwner.lifecycleScope.tryConvert(it.mName) { text ->
+                            viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty()) { text ->
                                 mSubtitleSuffix = text
                             }
                             mToolbarSubtitle?.animateFadeIn()
-                            mVm.setRegion(it.mPathWord)
+                            mVm.setRegion(it.mPathWord.orEmpty())
                             updateComic()
                         }
                         binding.moreChipGroup.addView(chip)

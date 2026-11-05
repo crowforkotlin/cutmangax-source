@@ -62,8 +62,8 @@ class MineLoginFragment : BaseMviFragment<MineFragmentLoginBinding>(){
                                     navigateBack()
                                 } else {
                                     finishTransition()
-                                    runCatching { intent.mineResultErrorResp!!.mDetail.removePrefix("Error: ") }
-                                        .onFailure { toast(intent.mineResultErrorResp!!.mDetail, false) }
+                                    runCatching { intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: ") }
+                                        .onFailure { toast(intent.mineResultErrorResp?.mDetail.orEmpty(), false) }
                                         .onSuccess { toast(it, false) }
                                 }
                             }

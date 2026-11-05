@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only manifest.
+  `lib_base` adds LeakCanary and Glance through `debugApi`, and each library ships its
+  own activity with a MAIN/LAUNCHER intent filter. Installing a debug build therefore
+  put three icons on the launcher: the app, a database inspector, and LeakCanary.
+
+  Both tools stay available (their in-app entries and notifications still work); only
+  their launcher shortcuts are removed here, so a debug build shows one icon like the
+  release build.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <activity
+            android:name="leakcanary.internal.activity.LeakLauncherActivity"
+            tools:node="remove" />
+        <activity
+            android:name="com.glance.guolindev.ui.db.DBActivityLauncher"
+            tools:node="remove" />
+    </application>
+
+</manifest>

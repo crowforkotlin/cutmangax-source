@@ -23,26 +23,26 @@ import com.squareup.moshi.Json
 data class FinishComic(
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "free_type")
-    val mFreeType: FreeTypeResult,
+    val mFreeType: FreeTypeResult? = null,
 
     @Json(name =  "author")
-    val mAuthorResult: List<AuthorResult>,
+    val mAuthorResult: List<AuthorResult> = emptyList(),
 
     @Json(name =  "theme")
-    val mTheme: List<ThemeResult>,
+    val mTheme: List<ThemeResult> = emptyList(),
 
     @Json(name =  "cover")
-    val mImageUrl: String,
+    val mImageUrl: String = "",
 
     @Json(name =  "popular")
-    val mPopular: Int,
+    val mPopular: Int = 0,
 
     @Json(name =  "datetime_updated")
-    val mDatetimeUpdated: String?,
+    val mDatetimeUpdated: String = "",
 )

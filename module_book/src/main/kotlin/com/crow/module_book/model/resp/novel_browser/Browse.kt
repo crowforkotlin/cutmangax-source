@@ -5,11 +5,11 @@ import com.squareup.moshi.Json
 
 data class Browse(
     @Json(name =  "book_id")
-    val bookId: String,
+    val bookId: String? = null,
     @Json(name =  "chapter_id")
-    val chapterId: String,
+    val chapterId: String? = null,
     @Json(name =  "chapter_name")
-    val chapterName: String,
+    val chapterName: String = "",
     @Json(name =  "path_word")
-    val pathWord: String
+    val pathWord: String? = null
 )

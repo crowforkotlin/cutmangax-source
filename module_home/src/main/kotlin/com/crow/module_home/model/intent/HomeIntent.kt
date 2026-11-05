@@ -15,7 +15,7 @@ sealed class HomeIntent : BaseMviIntent() {
 
     data class GetRecPageByRefresh(val recPageData: MangaXResultResp<ComicDatas<RecComicsResult>>? = null) : HomeIntent()
 
-    data class SearchComic(val keyword: String, val type: String, val searchComicResp: SearchComicResp? = null) : HomeIntent()
+    data class SearchComic(val keyword: String = "", val type: String = "", val searchComicResp: SearchComicResp? = null) : HomeIntent()
 
-    data class SearchNovel(val keyword: String, val type: String, val searchNovelResp: SearchNovelResp? = null) : HomeIntent()
+    data class SearchNovel(val keyword: String = "", val type: String = "", val searchNovelResp: SearchNovelResp? = null) : HomeIntent()
 }

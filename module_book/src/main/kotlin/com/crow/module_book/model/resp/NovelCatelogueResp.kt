@@ -7,15 +7,15 @@ import com.squareup.moshi.Json
 
 data class NovelCatelogueResp(
     @Json(name =  "book")
-    val book: Book,
+    val book: Book? = null,
     @Json(name =  "is_lock")
-    val isLock: Boolean,
+    val isLock: Boolean = false,
     @Json(name =  "is_login")
-    val isLogin: Boolean,
+    val isLogin: Boolean = false,
     @Json(name =  "is_mobile_bind")
-    val isMobileBind: Boolean,
+    val isMobileBind: Boolean = false,
     @Json(name =  "is_vip")
-    val isVip: Boolean,
+    val isVip: Boolean = false,
     @Json(name =  "volume")
-    val volume: Volume
+    val volume: Volume? = null
 )

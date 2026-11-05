@@ -13,5 +13,5 @@ import com.squareup.moshi.Json
 data class PathwordResult(
 
     @Json(name =  "path_word")
-    val mPathWord: String
+    val mPathWord: String? = null
 )

@@ -30,29 +30,29 @@ import com.squareup.moshi.Json
 data class Results(
 
     @Json(name =  "banners")
-    val mBanners: List<Banner>,
+    val mBanners: List<Banner> = emptyList(),
 
     @Json(name =  "finishComics")
-    val mFinishComicDatas: FinishComicDatas,
+    val mFinishComicDatas: FinishComicDatas? = null,
 
     @Json(name =  "hotComics")
-    val mHotComics: List<HotComic>,
+    val mHotComics: List<HotComic> = emptyList(),
 
     @Json(name =  "newComics")
-    val mNewComics: List<NewComic>,
+    val mNewComics: List<NewComic> = emptyList(),
 
     @Json(name =  "rankDayComics")
-    val mRankDayComics: ComicDatas<RankComics>,
+    val mRankDayComics: ComicDatas<RankComics>? = null,
 
     @Json(name =  "rankWeekComics")
-    val mRankWeekComics: ComicDatas<RankComics>,
+    val mRankWeekComics: ComicDatas<RankComics>? = null,
 
     @Json(name =  "rankMonthComics")
-    val mRankMonthComics: ComicDatas<RankComics>,
+    val mRankMonthComics: ComicDatas<RankComics>? = null,
 
     @Json(name =  "recComics")
-    val mRecComicsResult: ComicDatas<RecComicsResult>,
+    val mRecComicsResult: ComicDatas<RecComicsResult>? = null,
 
     @Json(name =  "topics")
-    val mTopics: ComicDatas<Topices>,
+    val mTopics: ComicDatas<Topices>? = null,
 )

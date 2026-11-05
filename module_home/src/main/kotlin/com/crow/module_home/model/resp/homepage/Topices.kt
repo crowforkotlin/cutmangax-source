@@ -22,29 +22,29 @@ import com.squareup.moshi.Json
 data class Topices(
 
     @Json(name =  "title")
-    val mTitle: String,
+    val mTitle: String = "",
 
     @Json(name =  "series")
-    val mSeries: SeriesResult?,
+    val mSeries: SeriesResult? = null,
 
     @Json(name =  "journal")
-    val mJournal: String,
+    val mJournal: String = "",
 
     @Json(name =  "cover")
-    val mImageUrl: String,
+    val mImageUrl: String = "",
 
     @Json(name =  "period")
-    val mPeriod: String,
+    val mPeriod: String = "",
 
     @Json(name =  "type")
-    val mType: Int,
+    val mType: Int = 0,
 
     @Json(name =  "brief")
-    val mBrief: String,
+    val mBrief: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "datetime_created")
-    val mDatetimeCreated: String?,
+    val mDatetimeCreated: String = "",
 )

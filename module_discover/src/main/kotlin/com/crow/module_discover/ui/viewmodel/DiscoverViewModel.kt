@@ -101,7 +101,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
                             region = mRegion,
                         ), intent
                     ) { value ->
-                        if (mTotals == 0) mTotals = value.mResults.mTotal
+                        if (mTotals == 0) mTotals = value.mResults.mTotal.orZero()
                         intent.copy(comicHomeResp = value.mResults)
                     }.mResults
                 }
@@ -137,3 +137,6 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         }
     }
 }
+
+/** Treats a missing Int as 0 so paging arithmetic keeps compiling. */
+internal fun Int?.orZero(): Int = this ?: 0

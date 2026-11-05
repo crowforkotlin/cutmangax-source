@@ -12,5 +12,5 @@ data class Content(
     var mChapterPagePos: Int = 0,
 
     @Json(name =  "url")
-    val mImageUrl: String,
+    val mImageUrl: String = "",
 )

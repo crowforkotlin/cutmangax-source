@@ -6,11 +6,11 @@ import com.squareup.moshi.Json
 data class Book(
 
     @Json(name =  "name")
-    val name: String,
+    val name: String = "",
 
     @Json(name =  "path_word")
-    val pathWord: String,
+    val pathWord: String = "",
 
     @Json(name =  "uuid")
-    val uuid: String
+    val uuid: String? = null
 )

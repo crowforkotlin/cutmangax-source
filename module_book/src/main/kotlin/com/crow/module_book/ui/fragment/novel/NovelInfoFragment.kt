@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -41,6 +42,12 @@ import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.comic_info.Status
+import com.crow.base.tools.extensions.startActivity
+import com.crow.base.tools.extensions.toDataNullable
+import com.crow.mangax.network.okhttp.ModelTreeCoercer
+import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.module_book.model.resp.NovelCatelogueResp
+import com.crow.module_book.ui.activity.NovelReaderActivity
 import com.crow.module_book.ui.adapter.novel.NovelChapterRvAdapter
 import com.crow.module_book.ui.fragment.BookInfoFragment
 import com.google.android.material.chip.Chip
@@ -66,6 +73,9 @@ class NovelInfoFragment : BookInfoFragment() {
      */
     private var mAdapter: NovelChapterRvAdapter? = null
 
+    /** Last catalogue received, kept for the chapter tap handler. */
+    private var mNovelCatelogue: NovelCatelogueResp? = null
+
     /**
      * 显示轻小说信息页面
      *
@@ -73,7 +83,7 @@ class NovelInfoFragment : BookInfoFragment() {
      */
     private fun showNovelInfoPage() {
         val novelInfoPage = mVm.mNovelInfoPage?.mNovel ?: return
-        mVm.findReadedBookChapterOnDB(novelInfoPage.mUuid, BookType.NOVEL)
+        mVm.findReadedBookChapterOnDB(novelInfoPage.mUuid.orEmpty(), BookType.NOVEL)
         val cover = getImageUrlByProxy(novelInfoPage.mCover)
         mProgressFactory = MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ -> mBinding.bookInfoProgressText.text = MangaXProgressFactory.formateProgress(percentage) }
         app.imageLoader.enqueue(
@@ -180,6 +190,29 @@ class NovelInfoFragment : BookInfoFragment() {
         if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mVm.input(BookIntent.GetNovelBrowserHistory(mPathword))
 
         if (mVm.mNovelInfoPage == null) mVm.input(BookIntent.GetNovelInfoPage(mPathword))
+
+        // The chapter reader needs each volume's id and text address, which only the
+        // catalogue carries. It is fetched up front so the first tap is instant.
+        loadVolumes()
+    }
+
+    /**
+     * Lists the novel's volumes, then loads the first one's chapters.
+     *
+     * `/volumes` answers volume metadata only (`id`, `name`, `count`); the chapters
+     * live under `/volume/{id}`. The framework only ever called `/volumes`, which is
+     * why the chapter list stayed empty.
+     */
+    private fun loadVolumes() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val volumes = runCatching { mVm.getVolumesOnce(mPathword).toDataNullable() }.getOrNull()
+            val tree = ModelTreeCoercer.complete(volumes?.mResults, NovelChapterResp::class.java)
+            val parsed = toTypeEntity<NovelChapterResp>(tree)
+                ?: toTypeEntity<NovelChapterResp>(volumes?.mResults)
+            val list = parsed?.mList.orEmpty()
+            if (list.isEmpty()) return@launch
+            mVm.input(BookIntent.GetNovelCatelogue(mPathword, list.first().id.orEmpty()))
+        }
     }
 
     /**
@@ -236,7 +269,29 @@ class NovelInfoFragment : BookInfoFragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mAdapter = NovelChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { toast("很抱歉暂未开发完成...") }
+        mAdapter = NovelChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { novelChapter ->
+            // Tapping a chapter used to show "很抱歉暂未开发完成...". A novel chapter
+            // has no page API: the whole volume is one text file and each chapter is a
+            // line range inside it, so the reader gets the volume id and the index.
+            // The catalogue is delivered through the intent, not stored on the view
+            // model, so the fragment keeps the last one it saw.
+            val volume = mNovelCatelogue?.volume
+            if (volume == null || volume.txtAddr.isNullOrBlank()) {
+                toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
+                return@NovelChapterRvAdapter
+            }
+            startActivity(
+                Intent(mContext, NovelReaderActivity::class.java).apply {
+                    putExtra(NovelReaderActivity.EXTRA_PATH_WORD, mPathword)
+                    putExtra(
+                        NovelReaderActivity.EXTRA_BOOK_NAME,
+                        mVm.mNovelInfoPage?.mNovel?.mName.orEmpty()
+                    )
+                    putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, volume.id.orEmpty())
+                    putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, novelChapter.index)
+                }
+            )
+        }
         super.onViewCreated(view, savedInstanceState)
     }
 
@@ -263,6 +318,10 @@ class NovelInfoFragment : BookInfoFragment() {
                 is BookIntent.GetNovelChapter -> doOnBookPageChapterIntent<NovelChapterResp>(intent)
                 is BookIntent.GetNovelInfoPage -> doOnBookPageIntent(intent) { showNovelInfoPage() }
                 is BookIntent.AddNovelToBookshelf -> { processAddNovelIntent(intent) }
+                is BookIntent.GetNovelCatelogue -> {
+                    // Kept for the chapter tap: it needs the volume id and its text file.
+                    mNovelCatelogue = intent.novelCatelogue
+                }
                 is BookIntent.GetNovelBrowserHistory -> {
                     intent.mViewState
                         .doOnSuccess() {

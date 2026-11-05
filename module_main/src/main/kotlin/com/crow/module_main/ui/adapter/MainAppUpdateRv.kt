@@ -37,10 +37,10 @@ class MainAppUpdateRv(private val mUrl: List<Url>, private val onClickUpdateNow:
                     val url = mUrl[vh.absoluteAdapterPosition]
                     val link = url.mLink
                     if (url.mOnline) {
-                        onClickUpdateNow(link)
+                        onClickUpdateNow(link.orEmpty())
                     } else {
                         val intent = Intent()
-                        intent.data = Uri.parse(link)
+                        intent.data = Uri.parse(link.orEmpty())
                         intent.action = Intent.ACTION_VIEW
                         parent.context.startActivity(intent)
                     }

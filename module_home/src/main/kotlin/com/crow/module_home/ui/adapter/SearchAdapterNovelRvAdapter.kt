@@ -44,10 +44,10 @@ class SearchAdapterNovelRvAdapter(
         }
 
         fun onBind(item: SearchNovelResult) {
-            mLifecycleScope.tryConvert(item.mName, binding.name::setText)
-            binding.author.text = item.mAuthor.joinToString { it.mName }
-            binding.hot.text = formatHotValue(item.mPopular)
-            loadCoverImage(item.mImageUrl)
+            mLifecycleScope.tryConvert(item.mName.orEmpty(), binding.name::setText)
+            binding.author.text = item.mAuthor.joinToString { it.mName.orEmpty() }
+            binding.hot.text = formatHotValue(item.mPopular ?: 0)
+            loadCoverImage(item.mImageUrl.orEmpty())
         }
     }
 

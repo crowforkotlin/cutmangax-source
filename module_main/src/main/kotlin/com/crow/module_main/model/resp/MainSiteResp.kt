@@ -14,5 +14,5 @@ import com.squareup.moshi.Json
 data class MainSiteResp(
 
     @Json(name =  "webList  ")
-    val mSiteList: List<Site?>?
+    val mSiteList: List<Site?> = emptyList()
 )

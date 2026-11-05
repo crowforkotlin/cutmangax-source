@@ -1,12 +1,12 @@
 package com.crow.module_bookshelf.model.bean
 
 data class MangaAdapterBean(
-    val mUuid: String,
-    val mPathword: String,
-    val mName: String,
-    val mCover: String,
-    val mDatetimeUpdated: String?,
-    val mLastBrowerName: String?,
-    val mLastChapterName: String,
-    val mIsComic: Boolean,
+    val mUuid: String? = null,
+    val mPathword: String? = null,
+    val mName: String? = null,
+    val mCover: String? = null,
+    val mDatetimeUpdated: String? = null,
+    val mLastBrowerName: String? = null,
+    val mLastChapterName: String? = null,
+    val mIsComic: Boolean? = false,
 )

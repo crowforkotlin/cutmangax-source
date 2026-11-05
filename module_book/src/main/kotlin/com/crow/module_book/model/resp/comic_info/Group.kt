@@ -6,11 +6,11 @@ import com.squareup.moshi.Json
 data class Group(
 
     @Json(name =  "count")
-    val mCount: Int,
+    val mCount: Int = 0,
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 )

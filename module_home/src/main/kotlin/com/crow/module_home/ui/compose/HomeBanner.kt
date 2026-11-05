@@ -210,7 +210,7 @@ fun BannerItem(
                 onLongClick = null,
             )
     ) {
-        val request = ImageRequest.Builder(LocalContext.current).data(if(banner == null) null else getImageUrlByProxy(banner.mImgUrl)).allowHardware(false).build()
+        val request = ImageRequest.Builder(LocalContext.current).data(if(banner == null) null else getImageUrlByProxy(banner.mImgUrl.orEmpty())).allowHardware(false).build()
         AsyncImage(
             model = request,
             contentDescription = null,

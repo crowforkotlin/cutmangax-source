@@ -349,7 +349,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                 sendFragmentResult(ReaderEvent.OPEN_DRAWER)
                 // 允许滑动
                 mBinding.root.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED)
-                lifecycleScope.tryConvert(mComicVm.mComicInfo.mSubTitle) {
+                lifecycleScope.tryConvert(mComicVm.mComicInfo.mSubTitle.orEmpty()) {
                     if (mBinding.commentTopbar.subtitle != it) {
                         mBinding.commentTopbar.subtitle = it
                         onClollectState(true)
@@ -366,7 +366,14 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      */
     override fun initData(savedInstanceState: Bundle?) {
         if (!intent.getBooleanExtra(ROTATE, false)) {
-            val info = toTypeEntity<ComicActivityInfo>(intent.getStringExtra(INFO)) ?: return finishActivity(getString(mangaR.string.mangax_loading_error))
+            // A malformed INFO payload used to reach Moshi unguarded, and the
+            // JsonEncodingException propagated out of onCreate and took the whole
+            // app to the crash screen. The activity is launched from several places
+            // (chapter row, read-now button, an external launcher), so a bad payload
+            // is treated as "cannot open the chapter" instead.
+            val info = runCatching {
+                toTypeEntity<ComicActivityInfo>(intent.getStringExtra(INFO))
+            }.getOrNull() ?: return finishActivity(getString(mangaR.string.mangax_loading_error))
             mComicVm.mComicInfo = info
             mComicVm.mChapterNextUuid = info.mChapterNextUuid
             mComicVm.mChapterPrevUuid = info.mChapterPrevUuid
@@ -412,7 +419,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
             mComicVm.uiState.collect { state ->
                 state?.let { uiState ->
                     if (mBinding.infobar.isGone) mBinding.infobar.animateFadeIn()
-                    val readerContent = uiState.mReaderContent
+                    val readerContent = uiState.mReaderContent ?: return@let
                     val currentPage = uiState.mCurrentPagePos
                     val _currentPage = if (currentPage == -1) 1 else currentPage
                     val totalPage = uiState.mTotalPages
@@ -429,9 +436,9 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                     val chapterName = readerContent.mChapterInfo.mChapterName
                     if (mChineseConvert) {
                         lifecycleScope.launch {
-                            if (mBinding.root.isOpen) { mBinding.commentTopbar.subtitle = MangaXChineseConverter.convert(chapterName) }
-                            mBinding.topAppbar.title = MangaXChineseConverter.convert(readerContent.mComicName)
-                            mBinding.topAppbar.subtitle =  MangaXChineseConverter.convert(chapterName)
+                            if (mBinding.root.isOpen) { mBinding.commentTopbar.subtitle = MangaXChineseConverter.convert(chapterName.orEmpty()) }
+                            mBinding.topAppbar.title = MangaXChineseConverter.convert(readerContent.mComicName.orEmpty())
+                            mBinding.topAppbar.subtitle =  MangaXChineseConverter.convert(chapterName.orEmpty())
                         }
                     } else {
                         mBinding.topAppbar.subtitle =  chapterName

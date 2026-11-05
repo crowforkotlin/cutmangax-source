@@ -65,8 +65,8 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
     private fun getHomePage(intent: HomeIntent.GetHomePage) {
         flowResult(intent, repository.getHomePage()) { value ->
             mBanners.value = value.mResults.mBanners.filter { banner: Banner -> banner.mType <= 2 }
-            mTopics.value = value.mResults.mTopics.mResult
-            mRecommend.value = value.mResults.mRecComicsResult.mResult
+            mTopics.value = value.mResults.mTopics?.mResult.orEmpty()
+            mRecommend.value = value.mResults.mRecComicsResult?.mResult.orEmpty()
             intent.copy(homePageData = value)
         }
     }
@@ -89,7 +89,7 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             ),
             pagingSourceFactory = {
                 ComicSearchDataSource { position, pagesize ->
-                    flowResult(repository.doSearchComic(intent.keyword, intent.type, position, pagesize), intent) { value -> intent.copy(searchComicResp = value.mResults) }.mResults
+                    flowResult(repository.doSearchComic(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value -> intent.copy(searchComicResp = value.mResults) }.mResults
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -104,7 +104,7 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             ),
             pagingSourceFactory = {
                 NovelSearchDataSource { position, pagesize ->
-                    flowResult(repository.doSearchNovel(intent.keyword, intent.type, position, pagesize), intent) { value -> intent.copy(searchNovelResp = value.mResults) }.mResults
+                    flowResult(repository.doSearchNovel(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value -> intent.copy(searchNovelResp = value.mResults) }.mResults
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)

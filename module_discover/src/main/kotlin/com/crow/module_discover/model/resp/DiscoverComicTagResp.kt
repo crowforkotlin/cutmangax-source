@@ -8,9 +8,9 @@ import com.squareup.moshi.Json
 
 data class DiscoverComicTagResp(
     @Json(name =  "ordering")
-    val ordering: List<Ordering>,
+    val ordering: List<Ordering> = emptyList(),
     @Json(name =  "theme")
-    val theme: List<Theme>,
+    val theme: List<Theme> = emptyList(),
     @Json(name =  "top")
-    val top: List<Top>
+    val top: List<Top> = emptyList()
 )

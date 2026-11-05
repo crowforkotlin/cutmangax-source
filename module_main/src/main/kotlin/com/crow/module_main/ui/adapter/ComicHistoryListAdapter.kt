@@ -55,14 +55,14 @@ PagingDataAdapter<ComicHistoryResult, ComicHistoryListAdapter.HistoryVHX>(DiffCa
                 mLifecycleScope.launch {
                     binding.name.text = MangaXChineseConverter.convert(comic.mName)
                     binding.readed.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_readed_chapter, item.mLastChapterName))
-                    binding.lastest.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_new_chapter, comic.mLastChapterName))
+                    binding.lastest.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_new_chapter, comic.mLastChapterName.orEmpty()))
                 }
             } else {
                 binding.name.text = comic.mName
-                binding.readed.text = context.getString(bookR.string.book_readed_chapter, fixEncodingIfNeeded(item.mLastChapterName))
-                binding.lastest.text = context.getString(bookR.string.book_new_chapter, comic.mLastChapterName)
+                binding.readed.text = context.getString(bookR.string.book_readed_chapter, fixEncodingIfNeeded(item.mLastChapterName.orEmpty()))
+                binding.lastest.text = context.getString(bookR.string.book_new_chapter, comic.mLastChapterName.orEmpty())
             }
-            binding.time.text = context.getString(bookR.string.book_update, comic.mDatetimeUpdated)
+            binding.time.text = context.getString(bookR.string.book_update, comic.mDatetimeUpdated.orEmpty())
             binding.author.text = context.getString(bookR.string.book_author, comic.mAuthor.joinToString { it.mName })
             binding.hot.text = context.getString(bookR.string.book_hot, formatHotValue(comic.mPopular))
 

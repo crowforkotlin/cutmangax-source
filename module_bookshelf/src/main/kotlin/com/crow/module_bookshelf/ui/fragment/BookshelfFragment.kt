@@ -24,6 +24,7 @@ import com.crow.base.tools.extensions.animateFadeOutGone
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.interval
 import com.crow.base.tools.extensions.onCollect
+import com.crow.base.tools.extensions.showSnackBar
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.base.ui.view.event.BaseEvent
@@ -408,6 +409,26 @@ open class BookshelfFragment : BaseMviFragment<BookshelfFragmentBinding>() {
     }
     private fun onLoadDataError(code: Int, msg: String?, itemCount: Int) {
 
+        // On a fresh install no account has been signed in, so the collect list comes
+        // back 401 and the bookshelf would otherwise sit on its loading animation with
+        // no explanation. This check runs before the generic error view so the reason
+        // is stated instead of a retry prompt.
+        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+            if (itemCount == 0) {
+                if (mBinding.comicList.isVisible) { mBinding.comicList.animateFadeOutGone() }
+                if (mBinding.novelList.isVisible) { mBinding.novelList.animateFadeOutGone() }
+                fragmentResumeScope {
+                    if (mComicAdapter?.itemCount == 0 && mNovelAdapter?.itemCount == 0) {
+                        if (mViewStub?.isGone() == true) {
+                            mViewStub?.loadLayout(visible = true, animation = true)
+                        }
+                    }
+                }
+            }
+            mBinding.root.showSnackBar(getString(R.string.bookshelf_identity_expired))
+            return
+        }
+
         // 适配器数据为0 则处理错误->隐藏视图
         if (itemCount == 0) {
             if (mBinding.comicList.isVisible) { mBinding.comicList.animateFadeOutGone() }
@@ -417,17 +438,21 @@ open class BookshelfFragment : BaseMviFragment<BookshelfFragmentBinding>() {
 
 //        "BOOKSHELF ERROR : $msg \t TOKEN : ${MangaXPreferencesConfig.mCopyToken}".log()
 
-         // 处理Token错误
-        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
-            fragmentResumeScope {
-                if (mComicAdapter?.itemCount == 0 && mNovelAdapter?.itemCount == 0) {
-                    if (mViewStub?.isGone() == true) {
-                        mViewStub?.loadLayout(visible = true, animation = true)
-                    }
+             // 处理Token错误
+        // The repository always sends an `authorization: Token` header, so the server
+        // answers "Invalid token header. No credentials provided." and clears the
+        // cookie. Reporting that text would be misleading: nobody tried to sign in.
+        // Both the signed-out refresh path and the bookshelf's own error path land
+        // here, and the snackbar is safe to show from either.
+        fragmentResumeScope {
+            if (mComicAdapter?.itemCount == 0 && mNovelAdapter?.itemCount == 0) {
+                if (mViewStub?.isGone() == true) {
+                    mViewStub?.loadLayout(visible = true, animation = true)
                 }
             }
-            return
+            mBinding.root.showSnackBar(getString(R.string.bookshelf_identity_expired))
         }
+        return
 
         // 处理Token错误校验
         mBinding.root.processTokenError(code, msg,

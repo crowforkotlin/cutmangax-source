@@ -6,8 +6,8 @@ import com.squareup.moshi.Json
 data class Restrict(
 
     @Json(name =  "display")
-    val display: String,
+    val display: String = "",
 
     @Json(name =  "value")
-    val value: Int
+    val value: Int? = 0
 )

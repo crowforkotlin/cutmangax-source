@@ -58,7 +58,7 @@ android {
 
             // 不集成 到单独一个APK，由于架构有4个，会增加APK体积
             isUniversalApk = true
-            include("x86", "x86_64", "armeabi-v7a", "arm64-v8a")
+            include("arm64-v8a")
         }
     }
 

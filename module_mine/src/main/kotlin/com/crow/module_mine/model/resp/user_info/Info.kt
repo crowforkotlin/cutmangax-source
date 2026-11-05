@@ -20,26 +20,26 @@ import com.squareup.moshi.Json
 data class Info(
 
     @Json(name =  "avatar")
-    val mIconUrl: String?,
+    val mIconUrl: String = "",
 
     @Json(name =  "avatar_rp")
-    val mIconUrlRP: String?,
+    val mIconUrlRP: String = "",
 
     @Json(name =  "gender")
-    val mGender: GenderX,
+    val mGender: GenderX? = null,
 
     @Json(name =  "invite_code")
-    val mInviteCode: Any?,
+    val mInviteCode: Any? = null,
 
     @Json(name =  "mobile")
-    val mMobile: Any?,
+    val mMobile: Any? = null,
 
     @Json(name =  "mobile_region")
-    val mMobileRegion: Any?,
+    val mMobileRegion: Any? = null,
 
     @Json(name =  "nickname")
-    val mNickname: String,
+    val mNickname: String = "",
 
     @Json(name =  "username")
-    val mUsername: String
+    val mUsername: String? = null
 )

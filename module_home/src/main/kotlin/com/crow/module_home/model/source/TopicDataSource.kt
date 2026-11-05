@@ -45,7 +45,7 @@ class TopicDataSource(inline val mPageResults: suspend (position: Int, pageSize:
             val result = mPageResults(position, params.loadSize) ?: return LoadResult.Page(data = mutableListOf(), null, null)
 
             // 下一个键 = 如果 当前位置 + 预加载页数 大于 总共的数量则返回空 否则 返回下一个起点
-            val nextKey = if (nextPos > result.mTotal) null else nextPos
+            val nextKey = if (nextPos > (result.mTotal ?: 0)) null else nextPos
 
             // 返回数据
             mutableListOf<TopicResult>().run {

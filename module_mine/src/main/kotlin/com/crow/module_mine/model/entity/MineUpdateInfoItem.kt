@@ -4,7 +4,7 @@ import androidx.annotation.DrawableRes
 
 data class MineUpdateInfoItem(
     @DrawableRes
-    val mDrawableId: Int,
+    val mDrawableId: Int = 0,
 
-    val mContent: String,
+    val mContent: String = "",
 )

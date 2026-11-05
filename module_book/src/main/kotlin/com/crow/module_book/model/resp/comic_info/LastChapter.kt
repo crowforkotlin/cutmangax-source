@@ -5,7 +5,7 @@ import com.squareup.moshi.Json
 
 data class LastChapter(
 
-    @Json(name =  "name") val mName: String,
+    @Json(name =  "name") val mName: String? = null,
 
-    @Json(name =  "uuid") val mUuid: String,
+    @Json(name =  "uuid") val mUuid: String? = null,
 )

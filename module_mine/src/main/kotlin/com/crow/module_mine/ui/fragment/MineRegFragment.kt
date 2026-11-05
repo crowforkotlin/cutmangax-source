@@ -142,8 +142,8 @@ class MineRegFragment : BaseMviFragment<MineFragmentRegBinding>() {
                                         navigateBack()
                                     }
                                 } else {
-                                    runCatching { intent.mineResultErrorResp!!.mDetail.removePrefix("Error: ") }
-                                        .onFailure { toast(intent.mineResultErrorResp!!.mDetail, false) }
+                                    runCatching { intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: ") }
+                                        .onFailure { toast(intent.mineResultErrorResp?.mDetail.orEmpty(), false) }
                                         .onSuccess { toast(it, false) }
                                     finishTransition()
                                 }
@@ -161,8 +161,8 @@ class MineRegFragment : BaseMviFragment<MineFragmentRegBinding>() {
                                 mMangaXVm.updateAccount(intent.mineResultOkResp)
                                 toast(getString(R.string.mine_login_ok))
                             } else if (intent.mineResultErrorResp != null) {
-                                runCatching { intent.mineResultErrorResp.mDetail.removePrefix("Error: ") }
-                                    .onFailure { toast(intent.mineResultErrorResp.mDetail, false) }
+                                runCatching { intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: ") }
+                                    .onFailure { toast(intent.mineResultErrorResp?.mDetail.orEmpty(), false) }
                                     .onSuccess { toast(it, false) }
                             }
                             navigateBack()

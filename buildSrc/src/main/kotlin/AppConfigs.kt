@@ -60,7 +60,7 @@ object AppConfigs {
     const val anime_resource_prefix = "anime"
 
     // 应用ID
-    const val application_id = "com.crow.pastemanga"
+    const val application_id = "com.crow.cutmangax"
 
     // 编译SDK版本 Android 13 T
     const val compile_sdk_version = 34

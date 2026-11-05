@@ -4,6 +4,9 @@ package com.crow.mangax.model
 
 object MangaXStrings {
 
+    /** Argument that asks the discover screen to open its novel side. */
+    const val NOVEL_SECTION = "novel_section"
+
     const val PATH_WORD = "pathword"
     const val NAME = "name"
     const val IMAGE_URL = "image_url"
@@ -16,28 +19,51 @@ object MangaXStrings {
 
     object URL {
 
+        // (Top-Level Domain，TLD). Reported by the dynamic-site endpoint at
+        // startup; the two measured-good hosts are also the fallbacks.
+        const val CopyManga01 = "api.copy202602.com"
+        const val CopyManga02 = "api.manga2026.xyz"
+
+        /**
+         * Hosts confirmed to answer /api/v3 with JSON.
+         *
+         * On 2026-11-04 the remote site list returned api.2025copy.com, which
+         * answers every /api/v3 path with an HTML page, so Moshi failed with
+         * "Use JsonReader.setLenient(true) to accept malformed JSON at path $"
+         * and the home page showed its error placeholder. Only hosts listed here
+         * are accepted from that remote list.
+         */
+        val CANDIDATE_COPY_HOSTS = listOf(CopyManga01, CopyManga02)
+
         fun setCopyMangaUrl(url: String) {
+            if (!isUsableCopySite(url)) return
             CopyManga = "https://$url"
             MangaXPreferencesConfig.saveCopyMangaSite(CopyManga)
         }
 
+        /** Accept-or-keep guard for the dynamic site override. */
+        fun isUsableCopySite(host: String): Boolean {
+            val clean = host.trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .trimEnd('/')
+                .substringBefore('/')
+            return clean.isNotEmpty() && CANDIDATE_COPY_HOSTS.any { it.equals(clean, ignoreCase = true) }
+        }
+
         const val WUYA_API_ROUTE = "https://api.badwuya.top"
         const val WUYA_API_IMAGE = "image.badwuya.top"
-
-        // (Top-Level Domain，TLD)
-        const val CopyManga01 = "api.copy2000.online"
-        const val CopyManga02 = "www.mangacopy.com"
 
         var CopyManga = "https://$CopyManga01"
         const val MangaFuna = "https://hi77-overseas.mangafuna.xyz/"
         const val Login = "/api/v3/login"
         const val Reg = "/api/v3/register"
 
-        const val ComicInfo = "/api/v3/comic2/{pathword}?platform=3"
-        const val ComicChapter = "/api/v3/comic/{pathword}/group/{group}/chapters?platform=3"
-        const val ComicPage = "/api/v3/comic/{pathword}/chapter2/{uuid}?platform=3"
-        const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query?platform=3"
-        const val ComicHistory = "/api/v3/member/browse/comics?platform=3"
+        const val ComicInfo = "/api/v3/comic2/{pathword}"
+        const val ComicChapter = "/api/v3/comic/{pathword}/group/{group}/chapters"
+        const val ComicPage = "/api/v3/comic/{pathword}/chapter2/{uuid}"
+        const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query"
+        const val ComicHistory = "/api/v3/member/browse/comics"
         const val ComicAddToBookshelf = "/api/v3/member/collect/comic"
         const val ComicSearch = "/api/v3/search/comic"
         const val ComicTopic = "/api/v3/topic/{$PATH_WORD}/contents"
@@ -51,8 +77,9 @@ object MangaXStrings {
         const val NovelInfo = "/api/v3/book/{pathword}"
         const val NovelChapter = "/api/v3/book/{pathword}/volumes"
         const val NovelBrowserHistory = "/api/v3/book/{pathword}/query"
-        const val NovelHistory = "/api/v3/member/browse/books?platform=3"
+        const val NovelHistory = "/api/v3/member/browse/books"
         const val NovelCatelogue = "/api/v3/book/{pathword}/volume/1847"
+    const val NovelCatelogue_BASE = "/api/v3/book/{pathword}/volume/"
         const val NovelAddToBookshelf = "/api/v3/member/collect/book"
         const val NovelSearch = "/api/v3/search/books"
 

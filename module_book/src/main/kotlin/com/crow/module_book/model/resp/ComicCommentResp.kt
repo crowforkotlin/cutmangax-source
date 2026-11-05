@@ -6,5 +6,5 @@ import com.squareup.moshi.Json
 
 data class ComicCommentResp(
     @Json(name = "detail")
-    val mDetail: String,
+    val mDetail: String? = null,
 )

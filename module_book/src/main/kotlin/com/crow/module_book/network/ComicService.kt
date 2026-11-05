@@ -88,9 +88,20 @@ interface ComicService {
     ): Flow<ResponseBody>
 
     // 获取小说目录
+    // The endpoint is `/api/v3/book/{pathword}/volume/{volumeId}`; the constant keeps
+    // the shape for callers that want a fixed volume, while this overload lets the
+    // caller pick one. `NovelChapter` (`/volumes`) only lists volume metadata — the
+    // chapter entries live under each volume, which is why chapters used to be empty.
     @GET(URL.NovelCatelogue)
     fun getNovelCatelogue(
         @Path(PATH_WORD) pathword: String,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<NovelCatelogueResp>>
+
+    @GET("${URL.NovelCatelogue_BASE}{volumeId}")
+    fun getNovelCatelogueByVolume(
+        @Path(PATH_WORD) pathword: String,
+        @Path("volumeId") volumeId: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<NovelCatelogueResp>>
 

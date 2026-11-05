@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ResourceName">
 	<item name="base_header" type="id"/>
 	<item name="base_child" type="id"/>
@@ -20,5 +20,9 @@
 	<item name="appMineLoginFragment" type="id"/>
 	<item name="appNovelInfoFragment" type="id"/>
 	<item name="appSearchFragment" type="id"/>
+	<item name="appComicDownloadFragment" type="id"/>
+	<item name="appDownloadManagerFragment" type="id"/>
+	<item name="appNovelDiscoverFragment" type="id"/>
+	<item name="novel_launcher_host" type="id"/>
 
 </resources>

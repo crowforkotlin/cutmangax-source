@@ -15,11 +15,11 @@ import com.squareup.moshi.Json
 data class Author(
 
     @Json(name =  "alias")
-    val mAlias: String?,
+    val mAlias: String = "",
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathword: String
+    val mPathword: String? = null
 )

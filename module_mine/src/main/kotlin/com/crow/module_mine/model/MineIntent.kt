@@ -19,15 +19,15 @@ import java.io.File
 open class MineIntent : BaseMviIntent() {
 
     data class Login(
-        var username: String,
-        var password: String,
+        var username: String = "",
+        var password: String = "",
         val mineResultOkResp: MangaXMineAccountEntity? = null,
         val mineResultErrorResp: MineResultErrorResp? = null,
     ) : MineIntent()
 
     data class Reg(
-        var username: String,
-        var password: String,
+        var username: String = "",
+        var password: String = "",
         val mineResultsResp: MineResultsResp? = null,
         val mineResultErrorResp: MineResultErrorResp? = null,
     ) : MineIntent()

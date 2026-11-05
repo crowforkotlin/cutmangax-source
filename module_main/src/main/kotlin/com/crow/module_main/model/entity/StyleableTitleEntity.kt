@@ -5,10 +5,10 @@ import androidx.annotation.StringRes
 
 data class StyleableTitleEntity(
     @StringRes
-    val mTitleRes: Int,
+    val mTitleRes: Int = 0,
 
     @DrawableRes
-    val mIconIdRes: Int? = null,
+    val mIconIdRes: Int = 0,
 
     val mValue: String = ""
 )

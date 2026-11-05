@@ -16,8 +16,8 @@ import com.squareup.moshi.Json
 data class MineUpdateInfoResp(
 
     @Json(name =  "genders")
-    val mGenders: List<Gender>,
+    val mGenders: List<Gender> = emptyList(),
 
     @Json(name =  "info")
-    val mInfo: Info
+    val mInfo: Info? = null
 )

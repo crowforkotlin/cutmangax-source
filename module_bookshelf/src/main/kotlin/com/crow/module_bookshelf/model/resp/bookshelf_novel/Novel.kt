@@ -7,38 +7,38 @@ import com.squareup.moshi.Json
 data class Novel(
 
     @Json(name =  "author")
-    val mAuthor: List<Author>,
+    val mAuthor: List<Author> = emptyList(),
 
     @Json(name =  "b_display")
-    val mBDisplay: Boolean,
+    val mBDisplay: Boolean = false,
 
     @Json(name =  "cover")
-    val mCover: String,
+    val mCover: String = "",
 
     @Json(name =  "datetime_updated")
-    val mDatetimeUpdated: String?,
+    val mDatetimeUpdated: String = "",
 
     @Json(name =  "last_chapter_id")
-    val mLastChapterId: String,
+    val mLastChapterId: String? = null,
 
     @Json(name =  "last_chapter_name")
-    val mLastChapterName: String,
+    val mLastChapterName: String = "",
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "popular")
-    val mPopular: Int,
+    val mPopular: Int = 0,
 
     @Json(name =  "status")
-    val mStatus: Int,
+    val mStatus: Int = 0,
 
     @Json(name =  "theme")
-    val mTheme: List<Any>,
+    val mTheme: List<Any> = emptyList(),
 
     @Json(name =  "uuid")
-    val mUuid: String
+    val mUuid: String? = null
 )

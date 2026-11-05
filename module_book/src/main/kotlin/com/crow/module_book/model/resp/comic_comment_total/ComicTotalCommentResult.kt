@@ -6,32 +6,32 @@ import com.squareup.moshi.Json
 data class ComicTotalCommentResult(
 
     @Json(name = "comment")
-    val mComment: String?,
+    val mComment: String = "",
 
     @Json(name = "count")
-    val mCount: Int?,
+    val mCount: Int = 0,
 
     @Json(name = "create_at")
-    val mCreateAt: String?,
+    val mCreateAt: String = "",
 
     @Json(name = "id")
-    val mId: Int?,
+    val mId: Int = 0,
 
     @Json(name = "parent_id")
-    val mParentId: Any?,
+    val mParentId: Any? = null,
 
     @Json(name = "parent_user_id")
-    val mParentUserId: Any?,
+    val mParentUserId: Any? = null,
 
     @Json(name = "parent_user_name")
-    val mParentUserName: Any?,
+    val mParentUserName: Any? = null,
 
     @Json(name = "user_avatar")
-    val mUserAvatar: String?,
+    val mUserAvatar: String = "",
 
     @Json(name = "user_id")
-    val mUserId: String?,
+    val mUserId: String = "",
 
     @Json(name = "user_name")
-    val mUserName: String?
+    val mUserName: String? = null
 )

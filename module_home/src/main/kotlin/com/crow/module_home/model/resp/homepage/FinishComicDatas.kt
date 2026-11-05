@@ -18,23 +18,23 @@ import com.squareup.moshi.Json
 
 data class FinishComicDatas(
     @Json(name =  "list")
-    val mResult: List<FinishComic>,
+    val mResult: List<FinishComic> = emptyList(),
 
     @Json(name =  "total")
-    val mTotal: Int,
+    val mTotal: Int = 0,
 
     @Json(name =  "limit")
-    val mLimit: Int,
+    val mLimit: Int = 0,
 
     @Json(name =  "offset")
-    val mOffset: Int,
+    val mOffset: Int = 0,
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "type")
-    val mType: String,
+    val mType: String = "",
 ) 

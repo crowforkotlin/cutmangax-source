@@ -32,6 +32,9 @@ class BookRepository(private val service: ComicService) {
 
     fun getNovelCatelogue(pathword: String) = service.getNovelCatelogue(pathword)
 
+    fun getNovelCatelogueByVolume(pathword: String, volumeId: String) =
+        service.getNovelCatelogueByVolume(pathword, volumeId)
+
     fun getNovelBrowserHistory(pathword: String) = service.getNovelBrowserHistory(pathword)
 
     fun addComicToBookshelf(comicId: String, isCollect: Int) = service.addComicToBookshelf(comicId, isCollect)

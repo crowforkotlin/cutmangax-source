@@ -35,19 +35,19 @@ object StripPageLoader {
             val pageSize = page.size
             if (pages.isEmpty()) {
                 if(prev == null) {
-                    pages.add(ReaderLoading(key, loadingStartPos, noLastChapter, null, next, current))
+                    pages.add(ReaderLoading(key, loadingStartPos, noLastChapter, "", next.orEmpty(), current.orEmpty()))
                 } else {
-                    pages.add(ReaderLoading(key, loadingStartPos, loading, prev, next, current))
+                    pages.add(ReaderLoading(key, loadingStartPos, loading, prev.orEmpty(), next.orEmpty(), current.orEmpty()))
                 }
             }
-            pages.add(ReaderLoading(key, loadingStartPos, nextChapter, prev, next, current))
+            pages.add(ReaderLoading(key, loadingStartPos, nextChapter, prev.orEmpty(), next.orEmpty(), current.orEmpty()))
             pages.addAll(page)
-            pages.add(ReaderLoading(key, pageSize, lastChapter, prev, next, current))
+            pages.add(ReaderLoading(key, pageSize, lastChapter, prev.orEmpty(), next.orEmpty(), current.orEmpty()))
             if (entriesLastIndex == 0 || entriesLastIndex == index) {
                 if (next == null) {
-                    pages.add(ReaderLoading(key, pageSize, noNextChapter, prev, null, current))
+                    pages.add(ReaderLoading(key, pageSize, noNextChapter, prev.orEmpty(), "", current.orEmpty()))
                 } else {
-                    pages.add(ReaderLoading(key, pageSize, loading, prev, next, current))
+                    pages.add(ReaderLoading(key, pageSize, loading, prev.orEmpty(), next.orEmpty(), current.orEmpty()))
                 }
             }
         }
@@ -60,13 +60,13 @@ object StripPageLoader {
             val last = pages.last()
             if (last is ReaderLoading) {
                 pages.removeLast()
-                pages.add(last.copy(mMessage = null, mLoadNext = true, mStateComplete = !last.mStateComplete))
+                pages.add(last.copy(mMessage = "", mLoadNext = true, mStateComplete = !last.mStateComplete))
             }
         } else {
             val first = pages.first()
             if (first is ReaderLoading) {
                 pages.removeFirst()
-                pages.add(0, first.copy(mMessage = null, mLoadNext = false, mStateComplete = !first.mStateComplete))
+                pages.add(0, first.copy(mMessage = "", mLoadNext = false, mStateComplete = !first.mStateComplete))
             }
         }
         return pages

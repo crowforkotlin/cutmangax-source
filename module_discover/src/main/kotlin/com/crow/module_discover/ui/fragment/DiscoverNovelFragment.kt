@@ -1,5 +1,6 @@
 package com.crow.module_discover.ui.fragment
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import androidx.core.os.bundleOf
@@ -38,7 +39,13 @@ import com.crow.mangax.R as mangaR
  **************************/
 class DiscoverNovelFragment : BaseMviFragment<DiscoverFragmentNovelBinding>() {
 
-    companion object { fun newInstance() = DiscoverNovelFragment() }
+    companion object {
+
+        /** Fully-qualified name of the novel detail screen. */
+        private const val NOVEL_ACTIVITY = "com.crow.module_book.ui.activity.NovelActivity"
+
+        fun newInstance() = DiscoverNovelFragment()
+    }
 
     // 共享 发现VM
     private val mDiscoverVM by viewModel<DiscoverViewModel>()
@@ -46,13 +53,21 @@ class DiscoverNovelFragment : BaseMviFragment<DiscoverFragmentNovelBinding>() {
     // 轻小说适配器
     private lateinit var mDiscoverNovelAdapter: DiscoverNovelAdapterAdapter
 
-    private fun navigateBookNovelInfo(pathword: String) {
-        val bundle = Bundle()
-        bundle.putSerializable(MangaXStrings.PATH_WORD, pathword)
-        requireActivity().navigate(
-            resId = mangaR.id.appNovelInfoFragment,
-            args = bundleOf(MangaXStrings.PATH_WORD to pathword),
-            navOptions = buildDefaultNavOption()
+    private fun navigateBookNovelInfo(pathword: String, name: String) {
+        // The detail is opened as its own screen. Navigating to it through the graph
+        // returned without changing anything: the caller lives in the nested fragment
+        // graph while the destination belongs to the activity graph.
+        // Launched by class name: this module does not depend on module_book, and the
+        // detail screen belongs to it.
+        startActivity(
+            Intent().apply {
+                setClassName(requireContext(), NOVEL_ACTIVITY)
+                putExtra(MangaXStrings.PATH_WORD, pathword)
+                // `BookInfoFragment.mName` calls navigateBack() when the title argument
+                // is missing, and that needs a NavController — which a standalone
+                // screen does not have. Passing the title keeps that path unused.
+                putExtra(MangaXStrings.NAME, name)
+            }
         )
     }
 
@@ -69,13 +84,13 @@ class DiscoverNovelFragment : BaseMviFragment<DiscoverFragmentNovelBinding>() {
     override fun initListener() {
 
         // 刷新 发送获取轻小说主页意图
-        mBinding.discoverNovelRefresh.setOnRefreshListener { mDiscoverNovelAdapter.refresh() }
+        mBinding.discoverNovelRefresh.setOnRefreshListener {
+            if (::mDiscoverNovelAdapter.isInitialized) mDiscoverNovelAdapter.refresh()
+        }
 
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-
-        return
 
         // 设置 内边距属性 实现沉浸式效果
         immersionPadding(mBinding.discoverNovelAppbar.root, paddingNaviateBar = false)
@@ -84,7 +99,7 @@ class DiscoverNovelFragment : BaseMviFragment<DiscoverFragmentNovelBinding>() {
         mBinding.discoverNovelAppbar.discoverAppbarToolbar.title = getString(R.string.discover_novel)
 
         // 初始化适配器
-        mDiscoverNovelAdapter = DiscoverNovelAdapterAdapter { navigateBookNovelInfo(it.mPathWord) }
+        mDiscoverNovelAdapter = DiscoverNovelAdapterAdapter { navigateBookNovelInfo(it.mPathWord.orEmpty(), it.mName.orEmpty()) }
 
         // 设置Rv适配器 添加页脚 回调则重试
         mBinding.discoverNovelRv.adapter = mDiscoverNovelAdapter.withLoadStateFooter(
@@ -146,6 +161,13 @@ class DiscoverNovelFragment : BaseMviFragment<DiscoverFragmentNovelBinding>() {
         }
 
         // 收集状态 通知适配器
-        repeatOnLifecycle { mDiscoverVM.mDiscoverNovelHomeFlowPager?.collect { mDiscoverNovelAdapter.submitData(it) } }
+        repeatOnLifecycle {
+            mDiscoverVM.mDiscoverNovelHomeFlowPager?.collect {
+                // A pager created on an earlier visit still emits before this view has
+                // built its adapter, so the collect waits for the view instead of
+                // touching a lateinit that is not ready yet.
+                if (::mDiscoverNovelAdapter.isInitialized) mDiscoverNovelAdapter.submitData(it)
+            }
+        }
     }
 }

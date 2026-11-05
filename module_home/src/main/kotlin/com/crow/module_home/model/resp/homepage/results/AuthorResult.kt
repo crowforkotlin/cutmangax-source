@@ -5,8 +5,8 @@ import com.squareup.moshi.Json
 
 data class AuthorResult (
     @Json(name =  "name")
-    val name: String,
+    val name: String = "",
 
     @Json(name =  "path_word")
-    val pathWord: String
+    val pathWord: String? = null
 )

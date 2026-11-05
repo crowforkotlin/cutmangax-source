@@ -6,20 +6,20 @@ import com.squareup.moshi.Json
 data class Theme(
 
     @Json(name =  "color_h5")
-    val mColorH5: Any?,
+    val mColorH5: Any? = null,
 
     @Json(name =  "count")
-    val mCount: Int,
+    val mCount: Int = 0,
 
     @Json(name =  "initials")
-    val mInitials: Int,
+    val mInitials: Int = 0,
 
     @Json(name =  "logo")
-    val mLogo: Any?,
+    val mLogo: Any? = null,
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String
+    val mPathWord: String? = null
 )

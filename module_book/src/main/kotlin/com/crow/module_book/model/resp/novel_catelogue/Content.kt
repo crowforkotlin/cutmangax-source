@@ -5,13 +5,13 @@ import com.squareup.moshi.Json
 
 data class Content(
     @Json(name =  "content")
-    val content: String?,
+    val content: String = "",
     @Json(name =  "content_type")
-    val contentType: Int,
+    val contentType: Int = 0,
     @Json(name =  "end_lines")
-    val endLines: Int,
+    val endLines: Int = 0,
     @Json(name =  "name")
-    val name: String,
+    val name: String = "",
     @Json(name =  "start_lines")
-    val startLines: Int
+    val startLines: Int? = 0
 )

@@ -8,20 +8,20 @@ import com.squareup.moshi.Json
 data class BookshelfComicResults(
 
     @Json(name =  "b_folder")
-    val mBFolder: Boolean,
+    val mBFolder: Boolean = false,
 
     @Json(name =  "comic")
-    val mComic: Comic,
+    val mComic: Comic? = null,
 
     @Json(name =  "folder_id")
-    val mFolderId: Any?,
+    val mFolderId: Any? = null,
 
     @Json(name =  "last_browse")
-    val mLastBrowse: LastBrowse?,
+    val mLastBrowse: LastBrowse? = null,
 
     @Json(name =  "name")
-    val mName: Any?,
+    val mName: Any? = null,
 
     @Json(name =  "uuid")
-    val mUuid: Int
+    val mUuid: Int? = 0
 )

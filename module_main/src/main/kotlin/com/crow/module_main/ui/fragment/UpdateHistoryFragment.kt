@@ -112,7 +112,7 @@ class UpdateHistoryFragment : BaseMviFragment<MainFragmentUpdateHistoryBinding>(
                             if (mBinding.updateTipsError.isVisible) mBinding.updateTipsError.animateFadeOutGone()
                             viewLifecycleOwner.lifecycleScope.launch {
                                 mBinding.updateRv.adapter = UpdateHistoryAdapter()
-                                (mBinding.updateRv.adapter as UpdateHistoryAdapter).notifyInstet(intent.resp.mUpdates, BASE_ANIM_100L)
+                                (mBinding.updateRv.adapter as UpdateHistoryAdapter).notifyInstet(intent.resp.mUpdates.toMutableList(), BASE_ANIM_100L)
                             }
                         }
                 }

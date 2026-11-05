@@ -43,16 +43,18 @@ class BookshelfComicDataSource(val onPage: suspend (position: Int, pageSize: Int
 
             // 获取书架漫画结果集
             val result = onPage(position, params.loadSize) ?: return LoadResult.Page(data = mutableListOf(), null, null)
-            val beans = result.mList.map { item ->
-                val comic = item.mComic
+            // mComic is optional in the payload, so entries without one are skipped
+            // instead of failing the whole page.
+            val beans = result.mList.mapNotNull { item ->
+                val comic = item.mComic ?: return@mapNotNull null
                 MangaAdapterBean(
-                    mUuid = comic.mUuid,
-                    mName = comic.mName,
+                    mUuid = comic.mUuid.orEmpty(),
+                    mName = comic.mName.orEmpty(),
                     mCover = comic.mCover,
                     mDatetimeUpdated = comic.mDatetimeUpdated,
-                    mLastBrowerName = item.mLastBrowse?.mLastBrowseName,
-                    mLastChapterName = comic.mLastChapterName,
-                    mPathword = comic.mPathWord,
+                    mLastBrowerName = item.mLastBrowse?.mLastBrowseName.orEmpty(),
+                    mLastChapterName = comic.mLastChapterName.orEmpty(),
+                    mPathword = comic.mPathWord.orEmpty(),
                     mIsComic = true
                 )
             }

@@ -43,22 +43,24 @@ class BookshelfNovelDataSource(val onPage: suspend (position: Int, pageSize: Int
             // 获取轻小说书架集
             val result = (onPage(position, params.loadSize) ?: return LoadResult.Page(mutableListOf(), null, null))
 
-            val beans = result.mList.map { item ->
-                val novel = item.mNovel
+            // mNovel is optional in the payload, so entries without one are skipped
+            // instead of failing the whole page.
+            val beans = result.mList.mapNotNull { item ->
+                val novel = item.mNovel ?: return@mapNotNull null
                 MangaAdapterBean(
-                    mUuid = novel.mUuid,
-                    mName = novel.mName,
+                    mUuid = novel.mUuid.orEmpty(),
+                    mName = novel.mName.orEmpty(),
                     mCover = novel.mCover,
                     mDatetimeUpdated = novel.mDatetimeUpdated,
-                    mLastBrowerName = item.mLastBrowse?.mLastBrowseName,
-                    mLastChapterName = novel.mLastChapterName,
-                    mPathword = novel.mPathWord,
+                    mLastBrowerName = item.mLastBrowse?.mLastBrowseName.orEmpty(),
+                    mLastChapterName = novel.mLastChapterName.orEmpty(),
+                    mPathword = novel.mPathWord.orEmpty(),
                     mIsComic =  false
                 )
             }
 
             // 下一个键 = 如果 当前位置 + 预加载页数 大于 总共的数量则返回空 否则 返回下一个起点
-            val nextKey = if (nextPos > result.mTotal) null else nextPos
+            val nextKey = if (nextPos > (result.mTotal ?: 0)) null else nextPos
 
             // 返回数据
             if (beans.isEmpty()) {
@@ -73,3 +75,4 @@ class BookshelfNovelDataSource(val onPage: suspend (position: Int, pageSize: Int
         }
     }
 }
+

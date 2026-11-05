@@ -58,8 +58,8 @@ class BookshelfRvAdapter(
             } else {
                 binding.imageNew.isGone = true
             }
-            loadCoverImage(item.mCover)
-            mLifecycleScope.launch { binding.name.text = if (mChineseConvert) MangaXChineseConverter.convert(item.mName) else item.mName }
+            loadCoverImage(item.mCover.orEmpty())
+            mLifecycleScope.launch { binding.name.text = if (mChineseConvert) MangaXChineseConverter.convert(item.mName.orEmpty()) else item.mName.orEmpty() }
             binding.time.text = item.mDatetimeUpdated
         }
     }

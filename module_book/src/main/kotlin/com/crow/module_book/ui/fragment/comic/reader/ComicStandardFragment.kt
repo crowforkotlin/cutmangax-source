@@ -297,11 +297,11 @@ class ComicStandardFragment : ComicReaderFragment<BookFragmentComicBinding>() {
                                 val chapter = resp.mChapter
                                 FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).post(
                                     MangaXChapterEntity(
-                                        mBookName = comic.mName,
-                                        mBookUuid = comic.mUuid,
+                                        mBookName = comic.mName.orEmpty(),
+                                        mBookUuid = comic.mUuid.orEmpty(),
                                         mChapterType = BookType.COMIC,
-                                        mChapterName = chapter.mName,
-                                        mChapterCurrentUuid = chapter.mUuid,
+                                        mChapterName = chapter.mName.orEmpty(),
+                                        mChapterCurrentUuid = chapter.mUuid.orEmpty(),
                                         mChapterNextUuid = chapter.mNext,
                                         mChapterPrevUuid = chapter.mPrev
                                     )

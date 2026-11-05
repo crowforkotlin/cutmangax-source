@@ -49,12 +49,12 @@ class DiscoverComicAdapter(
         }
 
         fun onBind(item: DiscoverComicHomeResult) {
-            loadCoverImage(item.mImageUrl)
+            loadCoverImage(item.mImageUrl.orEmpty())
             mConvertJob?.cancel()
-            mConvertJob = mLifecycleScope.tryConvert(item.mName, binding.name::setText)
-            binding.author.text = item.mAuthor.joinToString { it.mName }
+            mConvertJob = mLifecycleScope.tryConvert(item.mName.orEmpty(), binding.name::setText)
+            binding.author.text = item.mAuthor.joinToString { it.mName.orEmpty() }
             binding.hot.text = formatHotValue(item.mPopular)
-            binding.time.text = item.mDatetimeUpdated
+            binding.time.text = item.mDatetimeUpdated.orEmpty()
         }
     }
 

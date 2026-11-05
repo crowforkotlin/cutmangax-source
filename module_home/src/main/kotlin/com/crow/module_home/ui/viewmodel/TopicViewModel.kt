@@ -61,14 +61,14 @@ class TopicViewModel(private val repository: HomeRepository) : BaseMviViewModel<
             ),
             pagingSourceFactory = {
                 TopicDataSource { position, pagesize ->
-                    flowResult(repository.getTopic(intent.pathword,  position, pagesize), intent) { value -> intent.copy(topicResp = value.mResults) }.mResults
+                    flowResult(repository.getTopic(intent.pathword.orEmpty(),  position, pagesize), intent) { value -> intent.copy(topicResp = value.mResults) }.mResults
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     private fun onTopicInfo(intent: TopicIntent.GetTopicInfo) {
-        flowResult(intent, repository.getTopicInfo(intent.pathword)) { value ->
+        flowResult(intent, repository.getTopicInfo(intent.pathword.orEmpty())) { value ->
             intent.copy(result = value.mResults)
         }
     }

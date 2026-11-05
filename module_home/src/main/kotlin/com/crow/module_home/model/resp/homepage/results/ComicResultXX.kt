@@ -18,23 +18,23 @@ import com.squareup.moshi.Json
 
 data class ComicResultXX(
     @Json(name =  "name")
-    var mName: String,
+    var mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "author")
-    val mAuthorResult: List<AuthorResult>,
+    val mAuthorResult: List<AuthorResult> = emptyList(),
 
     @Json(name =  "img_type")
-    val mImageType: Int,
+    val mImageType: Int? = null,
 
     @Json(name =  "theme")
-    val mTheme: List<ThemeResult>,
+    val mTheme: List<ThemeResult> = emptyList(),
 
     @Json(name =  "cover")
-    val mImageUrl: String,
+    val mImageUrl: String = "",
 
     @Json(name =  "popular")
-    val mPopular: Int,
+    val mPopular: Int = 0,
 )

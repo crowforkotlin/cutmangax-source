@@ -20,29 +20,31 @@ import com.squareup.moshi.Json
 data class ComicResultX(
 
     @Json(name =  "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name =  "author")
-    val mAuthorResult: List<AuthorResult>,
+    val mAuthorResult: List<AuthorResult> = emptyList(),
 
+    // Server no longer sends img_type; keep the property optional so the
+    // whole home payload does not fail to parse.
     @Json(name =  "img_type")
-    val mImageType: Int,
+    val mImageType: Int? = null,
 
     @Json(name =  "theme")
-    val mTheme: List<ThemeResult>,
+    val mTheme: List<ThemeResult> = emptyList(),
 
     @Json(name =  "cover")
-    val mImageUrl: String,
+    val mImageUrl: String = "",
 
     @Json(name =  "popular")
-    val mPopular: Int,
+    val mPopular: Int = 0,
 
     @Json(name =  "datetime_updated")
-    val mDatetimeUpdated: String?,
+    val mDatetimeUpdated: String = "",
 
     @Json(name =  "last_chapter_name")
-    val mLastChapterName: String,
+    val mLastChapterName: String = "",
 )

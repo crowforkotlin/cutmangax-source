@@ -18,7 +18,7 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
 
     data class GetComicTag(
         val showDialog: Boolean = false,
-        val type: Int? = null,
+        val type: Int = 0,
         val comicTagResp: DiscoverComicTagResp? = null
     ) : DiscoverIntent()
 

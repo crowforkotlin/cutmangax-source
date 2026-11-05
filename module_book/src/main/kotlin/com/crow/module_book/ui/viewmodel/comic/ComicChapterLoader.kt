@@ -46,17 +46,17 @@ class ComicChapterLoader {
             val pages = createChapterPages()
             val info = ReaderInfo(
                 mChapterIndex = mChapter.mIndex,
-                mChapterUuid = mChapter.mUuid,
-                mChapterName = mChapter.mName,
+                mChapterUuid = mChapter.mUuid.orEmpty(),
+                mChapterName = mChapter.mName.orEmpty(),
                 mChapterCount = mChapter.mCount,
-                mChapterUpdate = mChapter.mDatetimeCreated,
+                mChapterUpdate = mChapter.mDatetimeCreated.orEmpty(),
                 mPrevUUID = mChapter.mPrev,
                 mNextUUID = mChapter.mNext
             )
             val reader = ReaderContent(
-                mComicName = mComic.mName,
-                mComicUuid = mComic.mUuid,
-                mComicPathword = mComic.mPathWord,
+                mComicName = mComic.mName.orEmpty(),
+                mComicUuid = mComic.mUuid.orEmpty(),
+                mComicPathword = mComic.mPathWord.orEmpty(),
                 mPages = pages,
                 mChapterInfo = info
             )

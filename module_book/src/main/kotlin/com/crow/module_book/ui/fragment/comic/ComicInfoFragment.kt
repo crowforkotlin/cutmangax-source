@@ -48,6 +48,7 @@ import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.comic_info.Status
 import com.crow.module_book.ui.activity.ComicActivity
+import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.ui.adapter.comic.ComicChapterRvAdapter
 import com.crow.module_book.ui.fragment.BookInfoFragment
 import com.google.android.material.chip.Chip
@@ -87,7 +88,7 @@ class ComicInfoFragment : BookInfoFragment() {
         addBookMoreSelector(comicInfoPage.mGroups)
 
         // 在DB中查找已读章节
-        mVm.findReadedBookChapterOnDB(comic.mUuid, BookType.COMIC)
+        mVm.findReadedBookChapterOnDB(comic.mUuid.orEmpty(), BookType.COMIC)
 
         val cover = getImageUrlByProxy(comic.mCover)
 
@@ -194,6 +195,9 @@ class ComicInfoFragment : BookInfoFragment() {
      * 2023-06-15 23:01:51 周四 下午
      */
     override fun <T> showChapterPage(chapterResp: T?, invalidResp: String?, isChangeGroup: Boolean?) {
+        trace("showChapterPage resp=${chapterResp?.let { it::class.java.simpleName }} " +
+            "invalid=${invalidResp?.take(40)} adapter=${mAdapter != null} " +
+            "adapterCount=${mAdapter?.itemCount}")
         if (chapterResp == null) {
             processChapterFailureResult(invalidResp)
             return
@@ -256,7 +260,7 @@ class ComicInfoFragment : BookInfoFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         mAdapter = ComicChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { comic  ->
-            startComicActivity(comic.name, comic.comicPathWord, comic.comicId, comic.uuid, comic.prev, comic.next)
+            startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
         }
         super.onViewCreated(view, savedInstanceState)
     }
@@ -340,9 +344,9 @@ class ComicInfoFragment : BookInfoFragment() {
                 val comic = mAdapter!!.snapshot().get(0)
                 val brwoser = mVm.mComicBrowser
                 if (brwoser == null) {
-                    startComicActivity(comic.name, comic.comicPathWord, comic.comicId , comic.uuid, comic.prev, comic.next)
+                    startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
                 } else {
-                    startComicActivity(brwoser.chapterName, brwoser.pathWord, brwoser.comicId , brwoser.chapterId, null, null)
+                    startComicActivity(brwoser.chapterName.orEmpty(), brwoser.pathWord.orEmpty(), brwoser.comicId.orEmpty(), brwoser.chapterId.orEmpty(), null, null)
                 }
             } else {
                 val pathword = mVm.mComicInfoPage?.mComic?.mPathWord ?: return@setClickListener
@@ -351,20 +355,26 @@ class ComicInfoFragment : BookInfoFragment() {
         }
 
         mBinding.bookInfoDownload.setClickListener {
-            toast(getString(com.crow.mangax.R.string.mangax_in_development))
-            /*val list = mAdapter?.currentList
+            // The download screen fetches and stores pages itself, so it only needs the
+            // comic's identity plus the group list from the detail payload. Passing the
+            // id as well keeps the stored folder per comic rather than per chapter.
             val groups = mVm.mComicInfoPage?.mGroups
-            if (list.isNullOrEmpty() || groups == null) {
-                toast("请先获取数据！")
-                return@doOnClickInterval
+            val comic = mVm.mComicInfoPage?.mComic
+            if (groups.isNullOrEmpty() || comic == null) {
+                toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
+                return@setClickListener
             }
             navigate(
-                mangaXFragments = MangaXFragments.DownloadComic,
-                bundle = bundleOf(
-                    MangaXStrings.VALUE to toJson(Download(groups, mBinding.chapterTabLayout.tabCount)).also { it.info() }
+                resId = mangaR.id.appComicDownloadFragment,
+                args = bundleOf(
+                    MangaXStrings.VALUE to toJson(
+                        Download(groups, mBinding.chapterTabLayout.tabCount)
+                    ),
+                    "book_uuid" to comic.mUuid.orEmpty(),
+                    "book_name" to comic.mName.orEmpty(),
+                    "path_word" to comic.mPathWord.orEmpty()
                 )
-            )*/
-
+            )
         }
     }
 
@@ -376,8 +386,8 @@ class ComicInfoFragment : BookInfoFragment() {
                 mPathword = pathword,
                 mComicUuid = comicUuid,
                 mChapterCurrentUuid = uuid,
-                mChapterNextUuid = next,
-                mChapterPrevUuid = prev
+                mChapterNextUuid = next.orEmpty(),
+                mChapterPrevUuid = prev.orEmpty()
             )))
         }
         if (Build.VERSION.SDK_INT >= 34) {
@@ -409,4 +419,9 @@ class ComicInfoFragment : BookInfoFragment() {
         super.onStop()
         mBaseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED)
     }
+}
+
+/** Debug-only trace; the tag is what the device harness filters on. */
+private fun trace(message: String) {
+    if (com.crow.mangax.BuildConfig.DEBUG) android.util.Log.d("CutmangaxChapter", message)
 }

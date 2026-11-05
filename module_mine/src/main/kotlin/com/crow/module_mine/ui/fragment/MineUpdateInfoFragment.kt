@@ -121,9 +121,9 @@ class MineUpdateInfoFragment : BaseMviFragment<MineFragmentInfoBinding>() {
                             toast(getString(mangaR.string.mangax_unknow_error))
                         } else {
                             val info = response.mInfo
-                            mBinding.account.text = getString(R.string.mine_username, info.mUsername)
-                            mBinding.nickname.text = getString(R.string.mine_nickname, info.mNickname)
-                            mBinding.gender.text = getString(R.string.mine_gender, info.mGender.mDisplay)
+                            mBinding.account.text = getString(R.string.mine_username, info?.mUsername.orEmpty())
+                            mBinding.nickname.text = getString(R.string.mine_nickname, info?.mNickname.orEmpty())
+                            mBinding.gender.text = getString(R.string.mine_gender, info?.mGender?.mDisplay.orEmpty())
                         }
                     }
             }

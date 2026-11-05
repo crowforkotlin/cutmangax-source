@@ -308,3 +308,8 @@
 # kept. Suspend functions are wrapped in continuations where the type argument
 # is used.
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+# ------------------------------------------------------------------
+# Copy-manga request signing, added with the cutmangax rebuild.
+# The signer is plain Kotlin crypto and must survive R8 unchanged.
+-keep class com.crow.mangax.tools.digest.CopyMangaSigner { *; }
+-keepclassmembers class com.crow.mangax.tools.digest.CopyMangaSigner { *; }

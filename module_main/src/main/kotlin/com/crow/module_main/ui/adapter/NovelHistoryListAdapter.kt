@@ -53,16 +53,16 @@ class NovelHistoryListAdapter(
 
             if (MangaXPreferencesConfig.mChineseConvert) {
                 mLifecycleScope.launch {
-                    binding.name.text = MangaXChineseConverter.convert(novel.mName)
-                    binding.readed.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_readed_chapter, fixEncodingIfNeeded(item.mLastChapterName)))
-                    binding.lastest.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_new_chapter, novel.mLastChapterName))
+                    binding.name.text = MangaXChineseConverter.convert(novel.mName.orEmpty())
+                    binding.readed.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_readed_chapter, fixEncodingIfNeeded(item.mLastChapterName.orEmpty())))
+                    binding.lastest.text = MangaXChineseConverter.convert(context.getString(bookR.string.book_new_chapter, novel.mLastChapterName.orEmpty()))
                 }
             } else {
                 binding.name.text = novel.mName
-                binding.readed.text = context.getString(bookR.string.book_readed_chapter, fixEncodingIfNeeded(item.mLastChapterName))
-                binding.lastest.text = context.getString(bookR.string.book_new_chapter, novel.mLastChapterName)
+                binding.readed.text = context.getString(bookR.string.book_readed_chapter, fixEncodingIfNeeded(item.mLastChapterName.orEmpty()))
+                binding.lastest.text = context.getString(bookR.string.book_new_chapter, novel.mLastChapterName.orEmpty())
             }
-            binding.time.text = context.getString(bookR.string.book_update, novel.mDatetimeUpdated)
+            binding.time.text = context.getString(bookR.string.book_update, novel.mDatetimeUpdated.orEmpty())
             binding.author.text = context.getString(bookR.string.book_author, novel.mAuthor.joinToString { it.mName })
             binding.hot.text = context.getString(bookR.string.book_hot, formatHotValue(novel.mPopular))
 

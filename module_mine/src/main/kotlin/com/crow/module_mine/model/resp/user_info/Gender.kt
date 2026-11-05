@@ -6,8 +6,8 @@ import com.squareup.moshi.Json
 data class Gender(
 
     @Json(name =  "key")
-    val mKey: Int,
+    val mKey: Int = 0,
 
     @Json(name =  "value")
-    val mValue: String
+    val mValue: String? = null
 )

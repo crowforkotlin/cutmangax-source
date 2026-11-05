@@ -20,23 +20,23 @@ import com.squareup.moshi.Json
 data class RankComics(
 
     @Json(name =  "sort")
-    val mSort: Int,
+    val mSort: Int = 0,
 
     @Json(name =  "sort_last")
-    val mSortLast: Int,
+    val mSortLast: Int = 0,
 
     @Json(name =  "rise_sort")
-    val mRiseSort: Int,
+    val mRiseSort: Int = 0,
 
     @Json(name =  "rise_num")
-    val mRiseNum: Int,
+    val mRiseNum: Int = 0,
 
     @Json(name =  "date_type")
-    val mDateType: Int,
+    val mDateType: Int = 0,
 
     @Json(name =  "popular")
-    val mPopular: Int,
+    val mPopular: Int = 0,
 
     @Json(name =  "comic")
-    val mComic: ComicResultXX,
+    val mComic: ComicResultXX? = null,
 )

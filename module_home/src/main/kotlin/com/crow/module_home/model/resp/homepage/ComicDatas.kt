@@ -17,14 +17,14 @@ import com.squareup.moshi.Json
 data class ComicDatas<T>(
 
     @Json(name =  "list")
-    val mResult: List<T>,
+    val mResult: List<T> = emptyList(),
 
     @Json(name =  "offset")
-    val offset: Int,
+    val offset: Int = 0,
 
     @Json(name =  "limit")
-    val mLimit: Int,
+    val mLimit: Int = 0,
 
     @Json(name =  "total")
-    val total: Int
+    val total: Int? = 0
 )

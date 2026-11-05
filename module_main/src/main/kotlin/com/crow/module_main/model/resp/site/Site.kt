@@ -18,20 +18,20 @@ import com.squareup.moshi.Json
 data class Site(
 
     @Json(name =  "desc")
-    val mDesc: String,
+    val mDesc: String? = null,
 
     @Json(name =  "level")
-    val mLevel: Int,
+    val mLevel: Int = 0,
 
     @Json(name =  "magic")
-    val mNeedVPN: Boolean,
+    val mNeedVPN: Boolean = false,
 
     @Json(name =  "name  ")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name =  "site")
-    val mEncodeSite: String,
+    val mEncodeSite: String? = null,
 
     @Json(name =  "update_time")
-    val mUpdateTime: String
+    val mUpdateTime: String? = null
 )

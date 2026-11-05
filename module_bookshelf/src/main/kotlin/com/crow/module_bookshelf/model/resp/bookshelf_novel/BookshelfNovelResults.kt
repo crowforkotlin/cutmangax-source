@@ -8,11 +8,11 @@ import com.squareup.moshi.Json
 data class BookshelfNovelResults (
 
     @Json(name =  "book")
-    val mNovel: Novel,
+    val mNovel: Novel? = null,
 
     @Json(name =  "last_browse")
-    val mLastBrowse: LastBrowse?,
+    val mLastBrowse: LastBrowse? = null,
 
     @Json(name =  "uuid")
-    val mUuid: Int
+    val mUuid: Int? = 0
 )

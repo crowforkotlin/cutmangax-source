@@ -5,38 +5,38 @@ import com.squareup.moshi.Json
 
 data class TopicResult(
     @Json(name = "author")
-    val mAuthor: List<Author>,
+    val mAuthor: List<Author> = emptyList(),
 
     @Json(name = "c_type")
-    val mCType: Int,
+    val mCType: Int = 0,
 
     @Json(name = "cover")
-    val mCover: String,
+    val mCover: String = "",
 
     @Json(name = "females")
-    val mFemales: List<Any>,
+    val mFemales: List<Any> = emptyList(),
 
     @Json(name = "img_type")
-    val mImgType: Int,
+    val mImgType: Int = 0,
 
     @Json(name = "males")
-    val males: List<Any>,
+    val males: List<Any> = emptyList(),
 
     @Json(name = "name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name = "parodies")
-    val mParodies: List<Any>,
+    val mParodies: List<Any> = emptyList(),
 
     @Json(name = "path_word")
-    val mPathWord: String,
+    val mPathWord: String = "",
 
     @Json(name = "popular")
-    val mPopular: Int,
+    val mPopular: Int = 0,
 
     @Json(name = "theme")
-    val mTheme: List<Theme>,
+    val mTheme: List<Theme> = emptyList(),
 
     @Json(name = "type")
-    val mType: Int
+    val mType: Int? = 0
 )

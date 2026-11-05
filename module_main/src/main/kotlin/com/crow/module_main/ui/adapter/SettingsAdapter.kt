@@ -85,7 +85,19 @@ class SettingsAdapter(
 
         fun onBind(item: SettingContentEntity) {
             mLayout.mText.text = item.mContent
-            mLayout.mImage.setImageDrawable(ContextCompat.getDrawable(itemView.context, item.mResource ?: return run { mLayout.mImage.isGone = true }))
+            // `mResource` is a non-null Int defaulting to 0, so the old `?: return`
+            // could never fire and getDrawable(0) crashed the whole settings screen:
+            //   Resources$NotFoundException: Resource ID #0x0
+            // An entry without an icon is 0, not null.
+            val icon = item.mResource
+            if (icon == 0) {
+                mLayout.mImage.isGone = true
+            } else {
+                mLayout.mImage.isGone = false
+                mLayout.mImage.setImageDrawable(
+                    runCatching { ContextCompat.getDrawable(itemView.context, icon) }.getOrNull()
+                )
+            }
         }
     }
 
@@ -98,14 +110,26 @@ class SettingsAdapter(
         fun onBind(item: SettingSwitchEntity) {
 
             mLayout.mSwitch.setOnCheckedChangeListener(null)
-            mLayout.mSwitch.isChecked = item.mEnable
+            mLayout.mSwitch.isChecked = item.mEnable ?: false
             mLayout.mSwitch.setOnCheckedInterval {
                 onChecked((getItem(absoluteAdapterPosition) as SettingSwitchEntity).mID, it.mType)
             }
 
 //            mLayout.mSwitch.text = item.mContent
             mLayout.mText.text = item.mContent
-            mLayout.mImage.setImageDrawable(ContextCompat.getDrawable(itemView.context, item.mResource ?: return run { mLayout.mImage.isGone = true }))
+            // `mResource` is a non-null Int defaulting to 0, so the old `?: return`
+            // could never fire and getDrawable(0) crashed the settings screen:
+            //   Resources$NotFoundException: Resource ID #0x0
+            // An entry without an icon is 0, not null.
+            val icon = item.mResource
+            if (icon == 0) {
+                mLayout.mImage.isGone = true
+            } else {
+                mLayout.mImage.isGone = false
+                mLayout.mImage.setImageDrawable(
+                    runCatching { ContextCompat.getDrawable(itemView.context, icon) }.getOrNull()
+                )
+            }
         }
     }
 

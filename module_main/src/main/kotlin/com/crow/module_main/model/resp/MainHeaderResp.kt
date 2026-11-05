@@ -6,8 +6,8 @@ import com.squareup.moshi.Json
 data class MainHeaderResp(
 
     @Json(name = "append_key")
-    val mAppendKey: Map<String, String>,
+    val mAppendKey: Map<String, String> = emptyMap(),
 
     @Json(name = "remove_key")
-    val mRemoveKey: List<String>
+    val mRemoveKey: List<String> = emptyList()
 )

@@ -35,7 +35,7 @@ fun IntentButtonContent(reader: ReaderPrevNextInfo, iEvent: BaseIEventInterval<R
         modifier = Modifier.shadow(8.dp)
     ) {
         Text(
-            text = reader.mInfo,
+            text = reader.mInfo.orEmpty(),
             fontSize = 16.sp,
             modifier = Modifier.padding(
                 top = 10.dp,

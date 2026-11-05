@@ -6,10 +6,10 @@ import com.squareup.moshi.Json
 data class Url(
 
     @Json(name =  "url_link")
-    val mLink: String,
+    val mLink: String? = null,
 
     @Json(name =  "url_name")
-    val mName: String,
+    val mName: String = "",
 
     @Json(name = "url_online")
     val mOnline: Boolean = false,

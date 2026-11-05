@@ -7,14 +7,18 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.crow.base.application.app
 import com.crow.base.tools.coroutine.baseCoroutineException
+import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.database.appMangaXDatabase
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.mangax.model.resp.errorText
 import com.crow.module_book.R
 import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.ComicInfoResp
+import com.crow.module_book.model.resp.NovelCatelogueResp
 import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.comic_browser.Browse
@@ -23,6 +27,7 @@ import com.crow.module_book.model.source.ComicTotalCommentDataSource
 import com.crow.module_book.network.BookRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
@@ -128,6 +133,33 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      *
      * 2023-06-28 22:24:38 周三 下午
      */
+    /**
+     * One-shot chapter read for screens outside the MVI graph (the download screen).
+     *
+     * Returns the raw envelope so the caller decides what a non-200 means; the
+     * repository instance is already injected here, and opening a second DI path for
+     * two calls would only add wiring.
+     */
+    fun getChapterOnce(pathword: String, group: String): Flow<MangaXResultResp<Any>> =
+        repository.getComicChapter(pathword, group, 0, 500)
+
+    /** One-shot page read, same contract as [getChapterOnce]. */
+    fun getPageOnce(pathword: String, uuid: String): Flow<MangaXResultResp<Any>> =
+        repository.getComicPage(pathword, uuid)
+
+    /** One-shot volume list of a novel (`/volumes`, metadata only). */
+    fun getVolumesOnce(pathword: String): Flow<MangaXResultResp<Any>> =
+        repository.getNovelChapter(pathword)
+
+    /** One-shot catalogue read for a specific volume (the novel reader). */
+    fun getCatalogueOnce(pathword: String, volumeId: String): Flow<MangaXResultResp<NovelCatelogueResp>> =
+        repository.getNovelCatelogueByVolume(pathword, volumeId)
+
+    /** Encodings the API is known to serve for novel text files. */
+    private val LEGACY_CHARSETS = listOf(
+        charset("GBK"), charset("GB18030"), charset("UTF-8"), charset("BIG5")
+    )
+
     fun updateBookChapterOnDB(chapter: MangaXChapterEntity) {
         viewModelScope.launch(Dispatchers.IO + baseCoroutineException) {
             appMangaXDatabase.mChapterDao.upSertChapter(chapter)
@@ -189,20 +221,58 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
 
     private fun getComicChapter(intent: BookIntent.GetComicChapter) {
         val startPos = if (intent.pos == -1) mChapterStartIndex else 0
-        flowResult(intent, repository.getComicChapter(intent.pathword, intent.mGroupPathword, startPos, 100)) { value ->
+        val group = resolveChapterGroup(intent.mGroupPathword)
+        flowResult(intent, repository.getComicChapter(intent.pathword, group, startPos, 100)) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
-                intent.copy(comicChapter = toTypeEntity<ComicChapterResp>(value.mResults))
+                // The chapter response is the one the app used to drop on the floor: the
+                // request answers 200 with a full body, the adapter stays empty, and the
+                // detail page keeps its "refresh to retry" placeholder. The value inside
+                // the envelope reaches this point either as a deserialised tree or as the
+                // raw JSON string, depending on how the generic `results` field was
+                // adapted, so both shapes are handled.
+                val parsed = value.mResults.toComicChapterResp()
+                trace(
+                    "comicChapter code=${value.mCode} parsed=${parsed != null} " +
+                        "items=${parsed?.mList?.size ?: -1} total=${parsed?.mTotal ?: -1} " +
+                        "resultsClass=${value.mResults?.let { it::class.java.name }}"
+                )
+                intent.copy(comicChapter = parsed)
             } else {
-                intent.copy(invalidResp = app.getString( R.string.BookComicRequestThrottled))
+                trace("comicChapter code=${value.mCode} message=${value.mMessage.take(60)}")
+                intent.copy(invalidResp = value.errorText())
             }
         }
     }
 
 
+
+    /**
+     * Picks an existing chapter group for the comic.
+     *
+     * The chapter endpoint answers `code:0` with an empty list when the group name
+     * does not exist, and `code:200` with the chapters when it does. A comic that
+     * only publishes under a named group (`单行本`, a scanlation group, …) therefore
+     * looks like "no chapters" while the detail page reports its latest chapter.
+     * The requested group wins when it exists; otherwise the group carrying the most
+     * chapters is used, so the list is never empty for a comic that has any.
+     */
+    private fun resolveChapterGroup(requested: String): String {
+        val groups = mComicInfoPage?.mGroups ?: return requested
+        if (groups.isEmpty()) return requested
+        if (requested.isNotEmpty() && groups.containsKey(requested)) {
+            val count = groups[requested]?.mCount ?: 0
+            if (count > 0) return requested
+        }
+        val best = groups.entries
+            .filter { (it.value.mCount ?: 0) > 0 }
+            .maxByOrNull { it.value.mCount ?: 0 }
+        return best?.key ?: requested
+    }
+
     private fun getNovelInfoPage(intent: BookIntent.GetNovelInfoPage) {
         flowResult(intent, repository.getNovelInfo(intent.pathword)) { value ->
             mNovelInfoPage = value.mResults
-            mUuid = mNovelInfoPage!!.mNovel.mUuid
+            mUuid = mNovelInfoPage?.mNovel?.mUuid.orEmpty()
             intent.copy(novelInfo = value.mResults)
         }
     }
@@ -213,7 +283,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
                 val novelChapterResp = toTypeEntity<NovelChapterResp>(value.mResults)
                 intent.copy(novelChapter = novelChapterResp)
             } else {
-                intent.copy(invalidResp = value.mMessage)
+                intent.copy(invalidResp = value.errorText())
             }
         }
     }
@@ -235,4 +305,35 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
             intent.copy(novelCatelogue = value.mResults)
         }
     }
+}
+
+/** Debug-only trace; the tag is what the device harness filters on. */
+private fun trace(message: String) {
+    if (com.crow.mangax.BuildConfig.DEBUG) android.util.Log.d("CutmangaxChapter", message)
+}
+
+/**
+ * Converts the envelope's `results` into [ComicChapterResp].
+ *
+ * The generic field arrives either as an already-parsed tree or, when the adapter
+ * hands back the raw text, as a JSON string. Both are accepted, and a failure is
+ * reported through the normal load-error path instead of leaving an empty list.
+ */
+private inline fun <reified T> Any?.toEntityOf(): T? = runCatching {
+    when (this) {
+        null -> null
+        is String -> toTypeEntity<T>(this)
+        else -> toTypeEntity<T>(this)
+    }
+}.getOrNull()
+
+private fun Any?.toComicChapterResp(): ComicChapterResp? = attemptChapterParse(this, "chapter")
+
+private fun attemptChapterParse(source: Any?, label: String): ComicChapterResp? = try {
+    // toTypeEntity drops explicit JSON nulls before decoding, so a null `prev` on
+    // the first chapter falls back to the model default instead of failing.
+    toTypeEntity<ComicChapterResp>(source)
+} catch (failure: Throwable) {
+    trace("$label failed: ${failure.javaClass.simpleName}: ${failure.message?.take(220)}")
+    null
 }

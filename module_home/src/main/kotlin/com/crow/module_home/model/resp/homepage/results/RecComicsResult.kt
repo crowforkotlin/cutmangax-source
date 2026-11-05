@@ -13,8 +13,8 @@ import com.squareup.moshi.Json
 
 data class RecComicsResult(
     @Json(name =  "type")
-    val mType: Int,
+    val mType: Int = 0,
 
     @Json(name =  "comic")
-    val mComic: ComicResultXX,
+    val mComic: ComicResultXX? = null,
 )

@@ -42,11 +42,11 @@ class SearchAdapterComicRvAdapter(
             binding.image.setClickListener { onClick(getItem(absoluteAdapterPosition) ?: return@setClickListener) }
         }
         fun onBind(item: SearchComicResult) {
-            mLifecycleScope.tryConvert(item.mName, binding.name::setText)
-            binding.name.text = item.mName
-            binding.author.text = item.mAuthor.joinToString { it.mName }
-            binding.hot.text = formatHotValue(item.mPopular)
-            loadCoverImage(item.mImageUrl)
+            mLifecycleScope.tryConvert(item.mName.orEmpty(), binding.name::setText)
+            binding.name.text = item.mName.orEmpty()
+            binding.author.text = item.mAuthor.joinToString { it.mName.orEmpty() }
+            binding.hot.text = formatHotValue(item.mPopular ?: 0)
+            loadCoverImage(item.mImageUrl.orEmpty())
         }
     }
 

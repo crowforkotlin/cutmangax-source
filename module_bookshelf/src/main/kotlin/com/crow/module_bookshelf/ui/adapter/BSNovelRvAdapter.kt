@@ -48,9 +48,10 @@ class BSNovelRvAdapter(
         }
         
         fun onBind(item: BookshelfNovelResults) {
-            binding.time.text = item.mNovel.mDatetimeUpdated
-            mLifecycleScope.tryConvert(item.mNovel.mName, binding.name::setText)
-            loadCoverImage(item.mNovel.mCover)
+            val novel = item.mNovel ?: return
+            binding.time.text = novel.mDatetimeUpdated.orEmpty()
+            mLifecycleScope.tryConvert(novel.mName.orEmpty(), binding.name::setText)
+            loadCoverImage(novel.mCover.orEmpty())
         }
     }
 

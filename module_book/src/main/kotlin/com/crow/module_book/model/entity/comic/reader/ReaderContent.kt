@@ -14,9 +14,9 @@ import com.crow.module_book.model.resp.comic_page.Content
  * @constructor Create empty Reader content
  */
 data class ReaderContent(
-    val mComicName: String,
-    val mComicUuid: String,
-    val mComicPathword: String,
-    val mPages: List<Content>,
-    val mChapterInfo: ReaderInfo
+    val mComicName: String = "",
+    val mComicUuid: String = "",
+    val mComicPathword: String = "",
+    val mPages: List<Content> = emptyList(),
+    val mChapterInfo: ReaderInfo = ReaderInfo()
 )

@@ -11,6 +11,6 @@ import com.crow.module_book.model.resp.comic_info.Group
  * @formatter:on
  */
 data class Download(
-    val mGroups: Map<String, Group>,
-    val mChapterTabCount: Int
+    val mGroups: Map<String, Group> = emptyMap(),
+    val mChapterTabCount: Int? = 0
 )

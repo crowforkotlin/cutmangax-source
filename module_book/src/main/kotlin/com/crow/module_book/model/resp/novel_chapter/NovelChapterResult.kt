@@ -5,21 +5,21 @@ import com.squareup.moshi.Json
 
 data class NovelChapterResult (
     @Json(name =  "book_id")
-    val bookId: String,
+    val bookId: String? = null,
     @Json(name =  "book_path_word")
-    val bookPathWord: String,
+    val bookPathWord: String = "",
     @Json(name =  "count")
-    val count: Int,
+    val count: Int = 0,
     @Json(name =  "id")
-    val id: String,
+    val id: String? = null,
     @Json(name =  "index")
-    val index: Int,
+    val index: Int = 0,
     @Json(name =  "name")
-    val name: String,
+    val name: String = "",
     @Json(name =  "next")
-    val next: String?,
+    val next: String = "",
     @Json(name =  "prev")
-    val prev: String?,
+    val prev: String = "",
     @Json(name =  "sort")
-    val sort: Int
+    val sort: Int? = 0
 )

@@ -194,10 +194,10 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
                 if (mBinding.chapterList.adapter?.itemCount == 0) {
                     if (mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeOutInVisibility()
                 }
-                if (mBinding.bookInfoRefresh.isRefreshing) processChapterErrorResult()
+                if (mBinding.bookInfoRefresh.isRefreshing) processChapterErrorResult(intent.invalidRespOf())
                 mBinding.bookInfoRefresh.finishRefresh()
                 launchDelay(300L) {
-                    processChapterErrorResult()
+                    processChapterErrorResult(intent.invalidRespOf())
                 }
             }
             .doOnSuccess {
@@ -215,7 +215,19 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
     /**
      * 处理章节错误响应
      */
-    private fun processChapterErrorResult() {
+    /**
+     * Shows why the chapter list is empty.
+     *
+     * The placeholder used to be a fixed sentence, which hid the server's own
+     * explanation: code 210 covers both throttling and "this work was delisted or
+     * merged", and only the message tells them apart. When the caller knows the
+     * reason it is appended, so the screen never shows a generic failure for a
+     * condition the server already described.
+     */
+    private fun processChapterErrorResult(reason: String? = null) {
+        if (!reason.isNullOrBlank()) {
+            mBinding.comicInfoErrorTips.text = reason
+        }
         if (!mBinding.comicInfoErrorTips.isVisible) {
             mBinding.comicInfoErrorTips.animateFadeIn()
             mBinding.chapterList.animateFadeOutInVisibility()
@@ -376,4 +388,16 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         super.onHiddenChanged(hidden)
         mBaseEvent.setBoolean(HIDDEN_CHANED, hidden)
     }
+}
+
+/**
+ * The failure text carried by a book intent, when the intent type has one.
+ *
+ * [BookIntent.GetComicChapter] and [BookIntent.GetNovelChapter] both expose
+ * `invalidResp`; other intents do not, and return null here.
+ */
+private fun com.crow.module_book.model.intent.BookIntent.invalidRespOf(): String? = when (this) {
+    is com.crow.module_book.model.intent.BookIntent.GetComicChapter -> invalidResp
+    is com.crow.module_book.model.intent.BookIntent.GetNovelChapter -> invalidResp
+    else -> null
 }
