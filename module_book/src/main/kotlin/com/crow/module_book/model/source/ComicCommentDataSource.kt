@@ -5,7 +5,7 @@ import androidx.paging.PagingState
 import com.crow.module_book.model.resp.ComicCommentListResp
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
 
-class ComicCommentDataSource(inline val onResult: suspend (position: Int, pageSize: Int) -> ComicCommentListResp?) : PagingSource<Int, ComicCommentListResult>() {
+class ComicCommentDataSource(val onResult: suspend (position: Int, pageSize: Int) -> ComicCommentListResp?) : PagingSource<Int, ComicCommentListResult>() {
 
     companion object {
         private const val START_POSITION = 0

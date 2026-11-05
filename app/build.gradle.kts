@@ -12,10 +12,37 @@ import javax.crypto.spec.SecretKeySpec
 
 plugins {
     alias(app.plugins.android.application)
-    alias(app.plugins.android.kotlin)
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
 }
+
+// 本地签名配置缺失时的取值约定：只配置 key.path 而缺少其余三项视为配置错误。
+val localProperties: Properties = Properties().apply {
+
+    // 文件在仓库根目录，不是 :app 目录
+    val file = rootProject.file("local.properties")
+
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+
+// key.path 允许相对仓库根目录
+val releaseStoreFile: File? = localProperties.getProperty("key.path")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { rootProject.file(it) }
+
+val releaseStorePassword: String? = localProperties.getProperty("key.store.password")
+val releaseKeyPassword: String? = localProperties.getProperty("key.password")
+val releaseKeyAlias: String? = localProperties.getProperty("key.alias")
+
+// 只给了 key.path 却缺密码或别名，说明是写了一半的配置，直接报错而不是产出坏签名
+if (releaseStoreFile != null &&
+    listOf(releaseStorePassword, releaseKeyPassword, releaseKeyAlias).any { it.isNullOrBlank() }
+) {
+    error("local.properties 已配置 key.path，但缺少 key.store.password / key.password / key.alias 中的某一项")
+}
+
+// release 打包是否具备签名条件
+val hasReleaseSigning: Boolean = releaseStoreFile != null
 
 android {
 
@@ -23,11 +50,14 @@ android {
     namespace = AppConfigs.namespace
 
     // 配置构建功能相关的选项
-    buildFeatures(Action {
+    buildFeatures {
 
         // 开启 ViewBinding
         viewBinding = true
-    })
+
+        // 开启 BuildConfig 生成：AGP 9 起默认关闭，而 app 的 flavor 使用 buildConfigField
+        buildConfig = true
+    }
 
     // 应用程序的默认配置信息
     defaultConfig {
@@ -56,9 +86,6 @@ android {
         // 指定运行测试的工具
         testInstrumentationRunner = AppConfigs.test_instrumentation_runner
 
-        // 启用MultiDex
-        multiDexEnabled = true
-
         // NDK默认配置
         ndk {
 
@@ -69,7 +96,8 @@ android {
 //            abiFilters += listOf("x86", "x86_64", "armeabi-v7a", "arm64-v8a")
         }
 
-        setProperty("archivesBaseName", "cutmangax-$versionName")
+        // 产物基名来自 Gradle 的 project.base.archivesName（默认等于工程名 app），
+        // 原 archivesBaseName 扩展属性不会影响 APK 命名，AGP 9 下已删除。
     }
 
     // 打包时提供不同CPU架构的APK
@@ -88,18 +116,23 @@ android {
         }
     }
 
-    // 配置签名
+    // 发布签名：密钥属于本地私有配置，缺失时不能让 assembleDebug 也失败。
+    // 有 key.path 才写 storeFile 等四项；debug 回落到 AGP 默认 debug 密钥，
+    // release 由下方的 taskGraph 检查在真正打包时报错。
     signingConfigs {
-        register("release") {
-            val properties = Properties()
-            properties.load(project.rootProject.file("local.properties").inputStream())
-            storeFile = File(properties["key.path"].toString())
-            storePassword = properties["key.store.password"].toString()
-            keyPassword = properties["key.password"].toString()
-            keyAlias = properties["key.alias"].toString()
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
+        create("release") {
+
+            if (releaseStoreFile != null) {
+
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword
+                keyPassword = releaseKeyPassword
+                keyAlias = releaseKeyAlias
+
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
     val isDebugOptimize = true
@@ -120,6 +153,7 @@ android {
 
         // 调试版本
         debug {
+
             // 关闭代码压缩
             isMinifyEnabled = false
 
@@ -128,30 +162,9 @@ android {
 
             isJniDebuggable = false
             isProfileable = false
-//            isDebuggable = !isDebugOptimize
 
-            // 配置签名
-            signingConfig = signingConfigs.getByName("release")
-  /*          val debuggable = true
-
-            // 关闭代码压缩
-            isMinifyEnabled = !debuggable
-
-            // 关闭资源深度压缩
-            isShrinkResources = false
-
-            // 开启调试
-            isDebuggable = debuggable
-
-            // 配置签名
-            if(!debuggable) {
-                proguardFiles(
-                    getDefaultProguardFile(AppConfigs.proguard_android_optimize_txt),
-                    AppConfigs.proguard_rules_pro
-                )
-
-                signingConfig = signingConfigs.getByName("release")
-            }*/
+            // 有发布密钥时沿用发布签名，便于覆盖安装；未配置时用 AGP 默认 debug 密钥
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
 
         // 发行版本
@@ -169,8 +182,8 @@ android {
                 AppConfigs.proguard_rules_pro
             )
 
-            // 配置签名
-            signingConfig = signingConfigs.getByName("release")
+            // 未配置发布密钥时保持未签名；只有真正请求 release 打包时才由下方 taskGraph 检查报错
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -184,23 +197,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // 配置Compose 选项
-    composeOptions {
-
-        // 设置 Kotlin Compose 编译器扩展的版本 （Important）
-        kotlinCompilerExtensionVersion = compose.versions.compiler.get()
-    }
-
-
-    // 配置 Kotlin 编译器
-    kotlinOptions {
-
-        // 目标Jvm版本， 编译器生成的字节码可在目标版本上运行
-        jvmTarget = AppConfigs.jvm_target
-
-        // 指定编译器的命令行参数 可启用额外功能
-        freeCompilerArgs = AppConfigs.free_compile_args
-    }
+    // Compose 与 Kotlin 编译器选项：Compose 编译器随 Kotlin 2.4.0 的
+    // org.jetbrains.kotlin.plugin.compose 提供，不再需要 composeOptions 的扩展版本；
+    // jvmTarget 由 AGP 内置 Kotlin 从 compileOptions.targetCompatibility 推导（11）。
 
     // （产品口味） 是一个抽象的概念，表示应用程序的不同版本
     productFlavors {
@@ -240,6 +239,25 @@ android {
     }
 }
 
+// 请求 release 打包但未配置发布密钥时提前失败，避免产出未签名的 release APK。
+// 放在配置阶段之外，assembleDebug 不受影响。
+gradle.taskGraph.whenReady {
+
+    if (hasReleaseSigning) return@whenReady
+
+    val releasePackagingTasks = allTasks.filter { task ->
+        task.project.path == project.path &&
+            task.name.startsWith("package") &&
+            task.name.contains("Release", ignoreCase = true)
+    }
+
+    if (releasePackagingTasks.isNotEmpty()) {
+        throw GradleException(
+            "打包 release 需要发布密钥：请在 local.properties 配置 key.path、key.store.password、key.password、key.alias"
+        )
+    }
+}
+
 dependencies {
 
     // 引入lib_base库
@@ -251,8 +269,6 @@ dependencies {
     // 模块 主页
     implementation(project(":module_main"))
 
-    // 引入MultiDex依赖
-    implementation(app.androidx.multidex)
 }
 
 //afterEvaluate { doApkFinishedJob() }

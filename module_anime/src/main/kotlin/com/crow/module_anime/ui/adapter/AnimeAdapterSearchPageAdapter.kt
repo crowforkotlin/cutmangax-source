@@ -16,7 +16,7 @@ import com.crow.module_anime.databinding.AnimeFragmentSearchRvBinding
 import com.crow.module_anime.model.resp.search.SearchResult
 
 class AnimeAdapterSearchPageAdapter(
-    inline val mOnClick: (SearchResult) -> Unit
+    val mOnClick: (SearchResult) -> Unit
 ) : PagingDataAdapter<SearchResult, AnimeAdapterSearchPageAdapter.MangaXLoadingViewHolder>(DiffCallback()),
     MangaXColorAdapter<AnimeAdapterSearchPageAdapter.MangaXLoadingViewHolder> {
 

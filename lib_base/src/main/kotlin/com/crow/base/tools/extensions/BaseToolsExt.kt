@@ -34,5 +34,7 @@ fun getCurrentVersionName(): String {
     } else {
         app.packageManager.getPackageInfo(app.packageName, 0)
     }
-    return packageInfo.versionName
+    // targetSdk 33 起 PackageInfo.versionName 被标注为可为空（可能返回 null），
+    // 这里保留原有的非空约定，缺失时回退到空串。
+    return packageInfo.versionName ?: ""
 }

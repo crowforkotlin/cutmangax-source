@@ -6,7 +6,7 @@ import com.crow.base.tools.extensions.log
 import com.crow.module_anime.model.resp.discover.DiscoverPageResp
 import com.crow.module_anime.model.resp.discover.DiscoverPageResult
 
-class DiscoverPageDataSource(inline val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> DiscoverPageResp?) :
+class DiscoverPageDataSource(val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> DiscoverPageResp?) :
     PagingSource<Int, DiscoverPageResult>() {
 
     companion object {

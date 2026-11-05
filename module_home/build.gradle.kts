@@ -1,6 +1,5 @@
 plugins {
     alias(app.plugins.android.library)
-    alias(app.plugins.android.kotlin)
     alias(app.plugins.kotlin.compose.compiler)
 }
 
@@ -31,9 +30,6 @@ android {
         // 兼容最小版本的SDK
         minSdk = AppConfigs.min_sdk_version
 
-        // 兼容目标版本的SDK
-        targetSdk = AppConfigs.target_sdk_version
-
         // 指定运行测试的工具
         testInstrumentationRunner = AppConfigs.test_instrumentation_runner
     }
@@ -46,23 +42,6 @@ android {
 
         // 目标代码兼容性 Java 11 （指定可运行的Java版本兼容性）
         targetCompatibility = JavaVersion.VERSION_11
-    }
-
-    // 配置Compose 选项
-    composeOptions {
-
-        // 设置 Kotlin Compose 编译器扩展的版本 （Important）
-        kotlinCompilerExtensionVersion = compose.versions.compiler.get()
-    }
-
-    // 配置 Kotlin 编译器
-    kotlinOptions {
-
-        // 目标Jvm版本， 编译器生成的字节码可在目标版本上运行
-        jvmTarget = AppConfigs.jvm_target
-
-        // 指定编译器的命令行参数 可启用额外功能
-        freeCompilerArgs = AppConfigs.free_compile_args
     }
 }
 
@@ -79,6 +58,4 @@ dependencies {
 
     // pager for compose
     implementation(compose.accompanist.pager)
-
-
 }

@@ -1,4 +1,6 @@
 [submodule "OpenCC"]
 	path = lib_mangax/src/main/jni/chinese_convert/OpenCC
 	url = https://github.com/BYVoid/OpenCC.git
-	branch = master
+	# 固定到 ver.1.1.9：src 文件清单与 lib_mangax/CMakeLists.txt 完全一致，
+	# deps 为 marisa-0.2.6 与 darts-clone-0.32，与本仓库 16 个 .ocd2（OPENCC_MARISA_0.2.5）匹配。
+	branch = ver.1.1.9

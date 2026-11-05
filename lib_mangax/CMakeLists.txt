@@ -1,5 +1,5 @@
-# 指定 CMake 最低版本要求
-cmake_minimum_required(VERSION 3.4.1)
+# 指定 CMake 最低版本要求；原值 3.4.1 会被 CMake 4.x 拒绝，3.22.1 是 SDK 中随附的版本
+cmake_minimum_required(VERSION 3.22.1)
 
 # 设置项目名
 project(ChineseConverter)
@@ -15,6 +15,11 @@ set(CMAKE_ANDROID_STL_TYPE c++_static)
 
 # 添加编译选项
 add_compile_options(-fexceptions)
+
+# 16 KB 页对齐：NDK r28 起 64 位 ABI 已默认按 16 KB 链接，这两行对当前 r30 无副作用，
+# 保留是为了让搜索参数与官方文档一致，并在回退到 r27 及更低时仍然成立。
+# common-page-size 会把 GNU_RELRO 补齐到 16 KB 边界，避免 RELRO 舍入后覆盖紧随其后的可写数据。
+add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
 
 # 添加源文件 编译成名为OpenCC的静态库（编译时链接到程序中）
 add_library(OpenCC STATIC
@@ -54,6 +59,7 @@ target_compile_definitions(OpenCC PRIVATE OPENCC_ENABLE_DARTS)
 # 设置包含目录
 target_include_directories(
         OpenCC PUBLIC
+        src/main/jni/chinese_convert/
         src/main/jni/chinese_convert/OpenCC/src/
         src/main/jni/chinese_convert/OpenCC/deps/darts-clone-0.32/
         src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/include/

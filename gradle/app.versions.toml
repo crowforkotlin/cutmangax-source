@@ -3,9 +3,12 @@
 # Gradle Plugin - []
 
 [versions]
-android-gradle-plugin = "8.6.1"
-kotlin = "2.0.0"
-ksp = "2.0.0-1.0.21"
+# AGP 9.3.0 需要 Gradle 9.5.0+、build-tools 36.0.0+、JDK 17+；内置 Kotlin，不再单独应用 kotlin-android。
+android-gradle-plugin = "9.3.0"
+# 内置 Kotlin 的 KGP 版本由 AGP 决定（9.3.0 运行期依赖 2.2.10），这里显式提到 2.4.0。
+kotlin = "2.4.0"
+# KSP 2.3.x 起不再与 Kotlin 编译器版本绑定，2.3.13 对应 KGP 2.4.0。
+ksp = "2.3.13"
 
 androidx-core = "1.13.1"
 androidx-core-animation = "1.0.0"
@@ -34,11 +37,11 @@ androidx-test-monitor = "1.7.2"
 androidx-test-espresso = "3.6.1"
 androidx-lifecycle = "2.8.6"
 androidx-paging = "3.3.2"
-androidx-room = "2.6.1"
+androidx-room = "2.8.5"
 androidx-constraintlayout = "2.1.4"
 androidx-material = "1.12.0"
 androidx-palette = "1.0.0"
-androidx-datastore = "1.1.1"
+androidx-datastore = "1.2.1"
 androidx-preference = "1.2.1"
 androidx-work = "2.9.1"
 androidx-hilt = "1.2.0"
@@ -263,6 +266,5 @@ androidx-media3-common = { module = "androidx.media3:media3-common", version.ref
 [plugins]
 android-application = { id = "com.android.application", version.ref = "android-gradle-plugin" }
 android-library = { id = "com.android.library", version.ref = "android-gradle-plugin" }
-android-kotlin = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 android-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

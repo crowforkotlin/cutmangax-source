@@ -1,6 +1,5 @@
 plugins {
     alias(app.plugins.android.library)
-    alias(app.plugins.android.kotlin)
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
 }
@@ -15,6 +14,9 @@ android {
 
         // 开启 ViewBinding
         viewBinding = true
+
+        // 开启 BuildConfig 生成：AGP 9 起默认关闭，而 defaultConfig 使用 buildConfigField
+        buildConfig = true
     }
 
     defaultConfig {
@@ -32,8 +34,6 @@ android {
         // 兼容最小版本的SDK
         minSdk = AppConfigs.min_sdk_version
 
-        // 兼容目标版本的SDK
-        targetSdk = AppConfigs.target_sdk_version
     }
 
 
@@ -46,41 +46,6 @@ android {
         // 目标代码兼容性 Java 11 （指定可运行的Java版本兼容性）
         targetCompatibility = JavaVersion.VERSION_11
     }
-
-    // 配置 Kotlin 编译器
-    kotlinOptions {
-
-        // 目标Jvm版本， 编译器生成的字节码可在目标版本上运行
-        jvmTarget = AppConfigs.jvm_target
-
-        // 指定编译器的命令行参数 可启用额外功能
-        freeCompilerArgs = AppConfigs.free_compile_args
-    }
-
-    // 配置应用程序的源代码集
-    sourceSets.named(AppConfigs.source_set_main) {
-
-        // Java 源代码路径
-        java.srcDirs(AppConfigs.source_java)
-
-        // Kotlin 源代码路径
-        kotlin.srcDir(AppConfigs.source_kotlin)
-
-        // JNI 库文件路径
-        jniLibs.srcDirs(AppConfigs.source_libs, AppConfigs.source_jniLibs)
-    }
-
-    // 配置Compose 选项
-    composeOptions {
-
-        // 设置 Kotlin Compose 编译器扩展的版本 （Important）
-        kotlinCompilerExtensionVersion = compose.versions.compiler.get()
-    }
-
-    composeCompiler {
-        enableStrongSkippingMode = true
-    }
-
 }
 
 dependencies {
@@ -140,8 +105,9 @@ dependencies {
     debugApi(libs.leakcanary.android)
     debugApi(compose.androidx.ui.tooling)
     debugApi(libs.glance)
-    testApi(app.junit.junit)
-    androidTestApi(app.androidx.test.junit)
-    androidTestApi(app.androidx.test.junit.ktx)
-    androidTestApi(app.androidx.test.espresso.core)
+    // AGP 9 移除了 testApi/androidTestApi，改用对应的实现配置
+    testImplementation(app.junit.junit)
+    androidTestImplementation(app.androidx.test.junit)
+    androidTestImplementation(app.androidx.test.junit.ktx)
+    androidTestImplementation(app.androidx.test.espresso.core)
 }

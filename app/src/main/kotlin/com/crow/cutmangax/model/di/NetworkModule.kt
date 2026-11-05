@@ -2,7 +2,6 @@ package com.crow.cutmangax.model.di
 
 import android.text.TextUtils
 import android.util.Log
-import androidx.multidex.BuildConfig
 import com.crow.base.tools.extensions.baseMoshi
 import com.crow.base.tools.extensions.log
 import com.crow.base.tools.network.FlowCallAdapterFactory
@@ -38,9 +37,8 @@ val networkModule = module {
                 when(api) {
                     "0" -> { chain.proceed(request) }
                     "1" -> {
-                        // Per-request auth headers: the timestamp must be fresh, so these
-                        // cannot live in the static header map. Values and algorithm come
-                        // from the official client analysis, see CopyMangaSigner.
+                        // 时间戳必须每请求新鲜，所以三个鉴权头不能放进静态头表；
+                        // 取值与算法来自官方客户端分析，见 CopyMangaSigner。
                         request = request.newBuilder()
                             .apply {
                                 com.crow.mangax.tools.digest.CopyMangaSigner.authHeaders()
@@ -159,18 +157,16 @@ val networkModule = module {
                     }
                 }
             }
-            // OkHttp's default resolver is used on purpose: the custom OkHttpDNS
-            // re-resolved the last address of the answer list, which sent requests
-            // to an unreachable address for the API host. See the class comment.
+            // 这里刻意使用 OkHttp 默认解析器：自定义的 OkHttpDNS 会拿解析结果里的
+            // 最后一个地址再解析一次，把请求发到 API 主机不可达的地址，见类注释。
             .addInterceptor(
                 HttpLoggingInterceptor(object : HttpLoggingInterceptor.Logger {
                     override fun log(message: String) {
                         Log.d("CutmangaxHttp", message)
                     }
                 }).apply {
-                    // The app is pre-release and its responses failed to parse, so
-                    // full bodies are logged while debugging. Drop to BASIC before
-                    // shipping.
+                    // 客户端尚未发布且响应结构仍在调整，调试期记录完整响应体。
+                    // 发版前改回 HttpLoggingInterceptor.Level.BASIC。
                     level = HttpLoggingInterceptor.Level.BODY
                 }
             )
@@ -192,9 +188,8 @@ val networkModule = module {
             .baseUrl("https://www.www.com")
             .client(get())
             .addCallAdapterFactory(FlowCallAdapterFactory.create())
-            // Wraps the Moshi converter so a body that carries an explicit null for
-            // a non-null model property is retried with the nulls removed. See
-            // LenientConverterFactory in lib_mangax.
+            // 包一层 Moshi 转换器：响应体里出现非空成员的显式 null 时，
+            // 去掉 null 后重试一次，见 lib_mangax 的 LenientConverterFactory。
             .addConverterFactory(
                 com.crow.mangax.network.okhttp.LenientConverterFactory(
                     com.crow.base.tools.extensions.baseMoshi,
@@ -206,21 +201,16 @@ val networkModule = module {
 }
 
 /**
- * Kept for reference only; the client now uses OkHttp's default resolver.
+ * 保留作参考，当前没有调用点，客户端使用 OkHttp 默认的 DNS 解析。
  *
- * The original implementation resolved the host, then re-resolved the last
- * address of the returned list:
+ * 原实现先解析主机，再对返回列表里最后一个地址重新解析：
  *
  *     for (inetAddress in ips) { mIpString = inetAddress.hostAddress }
  *     return listOf(*InetAddress.getAllByName(mIpString))
  *
- * On the emulator the list ends with IPv6 addresses, and on the host it ended
- * with a Baidu Cloud address for api.copy202602.com, so connections went to an
- * address that answered nothing. There is also no synchronisation on
- * mIpString, which is shared across concurrent lookups for different hosts.
- *
- * The system resolver already returns a working address for the API host, so the
- * call site in [networkModule] was removed. See README.cutmangax.md section 3.6.
+ * 列表末尾通常是 IPv6 地址，实测指向过 api.copy202602.com 的一个无法连通的地址，
+ * 请求直接失败。另外 `mIpString` 被不同主机的并发查询共享，没有任何同步。
+ * 系统解析器对本 API 主机返回的地址可用，因此 [networkModule] 里已去掉这个调用点。
  */
 @Suppress("unused")
 class OkHttpDNS : Dns {

@@ -15,17 +15,10 @@
 **/.cxx/
 **/.externalNativeBuild/
 **/.cache/
+**/.idea/
 
 # Finder metadata.
 **/.DS_Store
-
-# IntelliJ state: shared project files stay tracked, per-user state does not.
-.idea/caches/
-.idea/libraries/
-.idea/modules.xml
-.idea/workspace.xml
-.idea/navEditor.xml
-.idea/assetWizardSettings.xml
 
 # Local SDK path and release signing secrets (read by app/build.gradle.kts).
 local.properties
@@ -38,5 +31,3 @@ local.properties
 /update.json
 /pastemangax_info.txt
 
-# OpenCC is consumed as a git submodule; its sources are never tracked here.
-/lib_mangax/src/main/jni/chinese_convert/OpenCC/

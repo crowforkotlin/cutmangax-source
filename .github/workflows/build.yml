@@ -12,6 +12,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4  # Use checkout to support cloning local projects to runner environment
+        with:
+          submodules: recursive  # OpenCC 是 submodule，固定 tag ver.1.1.9
       - name: Set up Java
         uses: actions/setup-java@v4
         with:

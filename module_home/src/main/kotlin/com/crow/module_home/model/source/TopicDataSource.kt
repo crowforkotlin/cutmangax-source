@@ -13,7 +13,7 @@ import com.crow.module_home.model.resp.topic.TopicResult
  * @Description: BookShelfDataSource
  * @formatter:on
  **************************/
-class TopicDataSource(inline val mPageResults: suspend (position: Int, pageSize: Int) -> TopicResp?) : PagingSource<Int, TopicResult>() {
+class TopicDataSource(val mPageResults: suspend (position: Int, pageSize: Int) -> TopicResp?) : PagingSource<Int, TopicResult>() {
 
     companion object {
         private const val START_POSITION = 0

@@ -1,6 +1,5 @@
 plugins {
     alias(app.plugins.android.library)
-    alias(app.plugins.android.kotlin)
     alias(app.plugins.kotlin.compose.compiler)
 }
 
@@ -24,8 +23,6 @@ android {
 
         minSdk = AppConfigs.min_sdk_version
 
-        targetSdk = AppConfigs.target_sdk_version
-
         testInstrumentationRunner = AppConfigs.test_instrumentation_runner
     }
 
@@ -34,18 +31,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
 
         targetCompatibility = JavaVersion.VERSION_11
-    }
-
-    composeOptions {
-
-        kotlinCompilerExtensionVersion = compose.versions.compiler.get()
-    }
-
-    kotlinOptions {
-
-        jvmTarget = AppConfigs.jvm_target
-
-        freeCompilerArgs = AppConfigs.free_compile_args
     }
 }
 
@@ -61,6 +46,4 @@ dependencies {
 
     // pager for compose
     implementation(compose.accompanist.pager)
-
-
 }

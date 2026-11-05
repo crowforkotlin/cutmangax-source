@@ -5,7 +5,7 @@ import androidx.paging.PagingState
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResp
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
 
-class NovelHistoryDataSource(inline val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> NovelHistoryResp?) :
+class NovelHistoryDataSource(val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> NovelHistoryResp?) :
     PagingSource<Int, NovelHistoryResult>() {
 
     companion object {

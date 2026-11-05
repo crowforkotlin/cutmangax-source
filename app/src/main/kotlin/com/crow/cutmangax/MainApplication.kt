@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.multidex.MultiDex
 import coil3.EventListener
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -174,11 +173,6 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
                 }
             })
             .build()
-    }
-
-    override fun attachBaseContext(base: Context?) {
-        super.attachBaseContext(base)
-        MultiDex.install(this)
     }
 
     override fun onTerminate() {

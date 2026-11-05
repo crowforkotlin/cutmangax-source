@@ -1,9 +1,7 @@
 # accompanist - [https://github.com/google/accompanist]
 # compose-bom - [https://github.com/chrisbanes/compose-bom]
-# compiler - [https://androidx.tech/artifacts/compose.compiler/compiler/]
 
 [versions]
-compiler = "1.5.15"
 compose-bom = "2024.05.00-alpha02"
 accompanist = "0.35.1-alpha"
 androidx-activity = "1.9.2"
@@ -18,7 +16,6 @@ androidx-animation = "1.7.2"
 about-libraries = "10.9.2"
 
 [libraries]
-androidx-compose-compiler = { module = "androidx.compose.compiler:compiler", version.ref = "compiler" }
 androidx-activity = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 androidx-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "androidx-material-icons-extended" }
 androidx-material = { module = "androidx.compose.material:material", version.ref = "androidx-material" }

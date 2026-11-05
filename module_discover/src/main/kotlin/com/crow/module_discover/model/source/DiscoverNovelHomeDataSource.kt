@@ -5,7 +5,7 @@ import androidx.paging.PagingState
 import com.crow.module_discover.model.resp.DiscoverNovelHomeResp
 import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
 
-class DiscoverNovelHomeDataSource(inline val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> DiscoverNovelHomeResp?) : PagingSource<Int, DiscoverNovelHomeResult>() {
+class DiscoverNovelHomeDataSource(val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> DiscoverNovelHomeResp?) : PagingSource<Int, DiscoverNovelHomeResult>() {
 
     companion object {
         private const val START_POSITION = 0

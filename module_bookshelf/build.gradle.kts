@@ -1,6 +1,5 @@
 plugins {
     alias(app.plugins.android.library)
-    alias(app.plugins.android.kotlin)
 }
 
 android {
@@ -30,9 +29,6 @@ android {
         // 兼容最小版本的SDK
         minSdk = AppConfigs.min_sdk_version
 
-        // 兼容目标版本的SDK
-        targetSdk = AppConfigs.target_sdk_version
-
         // 指定运行测试的工具
         testInstrumentationRunner = AppConfigs.test_instrumentation_runner
     }
@@ -47,15 +43,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // 配置 Kotlin 编译器
-    kotlinOptions {
-
-        // 目标Jvm版本， 编译器生成的字节码可在目标版本上运行
-        jvmTarget = AppConfigs.jvm_target
-
-        // 指定编译器的命令行参数 可启用额外功能
-        freeCompilerArgs = AppConfigs.free_compile_args
-    }
 }
 
 dependencies {

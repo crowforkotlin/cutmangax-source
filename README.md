@@ -14,12 +14,11 @@
 [![Join Telegram](https://img.shields.io/badge/-telegram-red?color=white&logo=telegram&logoColor=blue)](https://t.me/+kFkVVuDOFsFiMzQ1)
 
 - ### **编译**
-  - **`如果你需要Clone该项目，在Clone完成后请进入到该项目的根目录下并输入以下命令才可正常编译`**
-  - **`rmdir lib_mangax/src/main/jni/chinese_convert/OpenCC`**
-  - **`git init`**
-  - 
-  - **`git submodule add -f --name OpenCC -b master https://github.com/BYVoid/OpenCC.git lib_mangax/src/main/jni/chinese_convert/OpenCC`**
-  - **`删除 lib_mangax/src/main/jni/chinese_convert/OpenCC/src/Common.hpp 文件中的 #include "opencc_config.h"`**
+  - **`OpenCC 是 git submodule，固定 tag ver.1.1.9；克隆后执行 git submodule update --init --recursive`**
+  - **`不要切到 master 或 ver.1.4.x：src 清单与 deps 目录名（darts-clone-0.32 / marisa-0.2.6）都对不上 lib_mangax/CMakeLists.txt`**
+  - **`opencc_config.h 已由 lib_mangax/src/main/jni/chinese_convert/opencc_config.h 提供，无需修改 OpenCC 源码`**
+  - **`需要 JDK 17+、Android SDK Platform 36、build-tools 36.0.0、NDK 30.0.16248370；版本常量见 buildSrc/src/main/kotlin/AppConfigs.kt`**
+  - **`local.properties 至少需要 sdk.dir；要打 release 或复用发布签名，再加 key.path、key.store.password、key.password、key.alias 四项`**
 
 
 - ### **关于项目**

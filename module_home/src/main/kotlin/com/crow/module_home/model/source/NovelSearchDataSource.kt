@@ -13,7 +13,7 @@ import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
  * @Description: BookShelfDataSource
  * @formatter:on
  **************************/
-class NovelSearchDataSource(inline val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> SearchNovelResp?) : PagingSource<Int, SearchNovelResult>() {
+class NovelSearchDataSource(val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> SearchNovelResp?) : PagingSource<Int, SearchNovelResult>() {
 
     companion object {
         private const val START_POSITION = 0

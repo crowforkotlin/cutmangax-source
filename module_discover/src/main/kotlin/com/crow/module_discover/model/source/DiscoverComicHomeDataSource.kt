@@ -5,7 +5,7 @@ import androidx.paging.PagingState
 import com.crow.module_discover.model.resp.DiscoverComicHomeResp
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
 
-class DiscoverComicHomeDataSource(inline val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> DiscoverComicHomeResp?) :
+class DiscoverComicHomeDataSource(val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> DiscoverComicHomeResp?) :
     PagingSource<Int, DiscoverComicHomeResult>() {
 
     companion object {

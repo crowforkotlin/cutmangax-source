@@ -41,12 +41,14 @@ fun getCrc(): Long {
     return ZipFile(app.packageCodePath).getEntry(Base64.decode("Y2xhc3Nlcy5kZXg=", Base64.DEFAULT).decodeToString()).crc
 }
 fun Context.getSignatureHashCode(): Int {
-    val packageName = packageName
+    // API 33 起 signingInfo 与 signatures 都被标注为可空；签名缺失时返回 0，
+    // 与 native 侧把该值当整型使用保持一致。
     val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.apkContentsSigners
+        packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            .signingInfo?.apkContentsSigners
     } else {
+        @Suppress("DEPRECATION")
         packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
     }
-    val signature = signatures[0]
-    return signature.hashCode()
+    return signatures?.firstOrNull()?.hashCode() ?: 0
 }

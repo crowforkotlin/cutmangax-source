@@ -15,7 +15,7 @@ import com.crow.module_discover.databinding.DiscoverFragmentRvBinding
 import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
 
 class DiscoverNovelAdapterAdapter(
-    inline val mDoOnTapComic: (DiscoverNovelHomeResult) -> Unit
+    val mDoOnTapComic: (DiscoverNovelHomeResult) -> Unit
 ) : PagingDataAdapter<DiscoverNovelHomeResult, DiscoverNovelAdapterAdapter.ViewHolder>(DiffCallback())
     , MangaXColorAdapter<DiscoverNovelAdapterAdapter.ViewHolder> {
 

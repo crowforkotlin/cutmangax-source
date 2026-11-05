@@ -160,12 +160,9 @@ object MangaXPreferencesConfig {
     }
 
     private val _mCopyHeader by lazy {
-        // Two fields were removed after measurement, because each of them alone
-        // made every endpoint answer {"code":"error"}:
-        //     source=copyApp
-        //     dt=<yyyy.MM.dd>
-        // Every field that remains was verified individually against
-        // /api/v3/h5/homeIndex2; see reverse-tooling/api-probes/header_isolate.py.
+        // 服务端逐字段实测的结论：source=copyApp 与 dt=<yyyy.MM.dd> 任一出现，
+        // 所有端点都会返回 {"code":"error"}，因此不再发送。
+        // 其余字段都以 /api/v3/h5/homeIndex2 单独验证过。
         mutableMapOf<String, String>(
             "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
             "platform" to "1",

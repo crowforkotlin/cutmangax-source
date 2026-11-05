@@ -1,6 +1,7 @@
 [versions]
 junit = "4.13.2"
-kotlin = "2.0.0"
+# 与 AGP 9.3 内置 Kotlin 保持一致；AGP 只提供 2.2.10 的运行期兜底。
+kotlin = "2.4.0"
 network-okhttp = "5.0.0-alpha.14"
 network-retrofit = "2.11.0"
 json-moshi = "1.15.1"
@@ -46,11 +47,11 @@ glide = "5.0.0-rc01"
 gson = "2.11.0"
 coil = "3.0.2"
 subsampling-scale-image-view = "1b19231b2f"
-kotlin-version = "2.0.0"
 navigation-fragment-ktx = "2.8.1"
 navigation-ui-ktx = "2.8.1"
 xlog = "1.11.1"
-mmkv = "1.3.9"
+# 1.3.14 起 arm64 的 libmmkv.so 才是 16 KB 页对齐；1.3.9/1.3.11 是 4 KB。
+mmkv = "1.3.17"
 
 [libraries]
 mmkv = { module = "com.tencent:mmkv", version.ref = "mmkv" }
@@ -121,5 +122,3 @@ crow-component-AttrTextLayout = { module = "com.kotlincrow.android.component:Att
 subsampling-scale-image-view = { module = "com.github.KotatsuApp:subsampling-scale-image-view", version.ref = "subsampling-scale-image-view" }
 navigation-fragment-ktx = { group = "androidx.navigation", name = "navigation-fragment-ktx", version.ref = "navigation-fragment-ktx" }
 navigation-ui-ktx = { group = "androidx.navigation", name = "navigation-ui-ktx", version.ref = "navigation-ui-ktx" }
-[plugins]
-jetbrains-kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin-version" }

@@ -1,0 +1,4 @@
+interface:
+  display_name: "cutmangax Repository"
+  short_description: "Follow cutmangax repository workflows"
+  default_prompt: "Use $cutmangax to work safely in the cutmangax repository."

@@ -62,16 +62,16 @@ object AppConfigs {
     // 应用ID
     const val application_id = "com.crow.cutmangax"
 
-    // 编译SDK版本 Android 13 T
-    const val compile_sdk_version = 34
+    // 编译SDK版本 Android 16 (API 36)，AGP 9.3 要求编译SDK不低于 36
+    const val compile_sdk_version = 36
 
-    // 编译工具版本
-    const val build_tools_version = "34.0.0"
+    // 构建工具版本，AGP 9.3 的最低 build-tools 为 36.0.0
+    const val build_tools_version = "36.0.0"
 
     // 最小支持版本 Android 6
     const val min_sdk_version = 23
 
-    // 目标支持版本 Android 13 T
+    // 目标支持版本 Android 13 T（保持既有运行时行为，不随编译SDK升级）
     const val target_sdk_version = 33
 
     val version_code get() = version_code_release
@@ -82,11 +82,8 @@ object AppConfigs {
     const val version_code_release = 217
     const val version_name_release = "2.1.1-fix-6"
 
-    // jvm版本
-    const val jvm_target = "11"
-
-    // ndk Version
-    const val ndk_version = "23.2.8568313"
+    // ndk Version；r30 对 64 位 ABI 默认按 16 KB 页链接
+    const val ndk_version = "30.0.16248370"
 
     // Android 提供的默认测试工具
     const val test_instrumentation_runner = "androidx.test.runner.AndroidJUnitRunner"
@@ -105,26 +102,4 @@ object AppConfigs {
 
     // 开发版本
     const val flavor_dev = "dev"
-
-    // 内部版本
-    const val flavor_internal = "internal"
-
-    // 设置代码源名称
-    const val source_set_main = "main"
-
-    // 添加到jni库的jniLibs文件
-    const val source_jniLibs = "jniLibs"
-
-    // 添加到jni库的libs文件
-    const val source_libs = "libs"
-
-    // Java 代码源路径
-    const val source_java = "src/main/java"
-
-    // Kotlin 代码源路径
-    const val source_kotlin = "src/main/kotlin"
-
-    // 指定编译器的命令行参数 启用额外功能 (ContextReceiver)
-    val free_compile_args = listOf("-Xcontext-receivers")
-
 }

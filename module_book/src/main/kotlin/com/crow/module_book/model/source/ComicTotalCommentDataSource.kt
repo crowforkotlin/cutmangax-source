@@ -7,7 +7,7 @@ import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResp
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResult
 
-class ComicTotalCommentDataSource(inline val onResult: suspend (position: Int, pageSize: Int) -> ComicTotalCommentResp?) : PagingSource<Int, ComicTotalCommentResult>() {
+class ComicTotalCommentDataSource(val onResult: suspend (position: Int, pageSize: Int) -> ComicTotalCommentResp?) : PagingSource<Int, ComicTotalCommentResult>() {
 
     companion object {
         private const val START_POSITION = 0

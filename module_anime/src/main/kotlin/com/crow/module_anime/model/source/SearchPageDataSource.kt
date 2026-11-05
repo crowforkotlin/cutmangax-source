@@ -5,7 +5,7 @@ import androidx.paging.PagingState
 import com.crow.module_anime.model.resp.search.SearchResp
 import com.crow.module_anime.model.resp.search.SearchResult
 
-class SearchPageDataSource(inline val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> SearchResp?) :
+class SearchPageDataSource(val mDoOnPageResults: suspend (position: Int, pageSize: Int) -> SearchResp?) :
     PagingSource<Int, SearchResult>() {
 
     companion object {
