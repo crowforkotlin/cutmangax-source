@@ -336,7 +336,10 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
             }
         }
 
-        mVm.input(AnimeIntent.DiscoverPageIntent())
+        // 这里不再发 DiscoverPageIntent：onViewCreated 里的 toCollectAnimeState()
+        // 已经在同一帧更早执行，并且会判断是否需要请求。原先两处都发，首次进入
+        // 番剧 Tab 会拉两次第 0 页（两个 Pager 都 cachedIn，互不复用），
+        // 每次切走再切回也重拉一次。请求入口只保留 toCollectAnimeState() 一处。
         mVm.onOutput { intent ->
             when(intent) {
                 is AnimeIntent.DiscoverPageIntent -> {
