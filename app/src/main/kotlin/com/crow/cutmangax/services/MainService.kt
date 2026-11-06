@@ -8,9 +8,10 @@ import androidx.lifecycle.lifecycleScope
 import com.crow.base.application.GlobalEvent
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
-import com.crow.base.tools.extensions.isLatestVersion
+import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
+import com.crow.module_main.model.config.shouldPromptUpdate
 import com.crow.module_main.network.AppRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +61,16 @@ class MainService : LifecycleService() {
                 }
             }
             repository.update().onSuccess { update ->
-                if (isLatestVersion(latest = update.latest.versionCode.toLong())) return@onSuccess
+                // 后台每分钟轮询一次：用户点过"暂不更新"就跳过该版本，
+                // 否则同一个版本会每分钟弹一次，直到用户被逼着更新。
+                // 用户主动在设置页点"检查更新"走的是另一条路径，不受这里的过滤影响。
+                val shouldPrompt = shouldPromptUpdate(
+                    currentVersionCode = getCurrentVersionCode(),
+                    latestVersionCode = update.latest.versionCode,
+                    force = update.force,
+                    skippedVersionCode = MangaXPreferencesConfig.mSkipUpdateVersion
+                )
+                if (!shouldPrompt) return@onSuccess
                 FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.UpdateDialog, update))
             }
         }

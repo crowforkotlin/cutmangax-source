@@ -24,6 +24,7 @@ private const val APP_RESOLUTION = "A-RESOLUTION"
 private const val APP_API_PROXY = "A-AP"
 private const val APP_API_PROXY_KEY = "A-AP-KEY"
 private const val APP_NOTICE_VERSION = "A-NV"
+private const val APP_SKIP_UPDATE_VERSION = "A-SKIP-UV"
 private const val APP_HOT_ACCURATE_DISPLAY = "A-HAD"
 private const val APP_HOT_SITE = "A-HOT-SITE"
 private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
@@ -128,6 +129,15 @@ object MangaXPreferencesConfig {
     /** 通知版本 */
     val mNoticeVersion: Long get() = baseMMKV.getLong(APP_NOTICE_VERSION, 0)
     fun saveNoticeVersion(value: Long) { baseMMKV.putLong(APP_NOTICE_VERSION, value) }
+
+    /**
+     * 用户点过"暂不更新"的版本号，0 表示没有跳过任何版本。
+     *
+     * 只记录版本号而不是"永久不再提示"：远端下发更大的 versionCode 时比较自然失效，
+     * 新版本该弹还是要弹，否则用户一旦点过暂不更新就再也收不到任何升级提示。
+     */
+    val mSkipUpdateVersion: Int get() = baseMMKV.getInt(APP_SKIP_UPDATE_VERSION, 0)
+    fun saveSkipUpdateVersion(value: Int) { baseMMKV.putInt(APP_SKIP_UPDATE_VERSION, value) }
 
     /** APP 模式 -> 热辣、拷贝 */
     val mAppMode: Int get() = baseMMKV.getInt(APP_MODE, MODE_COPY)
