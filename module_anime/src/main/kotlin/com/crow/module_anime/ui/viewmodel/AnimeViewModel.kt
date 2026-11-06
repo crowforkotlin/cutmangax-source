@@ -12,6 +12,7 @@ import com.crow.base.tools.extensions.error
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXStrings
 import com.crow.module_anime.model.entity.AccountEntity
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.req.RegReq
@@ -277,6 +278,45 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         "bWFwaS5mZ2pmZ2hra2NlbnRlci5jbHVi",
         "bWFwaS5mZ2pmZ2hray5jbHVi"
     )
+
+    /**
+     * 可用于 API 的番剧域名，顺序同 [getSiteList]，但去掉第 0 项。
+     *
+     * 第 0 项是 `www.relamanhua.com`，它是漫画网页站而不是 API 后端；
+     * 请求 api/v3 下的接口会拿到 HTML，轮换时切过去只会多失败一轮。
+     */
+    private fun apiHosts(): List<String> =
+        getSiteList().drop(1).mapNotNull { encoded ->
+            runCatching { Base64.decode(encoded, Base64.DEFAULT).decodeToString() }
+                .getOrNull()
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+        }
+
+    /** 当前正在使用的番剧域名在 [apiHosts] 里的下标。 */
+    private var mHostCursor: Int = apiHosts().indexOfFirst {
+        it.equals(MangaXStrings.URL.HotManga.removePrefix("https://"), ignoreCase = true)
+    }.coerceAtLeast(0)
+
+    /** 当前使用的番剧域名，供日志与诊断用。 */
+    val currentHotHost: String get() = MangaXStrings.URL.HotManga.removePrefix("https://")
+
+    /**
+     * 把番剧后端切到列表里的下一个域名。
+     *
+     * 这几个域名指向不同机房（腾讯云 / Cloudflare），单个后端在某条网络下不可达时
+     * 换一个往往就通了。重试时轮换，比死守同一个地址重试有效得多。
+     *
+     * @return 是否真的切换了
+     */
+    fun rotateHotHost(): Boolean {
+        val hosts = apiHosts()
+        if (hosts.size <= 1) return false
+        mHostCursor = (mHostCursor + 1) % hosts.size
+        val host = hosts[mHostCursor]
+        MangaXStrings.URL.setHotMangaUrl(host)
+        return true
+    }
 
     fun setOrder(order: String) {
         mOrder = order
