@@ -65,4 +65,7 @@ dependencies {
     api(project(":module_mine"))
     api(project(":module_anime"))
 //    api(project(":module_lolicon"))
+
+    // test: UpdatePolicyTest checks skip-version rules for the update dialog
+    testImplementation(app.junit.junit)
 }

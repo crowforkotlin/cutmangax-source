@@ -30,6 +30,7 @@ import com.crow.base.ui.dialog.BaseDialogFragment
 import com.crow.module_main.R
 import com.crow.module_main.databinding.MainUpdateLayoutBinding
 import com.crow.module_main.databinding.MainUpdateUrlLayoutBinding
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.model.config.UpdateInfo
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
@@ -59,7 +60,16 @@ class UpdateDialog() : BaseDialogFragment<MainUpdateLayoutBinding>() {
     }
     override fun MaterialAlertDialogBuilder.initDialog() {
         initUpdateDialog(mResponse ?: return,
-            onDismissClick = { dismiss() },
+            onDismissClick = {
+                // 记下用户跳过的版本：后台轮询据此不再重复弹同一个版本，
+                // 远端发更大的 versionCode 时比较失效，重新开始提示。
+                mResponse?.let { response ->
+                    if (!response.force) {
+                        MangaXPreferencesConfig.saveSkipUpdateVersion(response.latest.versionCode)
+                    }
+                }
+                dismiss()
+            },
             onGoUpdateClick = { screenHeight ->
                 dismiss()
                 UpdateGoDialog().also{ it.arguments = bundleOf("Response" to toJson(mResponse ?: return@initUpdateDialog), "ScreenHeight" to screenHeight) }.show(parentFragmentManager, "UpdateGoDialog")
@@ -94,7 +104,10 @@ class UpdateDialog() : BaseDialogFragment<MainUpdateLayoutBinding>() {
                 close.isVisible = true
                 close.setClickListener { onDismissClick() }
             } else {
+                // 强制更新没有"暂不更新"：两个关闭入口一起藏掉，
+                // 否则 close 可见但没人绑监听，点了没反应，看起来像界面坏了。
                 mainUpdateCancel.isInvisible = true
+                close.isInvisible = true
             }
             mainUpdateGo.setClickListener { onGoUpdateClick(dialogHeight) }
         }

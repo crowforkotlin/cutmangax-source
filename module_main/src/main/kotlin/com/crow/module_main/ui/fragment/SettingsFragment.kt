@@ -133,6 +133,22 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
     private var mAdapter: SettingsAdapter? = null
 
     /**
+     * 已解析到的群链接。
+     *
+     * 缓存的作用是让后续点击不再走网络：第一次点击取回链接并打开，之后再点直接复用。
+     */
+    private var mGroupUrl: String? = null
+
+    /**
+     * 本次群链接请求是否还需要跳转。
+     *
+     * [com.crow.base.ui.viewmodel.mvi.BaseMviViewModel] 的状态流 replay=1，fragment 的
+     * view 重建（从浏览器切回、旋转屏幕）会重新订阅并重放最后一条 intent。没有这个
+     * 一次性标记，重放会把用户又弹一次浏览器，表现为"点一次却跳了很多次"。
+     */
+    private var mGroupPending = false
+
+    /**
      * 点击Item
      *
      * 2023-10-02 23:26:28 周一 下午
@@ -152,6 +168,12 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
     }
 
     private fun initJoinView() {
+        // 已经拿到过群链接就直接打开，不再请求：一次点击只对应一次跳转。
+        mGroupUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            openLink(url)
+            return
+        }
+        mGroupPending = true
         mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join_tips))
         launchDelay(100L) { mVm.input(AppIntent.GetGroup()) }
     }
@@ -431,14 +453,21 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
         mVm.onOutput { intent ->
             when (intent) {
                 is AppIntent.GetGroup -> {
+                    // 只有用户真的点了"加入群组"才处理：状态流会重放上一条 intent，
+                    // 订阅时若没有待处理请求，直接忽略，避免再次弹浏览器。
+                    if (!mGroupPending) return@onOutput
                     intent.mViewState
                         .doOnSuccess {
                             mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join))
+                            if (!consumeGroupIntent()) return@doOnSuccess
+                            mGroupUrl = intent.resp?.url
                             openLink(intent.resp?.url.orEmpty())
                         }
                         .doOnError { _, _ ->
                             // 远程没有给出可用的群链接时退回内置地址，保证入口始终可用
                             mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join))
+                            if (!consumeGroupIntent()) return@doOnError
+                            mGroupUrl = FALLBACK_GROUP_URL
                             openLink(FALLBACK_GROUP_URL)
                         }
                 }
@@ -473,6 +502,17 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
         runCatching {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
+    }
+
+    /**
+     * 认领这一次群链接请求，返回 true 表示本次应当跳转。
+     *
+     * 成功与失败共用这一个标记：先到的那条结果负责跳转，另一条以及后续的重放都返回 false。
+     */
+    private fun consumeGroupIntent(): Boolean {
+        if (!mGroupPending) return false
+        mGroupPending = false
+        return true
     }
 
     private fun SiteList?.loadSiteIntoDialog(baseEvent: BaseEvent) {
