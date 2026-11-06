@@ -80,6 +80,23 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         // init global exception handler
         MainExceptionHandler.initialize(applicationContext)
 
+        // init koin
+        // 必须早于 bindService：MainService 在 ON_CREATE 里用 get<AppRepository>() 取依赖，
+        // 服务由 BIND_AUTO_CREATE 绑定后会在主线程同步走完 onCreate，而这段配置协程跑在
+        // Dispatchers.IO 上，二者没有顺序保证。Koin 未就绪时 get() 抛 KoinAppAlreadyStarted
+        // 之外的异常会让服务静默失活，公告与更新检查随之停摆。这里改成先建容器再起协程。
+        startKoin {
+            androidContext(this@MainApplication)
+            modules(
+                listOf(
+                    networkModule,
+                    servicesModule,
+                    factoryModule,
+                    viewModelModule,
+                )
+            )
+        }
+
         // init config job
         mConfigJob = GlobalScope.launch(Dispatchers.IO) {
             MangaXChineseConverter.initialize(this, applicationContext)
@@ -111,19 +128,6 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
             MangaXThemeExt.LIGHT -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
             MangaXThemeExt.DARK -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
             else -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-        }
-
-        // init koin
-        startKoin {
-            androidContext(this@MainApplication)
-            modules(
-                listOf(
-                    networkModule,
-                    servicesModule,
-                    factoryModule,
-                    viewModelModule,
-                )
-            )
         }
     }
 
