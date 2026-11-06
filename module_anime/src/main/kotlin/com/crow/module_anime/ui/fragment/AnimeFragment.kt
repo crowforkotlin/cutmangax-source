@@ -68,6 +68,7 @@ import com.crow.module_anime.databinding.AnimeTipsTokenLayoutBinding
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.ui.adapter.AnimeAdapterDiscoverPageAdapter
 import com.crow.module_anime.ui.adapter.AnimeAdapterSearchPageAdapter
+import com.crow.module_anime.tools.AnimeDiag
 import com.crow.module_anime.ui.adapter.AnimeSiteRvAdapter
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
 import com.google.android.material.chip.Chip
@@ -415,6 +416,7 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                         .doOnSuccess {
                             if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
                             if (MangaXPreferencesConfig.mHotToken.isNotEmpty()) {
+                                AnimeDiag.log("init OK token len=${MangaXPreferencesConfig.mHotToken.length}")
                                 mVm.finishHotInit()
                                 mTipDialog?.let{  dialog ->
                                     dialog.cancel()
@@ -565,6 +567,7 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
         }
 
         if (mRetryCount >= MAX_TOKEN_RETRY) {
+            AnimeDiag.log("init FAILED after $mRetryCount retries, host=${mVm.currentHotHost}")
             mVm.finishHotInit()
             toast(getString(R.string.anime_token_retry_tips))
             return
@@ -577,14 +580,16 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
             }
             mRetryCount++
 
-            // 每次重试换一个番剧域名：这批域名的后端分布在不同机房，
-            // 某条网络到其中一个不可达时，换一个往往就通了。
-            mVm.rotateHotHost()
+            // 只有还没注册成功时才换域名。账号是注册在那个后端上的，
+            // 登录换域名必然「账户不存在」；这一步只能对"注册都没成功"有意义。
+            val username = mVm.mRegisteredUsername
+            val password = mVm.mRegisteredPassword
+            if (username == null || password == null) {
+                mVm.rotateHotHost()
+            }
 
             // 注册成功过就复用凭据直接登录。原先无条件调 genReg()，
             // 生成的是全新用户名，等于重新注册一个账号，每次失败白多一次往返。
-            val username = mVm.mRegisteredUsername
-            val password = mVm.mRegisteredPassword
             if (username != null && password != null) {
                 mVm.input(AnimeIntent.LoginIntent(username, password))
             } else {
@@ -735,7 +740,10 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
             if (!mIsCancelTokenDialog && !mVm.mHotInitInFlight) {
                 mVm.mHotInitInFlight = true
                 mRetryCount = 0
+                AnimeDiag.log("init start host=${mVm.currentHotHost} tokenEmpty=$tokenEmpty")
                 mVm.input(AnimeIntent.RegIntent(mVm.genReg()))
+            } else {
+                AnimeDiag.log("init skip inFlight=${mVm.mHotInitInFlight} cancel=$mIsCancelTokenDialog")
             }
         }
         return tokenEmpty
