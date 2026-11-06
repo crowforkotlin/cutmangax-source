@@ -31,53 +31,56 @@ metadata:
 3. 纯 Kotlin 逻辑用 `kotlinc -script` 或临时 JVM 工程跑。
 4. 以上都不可行时停止并说明原因，不要用「启动模拟器验证」补上。
 
-## 双仓库发布
+## 仓库边界与提交身份
 
-本项目同时托管在两个平台，两者的 `main` 必须完全一致：
+本仓库只托管在 GitHub（`origin`），**不设**指向 gitee/gitlab 的 remote。
+把源码仓和配置仓混在一个 remote 里，会让整份源码历史流进公开的配置仓库。
 
-| remote | 地址 |
-| --- | --- |
-| `origin` | `https://github.com/crowforkotlin/cutmangax-source`（私有开发仓） |
-| `publish` | `https://gitee.com/badwuya/ccc.git` |
-| `publish` | `https://gitlab.com/crowforkotlin/cut-repo.git` |
+| 仓库 | 位置 | author |
+| --- | --- | --- |
+| 源码 | 本仓库，remote 只有 `origin` | 作者本人身份，继承全局 git 配置 |
+| 配置 | `/home/crowf/develop/github/cut-remote` | `wuya <wuya@noreply.invalid>`，仓库级配置 |
 
-`publish` 是**一个** remote 挂两个 pushurl，`git push publish main` 会依次推到 gitee 与 gitlab。任一失败即视为失败，不要只补其中一个。
+配置仓库的 `origin` 是一个 remote 挂两个 pushurl（gitee + gitlab），
+`git push origin main` 会依次推两处；任一失败即视为失败，不要只补一个。
 
-提交身份仅在这两个仓库生效（写在仓库级 `.git/config`，不改全局配置）：
+`wuya@noreply.invalid` 是刻意选的无意义域名：两个平台都不要求邮箱可达，
+但要避免把真实邮箱写进公开提交历史。**不要**把它改成 GitHub noreply 地址，
+那会把两个身份关联起来；**也不要**在本仓库设仓库级 `user.*`，那会把作者身份也覆盖掉。
 
-```bash
-git config --local user.name "wuya"
-git config --local user.email "wuya@noreply.invalid"
-```
+## 配置数据在**另一个仓库**
 
-`wuya@noreply.invalid` 是刻意选的无意义域名：Gitee/GitLab 都不要求邮箱可达，但要避免把真实邮箱写进公开提交历史。**不要**改成 GitHub noreply 地址，那会把两个身份关联起来。
-
-不要给这两个仓库加 `origin` 的推送、也不要把 `origin` 加进 `publish` 的 pushurl——私有开发仓与公开配置仓的内容不同。
-
-## 配置仓库（签名数据）
-
-配置 JSON 在 `remote/` 目录：本仓库同时推到 gitee 与 gitlab，`raw/main/remote/` 就是客户端读的配置源。
-根目录只放构建输入与文档，不放远程数据。
+配置 JSON 不在本仓库。它有自己的 Git 仓库，一次 push 同时进 gitee 与 gitlab：
 
 | 项 | 值 |
 | --- | --- |
-| 位置 | `remote/` 目录 |
-| 内容 | `site.json`、`notice.json`、`update.json`、`changelog.json`、`header-copy.json`、`header-hot.json`、`group.json` |
+| 本地路径 | `/home/crowf/develop/github/cut-remote` |
+| 远端 | `https://gitee.com/badwuya/ccc.git`、`https://gitlab.com/crowforkotlin/cut-repo.git`（同一个 remote 两个 pushurl） |
+| 客户端读取 | `raw/main/` |
+| 内容 | `site.json`、`notice.json`、`update.json`、`changelog.json`、`header-copy.json`、`header-hot.json`、`group.json`、`img/` |
 | 签名 | 每份 JSON 配一个 `<name>.json.sig`，Ed25519 分离签名 |
 | 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`；**永不入库、永不进 app** |
-| 公钥 | 编译进 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/config_signature_core.c` |
-| 签名工具 | `tools/config-signer/sign.mjs` |
-| 日常操作 | `scripts/remote.sh`（check / sign / status / commit） |
+| 公钥 | 编译进本仓库的 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/config_signature_core.c` |
+| 日常操作 | 在那个仓库里跑 `./scripts/remote.sh`（check / sign / status / commit） |
 | 触发 | `/home/crowf/develop/github/qq-trigger`（QQ 机器人），见 `references/qq-trigger.md` |
 
-改任何配置只走 `./scripts/remote.sh commit "<msg>"`：它按 检查 → 重签 → 验签 → 查过期签名 → 提交 → 双推 的顺序执行，任一步失败即停。不要手工调用签名脚本再手动 `git add`，容易漏掉 `.sig`。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
+**两个仓库的身份不同，不要混**：
+
+| 仓库 | author | 说明 |
+| --- | --- | --- |
+| `cutmangax-source`（本仓库） | 作者本人身份，走全局 git 配置 | 不设仓库级 `user.name` / `user.email` |
+| `cut-remote`（配置仓库） | `wuya <wuya@noreply.invalid>` | 仓库级配置，只影响这个仓库 |
+
+本仓库**不要**添加指向 gitee/gitlab 的 remote：那会把整份源码历史推到公开配置仓。
+
+改任何配置只走配置仓库里的 `./scripts/remote.sh commit "<msg>"`：检查 → 重签 → 验签 → 查过期签名 → 提交 → 双推，任一步失败即停。不要手工签名再手动 `git add`，容易漏掉 `.sig`。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
 
 签名域是 `"cutmangax.config.v1"\0<文件名>\0<文件字节>`，三处实现必须一致：
 
 | 位置 | 文件 |
 | --- | --- |
 | native | `lib_mangax/src/main/jni/signature/config_signature_core.c` 的 `config_signature_build_message` |
-| 签名 CLI | `tools/config-signer/sign.mjs` 的 `signingMessage` |
+| 签名 CLI | `cut-remote/tools/config-signer/sign.mjs` 的 `signingMessage` |
 | 机器人 | `qq-trigger/src/config-sign.js` |
 
 ## 项目速览
@@ -134,4 +137,4 @@ git config --local user.email "wuya@noreply.invalid"
 
 `type` 取 `feat` / `fix` / `refactor` / `build` / `docs` / `chore`；`scope` 用模块名（`lib_mangax`、`module_main`）或 `config`。正文写动机与影响，不写"完成""迁移完毕"这类过程描述。
 
-推送：`git push publish main`（一条命令推两个平台）。**不要** `git push --all`，也不要把 `publish` 的地址加进 `origin`。
+本仓库只推 `origin`。配置仓库的推送在它自己的目录里做，见上文「仓库边界与提交身份」。

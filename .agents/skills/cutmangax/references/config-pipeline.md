@@ -5,13 +5,13 @@
 
 ## 仓库与文件
 
-配置文件在仓库的 `remote/` 目录，随同一次 push 推到两个平台，因此两份内容天然一致。
-单独开目录是为了让"客户端读的远程数据"和"构建输入"分开：根目录只放构建与文档。
+配置住在**独立仓库** `/home/crowf/develop/github/cut-remote`，随同一次 push 推到两个平台，
+因此两份内容天然一致。源码仓库不含任何配置数据，避免历史与身份互相污染。
 
 | 镜像 | raw 前缀 |
 | --- | --- |
-| Gitee | `https://gitee.com/badwuya/ccc/raw/main/remote/` |
-| GitLab | `https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/remote/` |
+| Gitee | `https://gitee.com/badwuya/ccc/raw/main/` |
+| GitLab | `https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/` |
 
 两个仓库内容必须一致。`MangaXStrings.Repository.MIRRORS` 按此顺序回退。
 
@@ -40,7 +40,7 @@
 | 位置 | 函数 |
 | --- | --- |
 | native 核心 | `lib_mangax/src/main/jni/signature/config_signature_core.c` → `config_signature_build_message` |
-| 签名 CLI | `tools/config-signer/sign.mjs` → `signingMessage` |
+| 签名 CLI | `cut-remote/tools/config-signer/sign.mjs` → `signingMessage` |
 | QQ 机器人 | `../qq-trigger/src/config-sign.js` |
 
 `domain` 常量自带结尾 NUL，长度即分隔符。**不要**在 `domain` 与 `fileId` 之间再补一个 0x00——
@@ -68,7 +68,7 @@
 或提交时漏掉 `.sig`。两者都让客户端判验签失败并回退默认值，现场表现是"配置没生效"，很难定位。
 
 ```bash
-cd /home/crowf/develop/github/cutmangax-source
+cd /home/crowf/develop/github/cut-remote
 
 ./scripts/remote.sh status           # 哪些 json 改了但签名过期
 ./scripts/remote.sh check            # 格式 + 配对 + 验签 + 过期检查，不写文件
@@ -76,7 +76,7 @@ cd /home/crowf/develop/github/cutmangax-source
 ./scripts/remote.sh commit "chore(remote): ..."
 ```
 
-`commit` 的顺序是：格式检查 → 重签 → 验签 → 再查一遍 → 提交 → `git push publish main`。
+`commit` 的顺序是：格式检查 → 重签 → 验签 → 再查一遍 → 提交 → `git push origin main`（两个 pushurl）。
 任一步失败即停，不会留下"提交了但没重签"的中间状态。
 
 脚本为什么需要"过期签名"检查：验签只能发现**内容与签名不一致**，发现不了
@@ -100,12 +100,11 @@ cd /home/crowf/develop/github/cutmangax-source
 ## 验证命令
 
 ```bash
-# native 核心（不需要模拟器）
-git -C . rev-parse --show-toplevel >/dev/null   # 确认在仓库根
-cd lib_mangax/src/main/jni/signature
+# native 核心（在源码仓库里跑，不需要模拟器）
+cd /home/crowf/develop/github/cutmangax-source/lib_mangax/src/main/jni/signature
 clang -O2 -I. -o /tmp/core_test \
   <临时 main.c> config_signature_core.c monocypher/monocypher.c monocypher/monocypher-ed25519.c
-/tmp/core_test site.json remote/site.json "$(cat remote/site.json.sig)"
+/tmp/core_test site.json ../cut-remote/site.json "$(cat ../cut-remote/site.json.sig)"
 
 # 交叉编译检查（不需要模拟器）
 NDK=$HOME/Android/Sdk/ndk/30.0.16248370
@@ -145,7 +144,7 @@ $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang \
 ## 首次推送前的人工步骤
 
 本机当前没有 gitee / gitlab 的推送凭据（`git credential fill` 两个主机都失败，SSH 公钥也未注册），
-所以 `git push publish main` 会停在 `could not read Username`。需要一次性准备：
+所以在 `cut-remote` 里 `git push origin main` 会停在 `could not read Username`。需要一次性准备：
 
 1. Gitee：`https://gitee.com/profile/personal_access_tokens` 建一个只勾 `projects` 的私有令牌。
 2. GitLab：`https://gitlab.com/-/user_settings/personal_access_tokens` 建一个 `write_repository` 令牌。
@@ -170,7 +169,7 @@ CRED
 4. 验证：
 
 ```bash
-GIT_TERMINAL_PROMPT=0 git push publish main --dry-run
+GIT_TERMINAL_PROMPT=0 git push origin main --dry-run
 ```
 
 两个平台都 `Everything up-to-date` 或列出待推提交即成功。
