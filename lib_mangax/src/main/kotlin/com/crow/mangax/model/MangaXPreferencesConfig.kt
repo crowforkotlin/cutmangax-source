@@ -203,7 +203,11 @@ object MangaXPreferencesConfig {
     private val _mHotHeader by lazy {
         mutableMapOf(
             "user-agent" to "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
-            "platform" to "3",
+            // platform=3 会被番剧后端整体拒绝：/api/v3/cartoons 与 /api/v3/system/network2
+            // 一律返回裸 {"error"}，表现是番剧页永远显示加载失败。实测同一请求换成
+            // platform=1 或 2 均返回 code=200，与逆向包 02 文档「platform 是接口白名单，
+            // 3 只对部分接口放行」一致。这里取 1（全部接口放行）。
+            "platform" to "1",
             "authorization" to "Token $mHotToken",
             "webp" to "0",
             "version" to "2024.04.28",
