@@ -1,0 +1,13 @@
+{
+  "name": "cut-remote-config-tools",
+  "private": true,
+  "type": "module",
+  "description": "配置仓库的加密与签名工具",
+  "scripts": {
+    "unseal": "node cli.mjs --unseal-dir ../..",
+    "seal": "node cli.mjs --seal-dir ../.."
+  },
+  "dependencies": {
+    "@noble/ed25519": "^2.3.0"
+  }
+}

@@ -1,0 +1,98 @@
+# 远程配置
+
+客户端远程配置。**仓库里放的是密文，不是明文 JSON。**
+
+每份配置三件套：
+
+| 文件 | 内容 | 是否入库 |
+| --- | --- | --- |
+| `<name>.json` | ChaCha20-Poly1305 密文（`ciphertext \|\| tag[16]`） | ✅ |
+| `<name>.json.sig` | 对密文字节的 Ed25519 分离签名 | ✅ |
+| `<name>.json.plain` | 明文，供阅读与 review | ❌ 已在 `.gitignore` |
+
+客户端顺序固定：先验签，再解密。密钥与公钥都编译在 `libSignature.so` 里。
+
+**能挡什么**：有人直接浏览 gitee/gitlab 页面、克隆仓库、或用镜像站爬取，看到的都是二进制密文。
+**不能挡什么**：专门逆向这个 app 的人能从 so 里取出密钥。想挡住后者需要服务端下发密钥，
+那会推翻"离线可用、无后端"两个前提。
+
+客户端读取地址：
+
+- `https://gitee.com/badwuya/ccc/raw/main/`
+- `https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/`
+
+## 文件
+
+| 文件 | 用途 |
+| --- | --- |
+| `site.json` | 可用 API 主机列表、优先级、是否需要魔法 |
+| `notice.json` | 公告 |
+| `update.json` | 最新版本与强制更新阈值 |
+| `changelog.json` | 历史版本 |
+| `header-copy.json` | 拷贝站点请求头补丁 |
+| `header-hot.json` | 番剧站点请求头补丁 |
+| `group.json` | 交流群链接 |
+| `img/comic_error.png` | 章节空页占位图（不参与签名） |
+
+## 改配置
+
+**用脚本，不要手工签名。** 手工流程有两个必踩的坑：只改 JSON 忘了重签、或提交时漏掉
+`.sig`。两者都会让客户端判验签失败并回退内置默认值，表现成"配置没生效"，很难查。
+
+```bash
+./scripts/remote.sh unseal           # 密文 → *.json.plain（改之前先跑）
+# ...编辑 *.json.plain...
+./scripts/remote.sh seal             # 明文 → 密文 + 签名
+./scripts/remote.sh check            # 验签 + 解密 + JSON 合法（不写文件）
+./scripts/remote.sh status           # 明文是否比密文新
+./scripts/remote.sh commit "chore(remote): 站点列表更新"
+```
+
+`commit` 依次执行：加密 → 签名 → 验签解密 → 检查配对 → 检查明文未入库 → 提交 → 推 gitee 与 gitlab。
+任一步失败即停，不会留下"提交了但没重新加密"的状态。
+
+脚本默认操作的配置目录是 `../cut-remote`，可用 `CUTMANG_CONFIG_REPO` 指向别处。
+私钥默认读 `../.cutmangax-secrets/wuya-1.seed`，可用 `CUTMANG_SIGN_SEED_FILE` 覆盖。
+
+签名工具在 `tools/config-signer/`，首次使用需 `npm --prefix tools/config-signer install`。
+
+## 提交身份
+
+配置仓库（`../cut-remote`）固定 `wuya <wuya@noreply.invalid>`，写在它自己的 `.git/config`，
+不改全局配置。本仓库用作者自己的身份，两者不能混。
+
+## 只推送什么
+
+配置仓库只放：`*.json`（密文）、`*.json.sig`、`img/`。
+工具、脚本、文档都在本仓库，不进配置仓库——避免公开可读的说明暴露出校验方式。
+
+## 密码学约定
+
+签名（Ed25519，私钥在签名端）：
+
+```
+"cutmangax.config.v1" || 0x00 || 文件名 || 0x00 || 密文字节
+→ 64 字节 → 128 位小写十六进制 + 换行
+```
+
+加密（ChaCha20-Poly1305，密钥在客户端 so 里）：
+
+```
+key   = HMAC-SHA256(MASTER, "cutmangax.config.v1" || 0x00 || 文件名 || 0x00 || "k")
+nonce = HMAC-SHA256(MASTER, "cutmangax.config.v1" || 0x00 || 文件名 || 0x00 || "n")[0..12]
+AAD   = 文件名
+输出  = ciphertext || tag[16]
+```
+
+文件名同时参与签名与加密：改名字既验不过签，也解不开密文。
+
+三个实现必须逐字节一致：
+
+| 位置 | 文件 |
+| --- | --- |
+| 客户端签名校验 | `lib_mangax/src/main/jni/signature/config_signature_core.c` |
+| 客户端解密 | `lib_mangax/src/main/jni/signature/config_cipher.c` |
+| 本仓库工具 | `tools/config-signer/config-crypt.mjs` |
+
+注意 C 侧 `"..."` 的 `sizeof` 含结尾 NUL、JS 字符串不含；`DERIVE_CONTEXT_SIZE` 与
+`SIGNING_DOMAIN` 必须用 `strlen` 语义，否则两端派生出不同密钥。
