@@ -79,8 +79,8 @@ object AppConfigs {
 
     const val version_code_dev = 100001
     const val version_name_dev = "1.1"
-    const val version_code_release = 217
-    const val version_name_release = "2.1.1-fix-6"
+    const val version_code_release = 218
+    const val version_name_release = "2.1.2"
 
     // ndk Version；r30 对 64 位 ABI 默认按 16 KB 页链接
     const val ndk_version = "30.0.16248370"
