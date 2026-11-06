@@ -19,13 +19,13 @@ data class DiscoverPageResult(
     val mCover: String = "",
 
     @SerialName("datetime_updated")
-    val mDatetimeUpdated: String?,
+    val mDatetimeUpdated: String? = null,
 
     @SerialName("females")
-    val mFemales: List<JsonElement>,
+    val mFemales: List<JsonElement> = emptyList(),
 
     @SerialName("males")
-    val mMales: List<JsonElement>,
+    val mMales: List<JsonElement> = emptyList(),
 
     @SerialName("name")
     val mName: String = "",
@@ -37,7 +37,7 @@ data class DiscoverPageResult(
     val mPopular: Int = 0,
 
     @SerialName("theme")
-    val mTheme: List<JsonElement>,
+    val mTheme: List<JsonElement> = emptyList(),
 
     @SerialName("years")
     val mYears: String = "",

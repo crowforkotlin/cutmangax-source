@@ -14,5 +14,5 @@ data class AccountEntity(
     val mPassword: String = "",
 
     @SerialName("token")
-    val mToken: String?
+    val mToken: String? = null,
 )

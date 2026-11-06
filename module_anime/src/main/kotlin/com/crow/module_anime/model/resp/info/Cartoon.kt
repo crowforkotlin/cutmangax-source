@@ -15,40 +15,40 @@ data class Cartoon(
     val mBrief: String = "",
 
     @SerialName("cartoon_type")
-    val mCartoonType: CartoonType,
+    val mCartoonType: CartoonType = CartoonType(),
 
     @SerialName("category")
-    val mCategory: Category,
+    val mCategory: Category = Category(),
 
     @SerialName("company")
-    val mCompany: Company,
+    val mCompany: Company = Company(),
 
     @SerialName("cover")
     val mCover: String = "",
 
     @SerialName("datetime_updated")
-    val mDatetimeUpdated: String?,
+    val mDatetimeUpdated: String? = null,
 
     @SerialName("females")
-    val mFemales: List<JsonElement>,
+    val mFemales: List<JsonElement> = emptyList(),
 
     @SerialName("free_type")
-    val mFreeType: FreeType,
+    val mFreeType: FreeType = FreeType(),
 
     @SerialName("grade")
-    val mGrade: Grade,
+    val mGrade: Grade = Grade(),
 
     @SerialName("last_chapter")
-    val mLastChapter: LastChapter,
+    val mLastChapter: LastChapter = LastChapter(),
 
     @SerialName("males")
-    val mMales: List<JsonElement>,
+    val mMales: List<JsonElement> = emptyList(),
 
     @SerialName("name")
     val mName: String = "",
 
     @SerialName("parodies")
-    val mParodies: JsonElement?,
+    val mParodies: JsonElement? = null,
 
     @SerialName("path_word")
     val mPathWord: String = "",
@@ -57,7 +57,7 @@ data class Cartoon(
     val mPopular: Int = 0,
 
     @SerialName("theme")
-    val mTheme: List<Theme>,
+    val mTheme: List<Theme> = emptyList(),
 
     @SerialName("uuid")
     val mUUID: String = "",

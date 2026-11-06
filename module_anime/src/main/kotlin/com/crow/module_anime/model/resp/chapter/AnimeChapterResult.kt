@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 data class AnimeChapterResult(
 
     @SerialName("lines")
-    val mLines: List<Line>,
+    val mLines: List<Line> = emptyList(),
 
     @SerialName("name")
     val mName: String = "",

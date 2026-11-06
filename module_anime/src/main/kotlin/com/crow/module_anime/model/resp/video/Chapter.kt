@@ -15,7 +15,7 @@ data class Chapter(
     val mCover: String = "",
 
     @SerialName("lines")
-    val mLines: Lines,
+    val mLines: Lines = Lines(),
 
     @SerialName("name")
     val mName: String = "",
@@ -27,11 +27,11 @@ data class Chapter(
     val mVCover: String = "",
 
     @SerialName("vid")
-    val mVid: JsonElement?,
+    val mVid: JsonElement? = null,
 
     @SerialName("video")
     val mVideo: String = "",
 
     @SerialName("video_list")
-    val mVideoList: JsonElement?
+    val mVideoList: JsonElement? = null,
 )

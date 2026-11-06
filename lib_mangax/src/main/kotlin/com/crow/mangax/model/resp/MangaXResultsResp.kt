@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 data class MangaXResultsResp(
 
     @SerialName("avatar")
-    val mAvatar: String?,
+    val mAvatar: String? = null,
 
     @SerialName("datetime_created")
     val mDatetimeCreated: String = "",

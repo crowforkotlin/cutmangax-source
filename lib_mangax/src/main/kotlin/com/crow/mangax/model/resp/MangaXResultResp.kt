@@ -24,5 +24,5 @@ data class MangaXResultResp<T>(
     val mMessage: String = "",
 
     @SerialName("results")
-    val mResults: T
+    val mResults: T,
 )

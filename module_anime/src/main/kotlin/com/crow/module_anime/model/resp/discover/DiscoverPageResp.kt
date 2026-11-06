@@ -12,7 +12,7 @@ data class DiscoverPageResp(
     val mLimit: Int = 0,
 
     @SerialName("list")
-    val mList: List<DiscoverPageResult>,
+    val mList: List<DiscoverPageResult> = emptyList(),
 
     @SerialName("offset")
     val mOffset: Int = 0,

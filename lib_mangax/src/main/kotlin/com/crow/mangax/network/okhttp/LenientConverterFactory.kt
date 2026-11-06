@@ -1,6 +1,6 @@
 package com.crow.mangax.network.okhttp
 
-import com.crow.base.tools.extensions.completeFor
+import com.crow.base.tools.extensions.repairFor
 import com.crow.base.tools.extensions.withoutNulls
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -101,7 +101,7 @@ class LenientConverter(
     private fun repair(text: String): String? = runCatching {
         val element = json.parseToJsonElement(text)
         val withoutNulls = element.withoutNulls()
-        val patched = if (descriptor != null) withoutNulls.completeFor(descriptor) else withoutNulls
+        val patched = if (descriptor != null) withoutNulls.repairFor(descriptor, json) else withoutNulls
         json.encodeToString(JsonElement.serializer(), patched)
     }.getOrNull()
 }

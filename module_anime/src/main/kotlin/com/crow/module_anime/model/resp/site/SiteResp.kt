@@ -9,13 +9,13 @@ import kotlinx.serialization.Serializable
 data class SiteResp(
 
     @SerialName("api")
-    val mApi: List<List<String>>,
+    val mApi: List<List<String>> = emptyList(),
 
     @SerialName("image")
     val mImage: String = "",
 
     @SerialName("share")
-    val mShare: List<String>,
+    val mShare: List<String> = emptyList(),
 
     @SerialName("static")
     val mStatic: String = "",

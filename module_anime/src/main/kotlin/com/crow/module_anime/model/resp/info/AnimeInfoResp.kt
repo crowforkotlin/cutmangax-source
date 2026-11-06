@@ -10,10 +10,10 @@ import kotlinx.serialization.Serializable
 data class AnimeInfoResp(
 
     @SerialName("cartoon")
-    val mCartoon: Cartoon,
+    val mCartoon: Cartoon = Cartoon(),
 
     @SerialName("collect")
-    val mCollect: JsonElement?,
+    val mCollect: JsonElement? = null,
 
     @SerialName("is_lock")
     val mIsLock: Boolean = false,

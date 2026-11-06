@@ -12,7 +12,7 @@ data class SearchResp(
     val mLimit: Int = 0,
 
     @SerialName("list")
-    val mList: List<SearchResult>,
+    val mList: List<SearchResult> = emptyList(),
 
     @SerialName("offset")
     val mOffset: Int = 0,

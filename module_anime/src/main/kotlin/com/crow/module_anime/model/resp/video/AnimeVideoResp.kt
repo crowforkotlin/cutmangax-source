@@ -9,10 +9,10 @@ import kotlinx.serialization.Serializable
 data class AnimeVideoResp(
 
     @SerialName("cartoon")
-    val mCartoon: Cartoon,
+    val mCartoon: Cartoon = Cartoon(),
 
     @SerialName("chapter")
-    val mChapter: Chapter,
+    val mChapter: Chapter = Chapter(),
 
     @SerialName("is_lock")
     val mIsLock: Boolean = false,

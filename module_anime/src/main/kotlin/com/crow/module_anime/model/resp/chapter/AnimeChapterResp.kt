@@ -12,7 +12,7 @@ data class AnimeChapterResp(
     val mLimit: Int = 0,
 
     @SerialName("list")
-    val mList: List<AnimeChapterResult>,
+    val mList: List<AnimeChapterResult> = emptyList(),
 
     @SerialName("offset")
     val mOffset: Int = 0,

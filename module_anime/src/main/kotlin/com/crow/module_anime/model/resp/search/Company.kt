@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 data class Company(
 
     @SerialName("alias")
-    val mAlias: String?,
+    val mAlias: String? = null,
 
     @SerialName("name")
     val mName: String = "",
