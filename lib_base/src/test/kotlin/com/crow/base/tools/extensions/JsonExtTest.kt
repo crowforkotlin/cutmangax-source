@@ -131,4 +131,70 @@ class JsonExtTest {
         val element = JsonPrimitive("0")
         assertEquals("0", element.withoutNulls().toString().trim('"'))
     }
+
+    // ---- 字段缺失 / 突然变 null 不应该让整条数据失效 ----
+
+    @Serializable
+    data class Nested(
+        @SerialName("cover") val mCover: String = "default-cover",
+        @SerialName("total") val mTotal: Int = 42
+    )
+
+    @Serializable
+    data class WithNested(
+        @SerialName("item") val mItem: Nested = Nested(),
+        @SerialName("tags") val mTags: List<Nested> = emptyList(),
+        @SerialName("raw") val mRaw: JsonElement = JsonPrimitive("")
+    )
+
+    @Test
+    fun `results 整个缺失时仍能读出信封`() {
+        val parsed = """{"code":200,"message":"ok"}""".toTypeEntity<Envelope<Payload>>()
+        assertNotNull("缺 results 应能解析出信封", parsed)
+        assertEquals(200, parsed!!.mCode)
+        assertNotNull(parsed.mResults)
+    }
+
+    @Test
+    fun `嵌套对象缺字段时其余字段仍可用`() {
+        val parsed = """{"item":{"total":7},"tags":[],"raw":""}""".toTypeEntity<WithNested>()
+        assertNotNull(parsed)
+        assertEquals("default-cover", parsed!!.mItem.mCover)
+        assertEquals(7, parsed.mItem.mTotal)
+    }
+
+    @Test
+    fun `嵌套对象本身是 null 时退回默认对象`() {
+        val parsed = """{"item":null,"tags":null,"raw":null}""".toTypeEntity<WithNested>()
+        assertNotNull(parsed)
+        assertNotNull(parsed!!.mItem)
+        assertEquals(42, parsed.mItem.mTotal)
+        assertEquals(emptyList<Nested>(), parsed.mTags)
+    }
+
+    @Test
+    fun `数组里的对象缺字段时逐个补默认值`() {
+        val parsed = """{"item":{"cover":"c","total":1},"tags":[{"cover":"a"},{"total":9}],"raw":""}""".toTypeEntity<WithNested>()
+        assertNotNull(parsed)
+        assertEquals(2, parsed!!.mTags.size)
+        assertEquals("a", parsed.mTags[0].mCover)
+        assertEquals(42, parsed.mTags[0].mTotal)
+        assertEquals("default-cover", parsed.mTags[1].mCover)
+        assertEquals(9, parsed.mTags[1].mTotal)
+    }
+
+    @Test
+    fun `根节点结构不匹配时返回 null 而不是伪造空对象`() {
+        assertNull("""[1,2,3]""".toTypeEntity<WithNested>())
+        assertNull(""""text"""".toTypeEntity<WithNested>())
+        assertNull("""123""".toTypeEntity<WithNested>())
+        assertNull("<html>not json</html>".toTypeEntity<WithNested>())
+    }
+
+    @Test
+    fun `嵌套成员类型错乱时降级为空对象`() {
+        val parsed = """{"item":"oops","tags":[],"raw":""}""".toTypeEntity<WithNested>()
+        assertNotNull(parsed)
+        assertEquals(42, parsed!!.mItem.mTotal)
+    }
 }

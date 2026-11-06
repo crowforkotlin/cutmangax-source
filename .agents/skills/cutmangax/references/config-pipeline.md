@@ -64,18 +64,28 @@
 
 ## 操作流程
 
+**用 `scripts/remote.sh`，不要手工签名。** 手工最容易犯两个错：只改 JSON 忘了重签、
+或提交时漏掉 `.sig`。两者都让客户端判验签失败并回退默认值，现场表现是"配置没生效"，很难定位。
+
 ```bash
 cd /home/crowf/develop/github/cutmangax-source
-# 1. 改 remote/*.json
-# 2. 重新签名（脚本按目录全量覆盖，改一个文件也会重签全部）
-CUTMANG_SIGN_SEED="$(cat ../.cutmangax-secrets/wuya-1.seed)" \
-  node tools/config-signer/sign.mjs --dir remote
-# 3. 校验
-node tools/config-signer/sign.mjs --dir remote --check \
-  --pub "$(cat ../.cutmangax-secrets/wuya-1.pub)"
-# 4. 两个平台一起推
-git push publish main
+
+./scripts/remote.sh status           # 哪些 json 改了但签名过期
+./scripts/remote.sh check            # 格式 + 配对 + 验签 + 过期检查，不写文件
+./scripts/remote.sh sign             # 重新生成全部 .sig
+./scripts/remote.sh commit "chore(remote): ..."
 ```
+
+`commit` 的顺序是：格式检查 → 重签 → 验签 → 再查一遍 → 提交 → `git push publish main`。
+任一步失败即停，不会留下"提交了但没重签"的中间状态。
+
+脚本为什么需要"过期签名"检查：验签只能发现**内容与签名不一致**，发现不了
+**内容改了、签名也重算了但没提交**之外的场景；而最常见的事故恰恰是改了 JSON 却没跑
+`sign`——此时旧 `.sig` 还在，内容已变，验签会失败，但如果没有这一步，`check` 在
+文件还没改完时也会通过，容易误判。
+
+判断依据是 git diff（不是 mtime）：某个 `*.json` 相对索引有差异、而它的 `.sig` 无差异，
+即视为过期。`git checkout`/`merge` 之后 mtime 不可信。
 
 ## 验签为什么能挡住伪造
 

@@ -105,8 +105,13 @@ do_status() {
         echo "  无不完整改动"
         return
     fi
-    stale_signatures || true
-    echo "  执行 ./scripts/remote.sh sign 重新签名"
+    local stale=0
+    stale_signatures || stale=$?
+    if (( stale > 0 )); then
+        echo "  执行 ./scripts/remote.sh sign 重新签名"
+    else
+        echo "  改动里没有签名过期问题（若改了 json，提交前仍会重新签名）"
+    fi
 }
 
 # ⑤ 提交并推两个平台

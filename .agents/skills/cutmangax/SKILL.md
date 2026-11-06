@@ -67,9 +67,10 @@ git config --local user.email "wuya@noreply.invalid"
 | 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`；**永不入库、永不进 app** |
 | 公钥 | 编译进 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/config_signature_core.c` |
 | 签名工具 | `tools/config-signer/sign.mjs` |
+| 日常操作 | `scripts/remote.sh`（check / sign / status / commit） |
 | 触发 | `/home/crowf/develop/github/qq-trigger`（QQ 机器人），见 `references/qq-trigger.md` |
 
-改任何配置后的固定动作：改 `remote/*.json` → `node tools/config-signer/sign.mjs --dir remote` → `--check` 校验 → 两个平台一起推。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
+改任何配置只走 `./scripts/remote.sh commit "<msg>"`：它按 检查 → 重签 → 验签 → 查过期签名 → 提交 → 双推 的顺序执行，任一步失败即停。不要手工调用签名脚本再手动 `git add`，容易漏掉 `.sig`。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
 
 签名域是 `"cutmangax.config.v1"\0<文件名>\0<文件字节>`，三处实现必须一致：
 
