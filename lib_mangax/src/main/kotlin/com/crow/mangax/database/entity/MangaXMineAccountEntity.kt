@@ -3,6 +3,7 @@ package com.crow.mangax.database.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
 /**
  * MineComicInfoEntity
@@ -11,6 +12,7 @@ import androidx.room.PrimaryKey
  * @author crowforkotlin
  * @formatter:on
  */
+@Serializable
 @Entity(tableName = "copymanga_account_table")
 data class MangaXMineAccountEntity(
     @PrimaryKey
