@@ -60,6 +60,13 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         super.onCreate()
 
         // 先拒绝重签包，避免初始化服务、网络或由异常处理器重新启动崩溃页面。
+        //
+        // 刻意在 MainExceptionHandler.initialize() 之前抛，且**不给出任何用户可见提示**：
+        // 1. 提示等于告诉篡改者"这里有一道校验"，省去他自己定位的成本；
+        // 2. 注册处理器后抛，堆栈会带着 AppIntegrity.verify 进入崩溃页面，直接暴露检测点；
+        // 3. 正常用户不会走到这里——能触发的只有改包重签的人，以及 keystore 配置错误的
+        //    开发者，而后者在构建阶段就会因为读不到证书而失败。
+        // 所以这里保持无声退出，不要改成弹窗或写日志到可见位置。
         if (!AppIntegrity.verify(this)) {
             throw SecurityException("应用签名校验失败，拒绝运行")
         }
