@@ -27,13 +27,32 @@
 
 模型在 `module_main/src/main/kotlin/com/crow/module_main/model/config/`。
 
-## 签名格式
+## 密码学：密文 + 签名
+
+仓库里**不放明文**。每份配置三件套：
+
+| 文件 | 内容 | 入库 |
+| --- | --- | --- |
+| `<name>.json` | ChaCha20-Poly1305 密文（`ciphertext \|\| tag[16]`） | ✅ |
+| `<name>.json.sig` | 对密文的 Ed25519 签名，128 位十六进制 | ✅ |
+| `<name>.json.plain` | 明文，供阅读与 review | ❌ `.gitignore` |
 
 ```
-签名域 = "cutmangax.config.v1" || 0x00 || fileId || 0x00 || 文件逐字节原文
-签名   = Ed25519(签名域)  → 64 字节 → 128 位小写十六进制 + 换行
-存储   = 同目录 <file>.sig
+签名域 = "cutmangax.config.v1" || 0x00 || fileId || 0x00 || 密文字节
+key    = HMAC-SHA256(MASTER, "cutmangax.config.v1" || 0x00 || fileId || 0x00 || "k")
+nonce  = HMAC-SHA256(MASTER, "cutmangax.config.v1" || 0x00 || fileId || 0x00 || "n")[0..12]
+AAD    = fileId
 ```
+
+客户端顺序固定：**先验签，再解密**。签名挡"换成别人写的内容"，Poly1305 标签挡
+"密文被改或文件名被换"，两道都在 native，Kotlin 侧没有跳过开关。
+
+局限要说清楚：密钥编译在 so 里，能反编译的人可以解密。这挡的是"直接浏览仓库或克隆"，
+不挡专门逆向本 app 的人。要挡后者必须服务端下发密钥，那会推翻"离线可用、无后端"。
+
+**C 与 JS 的长度语义陷阱**：C 的 `sizeof("...")` 含结尾 NUL，JS 字符串不含。
+`DERIVE_CONTEXT_SIZE` 与签名域长度必须按 `strlen` 语义计算，否则两端派生出不同密钥——
+症状是所有配置解密失败，但签名却是对的。
 
 三个必须同步的实现：
 

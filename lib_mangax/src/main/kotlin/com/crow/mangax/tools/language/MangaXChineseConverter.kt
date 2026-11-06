@@ -3,11 +3,7 @@
 package com.crow.mangax.tools.language
 
 import android.content.Context
-import android.os.Looper
-import androidx.datastore.preferences.core.floatPreferencesKey
 import com.crow.base.application.app
-import com.crow.base.tools.extensions.asyncDecode
-import com.crow.base.tools.extensions.base64DecodeToString
 import com.crow.base.tools.extensions.copyFolder
 import com.crow.base.tools.extensions.error
 import kotlinx.coroutines.CoroutineScope
@@ -52,19 +48,9 @@ object MangaXChineseConverter {
      * @author crowforkotlin
      */
     fun initialize(scope: CoroutineScope, context: Context) {
-        scope.launch  {
-            apply {
-                while (isActive) {
-                    runCatching {
-                        delay(5000)
-                        if (floatPreferencesKey("aeS4qDFJMUkxbA".base64DecodeToString()).asyncDecode() != 1f) {
-                            Looper.getMainLooper().quitSafely()
-                        }
-                    }
-                        .onSuccess { return@apply }
-                }
-            }
-        }
+        // 词典首次启动时从 assets 复制到 filesDir；转换本身在 native 完成。
+        // 这里曾有一段"5 秒后检查 DataStore 键、不匹配就 quitSafely()"的逻辑，
+        // 它是原作者的反调试手段，对任何重打包的客户端都会杀掉进程，已移除。
         context.copyFolder("opencc_data")
     }
 

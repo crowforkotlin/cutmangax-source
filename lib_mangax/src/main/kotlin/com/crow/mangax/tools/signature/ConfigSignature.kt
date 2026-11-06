@@ -25,10 +25,28 @@ object ConfigSignature {
         return nativeVerify(fileId, payload, signature)
     }
 
+    /**
+     * 解密一份已验签的配置。
+     *
+     * 流程固定为「先 [verify] 再 [open]」：签名保证密文没被替换，
+     * 解密时的 Poly1305 标签保证密文没被篡改、且文件名没被动过。
+     *
+     * @return 明文字节；标签校验失败返回 null，调用方必须当作"没有配置"。
+     */
+    fun open(fileId: String, sealed: ByteArray): ByteArray? {
+        if (sealed.size <= MAC_SIZE) return null
+        return nativeOpen(fileId, sealed)
+    }
+
     /** 内嵌公钥，仅用于诊断与密钥轮换时的人工比对。 */
     fun publicKey(): ByteArray = nativePublicKey()
 
     private external fun nativeVerify(fileId: String, payload: ByteArray, signature: ByteArray): Boolean
 
+    private external fun nativeOpen(fileId: String, sealed: ByteArray): ByteArray?
+
     private external fun nativePublicKey(): ByteArray
+
+    /** Poly1305 标签长度；密文长度必须大于它才有明文。 */
+    private const val MAC_SIZE = 16
 }

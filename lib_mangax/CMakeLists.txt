@@ -78,6 +78,7 @@ add_library(Signature
         SHARED
         src/main/jni/signature/ConfigSignature.cpp
         src/main/jni/signature/config_signature_core.c
+        src/main/jni/signature/config_cipher.c
         src/main/jni/signature/monocypher/monocypher.c
         src/main/jni/signature/monocypher/monocypher-ed25519.c
 )

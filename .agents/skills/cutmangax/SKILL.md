@@ -58,9 +58,11 @@ metadata:
 | 远端 | `https://gitee.com/badwuya/ccc.git`、`https://gitlab.com/crowforkotlin/cut-repo.git`（同一个 remote 两个 pushurl） |
 | 客户端读取 | `raw/main/` |
 | 内容 | `site.json`、`notice.json`、`update.json`、`changelog.json`、`header-copy.json`、`header-hot.json`、`group.json`、`img/` |
-| 签名 | 每份 JSON 配一个 `<name>.json.sig`，Ed25519 分离签名 |
+| 存储形态 | 仓库里是 **ChaCha20-Poly1305 密文**，不是明文 JSON；明文副本 `*.json.plain` 只存在本地 |
+| 签名 | 每份密文配一个 `<name>.json.sig`，Ed25519 分离签名 |
 | 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`；**永不入库、永不进 app** |
-| 公钥 | 编译进本仓库的 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/config_signature_core.c` |
+| 公钥与对称密钥 | 都编译进 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/` |
+| 客户端顺序 | 先验签（`config_signature_core.c`），再解密（`config_cipher.c`），缺一不可 |
 | 日常操作 | 在那个仓库里跑 `./scripts/remote.sh`（check / sign / status / commit） |
 | 触发 | `/home/crowf/develop/github/qq-trigger`（QQ 机器人），见 `references/qq-trigger.md` |
 
@@ -73,7 +75,16 @@ metadata:
 
 本仓库**不要**添加指向 gitee/gitlab 的 remote：那会把整份源码历史推到公开配置仓。
 
-改任何配置只走配置仓库里的 `./scripts/remote.sh commit "<msg>"`：检查 → 重签 → 验签 → 查过期签名 → 提交 → 双推，任一步失败即停。不要手工签名再手动 `git add`，容易漏掉 `.sig`。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
+改配置的完整流程（都在配置仓库里）：
+
+```bash
+./scripts/remote.sh unseal    # 密文 → *.json.plain
+# ...编辑 *.json.plain...
+./scripts/remote.sh commit "<msg>"   # 加密 → 签名 → 校验 → 提交 → 双推
+```
+
+`commit` 任一步失败即停，并且会阻止 `*.json.plain` 进暂存区。
+**只改明文不重新 seal，客户端拿到的是旧内容**；只 seal 不重签，验签失败——两种都表现为"配置没生效"。
 
 签名域是 `"cutmangax.config.v1"\0<文件名>\0<文件字节>`，三处实现必须一致：
 

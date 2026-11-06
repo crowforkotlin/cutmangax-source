@@ -2,7 +2,6 @@ package com.crow.module_discover.ui.fragment
 
 import android.graphics.Typeface
 import android.os.Bundle
-import android.os.Looper
 import android.text.Spanned
 import android.text.style.StyleSpan
 import android.view.LayoutInflater
@@ -13,7 +12,6 @@ import androidx.core.os.bundleOf
 import androidx.core.text.buildSpannedString
 import androidx.core.view.get
 import androidx.core.view.isEmpty
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
 import androidx.paging.PagingData
@@ -23,7 +21,6 @@ import com.crow.base.application.app
 import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOutInVisibility
 import com.crow.base.tools.extensions.asyncDecode
-import com.crow.base.tools.extensions.base64DecodeToString
 import com.crow.base.tools.extensions.getColorStateListFromAttr
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.interval
@@ -237,20 +234,8 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
             view?.post { showNovelSide() }
             return
         }
-        viewLifecycleOwner.lifecycleScope.launch {
-            apply {
-                while(isActive) {
-                    runCatching {
-                        delay(5000)
-                        val key = "5LioSWlsbElp".base64DecodeToString()
-                        if (stringPreferencesKey(key).asyncDecode() != key) {
-                            Looper.getMainLooper().quitSafely()
-                        }
-                    }
-                        .onSuccess { return@apply }
-                }
-            }
-        }
+        // 这里曾有一段"5 秒后检查 DataStore 键、不匹配就 quitSafely()"的逻辑，
+        // 是原作者的反调试手段，对重打包的客户端会直接杀掉进程，已移除。
     }
 
 

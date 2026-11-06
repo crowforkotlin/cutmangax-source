@@ -9,12 +9,15 @@ import okhttp3.Request
 import java.io.IOException
 
 /**
- * 远程配置的读取与验签。
+ * 远程配置的读取、验签与解密。
  *
- * 流程固定为三步，顺序不能颠倒：
+ * 流程固定为四步，顺序不能颠倒：
  * 1. 取 `<name>.json.sig`，一行十六进制，128 字符；
- * 2. 取 `<name>.json` 原始字节；
- * 3. `ConfigSignature.verify(name, bytes, sig)` 通过后才交给反序列化器。
+ * 2. 取 `<name>.json` 原始字节（**密文**，仓库里不放明文）；
+ * 3. `ConfigSignature.verify(name, bytes, sig)` 验签，确认这份密文由持私钥者发布；
+ * 4. `ConfigSignature.open(name, bytes)` 解密并校验 Poly1305 标签，得到明文。
+ *
+ * 两步都要做：签名挡"换成别人写的内容"，标签挡"密文被改动或文件名被换"。
  *
  * 先取签名再取内容，是为了在内容异常大或异常慢时不必先下载完再丢弃；
  * 但签名与内容之间不是原子的，所以校验的是最终拿到的那份字节，而不是下载过程中的哈希。
@@ -28,12 +31,18 @@ class ConfigRepository(
     private val mirrors: List<String>,
     private val verifier: Verifier = Verifier { fileId, payload, signature ->
         ConfigSignature.verify(fileId, payload, signature)
-    }
+    },
+    private val opener: Opener = Opener { fileId, sealed -> ConfigSignature.open(fileId, sealed) }
 ) {
 
     /** 抽出来便于单测注入假的验签实现。 */
     fun interface Verifier {
         fun verify(fileId: String, payload: ByteArray, signature: ByteArray): Boolean
+    }
+
+    /** 同理，解密抽成接口，测试不需要真实密钥。 */
+    fun interface Opener {
+        fun open(fileId: String, sealed: ByteArray): ByteArray?
     }
 
     /**
@@ -57,11 +66,15 @@ class ConfigRepository(
     private fun <T> readFrom(mirror: String, file: String, serializer: KSerializer<T>): T {
         val signatureBytes = fetch(mirror + file + SIGNATURE_SUFFIX)
         val signature = decodeSignature(signatureBytes)
-        val payload = fetch(mirror + file)
-        if (!verifier.verify(file, payload, signature)) {
+        val sealed = fetch(mirror + file)
+
+        // 顺序不能颠倒：先验签再解密。
+        // 验签确认"这份密文是持私钥者发布的"，解密确认"密文没被篡改、文件名没被改过"。
+        if (!verifier.verify(file, sealed, signature)) {
             throw IOException("$file 验签失败")
         }
-        return json.decodeFromString(serializer, payload.decodeToString())
+        val plain = opener.open(file, sealed) ?: throw IOException("$file 解密失败")
+        return json.decodeFromString(serializer, plain.decodeToString())
     }
 
     private fun fetch(url: String): ByteArray {
