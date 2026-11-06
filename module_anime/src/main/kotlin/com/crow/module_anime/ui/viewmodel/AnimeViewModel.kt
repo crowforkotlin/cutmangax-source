@@ -87,6 +87,22 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
     var mAccount: AccountEntity? = null
         private set
 
+    /**
+     * 本轮初始化已经注册成功的凭据。
+     *
+     * 注册成功但登录失败时，重试必须复用这套凭据走登录；再调 [genReg] 会生成
+     * 一个全新用户名，等于重新注册一个账号，白白多一次往返。番剧初始化慢主要
+     * 就是这个原因：一次失败之后每一轮都在注册新号。
+     */
+    var mRegisteredUsername: String? = null
+        private set
+
+    var mRegisteredPassword: String? = null
+        private set
+
+    /** 番剧初始化是否正在进行，避免重复点击叠加多次注册。 */
+    var mHotInitInFlight: Boolean = false
+
     init {
         viewModelScope.launch {
             toTypeEntity<AccountEntity>(DataStoreAgent.DATA_USER_RELA.asyncDecode())?.also { user ->
@@ -144,7 +160,11 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         flowResult(intent, repository.login(intent.username, intent.password)) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
                 mIsLogin = true
-                intent.copy(user = toTypeEntity<UserLoginResp>(value.mResults)?.also { user -> MangaXPreferencesConfig.saveHotToken(user.mToken ?: return@also) })
+                val user = toTypeEntity<UserLoginResp>(value.mResults)
+                // 拿到 token 就说明初始化完成，凭据不再需要；没拿到则保留，
+                // 让下一次重试仍然用同一套凭据登录，而不是重新注册。
+                if (!user?.mToken.isNullOrEmpty()) clearCredential()
+                intent.copy(user = user?.also { resp -> resp.mToken?.let { MangaXPreferencesConfig.saveHotToken(it) } })
             }
             else {
                 intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
@@ -154,9 +174,25 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
 
     private fun onRegIntent(intent: AnimeIntent.RegIntent) {
         flowResult(intent, repository.reg(intent.reg)) { value ->
-            if (value.mCode == HttpURLConnection.HTTP_OK) intent.copy(user = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            if (value.mCode == HttpURLConnection.HTTP_OK) {
+                // 记住这套凭据：接下来的登录以及任何重试都用它，不再生成新用户名。
+                mRegisteredUsername = intent.reg.mUsername
+                mRegisteredPassword = intent.reg.mPassword
+                intent.copy(user = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            }
             else intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
         }
+    }
+
+    /** 注册与登录都结束（成功或放弃）时清掉进行中标记。 */
+    fun finishHotInit() {
+        mHotInitInFlight = false
+    }
+
+    /** 登录成功后凭据已完成使命，下次初始化重新走注册。 */
+    private fun clearCredential() {
+        mRegisteredUsername = null
+        mRegisteredPassword = null
     }
 
     private fun onChapterListIntent(intent: AnimeIntent.ChapterListIntent) {
