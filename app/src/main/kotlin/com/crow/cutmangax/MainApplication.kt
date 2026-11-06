@@ -21,9 +21,7 @@ import coil3.transition.CrossfadeTransition
 import com.crow.base.application.BaseApp
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.base.tools.extensions.log
 import com.crow.cutmangax.model.integrity.AppIntegrity
-import com.orhanobut.logger.Logger
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.language.MangaXChineseConverter
@@ -44,17 +42,7 @@ import okhttp3.OkHttpClient
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
-import kotlin.time.measureTime
 
-
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: app/src/main/java/com/crow/interview
- * @Time: 2022/12/29 21:44
- * @Author: CrowForKotlin
- * @Description: MyApplication
- * @formatter:on
- **************************/
 class MainApplication : BaseApp(), SingletonImageLoader.Factory {
 
     companion object {
@@ -71,6 +59,11 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
 
+        // 先拒绝重签包，避免初始化服务、网络或由异常处理器重新启动崩溃页面。
+        if (!AppIntegrity.verify(this)) {
+            throw SecurityException("应用签名校验失败，拒绝运行")
+        }
+
         // mmkv store
         MMKV.initialize(this)
 
@@ -79,15 +72,6 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
 
         // init global exception handler
         MainExceptionHandler.initialize(applicationContext)
-
-        // 完整性自检。
-        //
-        // 只做"记录 + 降级"，不退出进程：这个应用没有付费内容，强制退出只会伤到
-        // 正常用户（改包重签、刷机、企业分发都会命中），而定向逆向者本来就能 hook 掉它。
-        // 真正值得保护的是配置信任链，那条链靠 Ed25519 验签，改包伪造不出签名。
-        if (AppIntegrity.verify() == false) {
-            "应用签名与构建时不一致，远程配置与更新检查将不可用".log(Logger.ERROR)
-        }
 
         // init config job
         mConfigJob = GlobalScope.launch(Dispatchers.IO) {

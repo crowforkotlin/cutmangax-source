@@ -2,6 +2,7 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.BufferedOutputStream
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.cert.X509Certificate
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.Security
@@ -48,37 +49,32 @@ if (releaseStoreFile != null &&
 val hasReleaseSigning: Boolean = releaseStoreFile != null
 
 /**
- * 计算签名证书的 SHA-256，用于运行期完整性自检。
+ * 发布证书在打包前已确定，直接计算指纹即可注入运行期校验。
  *
- * 为什么在配置阶段算：签名由 keystore 决定，打包之前就已确定，所以这里能直接得出结果。
- * 原实现校验 `classes.dex` 的 CRC，那个值只有打包末尾才存在，才需要"打包→回填→再打包"。
- *
- * 拿不到 keystore（未配置或命令失败）时返回空串，客户端据此跳过校验——
- * 宁可让本地调试构建不做自检，也不要把它误判成被篡改。
+ * 仅未配置发布密钥时返回空串供 debug 使用；配置错误必须报错，避免关闭自检。
  */
 fun signingCertificateSha256(): String {
     val store: File = releaseStoreFile ?: return ""
-    val password: String = releaseStorePassword ?: return ""
-    val alias: String = releaseKeyAlias ?: return ""
+    val password = requireNotNull(releaseStorePassword)
+    val alias = requireNotNull(releaseKeyAlias)
     return try {
-        // 用 JKS 而不是从扩展名推断：文件常叫 *.keystore，那不是 KeyStore 的类型名。
-        // PKCS12 也能被 JKS provider 读取（JDK 12+ 自动识别），所以统一走 JKS 最稳。
+        // 文件扩展名不能代表密钥库格式，使用 JDK 的 JKS 实现加载发布证书。
         val keyStore = KeyStore.getInstance("JKS")
         store.inputStream().use { stream -> keyStore.load(stream, password.toCharArray()) }
-        val certificate = keyStore.getCertificate(alias)
-        if (certificate == null) {
-            ""
-        } else {
-            MessageDigest.getInstance("SHA-256")
-                .digest((certificate as java.security.cert.X509Certificate).encoded)
-                .joinToString("") { byte -> "%02x".format(byte) }
+        if (!keyStore.isKeyEntry(alias)) {
+            throw GradleException("key.alias 必须指向 APK 签名私钥条目")
         }
+        val certificate = keyStore.getCertificate(alias) as? X509Certificate
+            ?: throw GradleException("key.alias 未对应 X.509 发布签名证书")
+        MessageDigest.getInstance("SHA-256")
+            .digest(certificate.encoded)
+            .joinToString("") { byte -> "%02x".format(byte) }
     } catch (error: Exception) {
-        // 拿不到就返回空串：客户端会跳过自检，本地调试构建不该被误判成被篡改
-        ""
-
+        throw GradleException("无法读取发布签名证书，请检查 local.properties 中的签名配置", error)
     }
 }
+
+val releaseSigningSha256: String = signingCertificateSha256()
 
 android {
 
@@ -91,7 +87,7 @@ android {
         // 开启 ViewBinding
         viewBinding = true
 
-        // 开启 BuildConfig 生成：AGP 9 起默认关闭，而 app 的 flavor 使用 buildConfigField
+        // AGP 9 默认不生成 BuildConfig，签名自检需要读取其中的证书指纹。
         buildConfig = true
     }
 
@@ -121,6 +117,9 @@ android {
 
         // 指定运行测试的工具
         testInstrumentationRunner = AppConfigs.test_instrumentation_runner
+
+        // debug 配置了发布密钥时也沿用发布签名，各变体必须使用同一个期望指纹。
+        buildConfigField("String", "SIGNING_SHA256", "\"$releaseSigningSha256\"")
 
         // NDK默认配置
         ndk {
@@ -254,9 +253,6 @@ android {
 
             // 是否使用线上环境
             buildConfigField("boolean", "IS_ONLINE_ENV", "true")
-
-            // 完整性自检的期望值；空串表示构建时拿不到，客户端据此跳过校验
-            buildConfigField("String", "SIGNING_SHA256", "\"${signingCertificateSha256()}\"")
         }
 
         // 开发版本
@@ -272,20 +268,15 @@ android {
             // 是否使用线上环境
             buildConfigField("boolean", "IS_ONLINE_ENV", "false")
 
-            // dev 变体可能用 debug 密钥签名，签名哈希与线上包不同，单独注入
-            buildConfigField("String", "SIGNING_SHA256", "\"${signingCertificateSha256()}\"")
-
             // 设置APK名
 //            setProperty("archivesBaseName", "PasteMangaX Debug-$versionName")
         }
     }
 }
 
-// 请求 release 打包但未配置发布密钥时提前失败，避免产出未签名的 release APK。
+// release 打包必须有发布证书指纹，避免产出未签名或未启用自检的 APK / AAB。
 // 放在配置阶段之外，assembleDebug 不受影响。
 gradle.taskGraph.whenReady {
-
-    if (hasReleaseSigning) return@whenReady
 
     val releasePackagingTasks = allTasks.filter { task ->
         task.project.path == project.path &&
@@ -293,7 +284,7 @@ gradle.taskGraph.whenReady {
             task.name.contains("Release", ignoreCase = true)
     }
 
-    if (releasePackagingTasks.isNotEmpty()) {
+    if (releasePackagingTasks.isNotEmpty() && releaseSigningSha256.isBlank()) {
         throw GradleException(
             "打包 release 需要发布密钥：请在 local.properties 配置 key.path、key.store.password、key.password、key.alias"
         )

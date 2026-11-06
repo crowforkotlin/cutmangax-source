@@ -3,8 +3,8 @@ package com.crow.mangax.tools.signature
 /**
  * 远程配置文件的签名校验。
  *
- * 校验在 native 完成，公钥只存在于 `libSignature.so` 里，Kotlin 侧拿不到也不需要。
- * 这样改 Kotlin 无法伪造一份"验签通过"的结果；要绕过必须重新打包 so，成本高一个量级。
+ * 校验在 native 完成，公钥编译进 `libSignature.so`，无需在客户端保存签名私钥。
+ * 验签保护未被修改的客户端；修改调用方仍可跳过验签，不能替代安装包签名自检。
  *
  * 签名域由 native 拼接（`cutmangax.config.v1\0<fileId>\0<payload>`），
  * 调用方不能自己拼消息，否则两边实现容易漂移。
