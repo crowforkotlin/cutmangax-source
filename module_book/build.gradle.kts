@@ -54,4 +54,7 @@ dependencies {
 
     // 引入lib_mangax库
     implementation(project(":lib_mangax"))
+
+    // test: EntitySerializationTest checks Bundle-argument entities stay serializable
+    testImplementation(app.junit.junit)
 }

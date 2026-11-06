@@ -1,5 +1,8 @@
 package com.crow.module_book.model.entity.comic
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class ComicActivityInfo(
     val mTitle: String = "",
     val mSubTitle: String = "",
