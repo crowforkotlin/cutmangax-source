@@ -88,10 +88,11 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
         /**
          * 番剧初始化自动重试上限。
          *
-         * 每轮重试是一次注册或登录往返；没有上限时一次网络抖动会让弹窗无限转圈，
-         * 用户只能等或强杀进程。超过上限就停手，提示用户手动重试。
+         * 每轮重试会换一个番剧域名，列表里共 7 个后端，所以上限取 6：
+         * 加上首次尝试刚好把 7 个域名都走一遍。没有上限时一次网络抖动会让弹窗
+         * 无限转圈，用户只能等或强杀进程。
          */
-        const val MAX_TOKEN_RETRY = 4
+        const val MAX_TOKEN_RETRY = 6
     }
 
     /**
@@ -557,7 +558,11 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
      * 2023-10-15 02:55:35 周日 上午
      */
     private fun onRetryError() {
-        if (mTipDialog?.isShowing != true) return
+        // 弹窗已经不在了（用户关掉或 view 重建）：结束本轮，别让进行中标记一直挂着。
+        if (mTipDialog?.isShowing != true) {
+            mVm.finishHotInit()
+            return
+        }
 
         if (mRetryCount >= MAX_TOKEN_RETRY) {
             mVm.finishHotInit()
@@ -568,12 +573,15 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
         launchDelay(BaseEvent.BASE_FLAG_TIME_1000) {
             if (mTipDialog?.isShowing != true) {
                 mVm.finishHotInit()
-                toast(getString(R.string.anime_token_retry_tips))
                 return@launchDelay
             }
             mRetryCount++
 
-            // 注册成功过就复用凭据直接登录。原先这里无条件调 genReg()，
+            // 每次重试换一个番剧域名：这批域名的后端分布在不同机房，
+            // 某条网络到其中一个不可达时，换一个往往就通了。
+            mVm.rotateHotHost()
+
+            // 注册成功过就复用凭据直接登录。原先无条件调 genReg()，
             // 生成的是全新用户名，等于重新注册一个账号，每次失败白多一次往返。
             val username = mVm.mRegisteredUsername
             val password = mVm.mRegisteredPassword
@@ -717,7 +725,11 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                     mTipDialog?.cancel()
                 }
             }
-            else { mTipDialog?.show() }
+            else {
+                // 用户又点进来了：允许重新尝试一轮，否则关过一次就再也不弹初始化。
+                mIsCancelTokenDialog = false
+                mTipDialog?.show()
+            }
             // 同一轮初始化只发起一次：原先每点一次番剧卡片就再注册一遍，
             // 每次都是注册+登录两次往返，连着点几下会让等待时间成倍叠加。
             if (!mIsCancelTokenDialog && !mVm.mHotInitInFlight) {
