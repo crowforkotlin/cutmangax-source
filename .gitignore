@@ -27,7 +27,10 @@ local.properties
 /app/online/
 /app/internal/
 
-# OTA metadata and installer scratch files.
-/update.json
+# 安装器临时文件。根目录的 update.json 是远程配置（已纳入版本管理），
+# 不要再把它加回来忽略，否则客户端读到的 update.json 会缺签名。
 /pastemangax_info.txt
 
+
+# Node tooling for the config signer.
+**/node_modules/

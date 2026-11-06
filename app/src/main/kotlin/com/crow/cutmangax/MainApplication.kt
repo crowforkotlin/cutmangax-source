@@ -19,18 +19,12 @@ import coil3.request.allowHardware
 import coil3.request.transitionFactory
 import coil3.transition.CrossfadeTransition
 import com.crow.base.application.BaseApp
-import com.crow.base.tools.extensions.base64DecodeToString
-import com.crow.base.tools.extensions.base64EncodeToString
-import com.crow.base.tools.extensions.log
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
-import com.crow.mangax.tools.digest.Digest
-import com.crow.mangax.tools.digest.getCrc
-import com.crow.mangax.tools.digest.getSignatureHashCode
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.module_main.model.resp.MainHeaderResp
+import com.crow.module_main.model.config.HeaderPatch
 import com.crow.cutmangax.model.di.factoryModule
 import com.crow.cutmangax.model.di.networkModule
 import com.crow.cutmangax.model.di.servicesModule
@@ -74,9 +68,6 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
 
-//        getCrc().run { "Crc is : $this \t Base64 is : ${this.toString().base64EncodeToString()}" }.log()
-//        getSignatureHashCode().run { "Signature hash code is : $this \t Base64 is : ${this.toString().base64EncodeToString()}" }.log()
-
         // mmkv store
         MMKV.initialize(this)
 
@@ -88,35 +79,26 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
 
         // init config job
         mConfigJob = GlobalScope.launch(Dispatchers.IO) {
-            Digest.initialize(this)
             MangaXChineseConverter.initialize(this, applicationContext)
             bindService(Intent(this@MainApplication, MainService::class.java), mServiceConnection, Context.BIND_AUTO_CREATE)
 
-            val copyHeader = runCatching { toTypeEntity<MainHeaderResp>(MangaXPreferencesConfig.readCopyHeader().ifEmpty { return@launch }) }.getOrNull() ?: return@launch
-            val hotHeader = runCatching { toTypeEntity<MainHeaderResp>(MangaXPreferencesConfig.readHotHeader().ifEmpty { return@launch }) }.getOrNull() ?: return@launch
-            val region = "cmVnaW9u".base64DecodeToString()
+            // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，
+            // 不重放会让冷启动的第一个请求用旧的默认头。
+            val copyHeader = runCatching { toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readCopyHeader().ifEmpty { return@launch }) }.getOrNull() ?: return@launch
+            val hotHeader = runCatching { toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readHotHeader().ifEmpty { return@launch }) }.getOrNull() ?: return@launch
             withContext(Dispatchers.Main) {
                 MangaXPreferencesConfig.updateCopyHeader {
-                    val isDynamicRoute = MangaXPreferencesConfig.mDynamicRoute
-                    copyHeader.mRemoveKey.forEach { key -> remove(key) }
-                    copyHeader.mAppendKey.entries.forEach { entry ->
-                        if (entry.key == region) {
-                            if (isDynamicRoute) { MangaXPreferencesConfig.saveCopyRoute(entry.value) }
-                        } else {
-                            set(entry.key, entry.value)
-                        }
-                    }
+                    copyHeader.remove.forEach { remove(it) }
+                    copyHeader.append.forEach { (key, value) -> set(key, value) }
+                }
+                if (MangaXPreferencesConfig.mDynamicRoute) {
+                    copyHeader.region?.let { MangaXPreferencesConfig.saveCopyRoute(it) }
                 }
                 MangaXPreferencesConfig.updateHotHeader {
-                    hotHeader.mRemoveKey.forEach { key -> remove(key) }
-                    hotHeader.mAppendKey.entries.forEach { entry ->
-                        if (entry.key == region) {
-                            MangaXPreferencesConfig.saveCopyRoute(entry.value)
-                        } else {
-                            set(entry.key, entry.value)
-                        }
-                    }
+                    hotHeader.remove.forEach { remove(it) }
+                    hotHeader.append.forEach { (key, value) -> set(key, value) }
                 }
+                hotHeader.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
             }
         }
 

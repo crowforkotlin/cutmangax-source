@@ -1,43 +1,33 @@
 package com.crow.module_main.model.intent
 
 import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
-import com.crow.module_main.model.resp.MainAppUpdateHistoryResp
-import com.crow.module_main.model.resp.MainAppUpdateInfoResp
-import com.crow.module_main.model.resp.MainHeaderResp
-import com.crow.module_main.model.resp.MainNoticeResp
-import com.crow.module_main.model.resp.MainSiteResp
-import okhttp3.ResponseBody
+import com.crow.module_main.model.config.Changelog
+import com.crow.module_main.model.config.GroupLink
+import com.crow.module_main.model.config.HeaderPatch
+import com.crow.module_main.model.config.Notice
+import com.crow.module_main.model.config.SiteList
+import com.crow.module_main.model.config.UpdateInfo
 
 open class AppIntent : BaseMviIntent() {
 
-    // 获取更新历史记录
-    data class GetUpdateHistory(val resp: MainAppUpdateHistoryResp? = null) : AppIntent()
+    /** 历史版本列表，来自 `changelog.json`。 */
+    data class GetChangelog(val resp: Changelog? = null) : AppIntent()
 
-    // 获取更新信息
-    data class GetUpdateInfoA(val key: String = "", val resp: MainAppUpdateInfoResp? = null) : AppIntent()
-    data class GetUpdateInfoB(val key: String = "", val appUpdateResp: MainAppUpdateInfoResp? = null) : AppIntent()
+    /** 最新版本信息，来自 `update.json`。 */
+    data class GetUpdate(val resp: UpdateInfo? = null) : AppIntent()
 
-    // 获取群信息
-    data class GetGroup(val key: String = "", val link: String? = null) : AppIntent()
+    /** 交流群链接，来自 `group.json`。 */
+    data class GetGroup(val resp: GroupLink? = null) : AppIntent()
 
-    // 获取站点
-    data class GetDynamicSiteA(val key: String = "", val resp: MainSiteResp? = null) : AppIntent()
-    data class GetDynamicSiteB(val key: String = "", val resp: MainSiteResp? = null) : AppIntent()
+    /** 动态站点列表，来自 `site.json`。 */
+    data class GetSite(val resp: SiteList? = null) : AppIntent()
 
-    // 获取通知
-    data class GetNoticeA(val key: String = "", val resp: MainNoticeResp? = null) : AppIntent()
-    data class GetNoticeB(val key: String = "", val resp: MainNoticeResp? = null) : AppIntent()
+    /** 公告，来自 `notice.json`。 */
+    data class GetNotice(val resp: Notice? = null) : AppIntent()
 
-    // 获取Copy请求头
-    data class GetCopyHeaderA(val key: String = "", val resp: MainHeaderResp? = null) : AppIntent()
-    data class GetCopyHeaderB(val key: String = "", val resp: MainHeaderResp? = null) : AppIntent()
+    /** 拷贝站点请求头补丁，来自 `header-copy.json`。 */
+    data class GetHeaderCopy(val resp: HeaderPatch? = null) : AppIntent()
 
-    data class GetHotHeaderA(val key: String = "", val resp: MainHeaderResp? = null) : AppIntent()
-    data class GetHotHeaderB(val key: String = "", val resp: MainHeaderResp? = null) : AppIntent()
-
-    data class GetKeyA(val nextIntent: AppIntent? = null, val resp: ResponseBody? = null): AppIntent()
-    data class GetKeyB(val nextIntent: AppIntent? = null, val resp: ResponseBody? = null): AppIntent()
-
-    class GetKeyAs(vararg val nextIntent: AppIntent?, val resp: ResponseBody? = null): AppIntent()
-
+    /** 番剧站点请求头补丁，来自 `header-hot.json`。 */
+    data class GetHeaderHot(val resp: HeaderPatch? = null) : AppIntent()
 }

@@ -70,17 +70,22 @@ target_include_directories(
 
 # 添加源文件 编译成名为ChineseConverter的共享库（共享库是动态链接的，运行时被加载）
 add_library(ChineseConverter SHARED src/main/jni/chinese_convert/ChineseConverter.cpp)
-add_library(Digest
+
+# 配置签名验签。Monocypher 是单文件公开实现（BSD-2 / CC0），只取 Ed25519，
+# 不引入 BoringSSL、Tink 或 libsodium，避免为了 20 KB 的功能多带几百 KB。
+# 这里只有公钥：私钥在签名端，泄漏也不影响客户端。
+add_library(Signature
         SHARED
-        src/main/jni/digest/Base64Util.cpp
-        src/main/jni/digest/DigestLib.cpp
-        src/main/jni/digest/DigestSignature.c
+        src/main/jni/signature/ConfigSignature.cpp
+        src/main/jni/signature/config_signature_core.c
+        src/main/jni/signature/monocypher/monocypher.c
+        src/main/jni/signature/monocypher/monocypher-ed25519.c
 )
+target_include_directories(Signature PRIVATE src/main/jni/signature)
 
 # 链接静态库和动态库
 target_link_libraries(
         ChineseConverter
         OpenCC
         log android
-        Digest
 )

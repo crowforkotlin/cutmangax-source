@@ -19,8 +19,9 @@ import com.crow.module_book.network.BookRepository
 import com.crow.module_bookshelf.network.BookShelfRepository
 import com.crow.module_discover.network.DiscoverRepository
 import com.crow.module_home.network.HomeRepository
-import com.crow.module_main.model.resp.MainAppUpdateInfoResp
-import com.crow.module_main.model.resp.MainNoticeResp
+import com.crow.module_main.model.config.Notice
+import com.crow.module_main.model.config.UpdateInfo
+import com.crow.mangax.config.ConfigRepository
 import com.crow.module_main.network.AppRepository
 import com.crow.module_main.network.MainRepository
 import com.crow.module_main.ui.view.NoticeDialog
@@ -37,7 +38,8 @@ import org.koin.dsl.module
  */
 val factoryModule = module {
     factory { HomeRepository(get()) }
-    factory { AppRepository(get()) }
+    single { ConfigRepository(get(), com.crow.base.tools.extensions.baseMoshi, MangaXStrings.Repository.MIRRORS) }
+    single { AppRepository(get()) }
     factory { MainRepository(get()) }
     factory { BookRepository(get()) }
     factory { MineRepository(get()) }
@@ -50,9 +52,9 @@ val factoryModule = module {
 
             MangaXStrings.FactoryImpl -> { (baseValue.mValue as IMangaXFactory<Any, Any>).transform() }
 
-            MangaXStrings.NoticeDialog -> { (baseValue.mValue as BaseActivityContextBean).also { NoticeDialog(it.mActivity, it.mLayoutInflater, it.mLifecycleScope, it.mValue as MainNoticeResp) } }
+            MangaXStrings.NoticeDialog -> { (baseValue.mValue as BaseActivityContextBean).also { NoticeDialog(it.mActivity, it.mLayoutInflater, it.mLifecycleScope, it.mValue as Notice) } }
 
-            MangaXStrings.UpdateDialog -> { (baseValue.mValue as BaseActivityContextBean).also { UpdateDialog.show(it.mActivity.supportFragmentManager,  it.mValue as MainAppUpdateInfoResp) } }
+            MangaXStrings.UpdateDialog -> { (baseValue.mValue as BaseActivityContextBean).also { UpdateDialog.show(it.mActivity.supportFragmentManager,  it.mValue as UpdateInfo) } }
 
             BaseMviFragment.MVI_FRAGMENT_VIEW_DESTROY -> { MangaXProgressFactory.clear() }
 

@@ -30,7 +30,7 @@ import com.crow.base.ui.dialog.BaseDialogFragment
 import com.crow.module_main.R
 import com.crow.module_main.databinding.MainUpdateLayoutBinding
 import com.crow.module_main.databinding.MainUpdateUrlLayoutBinding
-import com.crow.module_main.model.resp.MainAppUpdateInfoResp
+import com.crow.module_main.model.config.UpdateInfo
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -39,8 +39,8 @@ import java.io.File
 class UpdateDialog() : BaseDialogFragment<MainUpdateLayoutBinding>() {
 
     companion object {
-        fun show(fragmentManager: FragmentManager, mResponse: MainAppUpdateInfoResp) {
-            if (isLatestVersion(latest = mResponse.mUpdate.mVersionCode.toLong())) {
+        fun show(fragmentManager: FragmentManager, mResponse: UpdateInfo) {
+            if (isLatestVersion(latest = mResponse.latest.versionCode.toLong())) {
                 toast(app.getString(R.string.main_update_tips))
             } else {
                 if (fragmentManager.findFragmentByTag("UpdateDialog") == null && fragmentManager.findFragmentByTag("UpdateGoDialog") == null)
@@ -49,7 +49,7 @@ class UpdateDialog() : BaseDialogFragment<MainUpdateLayoutBinding>() {
         }
     }
 
-    private var mResponse: MainAppUpdateInfoResp? = null
+    private var mResponse: UpdateInfo? = null
 
     override fun isApplyDefaultStyle(): Boolean = false
     override fun getViewBinding(layoutInflater: LayoutInflater) = MainUpdateLayoutBinding.inflate(layoutInflater)
@@ -75,20 +75,20 @@ class UpdateDialog() : BaseDialogFragment<MainUpdateLayoutBinding>() {
     }
 
     private fun initUpdateDialog(
-        response: MainAppUpdateInfoResp,
+        response: UpdateInfo,
         onDismissClick: () -> Unit,
         onGoUpdateClick: (height: Int) -> Unit
     ) {
         mBinding.apply {
-            val update = response.mUpdate
+            val update = response.latest
             val dialogHeight = app.resources.displayMetrics.heightPixels / 3
             mainUpdateTime.isVisible = true
             mainUpdateGo.isVisible = true
             (mainUpdateScrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight = dialogHeight
-            mainUpdateTitle.text = update.mTitle
-            mainUpdateText.text = update.mContent
-            mainUpdateTime.text = app.getString(R.string.main_update_time, update.mTime)
-            if (!response.mForceUpdate) {
+            mainUpdateTitle.text = update.title
+            mainUpdateText.text = update.content
+            mainUpdateTime.text = app.getString(R.string.main_update_time, update.time)
+            if (!response.force) {
                 mainUpdateCancel.isVisible = true
                 mainUpdateCancel.setClickListener { onDismissClick() }
                 close.isVisible = true
@@ -105,7 +105,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     private var mLauncherPermission: ActivityResultLauncher<Array<String>>? = null
     private var mLauncherActivity: ActivityResultLauncher<Intent>? = null
     private var mLink: String? = null
-    private var mResponse: MainAppUpdateInfoResp? = null
+    private var mResponse: UpdateInfo? = null
     private var mScreenHeight: Int? = null
     private val mPowerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager;
     override fun isApplyDefaultStyle(): Boolean = false
@@ -120,7 +120,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         arguments?.apply {
-            mResponse = toTypeEntity<MainAppUpdateInfoResp>(getString("Response"))
+            mResponse = toTypeEntity<UpdateInfo>(getString("Response"))
             mScreenHeight = getInt("ScreenHeight")
         }
         mLauncherPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -170,7 +170,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         initUpdateGoDialog(
             response = mResponse ?: return,
             dialogHeight = mScreenHeight ?: return,
-            onDismiss = { if (!(mResponse ?: return@initUpdateGoDialog).mForceUpdate) dismiss() },
+            onDismiss = { if (!(mResponse ?: return@initUpdateGoDialog).force) dismiss() },
             onClick = { link ->
                 mLink = link
                 val isAllowNotification = NotificationManagerCompat.from(mContext).areNotificationsEnabled()
@@ -210,16 +210,16 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     }
 
     private fun initUpdateGoDialog(
-        response: MainAppUpdateInfoResp,
+        response: UpdateInfo,
         dialogHeight: Int,
         onClick: (String) -> Unit,
         onDismiss: () -> Unit
     ) {
         mBinding.apply {
-            close.isInvisible = response.mForceUpdate
+            close.isInvisible = response.force
             (updateList.layoutParams as ConstraintLayout.LayoutParams).height = dialogHeight
-            updateList.post { updateList.adapter = MainAppUpdateRv(response.mUpdate.mUrl.toMutableList(), onClick) }
-            if (!response.mForceUpdate) {
+            updateList.post { updateList.adapter = MainAppUpdateRv(response.latest.urls.toMutableList(), onClick) }
+            if (!response.force) {
                 close.setClickListener { onDismiss() }
             }
         }

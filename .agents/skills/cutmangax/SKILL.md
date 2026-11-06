@@ -16,6 +16,68 @@ metadata:
 
 阅读文件、搜索代码、`git status` / `git diff` 属于实现所需的检查，不算校验。最终回复须把「实现状态」与「校验状态」分开写，未运行的项写「未运行」并给出带工作目录的命令。
 
+## 禁止模拟器
+
+**不创建、不启动、不重启模拟器**（`emulator -avd`、`avdmanager create`、Android Studio 的 AVD 启动、`gradlew installDebug` 触发的自动部署），也不假定模拟器存在。
+
+原因：模拟器占用大量内存与 CPU、启动慢、镜像版本与真机行为不同；本项目的所有验证都可以在主机上完成（native 代码直接交叉编译并在主机跑核心逻辑，见 `references/native-build.md`）。
+
+只有用户在当前对话里明确说过「可以创建模拟器」「可以运行模拟器」或点名某个 AVD 时才例外；授权只对当次任务有效，不跨轮次沿用。真机操作同样需要用户明确点名具体命令。
+
+替代手段优先顺序：
+
+1. 主机交叉编译：`aarch64-linux-android23-clang` 编译 native 核心，`nm -D` 检查 JNI 符号。
+2. 主机编译核心逻辑（不依赖 JNI 的 `.c`）直接跑，见 `lib_mangax/src/main/jni/signature/config_signature_core.c`。
+3. 纯 Kotlin 逻辑用 `kotlinc -script` 或临时 JVM 工程跑。
+4. 以上都不可行时停止并说明原因，不要用「启动模拟器验证」补上。
+
+## 双仓库发布
+
+本项目同时托管在两个平台，两者的 `main` 必须完全一致：
+
+| remote | 地址 |
+| --- | --- |
+| `origin` | `https://github.com/crowforkotlin/cutmangax-source`（私有开发仓） |
+| `publish` | `https://gitee.com/badwuya/ccc.git` |
+| `publish` | `https://gitlab.com/crowforkotlin/cut-repo.git` |
+
+`publish` 是**一个** remote 挂两个 pushurl，`git push publish main` 会依次推到 gitee 与 gitlab。任一失败即视为失败，不要只补其中一个。
+
+提交身份仅在这两个仓库生效（写在仓库级 `.git/config`，不改全局配置）：
+
+```bash
+git config --local user.name "wuya"
+git config --local user.email "wuya@noreply.invalid"
+```
+
+`wuya@noreply.invalid` 是刻意选的无意义域名：Gitee/GitLab 都不要求邮箱可达，但要避免把真实邮箱写进公开提交历史。**不要**改成 GitHub noreply 地址，那会把两个身份关联起来。
+
+不要给这两个仓库加 `origin` 的推送、也不要把 `origin` 加进 `publish` 的 pushurl——私有开发仓与公开配置仓的内容不同。
+
+## 配置仓库（签名数据）
+
+配置 JSON 就在本仓库根目录：本仓库同时推到 gitee 与 gitlab，这两个地址就是客户端读的配置源。
+
+| 项 | 值 |
+| --- | --- |
+| 位置 | 仓库根目录（与 `README.md` 同级） |
+| 内容 | `site.json`、`notice.json`、`update.json`、`changelog.json`、`header-copy.json`、`header-hot.json`、`group.json` |
+| 签名 | 每份 JSON 配一个 `<name>.json.sig`，Ed25519 分离签名 |
+| 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`；**永不入库、永不进 app** |
+| 公钥 | 编译进 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/config_signature_core.c` |
+| 签名工具 | `tools/config-signer/sign.mjs` |
+| 触发 | `/home/crowf/develop/github/qq-trigger`（QQ 机器人），见 `references/qq-trigger.md` |
+
+改任何配置后的固定动作：改 JSON → 重新签名 → `--check` 校验 → 两个平台一起推。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
+
+签名域是 `"cutmangax.config.v1"\0<文件名>\0<文件字节>`，三处实现必须一致：
+
+| 位置 | 文件 |
+| --- | --- |
+| native | `lib_mangax/src/main/jni/signature/config_signature_core.c` 的 `config_signature_build_message` |
+| 签名 CLI | `tools/config-signer/sign.mjs` 的 `signingMessage` |
+| 机器人 | `qq-trigger/src/config-sign.js` |
+
 ## 项目速览
 
 | 项 | 值 | 来源 |
@@ -40,6 +102,8 @@ metadata:
 | [`references/api-contract.md`](references/api-contract.md) | 改请求头、签名、主机白名单、`PmxApi` 分支，或排查 `code:error` / `code:210` / JSON 解析失败 |
 | [`references/native-build.md`](references/native-build.md) | 改 `lib_mangax` 的 CMake/NDK、OpenCC 简繁转换、原生库，或处理 16 KB 页对齐 |
 | [`references/comment-style.md`](references/comment-style.md) | 新增或重写注释、KDoc、文件头 |
+| [`references/config-pipeline.md`](references/config-pipeline.md) | 改配置 JSON、签名/验签、密钥轮换、站点来源，或排查「配置没生效 / 验签失败」 |
+| [`references/qq-trigger.md`](references/qq-trigger.md) | 改 QQ 机器人的指令、签名下发、与配置仓库的联动 |
 
 ## 硬性约束
 
@@ -47,13 +111,25 @@ metadata:
 2. **不提交本地密钥**。`local.properties`、`*.jks`、`*.keystore` 已在 `.gitignore`。`app/build.gradle.kts` 从 `local.properties` 读取 `key.path`、`key.store.password`、`key.password`、`key.alias`：四项齐全才启用发布签名；只给 `key.path` 而缺其余三项会在配置阶段报错；四项全缺时 `assembleDebug` 使用 AGP 默认 debug 密钥，只有 release 打包会失败并提示缺什么。
 3. **OpenCC 是 git submodule，固定在 tag ver.1.1.9**，源码不按本仓库风格改写。改动只允许落在 `lib_mangax/CMakeLists.txt` 与独立配置头 `src/main/jni/chinese_convert/opencc_config.h`；升版本前先读 `references/native-build.md` 的版本对照表。
 4. **网络路径只有一处拦截器**：`app/src/main/kotlin/com/crow/cutmangax/model/di/NetworkModule.kt` 的 `addInterceptor` 重写主机并注入鉴权头；路径常量集中在 `lib_mangax/src/main/kotlin/com/crow/mangax/model/MangaXStrings.kt` 的 `URL` 对象。新增接口先改 `URL`，不要在业务层拼字符串主机名。
-5. **响应模型的容错有两条路径**，改动前先确认走哪条：Retrofit 响应体走 `LenientConverterFactory`；`MainHeaderResp` 这类经 `toTypeEntity` 解析的走 `Any?.sanitiseJsonNulls()`。见 `references/api-contract.md`。
-6. **原生库与 ABI 绑定**。`libChineseConverter.so`、`libDigest.so` 由 `lib_mangax` 构建；ABI 列表只在 `app/build.gradle.kts` 的 `splits.abi.include` 中维护，库模块不支持 `splits`。
+5. **响应模型的容错有两条路径**，改动前先确认走哪条：Retrofit 响应体走 `LenientConverterFactory`；远程配置这类经 `toTypeEntity` 解析的走 `Any?.sanitiseJsonNulls()`。见 `references/api-contract.md`。
+6. **原生库与 ABI 绑定**。`libChineseConverter.so`、`libSignature.so` 由 `lib_mangax` 构建；ABI 列表只在 `app/build.gradle.kts` 的 `splits.abi.include` 中维护，库模块不支持 `splits`。`libDigest.so` 已删除，不要再引用 `Digest.` 或 `getDigestA/B`。
 7. **AGP 9 内置 Kotlin**。任何模块都不再应用 `org.jetbrains.kotlin.android`，也不再使用 `kotlinOptions` / `composeOptions`；JVM 目标由 `compileOptions.targetCompatibility` 推导。应用 `org.jetbrains.kotlin.android` 会让构建直接失败。
+8. **私钥永不进 app、永不进仓库**。配置签名用 Ed25519，app 只有公钥；任何"把私钥编译进 so 以便本地解密"的做法都是错误的——那等于把签名权交给任何能反编译的人。
+9. **远程配置未验签就不可用**。`ConfigRepository` 只返回验签通过的结果；新增配置项必须走同一条链路，不允许为了"先跑起来"绕过验签或把验签改成可开关。
 
 ## 工作流
 
-1. 判断改动属于 UI/业务、网络契约、原生构建、注释规范中的哪一类，读对应参考文档。
+1. 判断改动属于 UI/业务、网络契约、原生构建、配置签名、注释规范中的哪一类，读对应参考文档。
 2. 在仓库里核对实际路径与符号，不要依赖本文档或旧注释的表述。
 3. 做最小完整改动：迁移所有调用点，删除被替换的死代码，不留兼容别名。
 4. 检查最终 diff；校验默认不运行。
+
+## 提交
+
+```
+<type>(<scope>): <中文摘要>
+```
+
+`type` 取 `feat` / `fix` / `refactor` / `build` / `docs` / `chore`；`scope` 用模块名（`lib_mangax`、`module_main`）或 `config`。正文写动机与影响，不写"完成""迁移完毕"这类过程描述。
+
+推送：`git push publish main`（一条命令推两个平台）。**不要** `git push --all`，也不要把 `publish` 的地址加进 `origin`。

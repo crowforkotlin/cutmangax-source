@@ -3,7 +3,6 @@ package com.crow.cutmangax.ui.activity
 import android.animation.ValueAnimator
 import android.os.Build
 import android.os.Bundle
-import android.util.Base64
 import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
@@ -17,8 +16,10 @@ import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.NavHostFragment
 import androidx.viewbinding.ViewBinding
-import com.crow.base.tools.extensions.base64DecodeToString
 import com.crow.base.tools.extensions.dpToPx
+import com.crow.base.application.GlobalEvent
+import com.crow.base.application.type.BaseValue
+import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.ui.activity.BaseMviActivity
 import com.crow.base.ui.viewmodel.doOnError
@@ -64,14 +65,26 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         // 第一次启动初始化APP（清除数据后重新打开）则获取动态站点
         if (MangaXPreferencesConfig.mAppFirstInit) {
             MangaXPreferencesConfig.saveAppFirstInit(false)
-            mVm.input(AppIntent.GetKeyAs(AppIntent.GetDynamicSiteA(""), AppIntent.GetCopyHeaderA(""), AppIntent.GetHotHeaderA("")))
-        } else if(MangaXPreferencesConfig.mDynamicSite) {
-            mVm.input(AppIntent.GetKeyAs(AppIntent.GetDynamicSiteA(""), AppIntent.GetCopyHeaderA(""), AppIntent.GetHotHeaderA("")))
+            refreshRemoteConfig(includeSite = true)
+        } else if (MangaXPreferencesConfig.mDynamicSite) {
+            refreshRemoteConfig(includeSite = true)
         } else {
-            mVm.input(AppIntent.GetKeyAs(AppIntent.GetCopyHeaderA(""), AppIntent.GetHotHeaderA("")))
+            refreshRemoteConfig(includeSite = false)
         }
 
         window.apply { WindowCompat.getInsetsController(this, this.decorView).isAppearanceLightStatusBars = (!MangaXThemeExt.isDarkMode()) }
+    }
+
+    /**
+     * 拉取一次远程配置。
+     *
+     * 各意图彼此独立：站点失败不影响请求头补丁，请求头补丁失败也不影响公告，
+     * 所以这里不串行等待，直接并行投递。
+     */
+    private fun refreshRemoteConfig(includeSite: Boolean) {
+        if (includeSite) mVm.input(AppIntent.GetSite())
+        mVm.input(AppIntent.GetHeaderCopy())
+        mVm.input(AppIntent.GetHeaderHot())
     }
 
     /** 初始化视图 */
@@ -104,143 +117,40 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
             mMangaXVm.mEvent.collectLatest { event ->
                 when(event.first) {
                     MangaXEvent.APP_NOTICE_DIALOG -> { showNoticeDialog() }
-                    MangaXEvent.UPDATE_ROUTE -> { mVm.loadHeader() }
-                    MangaXEvent.UPDATE_SITE -> { mVm.loadHeader() }
+                    MangaXEvent.UPDATE_ROUTE -> { mVm.input(AppIntent.GetHeaderCopy()) }
+                    MangaXEvent.UPDATE_SITE -> { mVm.input(AppIntent.GetSite()) }
                 }
             }
         }
 
         mVm.onOutput { intent ->
-            when(intent) {
-                is AppIntent.GetKeyAs -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            intent.nextIntent.forEach { mVm.input(AppIntent.GetKeyB(it)) }
-                        }
-                        .doOnSuccess {
-                            val response = intent.resp ?: return@doOnSuccess
-                            val key = response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }
-                            intent.nextIntent.forEach {
-                                when(it) {
-                                    is AppIntent.GetDynamicSiteA -> { mVm.input(it.copy(key)) }
-                                    is AppIntent.GetCopyHeaderA -> { mVm.input(it.copy(key)) }
-                                    is AppIntent.GetCopyHeaderB -> { mVm.input(it.copy(key)) }
-                                    is AppIntent.GetHotHeaderA -> { mVm.input(it.copy(key)) }
-                                    is AppIntent.GetHotHeaderB -> { mVm.input(it.copy(key)) }
-                                }
-                            }
-                        }
-                }
-                is AppIntent.GetKeyA -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            mVm.input(AppIntent.GetKeyB(intent.nextIntent))
-                        }
-                        .doOnSuccess {
-                            val response = intent.resp ?: return@doOnSuccess
-                            when(val nextIntent = intent.nextIntent) {
-                                is AppIntent.GetNoticeA -> {
-                                    if (mNoticeBinding == null) return@doOnSuccess
-                                    mVm.input(nextIntent.copy((response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } })))
-                                }
-                                is AppIntent.GetDynamicSiteA -> {
-                                    mVm.input(nextIntent.copy((response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } })))
-                                }
-                                is AppIntent.GetCopyHeaderA -> {
-                                    mVm.input(nextIntent.copy(response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }))
-                                }
-                                is AppIntent.GetCopyHeaderB -> {
-                                    mVm.input(nextIntent.copy(response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }))
-                                }
-                            }
-                        }
-                }
-                is AppIntent.GetKeyB -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
-                        .doOnSuccess {
-                            val response = intent.resp ?: return@doOnSuccess
-                            when(val nextIntent = intent.nextIntent) {
-                                is AppIntent.GetNoticeA -> {
-                                    if (mNoticeBinding == null) return@doOnSuccess
-                                    mVm.input(nextIntent.copy(key = (response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } })))
-                                }
-                                is AppIntent.GetDynamicSiteA -> {
-                                    mVm.input(nextIntent.copy(key = (response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } })))
-                                }
-                                is AppIntent.GetCopyHeaderA -> {
-                                    mVm.input(nextIntent.copy(response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }))
-                                }
-                                is AppIntent.GetCopyHeaderB -> {
-                                    mVm.input(nextIntent.copy(response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }))
-                                }
-                                is AppIntent.GetHotHeaderA -> {
-                                    mVm.input(nextIntent.copy(response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }))
-                                }
-                                is AppIntent.GetHotHeaderB -> {
-                                    mVm.input(nextIntent.copy(response.string().base64DecodeToString().apply { ifEmpty { return@doOnSuccess } }))
-                                }
-                            }
-                        }
-                }
-                is AppIntent.GetNoticeA -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mVm.input(AppIntent.GetNoticeB(intent.key)) }
-                        .doOnSuccess {
-                            mNoticeBinding?.let { binding ->
-                                lifecycleScope.initContent(binding, intent.resp ?: return@doOnSuccess, true)
-                            }
-                        }
-                }
-                is AppIntent.GetNoticeB -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
-                        .doOnSuccess {
-                            mNoticeBinding?.let { binding ->
-                                lifecycleScope.initContent(binding, intent.resp ?: return@doOnSuccess, true)
-                            }
-                        }
-                }
-                is AppIntent.GetDynamicSiteA -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mVm.input(AppIntent.GetDynamicSiteB(intent.key))}
-                        .doOnSuccess {
-                            // Guarded: the remote list may point at a host that
-                            // returns HTML for /api/v3. See MangaXStrings.URL.
-                            val decoded = Base64.decode(intent.resp!!.mSiteList!!.first()!!.mEncodeSite, Base64.DEFAULT).decodeToString()
-                            MangaXStrings.URL.setCopyMangaUrl(decoded)
-                        }
-                }
-                is AppIntent.GetDynamicSiteB -> {
-                    intent.mViewState
-                        .doOnSuccess {
-                            val decoded = Base64.decode(intent.resp!!.mSiteList!!.first()!!.mEncodeSite, Base64.DEFAULT).decodeToString()
-                            MangaXStrings.URL.setCopyMangaUrl(decoded)
-                        }
-                }
-                is AppIntent.GetCopyHeaderA -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mVm.input(AppIntent.GetCopyHeaderB(intent.key) )}
-                        .doOnSuccess { }
-                }
-                is AppIntent.GetCopyHeaderB -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> }
-                        .doOnSuccess { }
-                }
-                is AppIntent.GetHotHeaderA -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mVm.input(AppIntent.GetHotHeaderB(intent.key) )}
-                        .doOnSuccess { }
-                }
-                is AppIntent.GetHotHeaderB -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> }
-                        .doOnSuccess { }
-                }
+            when (intent) {
+                is AppIntent.GetSite -> intent.mViewState
+                    .doOnError { _, _ -> MangaXStrings.URL.setCopyMangaUrl(MangaXStrings.URL.CopyManga01) }
+                    .doOnSuccess { intent.resp?.firstUsable()?.let { MangaXStrings.URL.setCopyMangaUrl(it) } }
+
+                is AppIntent.GetNotice -> intent.mViewState
+                    .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
+                    .doOnSuccess { mNoticeBinding?.let { binding -> lifecycleScope.initContent(binding, intent.resp ?: return@doOnSuccess) } }
+
+                is AppIntent.GetUpdate -> intent.mViewState
+                    .doOnSuccess {
+                        lifecycleScope { FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.UpdateDialog, intent.resp ?: return@lifecycleScope)) }
+                    }
+
+                else -> Unit
             }
         }
     }
+
+    /**
+     * 选站点：按 level 升序的第一个白名单主机。
+     *
+     * 远程列表可能包含返回 HTML 的主机（旧实现踩过），所以仍然经过
+     * [MangaXStrings.URL.isUsableCopySite] 过滤，而不是无条件取第一个。
+     */
+    private fun com.crow.module_main.model.config.SiteList.firstUsable(): String? =
+        sites.sortedBy { it.level }.firstOrNull { MangaXStrings.URL.isUsableCopySite(it.url) }?.url
 
     private fun showNoticeDialog() {
         var pair: Pair<MainNoticeLayoutBinding, AlertDialog>? = null
@@ -249,14 +159,10 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
                 mNoticeBinding = null
                 pair?.second?.dismiss()
             },
-            retry = {
-                pair?.first?.initRetryView {
-                    mVm.input(AppIntent.GetKeyA(AppIntent.GetNoticeA("")))
-                }
-            }
+            retry = { pair?.first?.initRetryView { mVm.input(AppIntent.GetNotice()) } }
         )
         mNoticeBinding = pair.first
-        mVm.input(AppIntent.GetKeyA(AppIntent.GetNoticeA("")))
+        mVm.input(AppIntent.GetNotice())
     }
 
     private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {

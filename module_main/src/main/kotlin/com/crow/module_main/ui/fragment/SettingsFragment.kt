@@ -9,7 +9,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.util.Base64
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -28,7 +27,6 @@ import com.crow.base.tools.extensions.BASE_ANIM_300L
 import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOut
 import com.crow.base.tools.extensions.animateFadeOutInVisibility
-import com.crow.base.tools.extensions.base64DecodeToString
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.immersionPadding
 import com.crow.base.tools.extensions.interval
@@ -59,7 +57,7 @@ import com.crow.module_main.model.entity.SettingContentEntity
 import com.crow.module_main.model.entity.SettingSwitchEntity
 import com.crow.module_main.model.entity.SettingTitleEntity
 import com.crow.module_main.model.intent.AppIntent
-import com.crow.module_main.model.resp.MainSiteResp
+import com.crow.module_main.model.config.SiteList
 import com.crow.module_main.ui.adapter.SettingsAdapter
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -80,6 +78,14 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
         private const val ABOUT = 11
         private const val UPDATE = 12
         private const val JOIN = 13
+
+        /**
+         * 远程没给出群链接时的兜底地址。
+         *
+         * 远程 `group.json` 才是首选：群满、换群只需改仓库，不必发版。
+         * 这个常量只保证入口永远可点。
+         */
+        private const val FALLBACK_GROUP_URL = "https://qm.qq.com/q/OGxEfntA2c"
     }
 
     /**
@@ -147,12 +153,12 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
 
     private fun initJoinView() {
         mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join_tips))
-        launchDelay(100L) { mVm.input(AppIntent.GetKeyA(AppIntent.GetGroup(""))) }
+        launchDelay(100L) { mVm.input(AppIntent.GetGroup()) }
     }
 
     private fun initUpdateView() {
         mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_updating))
-        launchDelay(100L) { mVm.input(AppIntent.GetKeyA(AppIntent.GetUpdateInfoA(""))) }
+        launchDelay(100L) { mVm.input(AppIntent.GetUpdate()) }
     }
 
     private fun onCheckedItem(position: Int, switch: MaterialSwitch) {
@@ -235,7 +241,7 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
 
             // 动态站点 重新加载按钮点击事件： 发送动态站点意图、加载动画淡入、按钮淡出
             siteReload.setClickListener {
-                mVm.input(AppIntent.GetKeyA(AppIntent.GetDynamicSiteA("")))
+                mVm.input(AppIntent.GetSite())
                 siteLoading.animateFadeIn()
                 siteReload.animateFadeOutInVisibility()
             }
@@ -263,7 +269,7 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
         }
 
         // 打开弹窗后 发送获取动态站点意图
-        mVm.input(AppIntent.GetKeyA(AppIntent.GetDynamicSiteA("")))
+        mVm.input(AppIntent.GetSite())
     }
 
     private suspend fun initProxyView() {
@@ -423,127 +429,60 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
         val baseEvent = BaseEvent.newInstance()
 
         mVm.onOutput { intent ->
-            when(intent) {
-                is AppIntent.GetKeyA -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mVm.input(AppIntent.GetKeyB(intent.nextIntent)) }
-                        .doOnSuccess {
-                            if (intent.resp == null) return@doOnSuccess
-                            when(val nextIntent = intent.nextIntent) {
-                                is AppIntent.GetUpdateInfoA -> {
-                                    mVm.input(nextIntent.copy((intent.resp.string().base64DecodeToString().apply { ifEmpty { requireActivity().finish() } })))
-                                }
-                                is AppIntent.GetDynamicSiteA -> {
-                                    if (mSiteDialogBinding == null) return@doOnSuccess
-                                    mVm.input(nextIntent.copy((intent.resp.string().base64DecodeToString().apply { ifEmpty { requireActivity().finish() } })))
-                                }
-                                is AppIntent.GetGroup -> {
-                                    mVm.input(nextIntent.copy((intent.resp.string().base64DecodeToString().apply { ifEmpty { requireActivity().finish() } })))
-                                }
-                            }
-                        }
-                }
-                is AppIntent.GetKeyB -> {
-                    intent.mViewState
-                        .doOnError { _, msg ->
-                            if (mSiteDialogBinding != null) {
-                                // 加载失败 等待一段间隔后 利用Handler 延时处理行为 重新加载Button淡入 加载动画淡出
-                                baseEvent.interval(mHandler) {
-                                    mSiteDialogBinding?.siteReload?.animateFadeIn()
-                                    mSiteDialogBinding?.siteLoading?.animateFadeOut()?.withEndAction { mSiteDialogBinding?.siteLoading?.isInvisible = false }
-                                }
-                            }
-                            when(intent.nextIntent) {
-                                is AppIntent.GetUpdateInfoA -> {
-                                    mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
-                                }
-                                is AppIntent.GetGroup -> {
-                                    if (mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join)) == true) {
-                                        val linkIntent = Intent()
-                                        linkIntent.action = Intent.ACTION_VIEW
-                                        linkIntent.data = Uri.parse("aHR0cHM6Ly9xbS5xcS5jb20vcS9PR3hFdG50QTJj".base64DecodeToString())
-                                        startActivity(linkIntent)
-                                    }
-                                }
-                                is AppIntent.GetDynamicSiteA -> { }
-                            }
-                            toast(msg ?: return@doOnError)
-                        }
-                        .doOnSuccess {
-                            if (intent.resp == null) return@doOnSuccess
-                            when(val nextIntent = intent.nextIntent) {
-                                is AppIntent.GetUpdateInfoA -> {
-                                    mVm.input(nextIntent.copy((intent.resp.string().base64DecodeToString().apply { ifEmpty { requireActivity().finish() } })))
-                                }
-                                is AppIntent.GetDynamicSiteA -> {
-                                    if (mSiteDialogBinding == null) return@doOnSuccess
-                                    mVm.input(nextIntent.copy((intent.resp.string().base64DecodeToString().apply { ifEmpty { requireActivity().finish() } })))
-                                }
-                                is AppIntent.GetGroup -> {
-                                    mVm.input(nextIntent.copy((intent.resp.string().base64DecodeToString().apply { ifEmpty { requireActivity().finish() } })))
-                                }
-                            }
-                        }
-                }
-                is AppIntent.GetDynamicSiteA -> {
-                    intent.mViewState
-                        .doOnError { _, _ -> mVm.input(AppIntent.GetDynamicSiteB(intent.key)) }
-                        .doOnSuccess { intent.resp.loadActionOnGetDynamicSiteSuccess(baseEvent) }
-                }
-                is AppIntent.GetDynamicSiteB -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            // 加载失败 等待一段间隔后 利用Handler 延时处理行为 重新加载Button淡入 加载动画淡出
-                            if (mSiteDialogBinding != null) {
-                                baseEvent.interval(mHandler) {
-                                    mSiteDialogBinding?.siteReload?.animateFadeIn()
-                                    mSiteDialogBinding?.siteLoading?.animateFadeOut()?.withEndAction { mSiteDialogBinding?.siteLoading?.isInvisible = false }
-                                }
-                            }
-                        }
-                        .doOnSuccess { intent.resp.loadActionOnGetDynamicSiteSuccess(baseEvent) }
-                }
-                is AppIntent.GetUpdateInfoA -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
-                        }
-                        .doOnSuccess {
-                            mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
-                            intent.resp?.let {
-                                viewLifecycleScope {
-                                    FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(event = BaseValue(MangaXStrings.UpdateDialog, it))
-                                }
-                            }
-                        }
-                }
+            when (intent) {
                 is AppIntent.GetGroup -> {
-                    val linkIntent = Intent()
-                    linkIntent.action = Intent.ACTION_VIEW
                     intent.mViewState
                         .doOnSuccess {
                             mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join))
-                            linkIntent.data = Uri.parse(intent.link!!)
-                            startActivity(linkIntent)
+                            openLink(intent.resp?.url.orEmpty())
                         }
                         .doOnError { _, _ ->
+                            // 远程没有给出可用的群链接时退回内置地址，保证入口始终可用
                             mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join))
-                            linkIntent.data = Uri.parse("aHR0cHM6Ly9xbS5xcS5jb20vcS9PR3hFdG50QTJj".base64DecodeToString())
-                            startActivity(linkIntent)
+                            openLink(FALLBACK_GROUP_URL)
                         }
                 }
+
+                is AppIntent.GetUpdate -> intent.mViewState
+                    .doOnError { _, _ ->
+                        mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
+                    }
+                    .doOnSuccess {
+                        mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
+                        viewLifecycleScope { FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.UpdateDialog, intent.resp ?: return@viewLifecycleScope)) }
+                    }
+
+                is AppIntent.GetSite -> intent.mViewState
+                    .doOnError { _, _ ->
+                        if (mSiteDialogBinding != null) {
+                            baseEvent.interval(mHandler) {
+                                mSiteDialogBinding?.siteReload?.animateFadeIn()
+                                mSiteDialogBinding?.siteLoading?.animateFadeOut()?.withEndAction { mSiteDialogBinding?.siteLoading?.isInvisible = false }
+                            }
+                        }
+                    }
+                    .doOnSuccess { intent.resp.loadSiteIntoDialog(baseEvent) }
+
+                else -> Unit
             }
         }
     }
 
-    private fun MainSiteResp?.loadActionOnGetDynamicSiteSuccess(baseEvent: BaseEvent) {
+    /** 打开外部链接；浏览器缺失时静默失败，不打断设置页。 */
+    private fun openLink(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
+    private fun SiteList?.loadSiteIntoDialog(baseEvent: BaseEvent) {
         if (mSiteDialogBinding == null) return
         baseEvent.interval(mHandler) {
             // 遍历站点列表
-            this?.mSiteList?.forEach { site ->
+            this?.sites?.forEach { site ->
 
                 // 解码站点
-                val decodeSite = Base64.decode(site!!.mEncodeSite, Base64.DEFAULT).decodeToString()
+                val siteUrl = site.url
 
                 // 添加RadioButton To RadioGroup
                 mSiteDialogBinding?.siteRadioGroup?.addView(MaterialRadioButton(mContext).also { button ->
@@ -552,13 +491,13 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
                     button.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
                     // 站点链接 和 解码站点链接相同
-                    if((MangaXStrings.URL.CopyManga == decodeSite)) {
+                    if (MangaXStrings.URL.CopyManga == siteUrl) {
 
                         button.isChecked = true
 
                         // 静态站点选中按钮ID为-1代表 选中为空 此时给已选中的标题设置 当前获取数据的站点名
                         if (mSiteDialogBinding!!.siteStaticRadioGroup.checkedRadioButtonId == -1) {
-                            mSiteDialogBinding!!.siteCurrent.text = getString(R.string.main_site_current, site.mName)
+                            mSiteDialogBinding!!.siteCurrent.text = getString(R.string.main_site_current, site.name)
                             mSiteDialogBinding!!.siteCurrent.animateFadeIn()
                         }
                     }
@@ -567,10 +506,10 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
                     button.typeface = Typeface.DEFAULT_BOLD
 
                     // 按钮名称 为 站点名称
-                    button.text = site.mName
+                    button.text = site.name
 
                     // 利用tag存储 解码的站点
-                    button.tag = decodeSite
+                    button.tag = siteUrl
 
                     /*
                     * 1：这一段处理逻辑 -> radioButton 被选中添加到group后会触发回调 需要手动处理逻辑

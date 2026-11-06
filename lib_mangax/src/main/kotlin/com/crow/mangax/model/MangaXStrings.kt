@@ -25,30 +25,50 @@ object MangaXStrings {
         const val CopyManga02 = "api.manga2026.xyz"
 
         /**
-         * Hosts confirmed to answer /api/v3 with JSON.
+         * 实测 `/api/v3/h5/homeIndex2` 返回 JSON 的主机。
          *
-         * On 2026-11-04 the remote site list returned api.2025copy.com, which
-         * answers every /api/v3 path with an HTML page, so Moshi failed with
-         * "Use JsonReader.setLenient(true) to accept malformed JSON at path $"
-         * and the home page showed its error placeholder. Only hosts listed here
-         * are accepted from that remote list.
+         * 2026-11-06 实测：
+         * - 返回 JSON：`api.copy202602.com`、`api.manga2026.xyz`、`api.copy-manga.com`、
+         *   `api.copy2000.online`、`api.mangacopy.com`
+         * - 返回 HTML：`www.copy20.com`、`www.mangacopy.com`（站点首页，不是 API 主机）
+         * - TLS 失败：`api.2025copy.com`（证书校验不过）
+         *
+         * 之前踩过的坑：远程列表给过 `api.2025copy.com`，每个 `/api/v3` 路径都返回 HTML，
+         * Moshi 抛 "Use JsonReader.setLenient(true)"，首页显示错误占位。所以远程列表必须
+         * 与本白名单求交集，不能直接采信。
          */
-        val CANDIDATE_COPY_HOSTS = listOf(CopyManga01, CopyManga02)
+        val CANDIDATE_COPY_HOSTS = listOf(
+            CopyManga01,
+            CopyManga02,
+            "api.copy-manga.com",
+            "api.copy2000.online",
+            "api.mangacopy.com"
+        )
 
+        /**
+         * 设置拷贝站点主机。
+         *
+         * 接受 `https://host` 或裸 `host`：配置里写的是带协议的完整地址，而设置页的
+         * 静态选项只有主机名，两者都要能进来，所以统一在这里归一化后存储。
+         */
         fun setCopyMangaUrl(url: String) {
             if (!isUsableCopySite(url)) return
-            CopyManga = "https://$url"
+            val host = normalizeCopySite(url)
+            CopyManga = "https://$host"
             MangaXPreferencesConfig.saveCopyMangaSite(CopyManga)
         }
 
-        /** Accept-or-keep guard for the dynamic site override. */
-        fun isUsableCopySite(host: String): Boolean {
-            val clean = host.trim()
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .trimEnd('/')
-                .substringBefore('/')
-            return clean.isNotEmpty() && CANDIDATE_COPY_HOSTS.any { it.equals(clean, ignoreCase = true) }
+        /** 去掉协议、路径与结尾斜杠，只留主机名。 */
+        fun normalizeCopySite(url: String): String = url.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .trimEnd('/')
+            .substringBefore('/')
+
+        /** 只接受实测能返回 JSON 的主机，见 [CANDIDATE_COPY_HOSTS]。 */
+        fun isUsableCopySite(url: String): Boolean {
+            val host = normalizeCopySite(url)
+            return host.isNotEmpty() && CANDIDATE_COPY_HOSTS.any { it.equals(host, ignoreCase = true) }
         }
 
         const val WUYA_API_ROUTE = "https://api.badwuya.top"
@@ -111,25 +131,51 @@ object MangaXStrings {
     }
 
     object Repository {
-        const val HOST_B = "https://gitlab.com/"
-        const val HOST_A = "https://gitee.com/"
 
-        const val IMAGE_ERROR = "${HOST_A}crowforkotlin/pastemangax/-/raw/main/Image/comic_error.png"
-        const val GROUP = "${HOST_A}crowforkotlin/pastemangax/-/raw/main/group"
-        const val UpdateHistory = "${HOST_A}crowforkotlin/pastemangax/-/raw/main/updateHistory.json"
+        /**
+         * 配置只允许来自这两个仓库。写死而不是可配置，是因为换源等于换信任根：
+         * 客户端内嵌的公钥只保证"内容由持私钥者签署"，不保证"来源是对的"。
+         */
+        const val MIRROR_GITEE = "https://gitee.com/badwuya/ccc/raw/main/"
+        const val MIRROR_GITLAB = "https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/"
 
-        const val SITE_A = "${HOST_A}badwuya/as-the-black-wings-slowly-fell/raw/main/site"
-        const val KEY_A = "${HOST_A}badwuya/as-the-black-wings-slowly-fell/raw/main/key"
-        const val NOTICE_A = "${HOST_A}badwuya/as-the-black-wings-slowly-fell/raw/main/notice"
-        const val UPDATE_INFO_A = "${HOST_A}badwuya/as-the-black-wings-slowly-fell/raw/main/updateInfo"
-        const val COPY_H_A = "${HOST_A}badwuya/as-the-black-wings-slowly-fell/raw/main/h1"
-        const val HOT_H_A = "${HOST_A}badwuya/as-the-black-wings-slowly-fell/raw/main/h2"
+        /** 依次尝试，前一个失败（网络、404、验签不过）才用下一个。 */
+        val MIRRORS = listOf(MIRROR_GITEE, MIRROR_GITLAB)
 
-        const val SITE_B = "${HOST_B}crowforkotlin/pastemangax/-/raw/main/site"
-        const val KEY_B = "${HOST_B}crowforkotlin/pastemangax/-/raw/main/key"
-        const val NOTICE_B = "${HOST_B}crowforkotlin/pastemangax/-/raw/main/notice"
-        const val UPDATE_INFO_B = "${HOST_B}crowforkotlin/pastemangax/-/raw/main/updateInfo"
-        const val COPY_H_B = "${HOST_B}crowforkotlin/pastemangax/-/raw/main/h1"
-        const val HOT_H_B = "${HOST_B}crowforkotlin/pastemangax/-/raw/main/h2"
+        /** 动态站点列表。 */
+        const val SITE = "site.json"
+
+        /** 公告；界面已读的版本号记在本地。 */
+        const val NOTICE = "notice.json"
+
+        /** 最新版本信息。 */
+        const val UPDATE = "update.json"
+
+        /** 历史版本列表。 */
+        const val CHANGELOG = "changelog.json"
+
+        /** 拷贝站点请求头补丁。 */
+        const val HEADER_COPY = "header-copy.json"
+
+        /** 番剧站点请求头补丁。 */
+        const val HEADER_HOT = "header-hot.json"
+
+        /** 交流群链接。 */
+        const val GROUP = "group.json"
+
+        /**
+         * 章节没有页面时用的占位图。
+         *
+         * 放在配置仓库而不是应用里：换图不必发版，也不需要再引一个 drawable。
+         * 它不参与验签（是图片不是配置），也不影响任何判定逻辑。
+         */
+        const val IMAGE_ERROR = MIRROR_GITEE + "img/comic_error.png"
+
+        /** 签名文件与目标文件同目录，名字加 `.sig` 后缀。 */
+        const val SIGNATURE_SUFFIX = ".sig"
+
+        fun fileUrl(mirror: String, file: String) = mirror + file
+
+        fun signatureUrl(mirror: String, file: String) = mirror + file + SIGNATURE_SUFFIX
     }
 }

@@ -1,0 +1,44 @@
+{
+  "sites": [
+    {
+      "name": "[直连] 站点① - copy202602",
+      "url": "https://api.copy202602.com",
+      "desc": "稳定",
+      "level": 1,
+      "magic": true,
+      "updated": "2026-11-06"
+    },
+    {
+      "name": "[直连] 站点② - manga2026",
+      "url": "https://api.manga2026.xyz",
+      "desc": "稳定",
+      "level": 1,
+      "magic": true,
+      "updated": "2026-11-06"
+    },
+    {
+      "name": "[直连] 站点③ - copy-manga",
+      "url": "https://api.copy-manga.com",
+      "desc": "稳定",
+      "level": 1,
+      "magic": true,
+      "updated": "2026-11-06"
+    },
+    {
+      "name": "[直连] 站点④ - copy2000",
+      "url": "https://api.copy2000.online",
+      "desc": "稳定",
+      "level": 1,
+      "magic": true,
+      "updated": "2026-11-06"
+    },
+    {
+      "name": "[魔术] 站点⑤ - mangacopy",
+      "url": "https://api.mangacopy.com",
+      "desc": "需魔法",
+      "level": 2,
+      "magic": true,
+      "updated": "2026-11-06"
+    }
+  ]
+}

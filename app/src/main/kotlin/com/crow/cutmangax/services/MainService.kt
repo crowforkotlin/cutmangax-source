@@ -1,138 +1,67 @@
 package com.crow.cutmangax.services
 
-import android.util.Base64
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.crow.base.application.GlobalEvent
-import com.crow.base.application.app
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
-import com.crow.base.tools.extensions.asyncEncode
-import com.crow.base.tools.extensions.base64DecodeToString
-import com.crow.base.tools.extensions.decryptAES
-import com.crow.base.tools.extensions.decryptRSA
-import com.crow.base.tools.extensions.getPrivateKey
 import com.crow.base.tools.extensions.isLatestVersion
-import com.crow.base.tools.extensions.log
-import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
-import com.crow.mangax.tools.digest.Digest
-import com.crow.module_main.model.resp.MainAppUpdateInfoResp
-import com.crow.module_main.model.resp.MainNoticeResp
 import com.crow.module_main.network.AppRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import okhttp3.ResponseBody
 import org.koin.android.ext.android.get
 
-private var mInit = false
-
 /**
- * ● MainService
+ * 后台轮询远程配置。
  *
- * ● 2024/4/14 21:39
- * @author crowforkotlin
- * @formatter:on
+ * 只做两件事：公告和版本检查。两者都来自签名过的 JSON，所以这里是"
+ * 取到就用、取不到就等下一轮"，没有解密、没有密钥协商，也没有失败重试的退避逻辑——
+ * 一分钟一次本身就已经是退避。
  */
 class MainService : LifecycleService() {
 
     private var mServiceJob: Job? = null
-
     private var mObserver: MainServiceObserver? = null
+
+    /** 轮询间隔；公告与版本检查共用一条时间线。 */
+    private val mInterval = 1000L * 60L
 
     inner class MainServiceObserver : LifecycleEventObserver {
 
-        private var mInitUpdate = false
-
         override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
-            when(event) {
-                Lifecycle.Event.ON_CREATE -> { onCreate(get<AppRepository>()) }
-                else -> { }
-            }
+            if (event == Lifecycle.Event.ON_CREATE) onCreate(get<AppRepository>())
         }
 
         private fun onCreate(repository: AppRepository) {
-            runCatching {
-                mServiceJob?.cancel()
-                mServiceJob = lifecycleScope.launch(Dispatchers.IO + CoroutineExceptionHandler { _, _ -> onCreate(repository) }) {
-                    launch {
-                        apply {
-                            while(isActive) {
-                                runCatching { intPreferencesKey("I丨iL").asyncEncode(1) }
-                                    .onSuccess { return@apply }
-                            }
-                        }
-                    }
-                    launch {
-                        val time = 1000 * 60L
-                        while (isActive) {
-                            onRequest(repository)
-                            delay(time)
-                        }
-                    }
+            mServiceJob?.cancel()
+            // 任何未捕获异常都会结束协程，这里重建一次而不是让服务静默失活
+            mServiceJob = lifecycleScope.launch(Dispatchers.IO + CoroutineExceptionHandler { _, _ -> onCreate(repository) }) {
+                while (isActive) {
+                    runCatching { poll(repository) }
+                    delay(mInterval)
                 }
             }
         }
 
-        private suspend fun onRequest(repository: AppRepository) {
-            coroutineScope {
-                launch {
-                    apply {
-                        while(isActive) {
-                            runCatching { intPreferencesKey("Ilil").asyncEncode(1) }
-                                .onSuccess { return@apply }
-                        }
-                    }
-                }
-                runCatching {
-                    repository.getKeyA()
-                        .catch {
-                            repository.getKeyB()
-                                .collect { body -> onBody(repository, body) }
-                        }
-                        .collect { body -> onBody(repository, body) }
+        private suspend fun poll(repository: AppRepository) {
+            repository.notice().onSuccess { notice ->
+                // 已读版本由公告弹窗自己写回；这里先判一次，避免每分钟都触发一遍弹窗流程
+                if (notice.version > MangaXPreferencesConfig.mNoticeVersion) {
+                    FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.NoticeDialog, notice))
                 }
             }
-        }
-
-        private suspend fun onBody(repository: AppRepository, body: ResponseBody) {
-            val keyString = body.string().also { it.ifEmpty { mainLooper.quitSafely() } }
-            val privateRsa = decryptAES(Digest.getDigestA(app), Digest.getDigestB(app))
-            val privateKey = getPrivateKey(privateRsa)
-            val decryptAesKey = decryptRSA(Base64.decode(keyString.base64DecodeToString(), Base64.DEFAULT), privateKey)
-            if (!mInitUpdate) {
-                mInitUpdate = true
-                runCatching {
-                    repository.getUpdateInfo()
-                        .onCompletion { cause -> if(cause != null) { mInitUpdate = false } }
-                        .catch { mInitUpdate = false }
-                        .collect(object : FlowCollector<ResponseBody> {
-                            override suspend fun emit(value: ResponseBody) {
-                                val resp = toTypeEntity<MainAppUpdateInfoResp>(decryptAES(value.string().base64DecodeToString(), decryptAesKey)) ?: return
-                                if (isLatestVersion(latest = resp.mUpdate.mVersionCode.toLong())) return
-                                FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(event = BaseValue(MangaXStrings.UpdateDialog, resp))
-                            }
-                        })
-                }
-            }
-            runCatching {
-                repository.getNoticeA()
-                    .collect {
-                        val resp = toTypeEntity<MainNoticeResp>(decryptAES(it.string().base64DecodeToString(), decryptAesKey)) ?: return@collect
-                        FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.NoticeDialog, resp))
-                    }
+            repository.update().onSuccess { update ->
+                if (isLatestVersion(latest = update.latest.versionCode.toLong())) return@onSuccess
+                FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.UpdateDialog, update))
             }
         }
     }
@@ -148,6 +77,7 @@ class MainService : LifecycleService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        mObserver?.let {  lifecycle.removeObserver(it) }
+        mServiceJob?.cancel()
+        mObserver?.let { lifecycle.removeObserver(it) }
     }
 }

@@ -70,7 +70,7 @@ class UpdateHistoryFragment : BaseMviFragment<MainFragmentUpdateHistoryBinding>(
     override fun initData(savedInstanceState: Bundle?) {
         lifecycleScope.launch {
             delay(BASE_ANIM_200L shl 1)
-            mMainVM.input(AppIntent.GetUpdateHistory())
+            mMainVM.input(AppIntent.GetChangelog())
         }
     }
 
@@ -83,7 +83,7 @@ class UpdateHistoryFragment : BaseMviFragment<MainFragmentUpdateHistoryBinding>(
         mBinding.updateToolbar.navigateIconClickGap { navigateBack() }
 
         mBinding.updateRefresh.setOnRefreshListener {
-            mMainVM.input(AppIntent.GetUpdateHistory())
+            mMainVM.input(AppIntent.GetChangelog())
         }
     }
 
@@ -96,7 +96,7 @@ class UpdateHistoryFragment : BaseMviFragment<MainFragmentUpdateHistoryBinding>(
 
         mMainVM.onOutput { intent ->
             when (intent) {
-                is AppIntent.GetUpdateHistory -> {
+                is AppIntent.GetChangelog -> {
                     intent.mViewState
                         .doOnLoading { mBinding.updateRefresh.autoRefreshAnimationOnly() }
                         .doOnError { _, _ ->
@@ -112,7 +112,7 @@ class UpdateHistoryFragment : BaseMviFragment<MainFragmentUpdateHistoryBinding>(
                             if (mBinding.updateTipsError.isVisible) mBinding.updateTipsError.animateFadeOutGone()
                             viewLifecycleOwner.lifecycleScope.launch {
                                 mBinding.updateRv.adapter = UpdateHistoryAdapter()
-                                (mBinding.updateRv.adapter as UpdateHistoryAdapter).notifyInstet(intent.resp.mUpdates.toMutableList(), BASE_ANIM_100L)
+                                (mBinding.updateRv.adapter as UpdateHistoryAdapter).notifyInstet(intent.resp.releases.toMutableList(), BASE_ANIM_100L)
                             }
                         }
                 }

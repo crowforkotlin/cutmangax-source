@@ -5,7 +5,6 @@ import com.crow.module_book.network.ComicService
 import com.crow.module_bookshelf.network.BookShelfService
 import com.crow.module_discover.network.DiscoverService
 import com.crow.module_home.network.HomeService
-import com.crow.module_main.network.AppService
 import com.crow.module_main.network.MainService
 import com.crow.module_mine.network.MineService
 import org.koin.dsl.module
@@ -21,7 +20,6 @@ import retrofit2.Retrofit
  **************************/
 
 val servicesModule = module {
-    single { get<Retrofit>().create(AppService::class.java) }
     single { get<Retrofit>().create(MainService::class.java) }
     single { get<Retrofit>().create(HomeService::class.java) }
     single { get<Retrofit>().create(ComicService::class.java) }

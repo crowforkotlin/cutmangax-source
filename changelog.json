@@ -1,0 +1,12 @@
+{
+  "releases": [
+    {
+      "version_code": 217,
+      "version_name": "2.1.1-fix-6",
+      "time": "2026-11-06",
+      "title": "重构配置签名",
+      "content": "远程配置改用 Ed25519 分离签名，客户端不再持有私钥。",
+      "urls": []
+    }
+  ]
+}

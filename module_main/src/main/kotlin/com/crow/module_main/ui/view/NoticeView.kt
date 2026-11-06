@@ -28,7 +28,7 @@ import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.view.event.click.BaseIEventInterval
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.databinding.MainNoticeLayoutBinding
-import com.crow.module_main.model.resp.MainNoticeResp
+import com.crow.module_main.model.config.Notice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -56,13 +56,13 @@ fun LayoutInflater.getNoticeBinding() = MainNoticeLayoutBinding.inflate(this)
 fun Context.showNoticeDialog(
     layoutInflater: LayoutInflater,
     lifecycleScope: LifecycleCoroutineScope,
-    response: MainNoticeResp,
+    response: Notice,
     dismissCallback: () -> Unit
 ) {
     lifecycleScope.launch {
         var noticeDialog: AlertDialog? = null
         val version: Long = MangaXPreferencesConfig.mNoticeVersion
-        val remoteVersion: Long = response.mVersion
+        val remoteVersion: Long = response.version
         if (version >= remoteVersion) return@launch
         val binding = layoutInflater.getNoticeBinding()
         (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight = (resources.displayMetrics.heightPixels / 1.5).toInt()
@@ -78,7 +78,7 @@ fun Context.showNoticeDialog(
             )
             app.imageLoader.execute(
                 ImageRequest.Builder(app)
-                    .data(response.mAuthorLink) // 加载的图片地址或占位符
+                    .data(response.avatar) // 加载的图片地址或占位符
                     .decoderFactory { result, option, _->
                         Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
                     }
@@ -99,24 +99,24 @@ fun Context.showNoticeDialog(
         binding.close.isClickable = false
         binding.readed.isClickable = false
         binding.loading.isInvisible = true
-        binding.author.text = response.mNewAuthor
-        binding.time.text = response.mNewTime
-        binding.content.text = response.mContent
-        if (response.mForceTime > 0) {
+        binding.author.text = response.author
+        binding.time.text = response.time
+        binding.content.text = response.content
+        if (response.forceSeconds > 0) {
             lifecycleScope.launch {
-                val forceTime = response.mForceTime
+                val forceTime = response.forceSeconds
                 repeat(forceTime) {
                     if (isActive) {
                         binding.readed.text = "${forceTime - it}"
                         delay(1000)
                     }
                 }
-                binding.readed.text = response.mReadedButtonText
+                binding.readed.text = response.buttonText
                 binding.readed.isClickable = true
                 binding.close.isClickable = true
             }
         } else {
-            binding.readed.text = response.mReadedButtonText
+            binding.readed.text = response.buttonText
             binding.close.isClickable = true
             binding.readed.isClickable = true
         }
@@ -127,7 +127,7 @@ fun Context.showNoticeDialog(
     }
 }
 
-fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: MainNoticeResp, skipForce: Boolean = false) {
+fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: Notice, skipForce: Boolean = false) {
     binding.loading.animateFadeOut(BaseEvent.BASE_FLAG_TIME_1000 shr 1)
         .withEndAction {
             binding.icon.animateFadeIn()
@@ -135,9 +135,9 @@ fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: 
             binding.close.isClickable = false
             binding.readed.isClickable = false
             binding.loading.isInvisible = true
-            binding.author.text = resp.mNewAuthor
-            binding.time.text = resp.mNewTime
-            binding.content.text = resp.mContent
+            binding.author.text = resp.author
+            binding.time.text = resp.time
+            binding.content.text = resp.content
             launch {
                 app.imageLoader.execute(
                     ImageRequest.Builder(app)
@@ -150,7 +150,7 @@ fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: 
                 )
                 app.imageLoader.enqueue(
                     ImageRequest.Builder(app)
-                        .data(resp.mAuthorLink) // 加载的图片地址或占位符
+                        .data(resp.avatar) // 加载的图片地址或占位符
                         .decoderFactory { result, option, _->
                             Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
                         }
@@ -158,9 +158,9 @@ fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: 
                         .build()
                 )
             }
-            if (resp.mForceTime > 0 && !skipForce) {
+            if (resp.forceSeconds > 0 && !skipForce) {
                 launch {
-                    val forceTime = resp.mForceTime
+                    val forceTime = resp.forceSeconds
                     repeat(forceTime) {
                         if (isActive) {
                             binding.readed.text = "${forceTime - it}"
@@ -168,13 +168,13 @@ fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: 
                         }
                     }
                     binding.close.animateFadeIn()
-                    binding.readed.text = resp.mReadedButtonText
+                    binding.readed.text = resp.buttonText
                     binding.readed.isClickable = true
                     binding.close.isClickable = true
                 }
             } else {
                 binding.close.animateFadeIn()
-                binding.readed.text = resp.mReadedButtonText
+                binding.readed.text = resp.buttonText
                 binding.close.isClickable = true
                 binding.readed.isClickable = true
             }
@@ -207,13 +207,13 @@ class NoticeDialog(
     mContext: Context,
     mLayoutInflater: LayoutInflater,
     mLifecycleScope: LifecycleCoroutineScope,
-    mResponse: MainNoticeResp,
+    mResponse: Notice,
 ) {
     companion object {
         private var isShowing = false
     }
     init {
-        if (!isShowing && (mResponse.mVersion > MangaXPreferencesConfig.mNoticeVersion)) {
+        if (!isShowing && (mResponse.version > MangaXPreferencesConfig.mNoticeVersion)) {
             isShowing = true
             mContext.showNoticeDialog(mLayoutInflater, mLifecycleScope, mResponse) {
                 isShowing = false

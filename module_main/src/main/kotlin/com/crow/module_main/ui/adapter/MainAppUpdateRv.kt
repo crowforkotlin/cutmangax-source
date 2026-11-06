@@ -14,7 +14,7 @@ import com.crow.base.application.app
 import com.crow.base.tools.extensions.error
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.module_main.databinding.MainUpdateUrlRvBinding
-import com.crow.module_main.model.resp.update.Url
+import com.crow.module_main.model.config.DownloadUrl
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -24,7 +24,7 @@ import com.crow.module_main.model.resp.update.Url
  * @Description: MainAppUpdateRv
  * @formatter:on
  **************************/
-class MainAppUpdateRv(private val mUrl: List<Url>, private val onClickUpdateNow: (String) -> Unit) : RecyclerView.Adapter<MainAppUpdateRv.ViewHolder>() {
+class MainAppUpdateRv(private val mUrl: List<DownloadUrl>, private val onClickUpdateNow: (String) -> Unit) : RecyclerView.Adapter<MainAppUpdateRv.ViewHolder>() {
 
     inner class ViewHolder(val rvBinding: MainUpdateUrlRvBinding) : RecyclerView.ViewHolder(rvBinding.root)
 
@@ -35,8 +35,8 @@ class MainAppUpdateRv(private val mUrl: List<Url>, private val onClickUpdateNow:
             vh.rvBinding.mainUpdateUrlContent.setClickListener {
                 runCatching {
                     val url = mUrl[vh.absoluteAdapterPosition]
-                    val link = url.mLink
-                    if (url.mOnline) {
+                    val link = url.url
+                    if (url.online) {
                         onClickUpdateNow(link.orEmpty())
                     } else {
                         val intent = Intent()
@@ -53,6 +53,6 @@ class MainAppUpdateRv(private val mUrl: List<Url>, private val onClickUpdateNow:
     override fun getItemCount(): Int = mUrl.size
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.rvBinding.mainUpdateUrlContent.text = mUrl[position].mName
+        holder.rvBinding.mainUpdateUrlContent.text = mUrl[position].name
     }
 }
