@@ -130,3 +130,36 @@ Moshi 直接抛解析异常，首页变成错误占位。现在的做法是"远�
 新增主机的流程：手工验证 `https://<host>/api/v3/h5/homeIndex2` 返回 JSON → 加进
 `CANDIDATE_COPY_HOSTS` → 加进 `site.json` → 重新签名 → 推两个平台 → 发版（白名单在应用内，
 不改应用就认不到新主机）。
+
+## 首次推送前的人工步骤
+
+本机当前没有 gitee / gitlab 的推送凭据（`git credential fill` 两个主机都失败，SSH 公钥也未注册），
+所以 `git push publish main` 会停在 `could not read Username`。需要一次性准备：
+
+1. Gitee：`https://gitee.com/profile/personal_access_tokens` 建一个只勾 `projects` 的私有令牌。
+2. GitLab：`https://gitlab.com/-/user_settings/personal_access_tokens` 建一个 `write_repository` 令牌。
+3. 写入凭据存储（`credential.helper=store` 已在全局配置）：
+
+```bash
+git credential approve <<'CRED'
+protocol=https
+host=gitee.com
+username=badwuya
+password=<gitee_token>
+CRED
+
+git credential approve <<'CRED'
+protocol=https
+host=gitlab.com
+username=crowforkotlin
+password=<gitlab_token>
+CRED
+```
+
+4. 验证：
+
+```bash
+GIT_TERMINAL_PROMPT=0 git push publish main --dry-run
+```
+
+两个平台都 `Everything up-to-date` 或列出待推提交即成功。
