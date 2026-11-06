@@ -1,5 +1,7 @@
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.BufferedOutputStream
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.Security
@@ -44,6 +46,39 @@ if (releaseStoreFile != null &&
 
 // release 打包是否具备签名条件
 val hasReleaseSigning: Boolean = releaseStoreFile != null
+
+/**
+ * 计算签名证书的 SHA-256，用于运行期完整性自检。
+ *
+ * 为什么在配置阶段算：签名由 keystore 决定，打包之前就已确定，所以这里能直接得出结果。
+ * 原实现校验 `classes.dex` 的 CRC，那个值只有打包末尾才存在，才需要"打包→回填→再打包"。
+ *
+ * 拿不到 keystore（未配置或命令失败）时返回空串，客户端据此跳过校验——
+ * 宁可让本地调试构建不做自检，也不要把它误判成被篡改。
+ */
+fun signingCertificateSha256(): String {
+    val store: File = releaseStoreFile ?: return ""
+    val password: String = releaseStorePassword ?: return ""
+    val alias: String = releaseKeyAlias ?: return ""
+    return try {
+        // 用 JKS 而不是从扩展名推断：文件常叫 *.keystore，那不是 KeyStore 的类型名。
+        // PKCS12 也能被 JKS provider 读取（JDK 12+ 自动识别），所以统一走 JKS 最稳。
+        val keyStore = KeyStore.getInstance("JKS")
+        store.inputStream().use { stream -> keyStore.load(stream, password.toCharArray()) }
+        val certificate = keyStore.getCertificate(alias)
+        if (certificate == null) {
+            ""
+        } else {
+            MessageDigest.getInstance("SHA-256")
+                .digest((certificate as java.security.cert.X509Certificate).encoded)
+                .joinToString("") { byte -> "%02x".format(byte) }
+        }
+    } catch (error: Exception) {
+        // 拿不到就返回空串：客户端会跳过自检，本地调试构建不该被误判成被篡改
+        ""
+
+    }
+}
 
 android {
 
@@ -219,6 +254,9 @@ android {
 
             // 是否使用线上环境
             buildConfigField("boolean", "IS_ONLINE_ENV", "true")
+
+            // 完整性自检的期望值；空串表示构建时拿不到，客户端据此跳过校验
+            buildConfigField("String", "SIGNING_SHA256", "\"${signingCertificateSha256()}\"")
         }
 
         // 开发版本
@@ -233,6 +271,9 @@ android {
 
             // 是否使用线上环境
             buildConfigField("boolean", "IS_ONLINE_ENV", "false")
+
+            // dev 变体可能用 debug 密钥签名，签名哈希与线上包不同，单独注入
+            buildConfigField("String", "SIGNING_SHA256", "\"${signingCertificateSha256()}\"")
 
             // 设置APK名
 //            setProperty("archivesBaseName", "PasteMangaX Debug-$versionName")
@@ -270,6 +311,8 @@ dependencies {
     // 模块 主页
     implementation(project(":module_main"))
 
+    // 完整性校验的算法一致性测试（不依赖 Android 运行时）
+    testImplementation(app.junit.junit)
 }
 
 //afterEvaluate { doApkFinishedJob() }

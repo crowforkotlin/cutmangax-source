@@ -171,8 +171,9 @@ val networkModule = module {
                     level = HttpLoggingInterceptor.Level.BODY
                 }
             )
-            .sslSocketFactory(SSLSocketClient.sSLSocketFactory, SSLSocketClient.geX509tTrustManager())
-            .hostnameVerifier(SSLSocketClient.hostnameVerifier)
+            // 不覆盖 sslSocketFactory / hostnameVerifier：用 OkHttp 默认（系统信任链 + 主机名校验）。
+            // 曾经这里挂的是"信任一切"的 TrustManager，等于允许任意自签证书冒充 API 与配置主机，
+            // 明文读得到登录 token。实测所有在用的主机证书链都能通过系统根校验，不需要宽松策略。
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
