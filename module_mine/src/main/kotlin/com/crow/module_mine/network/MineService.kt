@@ -1,5 +1,6 @@
 package com.crow.module_mine.network
 
+import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.resp.MangaXNullableResultResp
 import com.crow.mangax.model.MangaXStrings
@@ -33,7 +34,7 @@ interface MineService {
         @Field("password") password: String,
         @Field("salt") salt: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     @POST(MangaXStrings.URL.Reg)
     @FormUrlEncoded
@@ -44,7 +45,7 @@ interface MineService {
         @Field("version") version: String = "2024.01.01",
         @Field("platform") platform: String = "1",
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     @GET(MangaXStrings.URL.UserUpdateInfo)
     fun getUserUpdateInfo(
@@ -61,7 +62,7 @@ interface MineService {
         @Field("avatar") avatar: String?,
         @Field("gender") gender: Int?,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXNullableResultResp<Any?>>
+    ): Flow<MangaXNullableResultResp<JsonElement?>>
 
     /**
      * ⦁ 上传头像
@@ -75,5 +76,5 @@ interface MineService {
         @Part("filename") filename: String,
         @Part file: MultipartBody.Part,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 }

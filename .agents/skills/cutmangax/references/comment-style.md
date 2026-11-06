@@ -27,7 +27,7 @@
  * 把服务端省略或置空的成员补成默认值，使 210 错误信封仍可解析。
  *
  * `MangaXResultResp.mResults` 是非空泛型，服务端在错误响应里不带 `results`，
- * Moshi 会直接抛 JsonDataException，导致错误文案本身也读不到。
+ * kotlinx.serialization 会抛 MissingFieldException，导致错误文案本身也读不到。
  */
 ```
 

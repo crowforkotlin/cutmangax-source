@@ -238,29 +238,26 @@
 # JSR 305 annotations are for embedding nullability information.
 -dontwarn javax.annotation.**
 
--keepclasseswithmembers class * {
-    @com.squareup.moshi.* <methods>;
+# kotlinx.serialization 依赖编译器生成的 serializer()，R8 看不到这些引用，
+# 必须显式保留；否则 release 包在解码时才抛 SerializationException: Serializer for class 'X' is not found。
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.**
+
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep @com.squareup.moshi.JsonQualifier @interface *
-
-# Enum field names are used by the integrated EnumJsonAdapter.
-# values() is synthesized by the Kotlin compiler and is used by EnumJsonAdapter indirectly
-# Annotate enums with @JsonClass(generateAdapter = false) to use them with Moshi.
--keepclassmembers @com.squareup.moshi.JsonClass class * extends java.lang.Enum {
-    <fields>;
-    **[] values();
+# 本项目所有 @Serializable 模型都带 @SerialName，名字映射写在生成的序列化器里，
+# 因此只需要保留模型类本身与其 Companion。
+-keep,includedescriptorclasses class com.crow.**$$serializer { *; }
+-keepclassmembers class com.crow.** {
+    *** Companion;
 }
-
-# Keep helper method to avoid R8 optimisation that would keep all Kotlin Metadata when unwanted
--keepclassmembers class com.squareup.moshi.internal.Util {
-    private static java.lang.String getKotlinMetadataClassName();
-}
-
-# Keep ToJson/FromJson-annotated methods
--keepclassmembers class * {
-  @com.squareup.moshi.FromJson <methods>;
-  @com.squareup.moshi.ToJson <methods>;
+-keepclasseswithmembers class com.crow.** {
+    kotlinx.serialization.KSerializer serializer(...);
 }
 
 # Retrofit does reflection on generic parameters. InnerClasses is required to use Signature and

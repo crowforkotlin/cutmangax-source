@@ -1,7 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.homepage.results.PathwordResult
-import com.squareup.moshi.Json
 
 
 /**
@@ -15,20 +16,21 @@ import com.squareup.moshi.Json
  * @constructor Create empty Banner
  */
 
+@Serializable
 data class Banner(
 
-    @Json(name =  "brief")
+    @SerialName("brief")
     val mBrief: String = "",
 
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: PathwordResult? = null,
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mImgUrl: String? = null,
 
-    @Json(name =  "out_uuid")
+    @SerialName("out_uuid")
     val mOutUuid: String? = null,
 
-    @Json(name =  "type")
+    @SerialName("type")
     val mType: Int = 0,
 )

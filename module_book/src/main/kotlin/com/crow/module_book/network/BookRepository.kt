@@ -1,5 +1,6 @@
 package com.crow.module_book.network
 
+import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.resp.MangaXResultResp
 import kotlinx.coroutines.flow.Flow
 
@@ -15,7 +16,7 @@ class BookRepository(private val service: ComicService) {
 
     fun getComicInfo(pathword: String) = service.getComicInfo(pathword)
 
-    fun getComicChapter(pathword: String, group: String, start: Int, limit: Int = 100): Flow<MangaXResultResp<Any>> {
+    fun getComicChapter(pathword: String, group: String, start: Int, limit: Int = 100): Flow<MangaXResultResp<JsonElement>> {
         val result = service.getComicChapter(pathword, group, start, limit)
         return result
     }

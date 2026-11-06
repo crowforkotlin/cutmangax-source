@@ -1,19 +1,22 @@
 package com.crow.module_book.model.resp.comic_page
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Comic(
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "restrict")
+    @SerialName("restrict")
     val mRestrict: Restrict? = null,
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val mUuid: String? = null
 )

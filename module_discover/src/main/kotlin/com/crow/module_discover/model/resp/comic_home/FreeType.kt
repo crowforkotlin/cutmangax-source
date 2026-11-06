@@ -1,12 +1,15 @@
 package com.crow.module_discover.model.resp.comic_home
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
+
+@Serializable
 data class FreeType(
 
-    @Json(name =  "display")
+    @SerialName("display")
     val mDisplay: String = "",
 
-    @Json(name =  "value")
+    @SerialName("value")
     val mValue: Int? = 0
 )

@@ -1,5 +1,6 @@
 package com.crow.module_book.network
 
+import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings.PATH_WORD
 import com.crow.mangax.model.MangaXStrings.URL
@@ -49,7 +50,7 @@ interface ComicService {
         @Query("offset") start: Int,
         @Query("limit") limit: Int,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     // 获取漫画内容
     @GET(URL.ComicPage)
@@ -57,7 +58,7 @@ interface ComicService {
         @Path(PATH_WORD) pathword: String,
         @Path("uuid") uuid: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     // 获取当前漫画已浏览的记录
     @GET(URL.ComicBrowserHistory)
@@ -78,7 +79,7 @@ interface ComicService {
     fun getNovelChapter(
         @Path(PATH_WORD) pathword: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     // 获取小说内容 会得到一个txt文本
     @GET
@@ -119,7 +120,7 @@ interface ComicService {
         @Field("is_collect") isCollect: Int,
         @Field("_update") update: Boolean = true,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXNullableResultResp<Any?>>
+    ): Flow<MangaXNullableResultResp<JsonElement?>>
 
     @POST(URL.NovelAddToBookshelf)
     @FormUrlEncoded
@@ -127,7 +128,7 @@ interface ComicService {
         @Field("book_id") novelId: String,
         @Field("is_collect") isCollect: Int,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXNullableResultResp<Any?>>
+    ): Flow<MangaXNullableResultResp<JsonElement?>>
 
     @GET(URL.ComicCommentList)
     fun getComicComment(
@@ -160,5 +161,5 @@ interface ComicService {
         @Field("comic_id") comicId: String,
         @Field("comment") comment: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXNullableResultResp<Any?>>
+    ): Flow<MangaXNullableResultResp<JsonElement?>>
 }

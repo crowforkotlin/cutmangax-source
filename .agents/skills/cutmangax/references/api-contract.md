@@ -60,7 +60,7 @@
 
 1. **模型默认值**：`lib_mangax`、`module_book` 等模块的 `resp` 数据类统一给默认值，例如
    `ComicInfoResp.mComic: ComicInfoResult? = null`、`Author.mName: String = ""`。
-   新增数据类必须给默认值，否则 Moshi 会把它当必填字段。
+   新增数据类必须给默认值并标注 `@Serializable`；kotlinx.serialization 不提供默认值的属性视为必填，缺字段会直接抛 `MissingFieldException`。
 2. **Retrofit 响应体**：`lib_mangax/.../network/okhttp/LenientJsonAdapter.kt` 的
    `LenientConverterFactory`。先按原样解析，失败后丢弃 null、用 `JsonTreeCoercer` 补齐缺失成员再重试一次。
 3. **`toTypeEntity` 解析路径**（如 `MainHeaderResp`）：`lib_base/.../extensions/JsonExt.kt` 的

@@ -1,28 +1,32 @@
 package com.crow.mangax.model.resp
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class MangaXResultsResp(
 
-    @Json(name =  "avatar")
+    @SerialName("avatar")
     val mAvatar: String?,
 
-    @Json(name =  "datetime_created")
-    val mDatetimeCreated: String,
+    @SerialName("datetime_created")
+    val mDatetimeCreated: String = "",
 
-    @Json(name =  "invite_code")
-    val mInviteCode: Any?,
+    @SerialName("invite_code")
+    val mInviteCode: JsonElement? = null,
 
-    @Json(name =  "nickname")
-    val mNickname: String,
+    @SerialName("nickname")
+    val mNickname: String = "",
 
-    @Json(name =  "token")
-    val mToken: Any?,
+    @SerialName("token")
+    val mToken: JsonElement? = null,
 
-    @Json(name =  "user_id")
-    val mUserId: String,
+    @SerialName("user_id")
+    val mUserId: String = "",
 
-    @Json(name =  "uuid")
-    val mUuid: String
+    @SerialName("uuid")
+    val mUuid: String = "",
 )

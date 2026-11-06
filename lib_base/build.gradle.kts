@@ -2,6 +2,7 @@ plugins {
     alias(app.plugins.android.library)
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
+    alias(app.plugins.kotlin.serialization)
 }
 
 android {
@@ -75,12 +76,12 @@ dependencies {
 
     api(libs.kotlin.coroutines.core)
     api(libs.kotlin.stdlib)
-    api(libs.moshi)
-    api(libs.moshi.kotlin)
+    // kotlinx.serialization 是本项目的唯一 JSON 实现，通过 api 暴露给所有模块。
+    api(libs.kotlinx.serialization.json)
     api(libs.okhttp)
     api(libs.okhttp.logging.interceptor)
     api(libs.retrofit)
-    api(libs.retrofit.converter.moshi)
+    api(libs.retrofit.converter.kotlinx.serialization)
     api(libs.koin.android)
     api(libs.koin.androidx.navigation)
     api(libs.logger)

@@ -1,19 +1,22 @@
 package com.crow.module_anime.model.resp.site
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class SiteResp(
 
-    @Json(name = "api")
+    @SerialName("api")
     val mApi: List<List<String>>,
 
-    @Json(name = "image")
-    val mImage: String,
+    @SerialName("image")
+    val mImage: String = "",
 
-    @Json(name = "share")
+    @SerialName("share")
     val mShare: List<String>,
 
-    @Json(name = "static")
-    val mStatic: String
+    @SerialName("static")
+    val mStatic: String = "",
 )

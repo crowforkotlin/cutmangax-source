@@ -4,7 +4,8 @@ junit = "4.13.2"
 kotlin = "2.4.0"
 network-okhttp = "5.0.0-alpha.14"
 network-retrofit = "2.11.0"
-json-moshi = "1.15.1"
+# kotlinx.serialization 2.x 与 Kotlin 2.4 兼容；1.9.0 是当前稳定线。
+json-kotlinx-serialization = "1.9.0"
 
 # [ https://github.com/Kotlin/kotlinx.coroutines ]
 kotlin-coroutines-core = "1.9.0"
@@ -70,15 +71,14 @@ kotlin-reflect = { group = "org.jetbrains.kotlin", name = "kotlin-reflect", vers
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "network-retrofit" }
 retrofit-converter-scalar = { group = "com.squareup.retrofit2", name = "converter-scalar", version.ref = "network-retrofit" }
 retrofit-converter-gson = { group = "com.squareup.retrofit2", name = "converter-gson", version.ref = "network-retrofit" }
-retrofit-converter-moshi = { group = "com.squareup.retrofit2", name = "converter-moshi", version.ref = "network-retrofit" }
+retrofit-converter-kotlinx-serialization = { group = "com.squareup.retrofit2", name = "converter-kotlinx-serialization", version.ref = "network-retrofit" }
 
 okhttp = {group = "com.squareup.okhttp3", name = "okhttp", version.ref = "network-okhttp"}
 okhttp-urlconnection = {group = "com.squareup.okhttp3", name = "okhttp-urlconnection", version.ref = "network-okhttp"}
 okhttp-logging-interceptor = {group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "network-okhttp"}
 
-moshi = { group = "com.squareup.moshi", name = "moshi", version.ref = "json-moshi" }
-moshi-kotlin = { group = "com.squareup.moshi", name = "moshi-kotlin", version.ref = "json-moshi" }
-moshi-kotlin-codegen = { group = "com.squareup.moshi", name = "moshi-kotlin-codegen", version.ref = "json-moshi" }
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "json-kotlinx-serialization" }
+
 
 logger = {group = "com.orhanobut", name = "logger", version.ref = "logger" }
 

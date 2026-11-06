@@ -1,54 +1,58 @@
 package com.crow.module_book.model.resp.comic_chapter
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class ComicChapterResult(
-    @Json(name =  "comic_id")
+    @SerialName("comic_id")
     val comicId: String? = null,
 
-    @Json(name =  "comic_path_word")
+    @SerialName("comic_path_word")
     val comicPathWord: String = "",
 
-    @Json(name =  "count")
+    @SerialName("count")
     val count: Int = 0,
 
-    @Json(name =  "datetime_created")
+    @SerialName("datetime_created")
     val datetimeCreated: String? = null,
 
-    @Json(name =  "group_id")
-    val groupId: Any? = null,
+    @SerialName("group_id")
+    val groupId: JsonElement? = null,
 
-    @Json(name =  "group_path_word")
+    @SerialName("group_path_word")
     val groupPathWord: String = "",
 
-    @Json(name =  "img_type")
+    @SerialName("img_type")
     val imgType: Int? = null,
 
-    @Json(name =  "index")
+    @SerialName("index")
     val index: Int = 0,
 
-    @Json(name =  "name")
+    @SerialName("name")
     val name: String = "",
 
-    @Json(name =  "news")
+    @SerialName("news")
     val news: String? = null,
 
-    @Json(name =  "next")
+    @SerialName("next")
     val next: String = "",
 
-    @Json(name =  "ordered")
+    @SerialName("ordered")
     val ordered: Int = 0,
 
-    @Json(name =  "prev")
+    @SerialName("prev")
     val prev: String = "",
 
-    @Json(name =  "size")
+    @SerialName("size")
     val size: Int = 0,
 
-    @Json(name =  "type")
+    @SerialName("type")
     val type: Int = 0,
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val uuid: String? = null,
 )

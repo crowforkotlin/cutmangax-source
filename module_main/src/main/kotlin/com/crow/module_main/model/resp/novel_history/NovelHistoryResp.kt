@@ -1,18 +1,21 @@
 package com.crow.module_main.model.resp.novel_history
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class NovelHistoryResp(
-    @Json(name = "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name = "list")
+    @SerialName("list")
     val mList: List<NovelHistoryResult> = emptyList(),
 
-    @Json(name = "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name = "total")
+    @SerialName("total")
     val mTotal: Int? = 0
 )

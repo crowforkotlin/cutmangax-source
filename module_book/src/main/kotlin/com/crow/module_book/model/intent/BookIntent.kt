@@ -1,5 +1,6 @@
 package com.crow.module_book.model.intent
 
+import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.resp.MangaXNullableResultResp
 import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
 import com.crow.module_book.model.resp.ComicBrowserResp
@@ -35,9 +36,9 @@ open class BookIntent : BaseMviIntent() {
 
     data class GetNovelPage(val pathword: String = "", val uuid: String = "", val novelPage: ResponseBody? = null): BookIntent()
 
-    data class AddComicToBookshelf(val comicId: String = "", val isCollect: Int = 0, val baseResultResp: MangaXNullableResultResp<Any?>? = null): BookIntent()
+    data class AddComicToBookshelf(val comicId: String = "", val isCollect: Int = 0, val baseResultResp: MangaXNullableResultResp<JsonElement?>? = null): BookIntent()
 
-    data class AddNovelToBookshelf(val novelId: String = "", val isCollect: Int = 0, val baseResultResp: MangaXNullableResultResp<Any?>? = null): BookIntent()
+    data class AddNovelToBookshelf(val novelId: String = "", val isCollect: Int = 0, val baseResultResp: MangaXNullableResultResp<JsonElement?>? = null): BookIntent()
 
     data class GetComicComment(val chapterId: String = "", val commentResp: ComicCommentListResp? = null) : BookIntent()
 
@@ -45,5 +46,5 @@ open class BookIntent : BaseMviIntent() {
 
     data class GetComicTotalComment(val comicId: String = "", val resp: ComicTotalCommentResp? = null) : BookIntent()
 
-    data class SubmitComicTotalComment(val comicId: String = "", val content: String = "", val resp: MangaXNullableResultResp<Any?>? = null) : BookIntent()
+    data class SubmitComicTotalComment(val comicId: String = "", val content: String = "", val resp: MangaXNullableResultResp<JsonElement?>? = null) : BookIntent()
 }

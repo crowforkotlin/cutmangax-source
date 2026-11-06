@@ -1,16 +1,19 @@
 package com.crow.module_main.model.resp.novel_history
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class NovelHistoryResult(
 
-    @Json(name = "book")
+    @SerialName("book")
     val mBook: Book = Book(),
 
-    @Json(name = "last_chapter_id")
+    @SerialName("last_chapter_id")
     val mLastChapterId: String? = null,
 
-    @Json(name = "last_chapter_name")
+    @SerialName("last_chapter_name")
     val mLastChapterName: String? = null
 )

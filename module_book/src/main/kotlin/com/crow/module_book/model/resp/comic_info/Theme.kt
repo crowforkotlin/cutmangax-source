@@ -1,13 +1,16 @@
 package com.crow.module_book.model.resp.comic_info
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Theme(
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String? = null
 )

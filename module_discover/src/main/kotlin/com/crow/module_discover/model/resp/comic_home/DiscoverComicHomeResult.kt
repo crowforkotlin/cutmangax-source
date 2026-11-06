@@ -1,37 +1,41 @@
 package com.crow.module_discover.model.resp.comic_home
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class DiscoverComicHomeResult (
 
-    @Json(name =  "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mImageUrl: String = "",
 
-    @Json(name =  "datetime_updated")
+    @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
 
-    @Json(name =  "females")
-    val mFemales: List<Any> = emptyList(),
+    @SerialName("females")
+    val mFemales: List<JsonElement> = emptyList(),
 
-    @Json(name =  "free_type")
+    @SerialName("free_type")
     val mFreeType: FreeType? = null,
 
-    @Json(name =  "males")
-    val mMales: List<Any> = emptyList(),
+    @SerialName("males")
+    val mMales: List<JsonElement> = emptyList(),
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name =  "theme")
+    @SerialName("theme")
     val mTheme: List<Theme> = emptyList()
 )

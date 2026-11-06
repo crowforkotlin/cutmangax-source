@@ -1,6 +1,8 @@
 package com.crow.module_main.model.config
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 /**
  * `notice.json` 的结构。
@@ -9,12 +11,13 @@ import com.squareup.moshi.Json
  * @property forceSeconds 关闭按钮倒计时秒数，0 表示可立即关闭。
  * @property buttonText 倒计时结束后按钮上的文案。
  */
+@Serializable
 data class Notice(
-    @Json(name = "version") val version: Long = 0,
-    @Json(name = "author") val author: String? = null,
-    @Json(name = "time") val time: String? = null,
-    @Json(name = "content") val content: String? = null,
-    @Json(name = "avatar") val avatar: String? = null,
-    @Json(name = "force_seconds") val forceSeconds: Int = 0,
-    @Json(name = "button_text") val buttonText: String? = null
+    @SerialName("version") val version: Long = 0,
+    @SerialName("author") val author: String? = null,
+    @SerialName("time") val time: String? = null,
+    @SerialName("content") val content: String? = null,
+    @SerialName("avatar") val avatar: String? = null,
+    @SerialName("force_seconds") val forceSeconds: Int = 0,
+    @SerialName("button_text") val buttonText: String? = null
 )

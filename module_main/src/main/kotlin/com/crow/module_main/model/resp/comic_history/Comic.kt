@@ -1,49 +1,53 @@
 package com.crow.module_main.model.resp.comic_history
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
 
+
+@Serializable
 data class Comic(
-    @Json(name = "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name = "b_display")
+    @SerialName("b_display")
     val mBDisplay: Boolean = false,
 
-    @Json(name = "cover")
+    @SerialName("cover")
     val mCover: String = "",
 
-    @Json(name = "datetime_updated")
+    @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
 
-    @Json(name = "females")
-    val mFemales: List<Any> = emptyList(),
+    @SerialName("females")
+    val mFemales: List<JsonElement> = emptyList(),
 
-    @Json(name = "last_chapter_id")
+    @SerialName("last_chapter_id")
     val mLastChapterId: String? = null,
 
-    @Json(name = "last_chapter_name")
+    @SerialName("last_chapter_name")
     val mLastChapterName: String = "",
 
-    @Json(name = "males")
-    val mMales: List<Any> = emptyList(),
+    @SerialName("males")
+    val mMales: List<JsonElement> = emptyList(),
 
-    @Json(name = "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name = "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name = "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name = "status")
+    @SerialName("status")
     val mStatus: Int = 0,
 
-    @Json(name = "theme")
-    val mTheme: List<Any> = emptyList(),
+    @SerialName("theme")
+    val mTheme: List<JsonElement> = emptyList(),
 
-    @Json(name = "uuid")
+    @SerialName("uuid")
     val mUUID: String? = null
 )

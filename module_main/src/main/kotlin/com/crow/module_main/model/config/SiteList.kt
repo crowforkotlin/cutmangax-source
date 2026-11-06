@@ -1,6 +1,8 @@
 package com.crow.module_main.model.config
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 /**
  * `site.json` 的结构。
@@ -9,8 +11,9 @@ import com.squareup.moshi.Json
  * （`"webList  "` / `"name  "`），那是对着服务端抓包硬匹配的产物。
  * 现在仓库内容由本项目自己维护，键名统一小写下划线。
  */
+@Serializable
 data class SiteList(
-    @Json(name = "sites") val sites: List<Site> = emptyList()
+    @SerialName("sites") val sites: List<Site> = emptyList()
 )
 
 /**
@@ -21,11 +24,12 @@ data class SiteList(
  * @property level 越小越优先；客户端按此排序后取第一个可用项。
  * @property magic 是否需要魔法网络。
  */
+@Serializable
 data class Site(
-    @Json(name = "name") val name: String = "",
-    @Json(name = "url") val url: String = "",
-    @Json(name = "desc") val desc: String? = null,
-    @Json(name = "level") val level: Int = 0,
-    @Json(name = "magic") val magic: Boolean = false,
-    @Json(name = "updated") val updated: String? = null
+    @SerialName("name") val name: String = "",
+    @SerialName("url") val url: String = "",
+    @SerialName("desc") val desc: String? = null,
+    @SerialName("level") val level: Int = 0,
+    @SerialName("magic") val magic: Boolean = false,
+    @SerialName("updated") val updated: String? = null
 )

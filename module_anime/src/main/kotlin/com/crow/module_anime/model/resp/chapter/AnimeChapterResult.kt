@@ -1,19 +1,22 @@
 package com.crow.module_anime.model.resp.chapter
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class AnimeChapterResult(
 
-    @Json(name = "lines")
+    @SerialName("lines")
     val mLines: List<Line>,
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "uuid")
-    val mUUID: String,
+    @SerialName("uuid")
+    val mUUID: String = "",
 
-    @Json(name = "v_cover")
-    val mVCover: String
+    @SerialName("v_cover")
+    val mVCover: String = "",
 )

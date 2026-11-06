@@ -1,27 +1,30 @@
 package com.crow.module_bookshelf.model.resp.bookshelf_comic
 
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_bookshelf.model.resp.bookshelf.LastBrowse
-import com.squareup.moshi.Json
 
 
+@Serializable
 data class BookshelfComicResults(
 
-    @Json(name =  "b_folder")
+    @SerialName("b_folder")
     val mBFolder: Boolean = false,
 
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: Comic? = null,
 
-    @Json(name =  "folder_id")
-    val mFolderId: Any? = null,
+    @SerialName("folder_id")
+    val mFolderId: JsonElement? = null,
 
-    @Json(name =  "last_browse")
+    @SerialName("last_browse")
     val mLastBrowse: LastBrowse? = null,
 
-    @Json(name =  "name")
-    val mName: Any? = null,
+    @SerialName("name")
+    val mName: JsonElement? = null,
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val mUuid: Int? = 0
 )

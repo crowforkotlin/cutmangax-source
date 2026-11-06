@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.search.novel_result
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -14,20 +16,21 @@ import com.squareup.moshi.Json
  * @constructor Create empty Novel search result
  */
 
+@Serializable
 data class SearchNovelResult(
 
-    @Json(name =  "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mImageUrl: String = "",
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int? = 0
 )

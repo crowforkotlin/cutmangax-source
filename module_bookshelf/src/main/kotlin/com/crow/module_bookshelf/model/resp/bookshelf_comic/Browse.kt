@@ -1,18 +1,21 @@
 package com.crow.module_bookshelf.model.resp.bookshelf_comic
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Browse(
-    @Json(name =  "chapter_name")
+    @SerialName("chapter_name")
     val mChapterName: String = "",
 
-    @Json(name =  "chapter_uuid")
+    @SerialName("chapter_uuid")
     val mChapterUuid: String? = null,
 
-    @Json(name =  "comic_uuid")
+    @SerialName("comic_uuid")
     val mComicUuid: String? = null,
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String? = null
 )

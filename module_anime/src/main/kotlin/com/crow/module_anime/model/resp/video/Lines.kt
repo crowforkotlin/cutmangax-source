@@ -1,15 +1,18 @@
 package com.crow.module_anime.model.resp.video
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class Lines(
-    @Json(name = "line1")
+    @SerialName("line1")
     val mLine1: Line1,
 
-    @Json(name = "line2")
+    @SerialName("line2")
     val mLine2: Line1,
 
-    @Json(name = "line3")
+    @SerialName("line3")
     val mLine3: Line1
 )

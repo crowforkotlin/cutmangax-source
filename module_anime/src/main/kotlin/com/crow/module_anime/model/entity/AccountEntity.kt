@@ -1,15 +1,18 @@
 package com.crow.module_anime.model.entity
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
+
+@Serializable
 data class AccountEntity(
 
-    @Json(name = "username")
-    val mUsername: String,
+    @SerialName("username")
+    val mUsername: String = "",
 
-    @Json(name = "password")
-    val mPassword: String,
+    @SerialName("password")
+    val mPassword: String = "",
 
-    @Json(name = "token")
+    @SerialName("token")
     val mToken: String?
 )

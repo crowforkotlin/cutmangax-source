@@ -148,7 +148,7 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
                     )
                     return@launch
                 }
-                val tree = ModelTreeCoercer.complete(resp.mResults, ComicChapterResp::class.java)
+                val tree = ModelTreeCoercer.complete(resp.mResults)
                 toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults)
             }.getOrNull() ?: return@launch
 
@@ -228,7 +228,7 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
             return ChapterDownloadState(uuid, chapter.name, 0, 0, message.take(60))
         }
 
-        val tree = ModelTreeCoercer.complete(resp.mResults, ComicPageResp::class.java)
+        val tree = ModelTreeCoercer.complete(resp.mResults)
         val page = toTypeEntity<ComicPageResp>(tree) ?: toTypeEntity<ComicPageResp>(resp.mResults)
             ?: return ChapterDownloadState(uuid, chapter.name, 0, 0, "本章解析失败")
 

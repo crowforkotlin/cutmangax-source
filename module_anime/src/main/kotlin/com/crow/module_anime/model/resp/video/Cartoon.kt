@@ -1,16 +1,19 @@
 package com.crow.module_anime.model.resp.video
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class Cartoon(
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "path_word")
-    val mPathWord: String,
+    @SerialName("path_word")
+    val mPathWord: String = "",
 
-    @Json(name = "uuid")
-    val mUUID: String
+    @SerialName("uuid")
+    val mUUID: String = "",
 )

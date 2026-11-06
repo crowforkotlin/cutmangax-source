@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.search.comic_reuslt
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -16,26 +18,27 @@ import com.squareup.moshi.Json
  * @constructor Create empty Result
  */
 
+@Serializable
 data class SearchComicResult (
 
-    @Json(name =  "alias")
+    @SerialName("alias")
     val mAlias: String = "",
 
-    @Json(name =  "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mImageUrl: String = "",
 
-    @Json(name =  "img_type")
+    @SerialName("img_type")
     val mImgType: Int = 0,
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int? = 0
 )

@@ -1,5 +1,7 @@
 package com.crow.module_home.model.resp.homepage.results
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.homepage.Banner
 import com.crow.module_home.model.resp.homepage.ComicDatas
 import com.crow.module_home.model.resp.homepage.FinishComicDatas
@@ -7,7 +9,6 @@ import com.crow.module_home.model.resp.homepage.HotComic
 import com.crow.module_home.model.resp.homepage.NewComic
 import com.crow.module_home.model.resp.homepage.RankComics
 import com.crow.module_home.model.resp.homepage.Topices
-import com.squareup.moshi.Json
 
 /**
  * Results
@@ -27,32 +28,33 @@ import com.squareup.moshi.Json
 
 
 
+@Serializable
 data class Results(
 
-    @Json(name =  "banners")
+    @SerialName("banners")
     val mBanners: List<Banner> = emptyList(),
 
-    @Json(name =  "finishComics")
+    @SerialName("finishComics")
     val mFinishComicDatas: FinishComicDatas? = null,
 
-    @Json(name =  "hotComics")
+    @SerialName("hotComics")
     val mHotComics: List<HotComic> = emptyList(),
 
-    @Json(name =  "newComics")
+    @SerialName("newComics")
     val mNewComics: List<NewComic> = emptyList(),
 
-    @Json(name =  "rankDayComics")
+    @SerialName("rankDayComics")
     val mRankDayComics: ComicDatas<RankComics>? = null,
 
-    @Json(name =  "rankWeekComics")
+    @SerialName("rankWeekComics")
     val mRankWeekComics: ComicDatas<RankComics>? = null,
 
-    @Json(name =  "rankMonthComics")
+    @SerialName("rankMonthComics")
     val mRankMonthComics: ComicDatas<RankComics>? = null,
 
-    @Json(name =  "recComics")
+    @SerialName("recComics")
     val mRecComicsResult: ComicDatas<RecComicsResult>? = null,
 
-    @Json(name =  "topics")
+    @SerialName("topics")
     val mTopics: ComicDatas<Topices>? = null,
 )

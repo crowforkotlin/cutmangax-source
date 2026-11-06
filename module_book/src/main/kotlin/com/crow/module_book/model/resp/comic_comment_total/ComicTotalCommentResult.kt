@@ -1,37 +1,41 @@
 package com.crow.module_book.model.resp.comic_comment_total
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class ComicTotalCommentResult(
 
-    @Json(name = "comment")
+    @SerialName("comment")
     val mComment: String = "",
 
-    @Json(name = "count")
+    @SerialName("count")
     val mCount: Int = 0,
 
-    @Json(name = "create_at")
+    @SerialName("create_at")
     val mCreateAt: String = "",
 
-    @Json(name = "id")
+    @SerialName("id")
     val mId: Int = 0,
 
-    @Json(name = "parent_id")
-    val mParentId: Any? = null,
+    @SerialName("parent_id")
+    val mParentId: JsonElement? = null,
 
-    @Json(name = "parent_user_id")
-    val mParentUserId: Any? = null,
+    @SerialName("parent_user_id")
+    val mParentUserId: JsonElement? = null,
 
-    @Json(name = "parent_user_name")
-    val mParentUserName: Any? = null,
+    @SerialName("parent_user_name")
+    val mParentUserName: JsonElement? = null,
 
-    @Json(name = "user_avatar")
+    @SerialName("user_avatar")
     val mUserAvatar: String = "",
 
-    @Json(name = "user_id")
+    @SerialName("user_id")
     val mUserId: String = "",
 
-    @Json(name = "user_name")
+    @SerialName("user_name")
     val mUserName: String? = null
 )

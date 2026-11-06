@@ -1,6 +1,8 @@
 package com.crow.module_mine.model.resp
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -11,8 +13,9 @@ import com.squareup.moshi.Json
  * @formatter:on
  **************************/
 
+@Serializable
 data class MineResultErrorResp(
 
-    @Json(name =  "detail")
+    @SerialName("detail")
     val mDetail: String? = null,
 )

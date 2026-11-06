@@ -1,25 +1,28 @@
 package com.crow.module_book.model.resp.novel_chapter
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class NovelChapterResult (
-    @Json(name =  "book_id")
+    @SerialName("book_id")
     val bookId: String? = null,
-    @Json(name =  "book_path_word")
+    @SerialName("book_path_word")
     val bookPathWord: String = "",
-    @Json(name =  "count")
+    @SerialName("count")
     val count: Int = 0,
-    @Json(name =  "id")
+    @SerialName("id")
     val id: String? = null,
-    @Json(name =  "index")
+    @SerialName("index")
     val index: Int = 0,
-    @Json(name =  "name")
+    @SerialName("name")
     val name: String = "",
-    @Json(name =  "next")
+    @SerialName("next")
     val next: String = "",
-    @Json(name =  "prev")
+    @SerialName("prev")
     val prev: String = "",
-    @Json(name =  "sort")
+    @SerialName("sort")
     val sort: Int? = 0
 )

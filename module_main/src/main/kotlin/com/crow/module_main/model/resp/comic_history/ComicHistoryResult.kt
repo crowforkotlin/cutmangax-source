@@ -1,19 +1,22 @@
 package com.crow.module_main.model.resp.comic_history
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class ComicHistoryResult(
 
-    @Json(name = "comic")
+    @SerialName("comic")
     val mComic: Comic = Comic(),
 
-    @Json(name = "id")
+    @SerialName("id")
     val mID: Int = 0,
 
-    @Json(name = "last_chapter_id")
+    @SerialName("last_chapter_id")
     val mLastChapterId: String? = null,
 
-    @Json(name = "last_chapter_name")
+    @SerialName("last_chapter_name")
     val mLastChapterName: String? = null
 )

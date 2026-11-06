@@ -2,7 +2,7 @@ package com.crow.cutmangax.model.di
 
 import android.text.TextUtils
 import android.util.Log
-import com.crow.base.tools.extensions.baseMoshi
+import com.crow.base.tools.extensions.baseJson
 import com.crow.base.tools.extensions.log
 import com.crow.base.tools.network.FlowCallAdapterFactory
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -12,11 +12,12 @@ import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.network.okhttp.MangaXProgressResponseBody
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import retrofit2.Retrofit
-import retrofit2.converter.moshi.MoshiConverterFactory
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -188,12 +189,12 @@ val networkModule = module {
             .baseUrl("https://www.www.com")
             .client(get())
             .addCallAdapterFactory(FlowCallAdapterFactory.create())
-            // 包一层 Moshi 转换器：响应体里出现非空成员的显式 null 时，
-            // 去掉 null 后重试一次，见 lib_mangax 的 LenientConverterFactory。
+            // 包一层转换器：响应体里出现非空成员的显式 null、或缺 results 信封时，
+            // 修补后重试一次，见 lib_mangax 的 LenientConverterFactory。
             .addConverterFactory(
                 com.crow.mangax.network.okhttp.LenientConverterFactory(
-                    com.crow.base.tools.extensions.baseMoshi,
-                    MoshiConverterFactory.create(com.crow.base.tools.extensions.baseMoshi)
+                    baseJson,
+                    baseJson.asConverterFactory("application/json".toMediaType())
                 )
             )
             .build()

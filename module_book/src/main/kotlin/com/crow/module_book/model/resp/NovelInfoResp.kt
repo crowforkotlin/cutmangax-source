@@ -1,25 +1,27 @@
 package com.crow.module_book.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_book.model.resp.novel_info.NovelInfoResult
-import com.squareup.moshi.Json
 
 
+@Serializable
 data class NovelInfoResp(
-    @Json(name =  "book")
+    @SerialName("book")
     val mNovel: NovelInfoResult? = null,
 
-    @Json(name =  "is_lock")
+    @SerialName("is_lock")
     val isLock: Boolean = false,
 
-    @Json(name =  "is_login")
+    @SerialName("is_login")
     val isLogin: Boolean = false,
 
-    @Json(name =  "is_mobile_bind")
+    @SerialName("is_mobile_bind")
     val isMobileBind: Boolean = false,
 
-    @Json(name =  "is_vip")
+    @SerialName("is_vip")
     val isVip: Boolean = false,
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val popular: Int? = 0
 )

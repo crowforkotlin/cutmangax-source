@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.homepage.results
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -10,8 +12,9 @@ import com.squareup.moshi.Json
  * @constructor Create empty Pathword result
  */
 
+@Serializable
 data class PathwordResult(
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String? = null
 )

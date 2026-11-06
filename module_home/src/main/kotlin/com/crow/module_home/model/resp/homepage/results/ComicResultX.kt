@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.homepage.results
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -17,34 +19,35 @@ import com.squareup.moshi.Json
  * @constructor Create empty Hot comic result
  */
 
+@Serializable
 data class ComicResultX(
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "author")
+    @SerialName("author")
     val mAuthorResult: List<AuthorResult> = emptyList(),
 
     // Server no longer sends img_type; keep the property optional so the
     // whole home payload does not fail to parse.
-    @Json(name =  "img_type")
+    @SerialName("img_type")
     val mImageType: Int? = null,
 
-    @Json(name =  "theme")
+    @SerialName("theme")
     val mTheme: List<ThemeResult> = emptyList(),
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mImageUrl: String = "",
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name =  "datetime_updated")
+    @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
 
-    @Json(name =  "last_chapter_name")
+    @SerialName("last_chapter_name")
     val mLastChapterName: String = "",
 )

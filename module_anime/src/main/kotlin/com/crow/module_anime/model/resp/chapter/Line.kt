@@ -1,16 +1,19 @@
 package com.crow.module_anime.model.resp.chapter
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class Line(
 
-    @Json(name = "config")
-    val mConfig: Boolean,
+    @SerialName("config")
+    val mConfig: Boolean = false,
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "path_word")
-    val mPathWord: String
+    @SerialName("path_word")
+    val mPathWord: String = "",
 )

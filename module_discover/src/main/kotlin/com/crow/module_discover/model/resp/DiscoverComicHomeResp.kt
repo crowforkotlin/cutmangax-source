@@ -1,20 +1,22 @@
 package com.crow.module_discover.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
-import com.squareup.moshi.Json
 
 
+@Serializable
 data class DiscoverComicHomeResp(
 
-    @Json(name =  "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name =  "list")
+    @SerialName("list")
     val mList: List<DiscoverComicHomeResult> = emptyList(),
 
-    @Json(name =  "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name =  "total")
+    @SerialName("total")
     val mTotal: Int? = 0
 )

@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.search.comic_reuslt
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -12,14 +14,15 @@ import com.squareup.moshi.Json
  * @constructor Create empty Author
  */
 
+@Serializable
 data class Author(
 
-    @Json(name =  "alias")
+    @SerialName("alias")
     val mAlias: String = "",
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathword: String? = null
 )

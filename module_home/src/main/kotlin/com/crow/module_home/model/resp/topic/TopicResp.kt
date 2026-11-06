@@ -1,19 +1,22 @@
 package com.crow.module_home.model.resp.topic
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class TopicResp(
 
-    @Json(name = "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name = "list")
+    @SerialName("list")
     val mList: List<TopicResult> = emptyList(),
 
-    @Json(name = "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name = "total")
+    @SerialName("total")
     val mTotal: Int? = 0
 )

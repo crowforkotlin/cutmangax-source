@@ -1,85 +1,89 @@
 package com.crow.module_book.model.resp.comic_info
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class ComicInfoResult(
 
-    @Json(name =  "alias")
+    @SerialName("alias")
     val mAlias: String = "",
 
-    @Json(name =  "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name =  "b_404")
+    @SerialName("b_404")
     val mB404: Boolean = false,
 
-    @Json(name =  "b_hidden")
+    @SerialName("b_hidden")
     val mBHidden: Boolean = false,
 
-    @Json(name =  "brief")
+    @SerialName("brief")
     val mBrief: String = "",
 
-    @Json(name =  "close_comment")
+    @SerialName("close_comment")
     val mBloseComment: Boolean = false,
 
-    @Json(name =  "close_roast")
+    @SerialName("close_roast")
     val mCloseRoast: Boolean = false,
 
-    @Json(name =  "clubs")
-    val mClubs: List<Any> = emptyList(),
+    @SerialName("clubs")
+    val mClubs: List<JsonElement> = emptyList(),
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mCover: String = "",
 
-    @Json(name =  "datetime_updated")
+    @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
 
-    @Json(name =  "females")
-    val mFemales: List<Any?> = emptyList(),
+    @SerialName("females")
+    val mFemales: List<JsonElement> = emptyList(),
 
-    @Json(name =  "free_type")
+    @SerialName("free_type")
     val mFreeType: FreeType = FreeType(),
 
-    @Json(name =  "img_type")
+    @SerialName("img_type")
     val mImgType: Int = 0,
 
-    @Json(name =  "last_chapter")
+    @SerialName("last_chapter")
     val mLastChapter: LastChapter = LastChapter(),
 
-    @Json(name =  "males")
-    val mMales: List<Any> = emptyList(),
+    @SerialName("males")
+    val mMales: List<JsonElement> = emptyList(),
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "parodies")
-    val mParodies: List<Any> = emptyList(),
+    @SerialName("parodies")
+    val mParodies: List<JsonElement> = emptyList(),
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name =  "reclass")
+    @SerialName("reclass")
     val mReclass: Reclass = Reclass(),
 
-    @Json(name =  "region")
+    @SerialName("region")
     val mRegion: Region = Region(),
 
-    @Json(name =  "restrict")
+    @SerialName("restrict")
     val mRestrict: Restrict = Restrict(),
 
-    @Json(name =  "seo_baidu")
+    @SerialName("seo_baidu")
     val mSeoBaidu: String = "",
 
-    @Json(name =  "status")
+    @SerialName("status")
     val mStatus: Status = Status(),
 
-    @Json(name =  "theme")
+    @SerialName("theme")
     val mTheme: List<Theme> = emptyList(),
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val mUuid: String? = null,
 )

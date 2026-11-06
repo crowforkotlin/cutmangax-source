@@ -1,6 +1,9 @@
 package com.crow.module_mine.model.resp.user_info
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -17,29 +20,30 @@ import com.squareup.moshi.Json
  * @constructor Create empty Info
  */
 
+@Serializable
 data class Info(
 
-    @Json(name =  "avatar")
+    @SerialName("avatar")
     val mIconUrl: String = "",
 
-    @Json(name =  "avatar_rp")
+    @SerialName("avatar_rp")
     val mIconUrlRP: String = "",
 
-    @Json(name =  "gender")
+    @SerialName("gender")
     val mGender: GenderX? = null,
 
-    @Json(name =  "invite_code")
-    val mInviteCode: Any? = null,
+    @SerialName("invite_code")
+    val mInviteCode: JsonElement? = null,
 
-    @Json(name =  "mobile")
-    val mMobile: Any? = null,
+    @SerialName("mobile")
+    val mMobile: JsonElement? = null,
 
-    @Json(name =  "mobile_region")
-    val mMobileRegion: Any? = null,
+    @SerialName("mobile_region")
+    val mMobileRegion: JsonElement? = null,
 
-    @Json(name =  "nickname")
+    @SerialName("nickname")
     val mNickname: String = "",
 
-    @Json(name =  "username")
+    @SerialName("username")
     val mUsername: String? = null
 )

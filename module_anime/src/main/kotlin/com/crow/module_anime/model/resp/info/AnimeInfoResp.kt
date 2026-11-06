@@ -1,28 +1,32 @@
 package com.crow.module_anime.model.resp.info
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class AnimeInfoResp(
 
-    @Json(name = "cartoon")
+    @SerialName("cartoon")
     val mCartoon: Cartoon,
 
-    @Json(name = "collect")
-    val mCollect: Any?,
+    @SerialName("collect")
+    val mCollect: JsonElement?,
 
-    @Json(name = "is_lock")
-    val mIsLock: Boolean,
+    @SerialName("is_lock")
+    val mIsLock: Boolean = false,
 
-    @Json(name = "is_login")
-    val mIsLogin: Boolean,
+    @SerialName("is_login")
+    val mIsLogin: Boolean = false,
 
-    @Json(name = "is_mobile_bind")
-    val mIsMobileBind: Boolean,
+    @SerialName("is_mobile_bind")
+    val mIsMobileBind: Boolean = false,
 
-    @Json(name = "is_vip")
-    val mIsVip: Boolean,
+    @SerialName("is_vip")
+    val mIsVip: Boolean = false,
 
-    @Json(name = "popular")
-    val mPopular: Int
+    @SerialName("popular")
+    val mPopular: Int = 0,
 )

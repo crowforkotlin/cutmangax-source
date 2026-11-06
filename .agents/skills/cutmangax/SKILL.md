@@ -1,6 +1,6 @@
 ---
 name: cutmangax
-description: 维护 cutmangax 安卓客户端（Kotlin、Compose、Koin、Moshi、OkHttp，含 OpenCC JNI 与 NDK/CMake 原生构建）。适用于修改模块代码、修复接口契约与请求签名、调整简繁转换、升级依赖或对齐 16 KB 页大小、编写或审查本仓库注释时。
+description: 维护 cutmangax 安卓客户端（Kotlin、Compose、Koin、kotlinx.serialization、OkHttp，含 OpenCC JNI 与 NDK/CMake 原生构建）。适用于修改模块代码、修复接口契约与请求签名、调整简繁转换、升级依赖或对齐 16 KB 页大小、编写或审查本仓库注释时。
 metadata:
   author: cutmangax
   version: "1.0"
@@ -56,11 +56,12 @@ git config --local user.email "wuya@noreply.invalid"
 
 ## 配置仓库（签名数据）
 
-配置 JSON 就在本仓库根目录：本仓库同时推到 gitee 与 gitlab，这两个地址就是客户端读的配置源。
+配置 JSON 在 `remote/` 目录：本仓库同时推到 gitee 与 gitlab，`raw/main/remote/` 就是客户端读的配置源。
+根目录只放构建输入与文档，不放远程数据。
 
 | 项 | 值 |
 | --- | --- |
-| 位置 | 仓库根目录（与 `README.md` 同级） |
+| 位置 | `remote/` 目录 |
 | 内容 | `site.json`、`notice.json`、`update.json`、`changelog.json`、`header-copy.json`、`header-hot.json`、`group.json` |
 | 签名 | 每份 JSON 配一个 `<name>.json.sig`，Ed25519 分离签名 |
 | 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`；**永不入库、永不进 app** |
@@ -68,7 +69,7 @@ git config --local user.email "wuya@noreply.invalid"
 | 签名工具 | `tools/config-signer/sign.mjs` |
 | 触发 | `/home/crowf/develop/github/qq-trigger`（QQ 机器人），见 `references/qq-trigger.md` |
 
-改任何配置后的固定动作：改 JSON → 重新签名 → `--check` 校验 → 两个平台一起推。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
+改任何配置后的固定动作：改 `remote/*.json` → `node tools/config-signer/sign.mjs --dir remote` → `--check` 校验 → 两个平台一起推。**只改 JSON 不重新签名，客户端会直接判验签失败并回退到内置默认值**，比改错内容更难排查。
 
 签名域是 `"cutmangax.config.v1"\0<文件名>\0<文件字节>`，三处实现必须一致：
 

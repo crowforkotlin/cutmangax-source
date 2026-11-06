@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.homepage.results
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -11,12 +13,13 @@ import com.squareup.moshi.Json
  * @constructor Create empty Free code result
  */
 
+@Serializable
 data class FreeTypeResult(
 
-    @Json(name =  "display")
+    @SerialName("display")
     val mDisplay: String = "",
 
-    @Json(name =  "value")
+    @SerialName("value")
     val mValue: Int = 0,
 )
 

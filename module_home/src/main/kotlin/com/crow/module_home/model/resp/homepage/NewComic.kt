@@ -1,7 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.homepage.results.ComicResultX
-import com.squareup.moshi.Json
 
 
 /**
@@ -13,15 +14,16 @@ import com.squareup.moshi.Json
  * @constructor Create empty New comic
  */
 
+@Serializable
 data class NewComic(
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "datetime_created")
+    @SerialName("datetime_created")
     val mDatetimeCreated: String? = null,
 
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: ComicResultX? = null,
 )
 

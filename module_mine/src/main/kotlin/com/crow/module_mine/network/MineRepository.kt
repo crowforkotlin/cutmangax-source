@@ -1,6 +1,7 @@
 
 package com.crow.module_mine.network
 
+import kotlinx.serialization.json.JsonElement
 import android.util.Base64
 import com.crow.base.tools.extensions.DataStoreAgent
 import com.crow.base.tools.extensions.asyncEncode
@@ -31,7 +32,7 @@ import kotlin.random.Random
  **************************/
 class MineRepository(val service: MineService) {
 
-    fun login(username: String, password: String) : Flow<MangaXResultResp<Any>> {
+    fun login(username: String, password: String) : Flow<MangaXResultResp<JsonElement>> {
         val salt = Random.nextInt(10000).toString()
         val encodePwd = Base64.encode("$password-$salt".toByteArray(), Base64.DEFAULT).decodeToString()
         return service.login(username, encodePwd, salt).onEach { value ->
@@ -65,16 +66,16 @@ class MineRepository(val service: MineService) {
     }
 
     fun getUserInfo() = service.getUserInfo().flowOn(Dispatchers.IO)
-    fun reg(username: String, password: String): Flow<MangaXResultResp<Any>> {
+    fun reg(username: String, password: String): Flow<MangaXResultResp<JsonElement>> {
         return service.reg(username, password).flowOn(Dispatchers.IO)
     }
 
 
-    fun updateInfo(nickname: String?, avatar: String?, gender: Int?): Flow<MangaXNullableResultResp<Any?>> {
+    fun updateInfo(nickname: String?, avatar: String?, gender: Int?): Flow<MangaXNullableResultResp<JsonElement?>> {
         return service.updateInfo(nickname, avatar, gender)
             .flowOn(Dispatchers.IO)
     }
-    fun uploadIcon(file: File): Flow<MangaXResultResp<Any>> {
+    fun uploadIcon(file: File): Flow<MangaXResultResp<JsonElement>> {
         return service.uploadIcon(file.name, file.asMultipartBodyPart("files"))
             .onEach { resp ->
                 if (resp.mCode != 200) return@onEach

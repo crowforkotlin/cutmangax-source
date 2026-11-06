@@ -1,6 +1,8 @@
 package com.crow.module_main.model.config
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 /**
  * `header-copy.json` / `header-hot.json` 的结构。
@@ -12,8 +14,9 @@ import com.squareup.moshi.Json
  * @property append 要覆盖或新增的头；键名保持下发时的大小写，因为服务端可能区分。
  * @property region 单独抽出来的 region 值；命中时写进路线偏好，不直接进头表。
  */
+@Serializable
 data class HeaderPatch(
-    @Json(name = "remove") val remove: List<String> = emptyList(),
-    @Json(name = "append") val append: Map<String, String> = emptyMap(),
-    @Json(name = "region") val region: String? = null
+    @SerialName("remove") val remove: List<String> = emptyList(),
+    @SerialName("append") val append: Map<String, String> = emptyMap(),
+    @SerialName("region") val region: String? = null
 )

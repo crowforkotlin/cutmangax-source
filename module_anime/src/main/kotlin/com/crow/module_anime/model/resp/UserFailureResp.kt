@@ -1,10 +1,13 @@
 package com.crow.module_anime.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class UserFailureResp(
 
-    @Json(name =  "detail")
-    val mDetail: String,
+    @SerialName("detail")
+    val mDetail: String = "",
 )

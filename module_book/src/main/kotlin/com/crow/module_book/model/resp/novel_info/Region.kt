@@ -1,11 +1,14 @@
 package com.crow.module_book.model.resp.novel_info
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Region(
-    @Json(name =  "display")
+    @SerialName("display")
     val display: String = "",
-    @Json(name =  "value")
+    @SerialName("value")
     val value: Int? = 0
 )

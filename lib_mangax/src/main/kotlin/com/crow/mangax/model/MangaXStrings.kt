@@ -136,8 +136,8 @@ object MangaXStrings {
          * 配置只允许来自这两个仓库。写死而不是可配置，是因为换源等于换信任根：
          * 客户端内嵌的公钥只保证"内容由持私钥者签署"，不保证"来源是对的"。
          */
-        const val MIRROR_GITEE = "https://gitee.com/badwuya/ccc/raw/main/"
-        const val MIRROR_GITLAB = "https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/"
+        const val MIRROR_GITEE = "https://gitee.com/badwuya/ccc/raw/main/remote/"
+        const val MIRROR_GITLAB = "https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/remote/"
 
         /** 依次尝试，前一个失败（网络、404、验签不过）才用下一个。 */
         val MIRRORS = listOf(MIRROR_GITEE, MIRROR_GITLAB)

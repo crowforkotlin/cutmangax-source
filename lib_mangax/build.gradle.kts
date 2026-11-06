@@ -2,6 +2,7 @@ plugins {
     alias(app.plugins.android.library)
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
+    alias(app.plugins.kotlin.serialization)
 }
 
 android {
@@ -75,6 +76,9 @@ dependencies {
 
     // ksp for room
     ksp(app.androidx.room.compiler)
+
+    // 解析与验签的单元测试；这些路径不依赖 Android 运行时
+    testImplementation(app.junit.junit)
 }
 
 

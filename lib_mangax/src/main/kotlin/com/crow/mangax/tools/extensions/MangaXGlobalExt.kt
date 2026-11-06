@@ -5,6 +5,7 @@
 
 package com.crow.mangax.tools.extensions
 
+import kotlinx.serialization.Serializable
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -49,7 +50,6 @@ import com.crow.mangax.model.resp.MangaXContentInvalidResp
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.divider.MaterialDivider
-import com.squareup.moshi.JsonDataException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -137,7 +137,7 @@ fun String.getSpannableString(color: Int, start: Int, end: Int = length): Spanna
  * @author crowforkotlin
  */
 fun View.processTokenError(code: Int, msg: String?, onCancel: (MaterialAlertDialogBuilder) -> Unit = { }, onConfirm: (MaterialAlertDialogBuilder) -> Unit) {
-    runCatching { toTypeEntity<MangaXContentInvalidResp>(msg)?.mResults ?: throw JsonDataException("parse exception!") }
+    runCatching { toTypeEntity<MangaXContentInvalidResp>(msg)?.mResults ?: throw IllegalStateException("parse exception!") }
         .onSuccess {
             context.newMaterialDialog { dialog ->
                 dialog.setCancelable(false)

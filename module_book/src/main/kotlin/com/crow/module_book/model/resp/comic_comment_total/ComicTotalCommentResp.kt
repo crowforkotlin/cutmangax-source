@@ -1,19 +1,22 @@
 package com.crow.module_book.model.resp.comic_comment_total
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class ComicTotalCommentResp(
 
-    @Json(name = "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name = "list")
+    @SerialName("list")
     val mList: List<ComicTotalCommentResult> = emptyList(),
 
-    @Json(name = "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name = "total")
+    @SerialName("total")
     val mTotal: Int? = 0
 )

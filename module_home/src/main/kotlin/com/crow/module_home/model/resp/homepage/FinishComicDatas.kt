@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -16,25 +18,26 @@ import com.squareup.moshi.Json
  * @constructor Create empty Finish comics
  */
 
+@Serializable
 data class FinishComicDatas(
-    @Json(name =  "list")
+    @SerialName("list")
     val mResult: List<FinishComic> = emptyList(),
 
-    @Json(name =  "total")
+    @SerialName("total")
     val mTotal: Int = 0,
 
-    @Json(name =  "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name =  "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "type")
+    @SerialName("type")
     val mType: String = "",
 ) 

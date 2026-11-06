@@ -1,5 +1,6 @@
 plugins {
     alias(app.plugins.android.library)
+    alias(app.plugins.kotlin.serialization)
 }
 
 android {

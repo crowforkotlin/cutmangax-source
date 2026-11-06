@@ -1,8 +1,9 @@
 package com.crow.module_mine.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_mine.model.resp.user_info.Gender
 import com.crow.module_mine.model.resp.user_info.Info
-import com.squareup.moshi.Json
 
 
 /**
@@ -13,11 +14,12 @@ import com.squareup.moshi.Json
  * @constructor Create empty User update info resp
  */
 
+@Serializable
 data class MineUpdateInfoResp(
 
-    @Json(name =  "genders")
+    @SerialName("genders")
     val mGenders: List<Gender> = emptyList(),
 
-    @Json(name =  "info")
+    @SerialName("info")
     val mInfo: Info? = null
 )

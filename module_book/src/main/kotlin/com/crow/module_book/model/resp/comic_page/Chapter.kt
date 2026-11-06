@@ -1,64 +1,68 @@
 package com.crow.module_book.model.resp.comic_page
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Chapter(
-    @Json(name =  "comic_id")
+    @SerialName("comic_id")
     val mComicId: String? = null,
 
-    @Json(name =  "comic_path_word")
+    @SerialName("comic_path_word")
     val mComicPathWord: String = "",
 
-    @Json(name =  "contents")
+    @SerialName("contents")
     var mContents: MutableList<Content> = mutableListOf(),
 
-    @Json(name =  "count")
+    @SerialName("count")
     val mCount: Int = 0,
 
-    @Json(name =  "datetime_created")
+    @SerialName("datetime_created")
     val mDatetimeCreated: String? = null,
 
-    @Json(name =  "group_id")
-    val mGroupId: Any? = null,
+    @SerialName("group_id")
+    val mGroupId: JsonElement? = null,
 
-    @Json(name =  "group_path_word")
+    @SerialName("group_path_word")
     val mGroupPathWord: String = "",
 
-    @Json(name =  "img_type")
+    @SerialName("img_type")
     val mImageType: Int? = null,
 
-    @Json(name =  "index")
+    @SerialName("index")
     val mIndex: Int = 0,
 
-    @Json(name =  "is_long")
+    @SerialName("is_long")
     val mIsLong: Boolean = false,
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "news")
+    @SerialName("news")
     val mNews: String = "",
 
-    @Json(name =  "next")
+    @SerialName("next")
     val mNext: String = "",
 
-    @Json(name =  "ordered")
+    @SerialName("ordered")
     val mOrdered: Int = 0,
 
-    @Json(name =  "prev")
+    @SerialName("prev")
     val mPrev: String = "",
 
-    @Json(name =  "size")
+    @SerialName("size")
     val mSize: Int = 0,
 
-    @Json(name =  "type")
+    @SerialName("type")
     val mType: Int = 0,
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val mUuid: String? = null,
 
-    @Json(name =  "words")
+    @SerialName("words")
     var mWords: MutableList<Int> = mutableListOf()
 )
 

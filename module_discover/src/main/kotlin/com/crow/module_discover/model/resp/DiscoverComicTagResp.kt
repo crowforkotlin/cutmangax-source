@@ -1,16 +1,18 @@
 package com.crow.module_discover.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_discover.model.resp.comic_tag.Ordering
 import com.crow.module_discover.model.resp.comic_tag.Theme
 import com.crow.module_discover.model.resp.comic_tag.Top
-import com.squareup.moshi.Json
 
 
+@Serializable
 data class DiscoverComicTagResp(
-    @Json(name =  "ordering")
+    @SerialName("ordering")
     val ordering: List<Ordering> = emptyList(),
-    @Json(name =  "theme")
+    @SerialName("theme")
     val theme: List<Theme> = emptyList(),
-    @Json(name =  "top")
+    @SerialName("top")
     val top: List<Top> = emptyList()
 )

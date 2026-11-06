@@ -1,19 +1,22 @@
 package com.crow.module_anime.model.resp.discover
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class DiscoverPageResp(
 
-    @Json(name = "limit")
-    val mLimit: Int,
+    @SerialName("limit")
+    val mLimit: Int = 0,
 
-    @Json(name = "list")
+    @SerialName("list")
     val mList: List<DiscoverPageResult>,
 
-    @Json(name = "offset")
-    val mOffset: Int,
+    @SerialName("offset")
+    val mOffset: Int = 0,
 
-    @Json(name = "total")
-    val mTotal: Int
+    @SerialName("total")
+    val mTotal: Int = 0,
 )

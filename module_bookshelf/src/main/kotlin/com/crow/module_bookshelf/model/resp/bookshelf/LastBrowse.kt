@@ -1,15 +1,18 @@
 package com.crow.module_bookshelf.model.resp.bookshelf
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
 
 
+
+@Serializable
 data class LastBrowse(
 
-    @Json(name =  "last_browse_id")
+    @SerialName("last_browse_id")
     val mLastBrowseId: String? = null,
 
-    @Json(name =  "last_browse_name")
+    @SerialName("last_browse_name")
     val mLastBrowseName: String? = null
 )

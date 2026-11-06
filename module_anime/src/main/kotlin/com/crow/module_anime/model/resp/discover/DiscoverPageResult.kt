@@ -1,40 +1,44 @@
 package com.crow.module_anime.model.resp.discover
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class DiscoverPageResult(
 
-    @Json(name = "b_subtitle")
-    val mBSubtitle: Boolean,
+    @SerialName("b_subtitle")
+    val mBSubtitle: Boolean = false,
 
-    @Json(name = "count")
-    val mCount: Int,
+    @SerialName("count")
+    val mCount: Int = 0,
 
-    @Json(name = "cover")
-    val mCover: String,
+    @SerialName("cover")
+    val mCover: String = "",
 
-    @Json(name = "datetime_updated")
+    @SerialName("datetime_updated")
     val mDatetimeUpdated: String?,
 
-    @Json(name = "females")
-    val mFemales: List<Any>,
+    @SerialName("females")
+    val mFemales: List<JsonElement>,
 
-    @Json(name = "males")
-    val mMales: List<Any>,
+    @SerialName("males")
+    val mMales: List<JsonElement>,
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "path_word")
-    val mPathWord: String,
+    @SerialName("path_word")
+    val mPathWord: String = "",
 
-    @Json(name = "popular")
-    val mPopular: Int,
+    @SerialName("popular")
+    val mPopular: Int = 0,
 
-    @Json(name = "theme")
-    val mTheme: List<Any>,
+    @SerialName("theme")
+    val mTheme: List<JsonElement>,
 
-    @Json(name = "years")
-    val mYears: String
+    @SerialName("years")
+    val mYears: String = "",
 )

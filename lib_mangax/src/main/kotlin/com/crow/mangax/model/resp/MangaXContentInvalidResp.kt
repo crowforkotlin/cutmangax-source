@@ -1,6 +1,8 @@
 package com.crow.mangax.model.resp
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 /**
  * Home page resp
@@ -11,15 +13,16 @@ import com.squareup.moshi.Json
  * @constructor Create empty Home page resp
  */
 
+@Serializable
 data class MangaXContentInvalidResp (
 
-    @Json(name =  "code")
-    val mCode: Int,
+    @SerialName("code")
+    val mCode: Int = 0,
 
-    @Json(name =  "message")
-    val mMessage: String,
+    @SerialName("message")
+    val mMessage: String = "",
 
-    @Json(name =  "results")
-    val mResults: String
+    @SerialName("results")
+    val mResults: String = "",
 
 )

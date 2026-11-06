@@ -1,6 +1,8 @@
 package com.crow.module_home.model.resp.homepage.results
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 
 
 /**
@@ -11,10 +13,11 @@ import com.squareup.moshi.Json
  * @constructor Create empty Rec comics result
  */
 
+@Serializable
 data class RecComicsResult(
-    @Json(name =  "type")
+    @SerialName("type")
     val mType: Int = 0,
 
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: ComicResultXX? = null,
 )

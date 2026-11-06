@@ -1,96 +1,100 @@
 package com.crow.module_mine.model.resp
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
 
+
+@Serializable
 data class MineLoginResultsOkResp (
 
-    @Json(name =  "ads_vip_end")
-    val mAdsVipEnd: Any? = null,
+    @SerialName("ads_vip_end")
+    val mAdsVipEnd: JsonElement? = null,
 
-    @Json(name =  "avatar")
+    @SerialName("avatar")
     val mIconUrl: String? = null,
 
-    @Json(name =  "b_sstv")
+    @SerialName("b_sstv")
     val mBSstv: Boolean? = null,
 
-    @Json(name =  "b_verify_email")
+    @SerialName("b_verify_email")
     val mBVerifyEmail: Boolean? = null,
 
-    @Json(name =  "cartoon_vip")
+    @SerialName("cartoon_vip")
     val mCartoonVip: Int? = null,
 
-    @Json(name =  "cartoon_vip_end")
-    val mCartoonVipEnd: Any? = null,
+    @SerialName("cartoon_vip_end")
+    val mCartoonVipEnd: JsonElement? = null,
 
-    @Json(name =  "cartoon_vip_start")
-    val mCartoonVipStart: Any? = null,
+    @SerialName("cartoon_vip_start")
+    val mCartoonVipStart: JsonElement? = null,
 
-    @Json(name =  "close_report")
+    @SerialName("close_report")
     val mCloseReport: Boolean? = null,
 
-    @Json(name =  "comic_vip")
+    @SerialName("comic_vip")
     val mComicVip: Int? = null,
 
-    @Json(name =  "comic_vip_end")
-    val mComicVipEnd: Any? = null,
+    @SerialName("comic_vip_end")
+    val mComicVipEnd: JsonElement? = null,
 
-    @Json(name =  "comic_vip_start")
-    val mComicVipStart: Any? = null,
+    @SerialName("comic_vip_start")
+    val mComicVipStart: JsonElement? = null,
 
-    @Json(name =  "datetime_created")
+    @SerialName("datetime_created")
     val mDatetimeCreated: String? = null,
 
-    @Json(name =  "downloads")
+    @SerialName("downloads")
     val mDownloads: Int? = null,
 
-    @Json(name =  "email")
+    @SerialName("email")
     val mEmail: String? = null,
 
-    @Json(name =  "invite_code")
-    val mInviteCode: Any? = null,
+    @SerialName("invite_code")
+    val mInviteCode: JsonElement? = null,
 
-    @Json(name =  "invited")
-    val mInvited: Any? = null,
+    @SerialName("invited")
+    val mInvited: JsonElement? = null,
 
-    @Json(name =  "is_authenticated")
+    @SerialName("is_authenticated")
     val mIsAuthenticated: Boolean? = null,
 
-    @Json(name =  "mobile")
-    val mMobile: Any? = null,
+    @SerialName("mobile")
+    val mMobile: JsonElement? = null,
 
-    @Json(name =  "mobile_region")
-    val mMobileRegion: Any? = null,
+    @SerialName("mobile_region")
+    val mMobileRegion: JsonElement? = null,
 
-    @Json(name =  "nickname")
+    @SerialName("nickname")
     val mNickname: String = "",
 
-    @Json(name =  "point")
+    @SerialName("point")
     val mPoint: Int? = null,
 
-    @Json(name =  "reward_downloads")
+    @SerialName("reward_downloads")
     val mRewardDownloads: Int? = null,
 
-    @Json(name =  "scy_answer")
+    @SerialName("scy_answer")
     val mScyAnswer: Boolean? = null,
 
-    @Json(name =  "token")
+    @SerialName("token")
     val mToken: String? = null,
 
-    @Json(name =  "user_id")
+    @SerialName("user_id")
     val mUserId: String? = null,
 
-    @Json(name =  "username")
+    @SerialName("username")
     val mUsername: String = "",
 
-    @Json(name =  "vip_downloads")
+    @SerialName("vip_downloads")
     val mVipDownloads: Int? = null,
 
-    /* @Json(name =  "vip_downloads")
+    /* @SerialName("vip_downloads")
      val mDayDownloadsRefresh: String? = null,
 
-     @Json(name =  "day_downloads")
+     @SerialName("day_downloads")
      val mDayDownloads: Int? = null,*/
 
     var mPassword: String? = null,

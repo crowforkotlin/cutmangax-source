@@ -1,13 +1,16 @@
 package com.crow.module_anime.model.resp.info
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class LastChapter(
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "uuid")
-    val mUUID: String
+    @SerialName("uuid")
+    val mUUID: String = "",
 )

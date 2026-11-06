@@ -1,16 +1,20 @@
 package com.crow.module_book.model.resp.comic_page
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Transient
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Content(
 
-    @Json(ignore = true)
+    @Transient
     var mChapterID: Int = 0,
 
-    @Json(ignore = true)
+    @Transient
     var mChapterPagePos: Int = 0,
 
-    @Json(name =  "url")
+    @SerialName("url")
     val mImageUrl: String = "",
 )

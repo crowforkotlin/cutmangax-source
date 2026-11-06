@@ -37,7 +37,6 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_main.R
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.util.withContext
-import kotlin.reflect.jvm.internal.impl.descriptors.Visibilities.Local
 
 @Composable
 fun AboutScreen() {

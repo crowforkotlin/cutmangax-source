@@ -1,17 +1,20 @@
 package com.crow.module_book.model.resp.novel_catelogue
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Content(
-    @Json(name =  "content")
+    @SerialName("content")
     val content: String = "",
-    @Json(name =  "content_type")
+    @SerialName("content_type")
     val contentType: Int = 0,
-    @Json(name =  "end_lines")
+    @SerialName("end_lines")
     val endLines: Int = 0,
-    @Json(name =  "name")
+    @SerialName("name")
     val name: String = "",
-    @Json(name =  "start_lines")
+    @SerialName("start_lines")
     val startLines: Int? = 0
 )

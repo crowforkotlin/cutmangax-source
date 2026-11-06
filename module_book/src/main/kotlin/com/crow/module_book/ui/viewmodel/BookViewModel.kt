@@ -1,5 +1,6 @@
 package com.crow.module_book.ui.viewmodel
 
+import kotlinx.serialization.json.JsonElement
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -140,15 +141,15 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      * repository instance is already injected here, and opening a second DI path for
      * two calls would only add wiring.
      */
-    fun getChapterOnce(pathword: String, group: String): Flow<MangaXResultResp<Any>> =
+    fun getChapterOnce(pathword: String, group: String): Flow<MangaXResultResp<JsonElement>> =
         repository.getComicChapter(pathword, group, 0, 500)
 
     /** One-shot page read, same contract as [getChapterOnce]. */
-    fun getPageOnce(pathword: String, uuid: String): Flow<MangaXResultResp<Any>> =
+    fun getPageOnce(pathword: String, uuid: String): Flow<MangaXResultResp<JsonElement>> =
         repository.getComicPage(pathword, uuid)
 
     /** One-shot volume list of a novel (`/volumes`, metadata only). */
-    fun getVolumesOnce(pathword: String): Flow<MangaXResultResp<Any>> =
+    fun getVolumesOnce(pathword: String): Flow<MangaXResultResp<JsonElement>> =
         repository.getNovelChapter(pathword)
 
     /** One-shot catalogue read for a specific volume (the novel reader). */

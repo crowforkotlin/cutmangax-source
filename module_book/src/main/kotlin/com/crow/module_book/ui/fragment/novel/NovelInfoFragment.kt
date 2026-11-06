@@ -206,7 +206,7 @@ class NovelInfoFragment : BookInfoFragment() {
     private fun loadVolumes() {
         viewLifecycleOwner.lifecycleScope.launch {
             val volumes = runCatching { mVm.getVolumesOnce(mPathword).toDataNullable() }.getOrNull()
-            val tree = ModelTreeCoercer.complete(volumes?.mResults, NovelChapterResp::class.java)
+            val tree = ModelTreeCoercer.complete(volumes?.mResults)
             val parsed = toTypeEntity<NovelChapterResp>(tree)
                 ?: toTypeEntity<NovelChapterResp>(volumes?.mResults)
             val list = parsed?.mList.orEmpty()

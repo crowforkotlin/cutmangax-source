@@ -1,42 +1,46 @@
 package com.crow.module_home.model.resp.topic
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class TopicResult(
-    @Json(name = "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name = "c_type")
+    @SerialName("c_type")
     val mCType: Int = 0,
 
-    @Json(name = "cover")
+    @SerialName("cover")
     val mCover: String = "",
 
-    @Json(name = "females")
-    val mFemales: List<Any> = emptyList(),
+    @SerialName("females")
+    val mFemales: List<JsonElement> = emptyList(),
 
-    @Json(name = "img_type")
+    @SerialName("img_type")
     val mImgType: Int = 0,
 
-    @Json(name = "males")
-    val males: List<Any> = emptyList(),
+    @SerialName("males")
+    val males: List<JsonElement> = emptyList(),
 
-    @Json(name = "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name = "parodies")
-    val mParodies: List<Any> = emptyList(),
+    @SerialName("parodies")
+    val mParodies: List<JsonElement> = emptyList(),
 
-    @Json(name = "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name = "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name = "theme")
+    @SerialName("theme")
     val mTheme: List<Theme> = emptyList(),
 
-    @Json(name = "type")
+    @SerialName("type")
     val mType: Int? = 0
 )

@@ -1,26 +1,28 @@
 package com.crow.module_book.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_book.model.resp.novel_browser.Browse
-import com.squareup.moshi.Json
 
 
+@Serializable
 data class NovelBrowserResp(
 
-    @Json(name =  "browse")
+    @SerialName("browse")
     val mBrowse: Browse? = null,
 
-    @Json(name =  "collect")
+    @SerialName("collect")
     val mCollect: Int = 0,
 
-    @Json(name =  "is_lock")
+    @SerialName("is_lock")
     val mIsLock: Boolean = false,
 
-    @Json(name =  "is_login")
+    @SerialName("is_login")
     val mIsLogin: Boolean = false,
 
-    @Json(name =  "is_mobile_bind")
+    @SerialName("is_mobile_bind")
     val mIsMobileBind: Boolean = false,
 
-    @Json(name =  "is_vip")
+    @SerialName("is_vip")
     val mIsVip: Boolean? = false
 )

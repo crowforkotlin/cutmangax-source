@@ -1,8 +1,9 @@
 package com.crow.module_home.model.resp.search
 
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
-import com.squareup.moshi.Json
 
 
 /**
@@ -15,17 +16,18 @@ import com.squareup.moshi.Json
  * @constructor Create empty Novel search resp
  */
 
+@Serializable
 data class SearchNovelResp(
 
-    @Json(name =  "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name =  "list")
+    @SerialName("list")
     val mList: List<SearchNovelResult> = emptyList(),
 
-    @Json(name =  "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name =  "total")
+    @SerialName("total")
     val mTotal: Int? = 0
 )

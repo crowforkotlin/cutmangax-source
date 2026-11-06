@@ -1,30 +1,32 @@
 package com.crow.module_book.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_book.model.resp.comic_page.Chapter
 import com.crow.module_book.model.resp.comic_page.Comic
-import com.squareup.moshi.Json
 
 
+@Serializable
 data class  ComicPageResp(
-    @Json(name =  "chapter")
+    @SerialName("chapter")
     val mChapter: Chapter = Chapter(),
 
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: Comic = Comic(),
 
-    @Json(name =  "is_lock")
+    @SerialName("is_lock")
     val mIsLock: Boolean = false,
 
-    @Json(name =  "is_login")
+    @SerialName("is_login")
     val mIsLogin: Boolean = false,
 
-    @Json(name =  "is_mobile_bind")
+    @SerialName("is_mobile_bind")
     val mIsMobileBind: Boolean = false,
 
-    @Json(name =  "is_vip")
+    @SerialName("is_vip")
     val mIsVip: Boolean = false,
 
-    @Json(name =  "show_app")
+    @SerialName("show_app")
     val mShowApp: Boolean? = false
 )
 

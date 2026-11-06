@@ -1,13 +1,16 @@
 package com.crow.module_mine.model.resp.user_info
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class GenderX(
 
-    @Json(name =  "display")
+    @SerialName("display")
     val mDisplay: String = "",
 
-    @Json(name =  "value")
+    @SerialName("value")
     val mValue: Int? = 0
 )

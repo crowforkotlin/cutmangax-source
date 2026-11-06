@@ -14,6 +14,7 @@ plugins {
     alias(app.plugins.android.application)
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
+    alias(app.plugins.kotlin.serialization)
 }
 
 // 本地签名配置缺失时的取值约定：只配置 key.path 而缺少其余三项视为配置错误。

@@ -1,7 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.homepage.results.SeriesResult
-import com.squareup.moshi.Json
 
 
 /**
@@ -19,32 +20,33 @@ import com.squareup.moshi.Json
  * @constructor Create empty Topices
  */
 
+@Serializable
 data class Topices(
 
-    @Json(name =  "title")
+    @SerialName("title")
     val mTitle: String = "",
 
-    @Json(name =  "series")
+    @SerialName("series")
     val mSeries: SeriesResult? = null,
 
-    @Json(name =  "journal")
+    @SerialName("journal")
     val mJournal: String = "",
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mImageUrl: String = "",
 
-    @Json(name =  "period")
+    @SerialName("period")
     val mPeriod: String = "",
 
-    @Json(name =  "type")
+    @SerialName("type")
     val mType: Int = 0,
 
-    @Json(name =  "brief")
+    @SerialName("brief")
     val mBrief: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "datetime_created")
+    @SerialName("datetime_created")
     val mDatetimeCreated: String = "",
 )

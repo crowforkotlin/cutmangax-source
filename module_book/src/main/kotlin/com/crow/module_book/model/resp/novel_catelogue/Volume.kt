@@ -1,31 +1,35 @@
 package com.crow.module_book.model.resp.novel_catelogue
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Volume(
-    @Json(name =  "book_id")
+    @SerialName("book_id")
     val bookId: String? = null,
-    @Json(name =  "book_path_word")
+    @SerialName("book_path_word")
     val bookPathWord: String = "",
-    @Json(name =  "contents")
+    @SerialName("contents")
     val contents: List<Content> = emptyList(),
-    @Json(name =  "count")
+    @SerialName("count")
     val count: Int = 0,
-    @Json(name =  "id")
+    @SerialName("id")
     val id: String? = null,
-    @Json(name =  "index")
+    @SerialName("index")
     val index: Int = 0,
-    @Json(name =  "name")
+    @SerialName("name")
     val name: String = "",
-    @Json(name =  "next")
+    @SerialName("next")
     val next: String? = null,
-    @Json(name =  "prev")
-    val prev: Any? = null,
-    @Json(name =  "sort")
+    @SerialName("prev")
+    val prev: JsonElement? = null,
+    @SerialName("sort")
     val sort: Int = 0,
-    @Json(name =  "txt_addr")
+    @SerialName("txt_addr")
     val txtAddr: String? = null,
-    @Json(name =  "txt_encoding")
+    @SerialName("txt_encoding")
     val txtEncoding: String? = null
 )

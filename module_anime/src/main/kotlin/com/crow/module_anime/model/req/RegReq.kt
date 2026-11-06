@@ -1,29 +1,31 @@
 package com.crow.module_anime.model.req
 
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
+@Serializable
 data class RegReq(
 
-    @Json(name = "username")
-    val mUsername: String,
+    @SerialName("username")
+    val mUsername: String = "",
 
-    @Json(name = "password")
-    val mPassword: String,
+    @SerialName("password")
+    val mPassword: String = "",
 
-    @Json(name = "question")
+    @SerialName("question")
     val mQuestion: String = "${System.currentTimeMillis()}",
 
-    @Json(name = "answer")
+    @SerialName("answer")
     val mAnswer: String = "${System.currentTimeMillis() shr 1}",
 
-    @Json(name = "source")
+    @SerialName("source")
     val mSource: String = "Offical",
 
-    @Json(name = "platform")
+    @SerialName("platform")
     val mPlatform: String = "1",
 
-    @Json(name = "version")
+    @SerialName("version")
     val mVersion: String = "2024.01.01"
 )

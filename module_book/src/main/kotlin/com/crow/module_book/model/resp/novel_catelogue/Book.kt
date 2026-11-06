@@ -1,16 +1,19 @@
 package com.crow.module_book.model.resp.novel_catelogue
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Book(
 
-    @Json(name =  "name")
+    @SerialName("name")
     val name: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val pathWord: String = "",
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val uuid: String? = null
 )

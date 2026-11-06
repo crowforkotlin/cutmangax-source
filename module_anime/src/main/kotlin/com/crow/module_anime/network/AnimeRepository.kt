@@ -1,5 +1,6 @@
 package com.crow.module_anime.network
 
+import kotlinx.serialization.json.JsonElement
 import android.util.Base64
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.base.tools.extensions.DataStoreAgent
@@ -42,11 +43,11 @@ class AnimeRepository(val service: AnimeService) {
         ).flowOn(Dispatchers.IO)
     }
 
-    fun reg(regReq: RegReq): Flow<MangaXResultResp<Any>> {
+    fun reg(regReq: RegReq): Flow<MangaXResultResp<JsonElement>> {
         return service.reg(regReq).flowOn(Dispatchers.IO)
     }
 
-    fun login(username: String, password: String): Flow<MangaXResultResp<Any>> {
+    fun login(username: String, password: String): Flow<MangaXResultResp<JsonElement>> {
         val salt = Random.nextInt(10000).toString()
         val encodePwd = Base64.encode("$password-$salt".toByteArray(), Base64.DEFAULT).decodeToString()
 

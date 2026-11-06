@@ -1,5 +1,6 @@
 package com.crow.module_anime.network
 
+import kotlinx.serialization.json.JsonElement
 import androidx.annotation.IntRange
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
@@ -48,7 +49,7 @@ interface AnimeService {
     fun reg(
         @Body regReq: RegReq,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mHotHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     @POST(MangaXStrings.URL.HotManga_Login)
     @FormUrlEncoded
@@ -59,7 +60,7 @@ interface AnimeService {
         @Field("source") source: String = "Offical",
         @Field("platform") platform: String = "1",
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mHotHeader,
-    ): Flow<MangaXResultResp<Any>>
+    ): Flow<MangaXResultResp<JsonElement>>
 
     @GET(MangaXStrings.URL.HotManga_AnimeVideo)
     fun getVideo(

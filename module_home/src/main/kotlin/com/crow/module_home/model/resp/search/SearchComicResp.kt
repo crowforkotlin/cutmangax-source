@@ -1,8 +1,9 @@
 package com.crow.module_home.model.resp.search
 
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
-import com.squareup.moshi.Json
 
 
 /**
@@ -14,17 +15,18 @@ import com.squareup.moshi.Json
  * @property mTotal 总数
  * @constructor Create empty Comic search resp
  */
+@Serializable
 data class SearchComicResp(
 
-    @Json(name =  "limit")
+    @SerialName("limit")
     val mLimit: Int = 0,
 
-    @Json(name =  "list")
+    @SerialName("list")
     val mList: List<SearchComicResult> = emptyList(),
 
-    @Json(name =  "offset")
+    @SerialName("offset")
     val mOffset: Int = 0,
 
-    @Json(name =  "total")
+    @SerialName("total")
     val mTotal: Int? = 0
 )

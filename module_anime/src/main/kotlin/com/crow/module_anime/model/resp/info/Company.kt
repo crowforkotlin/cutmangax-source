@@ -1,13 +1,16 @@
 package com.crow.module_anime.model.resp.info
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class Company(
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "path_word")
-    val mPathWord: String
+    @SerialName("path_word")
+    val mPathWord: String = "",
 )

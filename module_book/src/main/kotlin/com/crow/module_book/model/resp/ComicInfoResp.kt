@@ -1,8 +1,9 @@
 package com.crow.module_book.model.resp
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_book.model.resp.comic_info.ComicInfoResult
 import com.crow.module_book.model.resp.comic_info.Group
-import com.squareup.moshi.Json
 
 
 /**
@@ -18,25 +19,26 @@ import com.squareup.moshi.Json
  * @constructor Create empty Results
  */
 
+@Serializable
 data class ComicInfoResp(
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: ComicInfoResult? = null,
 
-    @Json(name =  "groups")
+    @SerialName("groups")
     val mGroups: Map<String, Group> = emptyMap(),
 
-    @Json(name =  "is_lock")
+    @SerialName("is_lock")
     val mIsLock: Boolean = false,
 
-    @Json(name =  "is_login")
+    @SerialName("is_login")
     val mIsLogin: Boolean = false,
 
-    @Json(name =  "is_mobile_bind")
+    @SerialName("is_mobile_bind")
     val mIsMobileBind: Boolean = false,
 
-    @Json(name =  "is_vip")
+    @SerialName("is_vip")
     val mIsVip: Boolean = false,
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int? = 0
 )

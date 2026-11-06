@@ -1,29 +1,30 @@
 package com.crow.mangax.config
 
 import com.crow.mangax.tools.signature.ConfigSignature
-import com.squareup.moshi.Moshi
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.IOException
 
 /**
  * 远程配置的读取与验签。
  *
  * 流程固定为三步，顺序不能颠倒：
- * 1. 取 `<name>.json.sig`，一行十六进制，最大 128 字符；
+ * 1. 取 `<name>.json.sig`，一行十六进制，128 字符；
  * 2. 取 `<name>.json` 原始字节；
- * 3. `ConfigSignature.verify(name, bytes, sig)` 通过后才交给 Moshi。
+ * 3. `ConfigSignature.verify(name, bytes, sig)` 通过后才交给反序列化器。
  *
  * 先取签名再取内容，是为了在内容异常大或异常慢时不必先下载完再丢弃；
  * 但签名与内容之间不是原子的，所以校验的是最终拿到的那份字节，而不是下载过程中的哈希。
  *
- * 镜像按 `MIRRORS` 顺序回退，任意一步失败（网络、非 200、验签不过、解析失败）都换下一个。
+ * 镜像按 `mirrors` 顺序回退，任意一步失败（网络、非 200、验签不过、解析失败）都换下一个。
  * 全部失败返回 [Result.failure]，调用方必须把它当成"没有配置"，不许回退到未验签的内容。
  */
 class ConfigRepository(
     private val client: OkHttpClient,
-    private val moshi: Moshi,
+    private val json: Json,
     private val mirrors: List<String>,
     private val verifier: Verifier = Verifier { fileId, payload, signature ->
         ConfigSignature.verify(fileId, payload, signature)
@@ -39,13 +40,13 @@ class ConfigRepository(
      * 读取并校验一份配置。
      *
      * @param file 仓库里的文件名，例如 `site.json`；同时作为签名域的 fileId。
-     * @param type 反序列化目标，用 Moshi 的 adapter 显式传入，避免 reified 泛型带来的适配器查找开销。
+     * @param serializer 目标类型的序列化器，由调用方显式传入，避免 reified 在此处丢失类型。
      */
-    fun <T> read(file: String, type: Class<T>): Result<T> {
+    fun <T> read(file: String, serializer: KSerializer<T>): Result<T> {
         var lastError: Throwable? = null
         for (mirror in mirrors) {
             try {
-                return Result.success(readFrom(mirror, file, type))
+                return Result.success(readFrom(mirror, file, serializer))
             } catch (error: Throwable) {
                 lastError = error
             }
@@ -53,20 +54,18 @@ class ConfigRepository(
         return Result.failure(lastError ?: IOException("没有可用的配置镜像"))
     }
 
-    private fun <T> readFrom(mirror: String, file: String, type: Class<T>): T {
+    private fun <T> readFrom(mirror: String, file: String, serializer: KSerializer<T>): T {
         val signatureBytes = fetch(mirror + file + SIGNATURE_SUFFIX)
         val signature = decodeSignature(signatureBytes)
         val payload = fetch(mirror + file)
         if (!verifier.verify(file, payload, signature)) {
             throw IOException("$file 验签失败")
         }
-        val json = payload.decodeToString()
-        return moshi.adapter(type).fromJson(json) ?: throw IOException("$file 解析结果为空")
+        return json.decodeFromString(serializer, payload.decodeToString())
     }
 
     private fun fetch(url: String): ByteArray {
-        val httpUrl = url.toHttpUrl()
-        val request = Request.Builder().url(httpUrl).get().build()
+        val request = Request.Builder().url(url.toHttpUrl()).get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("$url -> HTTP ${response.code}")
             return response.body.bytes()
@@ -79,7 +78,9 @@ class ConfigRepository(
      */
     private fun decodeSignature(bytes: ByteArray): ByteArray {
         val text = bytes.decodeToString().trim()
-        if (text.length != SIGNATURE_HEX_LENGTH) throw IOException("签名长度应为 $SIGNATURE_HEX_LENGTH，实际 ${text.length}")
+        if (text.length != SIGNATURE_HEX_LENGTH) {
+            throw IOException("签名长度应为 $SIGNATURE_HEX_LENGTH，实际 ${text.length}")
+        }
         val result = ByteArray(SIGNATURE_BYTES)
         for (index in result.indices) {
             val high = Character.digit(text[index * 2], 16)

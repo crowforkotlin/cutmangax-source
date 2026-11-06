@@ -1,51 +1,55 @@
 package com.crow.module_book.model.resp.novel_info
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class NovelInfoResult(
-    @Json(name =  "author")
+    @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
 
-    @Json(name =  "brief")
+    @SerialName("brief")
     val mBrief: String = "",
 
-    @Json(name =  "close_comment")
+    @SerialName("close_comment")
     val mCloseComment: Boolean = false,
 
-    @Json(name =  "close_roast")
+    @SerialName("close_roast")
     val mCloseRoast: Boolean = false,
 
-    @Json(name =  "cover")
+    @SerialName("cover")
     val mCover: String = "",
 
-    @Json(name =  "datetime_updated")
+    @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
 
-    @Json(name =  "last_chapter")
+    @SerialName("last_chapter")
     val mLastChapter: LastChapter = LastChapter(),
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "parodies")
-    val mParodies: List<Any> = emptyList(),
+    @SerialName("parodies")
+    val mParodies: List<JsonElement> = emptyList(),
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String = "",
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name =  "region")
+    @SerialName("region")
     val mRegion: Region = Region(),
 
-    @Json(name =  "status")
+    @SerialName("status")
     val mStatus: Status = Status(),
 
-    @Json(name =  "theme")
+    @SerialName("theme")
     val mTheme: List<Theme> = emptyList(),
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val mUuid: String? = null
 )

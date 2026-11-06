@@ -5,12 +5,13 @@
 
 ## 仓库与文件
 
-配置文件就在本仓库根目录，随同一次 push 推到两个平台，因此两份内容天然一致。
+配置文件在仓库的 `remote/` 目录，随同一次 push 推到两个平台，因此两份内容天然一致。
+单独开目录是为了让"客户端读的远程数据"和"构建输入"分开：根目录只放构建与文档。
 
 | 镜像 | raw 前缀 |
 | --- | --- |
-| Gitee | `https://gitee.com/badwuya/ccc/raw/main/` |
-| GitLab | `https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/` |
+| Gitee | `https://gitee.com/badwuya/ccc/raw/main/remote/` |
+| GitLab | `https://gitlab.com/crowforkotlin/cut-repo/-/raw/main/remote/` |
 
 两个仓库内容必须一致。`MangaXStrings.Repository.MIRRORS` 按此顺序回退。
 
@@ -65,12 +66,12 @@
 
 ```bash
 cd /home/crowf/develop/github/cutmangax-source
-# 1. 改 JSON
+# 1. 改 remote/*.json
 # 2. 重新签名（脚本按目录全量覆盖，改一个文件也会重签全部）
 CUTMANG_SIGN_SEED="$(cat ../.cutmangax-secrets/wuya-1.seed)" \
-  node tools/config-signer/sign.mjs --dir .
+  node tools/config-signer/sign.mjs --dir remote
 # 3. 校验
-node tools/config-signer/sign.mjs --dir . --check \
+node tools/config-signer/sign.mjs --dir remote --check \
   --pub "$(cat ../.cutmangax-secrets/wuya-1.pub)"
 # 4. 两个平台一起推
 git push publish main
@@ -94,7 +95,7 @@ git -C . rev-parse --show-toplevel >/dev/null   # 确认在仓库根
 cd lib_mangax/src/main/jni/signature
 clang -O2 -I. -o /tmp/core_test \
   <临时 main.c> config_signature_core.c monocypher/monocypher.c monocypher/monocypher-ed25519.c
-/tmp/core_test site.json /path/to/ccc/site.json "$(cat /path/to/ccc/site.json.sig)"
+/tmp/core_test site.json remote/site.json "$(cat remote/site.json.sig)"
 
 # 交叉编译检查（不需要模拟器）
 NDK=$HOME/Android/Sdk/ndk/30.0.16248370
@@ -125,7 +126,7 @@ $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang \
 | `CANDIDATE_COPY_HOSTS` | 白名单，远程列表必须与它求交集，防止下发 HTML 主机 |
 
 白名单不是冗余：历史上远程列表给过 `api.2025copy.com`，它对所有 `/api/v3` 路径返回 HTML，
-Moshi 直接抛解析异常，首页变成错误占位。现在的做法是"远程列表提供候选，白名单做准入"。
+反序列化直接抛异常，首页变成错误占位。现在的做法是"远程列表提供候选，白名单做准入"。
 
 新增主机的流程：手工验证 `https://<host>/api/v3/h5/homeIndex2` 返回 JSON → 加进
 `CANDIDATE_COPY_HOSTS` → 加进 `site.json` → 重新签名 → 推两个平台 → 发版（白名单在应用内，

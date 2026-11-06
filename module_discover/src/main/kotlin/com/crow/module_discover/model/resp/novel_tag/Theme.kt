@@ -1,18 +1,22 @@
 package com.crow.module_discover.model.resp.novel_tag
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
+
+@Serializable
 data class Theme(
-    @Json(name =  "color_h5")
-    val colorH5: Any? = null,
-    @Json(name =  "count")
+    @SerialName("color_h5")
+    val colorH5: JsonElement? = null,
+    @SerialName("count")
     val count: Int = 0,
-    @Json(name =  "initials")
+    @SerialName("initials")
     val initials: Int = 0,
-    @Json(name =  "logo")
-    val logo: Any? = null,
-    @Json(name =  "name")
+    @SerialName("logo")
+    val logo: JsonElement? = null,
+    @SerialName("name")
     val name: String = "",
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val pathWord: String? = null
 )

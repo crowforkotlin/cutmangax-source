@@ -1,33 +1,37 @@
 package com.crow.module_anime.model.resp.video
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class Chapter(
-    @Json(name = "count")
-    val mCount: Int,
+    @SerialName("count")
+    val mCount: Int = 0,
 
-    @Json(name = "cover")
-    val mCover: String,
+    @SerialName("cover")
+    val mCover: String = "",
 
-    @Json(name = "lines")
+    @SerialName("lines")
     val mLines: Lines,
 
-    @Json(name = "name")
-    val mName: String,
+    @SerialName("name")
+    val mName: String = "",
 
-    @Json(name = "uuid")
-    val mUUID: String,
+    @SerialName("uuid")
+    val mUUID: String = "",
 
-    @Json(name = "v_cover")
-    val mVCover: String,
+    @SerialName("v_cover")
+    val mVCover: String = "",
 
-    @Json(name = "vid")
-    val mVid: Any?,
+    @SerialName("vid")
+    val mVid: JsonElement?,
 
-    @Json(name = "video")
-    val mVideo: String,
+    @SerialName("video")
+    val mVideo: String = "",
 
-    @Json(name = "video_list")
-    val mVideoList: Any?
+    @SerialName("video_list")
+    val mVideoList: JsonElement?
 )

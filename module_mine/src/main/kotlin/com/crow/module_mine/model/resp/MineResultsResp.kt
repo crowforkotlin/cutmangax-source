@@ -1,28 +1,32 @@
 package com.crow.module_mine.model.resp
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class MineResultsResp(
 
-    @Json(name =  "avatar")
+    @SerialName("avatar")
     val mAvatar: String = "",
 
-    @Json(name =  "datetime_created")
+    @SerialName("datetime_created")
     val mDatetimeCreated: String? = null,
 
-    @Json(name =  "invite_code")
-    val mInviteCode: Any? = null,
+    @SerialName("invite_code")
+    val mInviteCode: JsonElement? = null,
 
-    @Json(name =  "nickname")
+    @SerialName("nickname")
     val mNickname: String = "",
 
-    @Json(name =  "token")
-    val mToken: Any? = null,
+    @SerialName("token")
+    val mToken: JsonElement? = null,
 
-    @Json(name =  "user_id")
+    @SerialName("user_id")
     val mUserId: String? = null,
 
-    @Json(name =  "uuid")
+    @SerialName("uuid")
     val mUuid: String? = null
 )

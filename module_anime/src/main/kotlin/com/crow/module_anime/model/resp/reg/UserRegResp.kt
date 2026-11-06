@@ -1,34 +1,37 @@
 package com.crow.module_anime.model.resp.reg
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class UserRegResp(
 
-    @Json(name = "avatar")
+    @SerialName("avatar")
     val mAvatar: String? = null,
 
-    @Json(name = "cartoon_vip")
+    @SerialName("cartoon_vip")
     val mCartoonVip: Int = 0,
 
-    @Json(name = "comic_vip")
+    @SerialName("comic_vip")
     val mComicVip: Int = 0,
 
-    @Json(name = "datetime_created")
+    @SerialName("datetime_created")
     val mDatetimeCreated: String? = null,
 
-    @Json(name = "invite_code")
+    @SerialName("invite_code")
     val mInviteCode: String? = null,
 
-    @Json(name = "nickname")
+    @SerialName("nickname")
     val mNickname: String? = null,
 
-    @Json(name = "token")
+    @SerialName("token")
     val mToken: String? = null,
 
-    @Json(name = "user_id")
+    @SerialName("user_id")
     val mUserId: String? = null,
 
-    @Json(name = "uuid")
+    @SerialName("uuid")
     val mUUID: String? = null
 )

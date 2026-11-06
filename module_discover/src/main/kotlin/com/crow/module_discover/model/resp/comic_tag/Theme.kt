@@ -1,25 +1,29 @@
 package com.crow.module_discover.model.resp.comic_tag
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Theme(
 
-    @Json(name =  "color_h5")
-    val mColorH5: Any? = null,
+    @SerialName("color_h5")
+    val mColorH5: JsonElement? = null,
 
-    @Json(name =  "count")
+    @SerialName("count")
     val mCount: Int = 0,
 
-    @Json(name =  "initials")
+    @SerialName("initials")
     val mInitials: Int = 0,
 
-    @Json(name =  "logo")
-    val mLogo: Any? = null,
+    @SerialName("logo")
+    val mLogo: JsonElement? = null,
 
-    @Json(name =  "name")
+    @SerialName("name")
     val mName: String = "",
 
-    @Json(name =  "path_word")
+    @SerialName("path_word")
     val mPathWord: String? = null
 )

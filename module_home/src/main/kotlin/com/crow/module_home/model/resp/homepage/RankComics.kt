@@ -1,7 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.homepage.results.ComicResultXX
-import com.squareup.moshi.Json
 
 
 /**
@@ -17,26 +18,27 @@ import com.squareup.moshi.Json
  * @constructor Create empty Rank comics
  */
 
+@Serializable
 data class RankComics(
 
-    @Json(name =  "sort")
+    @SerialName("sort")
     val mSort: Int = 0,
 
-    @Json(name =  "sort_last")
+    @SerialName("sort_last")
     val mSortLast: Int = 0,
 
-    @Json(name =  "rise_sort")
+    @SerialName("rise_sort")
     val mRiseSort: Int = 0,
 
-    @Json(name =  "rise_num")
+    @SerialName("rise_num")
     val mRiseNum: Int = 0,
 
-    @Json(name =  "date_type")
+    @SerialName("date_type")
     val mDateType: Int = 0,
 
-    @Json(name =  "popular")
+    @SerialName("popular")
     val mPopular: Int = 0,
 
-    @Json(name =  "comic")
+    @SerialName("comic")
     val mComic: ComicResultXX? = null,
 )

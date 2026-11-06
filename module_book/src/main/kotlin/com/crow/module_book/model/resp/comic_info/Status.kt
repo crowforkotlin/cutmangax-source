@@ -1,14 +1,17 @@
 package com.crow.module_book.model.resp.comic_info
 
-import com.squareup.moshi.Json
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 
+
+@Serializable
 data class Status(
 
-    @Json(name =  "display")
+    @SerialName("display")
     val mDisplay: String = "",
 
-    @Json(name =  "value")
+    @SerialName("value")
     val mValue: Int? = 0
 ) {
     companion object {

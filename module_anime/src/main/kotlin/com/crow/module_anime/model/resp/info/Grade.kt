@@ -1,13 +1,16 @@
 package com.crow.module_anime.model.resp.info
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-import com.squareup.moshi.Json
 
+
+@Serializable
 data class Grade(
 
-    @Json(name = "display")
-    val mDisplay: String,
+    @SerialName("display")
+    val mDisplay: String = "",
 
-    @Json(name = "value")
-    val mValue: Int
+    @SerialName("value")
+    val mValue: Int = 0,
 )

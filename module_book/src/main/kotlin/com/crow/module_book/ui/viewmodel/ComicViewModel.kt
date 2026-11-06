@@ -11,7 +11,7 @@ import com.crow.base.tools.extensions.baseMMKV
 import com.crow.base.tools.extensions.toTypeEntity
 import kotlinx.coroutines.flow.flowOf
 import com.crow.mangax.model.resp.MangaXResultResp
-import com.crow.base.tools.extensions.baseMoshi
+import com.crow.base.tools.extensions.toJsonElement
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.R
@@ -154,8 +154,8 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
         // second time: `input()` would re-enter this function and loop.
         val offline = buildOfflineComicPage(intent)
         val source = if (offline != null) {
-            val tree = baseMoshi.adapter(Any::class.java).toJsonValue(offline)
-            flowOf(MangaXResultResp(mCode = 200, mMessage = LOCAL_SOURCE, mResults = tree ?: emptyMap<String, Any?>()))
+            val tree = offline.toJsonElement()
+            flowOf(MangaXResultResp(mCode = 200, mMessage = LOCAL_SOURCE, mResults = tree))
         } else {
             repository.getComicPage(intent.pathword, intent.uuid)
         }
