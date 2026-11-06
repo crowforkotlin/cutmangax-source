@@ -280,18 +280,23 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
     )
 
     /**
-     * 可用于 API 的番剧域名，顺序同 [getSiteList]，但去掉第 0 项。
+     * 可用于 API 的番剧域名，按"换域名是否真的换了 IP"排序。
      *
-     * 第 0 项是 `www.relamanhua.com`，它是漫画网页站而不是 API 后端；
-     * 请求 api/v3 下的接口会拿到 HTML，轮换时切过去只会多失败一轮。
+     * 实测 hotmangasd / hotmangasg / hotmangasf 三个域名**解析到同一个 IP**
+     * （171.244.199.146，腾讯云香港），在它们之间轮换等于没换；而 elfgjfghkk 系列
+     * 走 Cloudflare，是另一批 IP。所以轮换优先用 Cloudflare 那组，再退回腾讯云那组。
+     *
+     * 第 0 项 `www.relamanhua.com` 是漫画网页站而不是 API 后端，请求 api/v3 会拿到
+     * HTML，直接排除。
      */
-    private fun apiHosts(): List<String> =
-        getSiteList().drop(1).mapNotNull { encoded ->
-            runCatching { Base64.decode(encoded, Base64.DEFAULT).decodeToString() }
-                .getOrNull()
-                ?.trim()
-                ?.takeIf { it.isNotBlank() }
-        }
+    private fun apiHosts(): List<String> = listOf(
+        "mapi.elfgjfghkk.club",
+        "mapi.fgjfghkkcenter.club",
+        "mapi.fgjfghkk.club",
+        "mapi.hotmangasg.com",
+        "mapi.hotmangasd.com",
+        "mapi.hotmangasf.com",
+    )
 
     /** 当前正在使用的番剧域名在 [apiHosts] 里的下标。 */
     private var mHostCursor: Int = apiHosts().indexOfFirst {
