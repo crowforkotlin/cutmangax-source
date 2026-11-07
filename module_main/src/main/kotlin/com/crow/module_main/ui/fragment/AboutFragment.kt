@@ -111,8 +111,8 @@ class AboutFragment : BaseMviFragment<MainFragmentAboutBinding>() {
         builder.appendLine("4qaBIOWmguaciUJ1Z+ivt+eUtemCruiBlOezu++8jOaEn+iwouWQhOS9jeS7peadpeeahOmVv+acn+aUr+aMge+8gQ".base64DecodeToString())
         builder.appendLine()
 
-        // PasteMangaX是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
-        builder.appendLine("4qaBIFBhc3RlTWFuZ2FY5piv5LiJ5pa55ou36LSd5ryr55S744CB54Ot6L6j5ryr55S76ZiF6K+75Y+K55Wq5Ymn6aKE6KeI55qE5a6i5oi356uv77yM5pWw5o2u5Z2H5p2l6Ieq572R57uc77yB".base64DecodeToString())
+        // cutmangax是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
+        builder.appendLine("4qaBIGN1dG1hbmdheOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7nO+8gQ==".base64DecodeToString())
 
         mBinding.content.text = builder
         mBinding.version.text = getString(R.string.main_about_app_version, getCurrentVersionName().split("_")[0])

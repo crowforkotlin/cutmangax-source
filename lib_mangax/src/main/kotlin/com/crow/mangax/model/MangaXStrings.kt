@@ -80,7 +80,11 @@ object MangaXStrings {
 
         const val ComicInfo = "/api/v3/comic2/{pathword}"
         const val ComicChapter = "/api/v3/comic/{pathword}/group/{group}/chapters"
-        const val ComicPage = "/api/v3/comic/{pathword}/chapter2/{uuid}"
+        // 章节图片只走 chapter2download：服务端对在线阅读路径 chapter2 只下发 5 张试看图
+        // （响应里 show_app=true、words=[0..4]，与登录态无关），而 chapter2download 返回
+        // 全部 size 张且 words 与 contents 等长，可直接按 words 重排。实测同一 token 同一章：
+        // chapter2 -> contents=5/words=[0,1,2,3,4]；chapter2download -> contents=13/words 13 项。
+        const val ComicPage = "/api/v3/comic/{pathword}/chapter2download/{uuid}"
         const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query"
         const val ComicHistory = "/api/v3/member/browse/comics"
         const val ComicAddToBookshelf = "/api/v3/member/collect/comic"
