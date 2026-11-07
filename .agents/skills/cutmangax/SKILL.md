@@ -99,7 +99,7 @@ metadata:
 | 项 | 值 | 来源 |
 | --- | --- | --- |
 | applicationId / namespace | `com.crow.cutmangax` | `buildSrc/src/main/kotlin/AppConfigs.kt` |
-| versionName / versionCode | `2.1.1-fix-6` / `217` | 同上 |
+| versionName / versionCode | `1.0.0` / `1` | 同上。版本号从 1 起算，每次发版 +1 |
 | minSdk / targetSdk / compileSdk | 23 / 33 / 36 | 同上 |
 | NDK / buildTools | `30.0.16248370` / `36.0.0` | 同上 |
 | AGP / Kotlin / Gradle | 9.3.0 / 2.4.0（内置）/ 9.5.0 | `gradle/app.versions.toml`、`gradle/wrapper/gradle-wrapper.properties` |
