@@ -68,6 +68,7 @@ import com.crow.module_anime.databinding.AnimeTipsTokenLayoutBinding
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.ui.adapter.AnimeAdapterDiscoverPageAdapter
 import com.crow.module_anime.ui.adapter.AnimeAdapterSearchPageAdapter
+import com.crow.module_anime.tools.AnimeDiag
 import com.crow.module_anime.ui.adapter.AnimeSiteRvAdapter
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
 import com.google.android.material.chip.Chip
@@ -83,6 +84,17 @@ import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
 class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
+
+    private companion object {
+        /**
+         * 番剧初始化自动重试上限。
+         *
+         * 每轮重试会换一个番剧域名，列表里共 7 个后端，所以上限取 6：
+         * 加上首次尝试刚好把 7 个域名都走一遍。没有上限时一次网络抖动会让弹窗
+         * 无限转圈，用户只能等或强杀进程。
+         */
+        const val MAX_TOKEN_RETRY = 6
+    }
 
     /**
      * Anime ViewModel
@@ -129,6 +141,13 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
      * 2023-10-15 02:48:32 周日 上午
      */
     private var mIsCancelTokenDialog: Boolean = false
+
+    /**
+     * 本轮番剧初始化已经自动重试的次数。
+     *
+     * 每轮都是一次注册或登录往返，没有上限时一次网络抖动会让弹窗无限转圈。
+     */
+    private var mRetryCount: Int = 0
 
     /**
      * BaseViewStub
@@ -336,7 +355,10 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
             }
         }
 
-        mVm.input(AnimeIntent.DiscoverPageIntent())
+        // 这里不再发 DiscoverPageIntent：onViewCreated 里的 toCollectAnimeState()
+        // 已经在同一帧更早执行，并且会判断是否需要请求。原先两处都发，首次进入
+        // 番剧 Tab 会拉两次第 0 页（两个 Pager 都 cachedIn，互不复用），
+        // 每次切走再切回也重拉一次。请求入口只保留 toCollectAnimeState() 一处。
         mVm.onOutput { intent ->
             when(intent) {
                 is AnimeIntent.DiscoverPageIntent -> {
@@ -376,9 +398,12 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                         }
                         .doOnSuccess {
                             if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
-                            intent.failureResp?.let { onRetryError() }
+                            // 注册成功才有 user，接着换登录；失败或响应解析不出来都走重试。
+                            // 原先只有 failureResp 非空才重试，解析失败会静默卡在弹窗上。
                             if (intent.user != null) {
                                 mVm.input(AnimeIntent.LoginIntent(intent.reg.mUsername, intent.reg.mPassword))
+                            } else {
+                                onRetryError()
                             }
                         }
                 }
@@ -391,11 +416,17 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                         .doOnSuccess {
                             if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
                             if (MangaXPreferencesConfig.mHotToken.isNotEmpty()) {
+                                AnimeDiag.log("init OK token len=${MangaXPreferencesConfig.mHotToken.length}")
+                                mVm.finishHotInit()
                                 mTipDialog?.let{  dialog ->
                                     dialog.cancel()
                                     toast(getString(R.string.anime_token_ok))
                                 }
                                 mTipDialog = null
+                            } else {
+                                // 登录拿到了 HTTP 200 但内容是业务错误（或 token 为空）：
+                                // 原先这里什么都不做，弹窗会永远停在那，看起来就是"初始化卡住"。
+                                onRetryError()
                             }
                         }
                 }
@@ -529,15 +560,42 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
      * 2023-10-15 02:55:35 周日 上午
      */
     private fun onRetryError() {
-        if (mTipDialog?.isShowing == true) {
-            launchDelay(BaseEvent.BASE_FLAG_TIME_1000) {
-                if (mTipDialog?.isShowing == true) {
-                    mVm.input(AnimeIntent.RegIntent(mVm.genReg()))
-                    toast(getString(R.string.anime_token_retrying))
-                } else {
-                    toast(getString(R.string.anime_token_retry_tips))
-                }
+        // 弹窗已经不在了（用户关掉或 view 重建）：结束本轮，别让进行中标记一直挂着。
+        if (mTipDialog?.isShowing != true) {
+            mVm.finishHotInit()
+            return
+        }
+
+        if (mRetryCount >= MAX_TOKEN_RETRY) {
+            AnimeDiag.log("init FAILED after $mRetryCount retries, host=${mVm.currentHotHost}")
+            mVm.finishHotInit()
+            toast(getString(R.string.anime_token_retry_tips))
+            return
+        }
+
+        launchDelay(BaseEvent.BASE_FLAG_TIME_1000) {
+            if (mTipDialog?.isShowing != true) {
+                mVm.finishHotInit()
+                return@launchDelay
             }
+            mRetryCount++
+
+            // 只有还没注册成功时才换域名。账号是注册在那个后端上的，
+            // 登录换域名必然「账户不存在」；这一步只能对"注册都没成功"有意义。
+            val username = mVm.mRegisteredUsername
+            val password = mVm.mRegisteredPassword
+            if (username == null || password == null) {
+                mVm.rotateHotHost()
+            }
+
+            // 注册成功过就复用凭据直接登录。原先无条件调 genReg()，
+            // 生成的是全新用户名，等于重新注册一个账号，每次失败白多一次往返。
+            if (username != null && password != null) {
+                mVm.input(AnimeIntent.LoginIntent(username, password))
+            } else {
+                mVm.input(AnimeIntent.RegIntent(mVm.genReg()))
+            }
+            toast(getString(R.string.anime_token_retrying))
         }
     }
 
@@ -666,11 +724,27 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                 }
                 binding.close.setClickListener {
                     mIsCancelTokenDialog = true
+                    // 用户主动关掉：结束本轮初始化，否则标记一直挂着，
+                    // 下次点卡片不会再发起初始化。
+                    mVm.finishHotInit()
                     mTipDialog?.cancel()
                 }
             }
-            else { mTipDialog?.show() }
-            if (!mIsCancelTokenDialog) { mVm.input(AnimeIntent.RegIntent(mVm.genReg())) }
+            else {
+                // 用户又点进来了：允许重新尝试一轮，否则关过一次就再也不弹初始化。
+                mIsCancelTokenDialog = false
+                mTipDialog?.show()
+            }
+            // 同一轮初始化只发起一次：原先每点一次番剧卡片就再注册一遍，
+            // 每次都是注册+登录两次往返，连着点几下会让等待时间成倍叠加。
+            if (!mIsCancelTokenDialog && !mVm.mHotInitInFlight) {
+                mVm.mHotInitInFlight = true
+                mRetryCount = 0
+                AnimeDiag.log("init start host=${mVm.currentHotHost} tokenEmpty=$tokenEmpty")
+                mVm.input(AnimeIntent.RegIntent(mVm.genReg()))
+            } else {
+                AnimeDiag.log("init skip inFlight=${mVm.mHotInitInFlight} cancel=$mIsCancelTokenDialog")
+            }
         }
         return tokenEmpty
     }

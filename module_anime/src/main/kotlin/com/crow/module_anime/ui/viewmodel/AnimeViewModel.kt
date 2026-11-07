@@ -12,6 +12,7 @@ import com.crow.base.tools.extensions.error
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXStrings
 import com.crow.module_anime.model.entity.AccountEntity
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.req.RegReq
@@ -87,6 +88,22 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
     var mAccount: AccountEntity? = null
         private set
 
+    /**
+     * 本轮初始化已经注册成功的凭据。
+     *
+     * 注册成功但登录失败时，重试必须复用这套凭据走登录；再调 [genReg] 会生成
+     * 一个全新用户名，等于重新注册一个账号，白白多一次往返。番剧初始化慢主要
+     * 就是这个原因：一次失败之后每一轮都在注册新号。
+     */
+    var mRegisteredUsername: String? = null
+        private set
+
+    var mRegisteredPassword: String? = null
+        private set
+
+    /** 番剧初始化是否正在进行，避免重复点击叠加多次注册。 */
+    var mHotInitInFlight: Boolean = false
+
     init {
         viewModelScope.launch {
             toTypeEntity<AccountEntity>(DataStoreAgent.DATA_USER_RELA.asyncDecode())?.also { user ->
@@ -144,7 +161,11 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         flowResult(intent, repository.login(intent.username, intent.password)) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
                 mIsLogin = true
-                intent.copy(user = toTypeEntity<UserLoginResp>(value.mResults)?.also { user -> MangaXPreferencesConfig.saveHotToken(user.mToken ?: return@also) })
+                val user = toTypeEntity<UserLoginResp>(value.mResults)
+                // 拿到 token 就说明初始化完成，凭据不再需要；没拿到则保留，
+                // 让下一次重试仍然用同一套凭据登录，而不是重新注册。
+                if (!user?.mToken.isNullOrEmpty()) clearCredential()
+                intent.copy(user = user?.also { resp -> resp.mToken?.let { MangaXPreferencesConfig.saveHotToken(it) } })
             }
             else {
                 intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
@@ -154,9 +175,25 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
 
     private fun onRegIntent(intent: AnimeIntent.RegIntent) {
         flowResult(intent, repository.reg(intent.reg)) { value ->
-            if (value.mCode == HttpURLConnection.HTTP_OK) intent.copy(user = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            if (value.mCode == HttpURLConnection.HTTP_OK) {
+                // 记住这套凭据：接下来的登录以及任何重试都用它，不再生成新用户名。
+                mRegisteredUsername = intent.reg.mUsername
+                mRegisteredPassword = intent.reg.mPassword
+                intent.copy(user = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            }
             else intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
         }
+    }
+
+    /** 注册与登录都结束（成功或放弃）时清掉进行中标记。 */
+    fun finishHotInit() {
+        mHotInitInFlight = false
+    }
+
+    /** 登录成功后凭据已完成使命，下次初始化重新走注册。 */
+    private fun clearCredential() {
+        mRegisteredUsername = null
+        mRegisteredPassword = null
     }
 
     private fun onChapterListIntent(intent: AnimeIntent.ChapterListIntent) {
@@ -241,6 +278,50 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         "bWFwaS5mZ2pmZ2hra2NlbnRlci5jbHVi",
         "bWFwaS5mZ2pmZ2hray5jbHVi"
     )
+
+    /**
+     * 可用于 API 的番剧域名，按"换域名是否真的换了 IP"排序。
+     *
+     * 实测 hotmangasd / hotmangasg / hotmangasf 三个域名**解析到同一个 IP**
+     * （171.244.199.146，腾讯云香港），在它们之间轮换等于没换；而 elfgjfghkk 系列
+     * 走 Cloudflare，是另一批 IP。所以轮换优先用 Cloudflare 那组，再退回腾讯云那组。
+     *
+     * 第 0 项 `www.relamanhua.com` 是漫画网页站而不是 API 后端，请求 api/v3 会拿到
+     * HTML，直接排除。
+     */
+    private fun apiHosts(): List<String> = listOf(
+        "mapi.elfgjfghkk.club",
+        "mapi.fgjfghkkcenter.club",
+        "mapi.fgjfghkk.club",
+        "mapi.hotmangasg.com",
+        "mapi.hotmangasd.com",
+        "mapi.hotmangasf.com",
+    )
+
+    /** 当前正在使用的番剧域名在 [apiHosts] 里的下标。 */
+    private var mHostCursor: Int = apiHosts().indexOfFirst {
+        it.equals(MangaXStrings.URL.HotManga.removePrefix("https://"), ignoreCase = true)
+    }.coerceAtLeast(0)
+
+    /** 当前使用的番剧域名，供日志与诊断用。 */
+    val currentHotHost: String get() = MangaXStrings.URL.HotManga.removePrefix("https://")
+
+    /**
+     * 把番剧后端切到列表里的下一个域名。
+     *
+     * 这几个域名指向不同机房（腾讯云 / Cloudflare），单个后端在某条网络下不可达时
+     * 换一个往往就通了。重试时轮换，比死守同一个地址重试有效得多。
+     *
+     * @return 是否真的切换了
+     */
+    fun rotateHotHost(): Boolean {
+        val hosts = apiHosts()
+        if (hosts.size <= 1) return false
+        mHostCursor = (mHostCursor + 1) % hosts.size
+        val host = hosts[mHostCursor]
+        MangaXStrings.URL.setHotMangaUrl(host)
+        return true
+    }
 
     fun setOrder(order: String) {
         mOrder = order

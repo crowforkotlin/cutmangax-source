@@ -24,6 +24,7 @@ private const val APP_RESOLUTION = "A-RESOLUTION"
 private const val APP_API_PROXY = "A-AP"
 private const val APP_API_PROXY_KEY = "A-AP-KEY"
 private const val APP_NOTICE_VERSION = "A-NV"
+private const val APP_SKIP_UPDATE_VERSION = "A-SKIP-UV"
 private const val APP_HOT_ACCURATE_DISPLAY = "A-HAD"
 private const val APP_HOT_SITE = "A-HOT-SITE"
 private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
@@ -129,6 +130,15 @@ object MangaXPreferencesConfig {
     val mNoticeVersion: Long get() = baseMMKV.getLong(APP_NOTICE_VERSION, 0)
     fun saveNoticeVersion(value: Long) { baseMMKV.putLong(APP_NOTICE_VERSION, value) }
 
+    /**
+     * 用户点过"暂不更新"的版本号，0 表示没有跳过任何版本。
+     *
+     * 只记录版本号而不是"永久不再提示"：远端下发更大的 versionCode 时比较自然失效，
+     * 新版本该弹还是要弹，否则用户一旦点过暂不更新就再也收不到任何升级提示。
+     */
+    val mSkipUpdateVersion: Int get() = baseMMKV.getInt(APP_SKIP_UPDATE_VERSION, 0)
+    fun saveSkipUpdateVersion(value: Int) { baseMMKV.putInt(APP_SKIP_UPDATE_VERSION, value) }
+
     /** APP 模式 -> 热辣、拷贝 */
     val mAppMode: Int get() = baseMMKV.getInt(APP_MODE, MODE_COPY)
     fun saveAppMode(value: Int) { baseMMKV.putInt(APP_MODE, value) }
@@ -193,7 +203,11 @@ object MangaXPreferencesConfig {
     private val _mHotHeader by lazy {
         mutableMapOf(
             "user-agent" to "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
-            "platform" to "3",
+            // platform=3 会被番剧后端整体拒绝：/api/v3/cartoons 与 /api/v3/system/network2
+            // 一律返回裸 {"error"}，表现是番剧页永远显示加载失败。实测同一请求换成
+            // platform=1 或 2 均返回 code=200，与逆向包 02 文档「platform 是接口白名单，
+            // 3 只对部分接口放行」一致。这里取 1（全部接口放行）。
+            "platform" to "1",
             "authorization" to "Token $mHotToken",
             "webp" to "0",
             "version" to "2024.04.28",
