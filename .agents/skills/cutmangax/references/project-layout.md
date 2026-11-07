@@ -52,7 +52,7 @@ module_x/src/main/kotlin/com/crow/module_x/
 | 接口主机与路径 | `lib_mangax/.../model/MangaXStrings.kt` |
 | 请求头 | `lib_mangax/.../model/MangaXPreferencesConfig.kt`（`_mCopyHeader`、`_mHotHeader`） |
 | 签名与 UA | `lib_mangax/.../tools/digest/CopyMangaSigner.kt` |
-| 简繁转换词典清单 | `lib_mangax/src/main/assets/opencc_data/`（16 个 `.ocd2`、14 个 `.json`，另有 0 字节的 `zFinished2` 标记文件） |
+| 简繁转换词典清单 | `lib_mangax/src/main/assets/opencc_data/`（22 个 `.ocd2`、14 个 `.json`，另有 0 字节的 `zFinished2` 标记文件） |
 
 ## 已删除内容
 
@@ -70,7 +70,7 @@ module_x/src/main/kotlin/com/crow/module_x/
 | `splits` | 只在 `:app` 声明 | 库模块不参与 ABI 拆分；`lib_mangax` 原有的 `splits` 块已删除 |
 | `buildFeatures.buildConfig` | 在 `:app`、`:lib_base`、`:lib_mangax` 显式开启 | AGP 9 默认关闭，但三处都有 `buildConfigField` |
 | `testApi` / `androidTestApi` | 改为 `testImplementation` / `androidTestImplementation` | AGP 9 删除这两个配置 |
-| OpenCC | git submodule，固定 `ver.1.1.9` | `CMakeLists.txt` 的源文件清单与 `deps/darts-clone-0.32`、`deps/marisa-0.2.6` 只匹配到 1.2.0 为止；版本对照见 `native-build.md` |
+| OpenCC | git submodule，固定 `ver.1.4.2` | 版本对照与换版本步骤见 `native-build.md` |
 | `sourceSets` | 不再手写 | AGP 默认已包含 `src/main/java` 与 `src/main/kotlin`；AGP 9.3 的 `sourceSets.named()` 在库模块会因 `AndroidLibrarySourceSet` 类型转换失败而抛 `ClassCastException` |
 | `multiDexEnabled` / `androidx.multidex` | 已删除 | minSdk 23 上 multidex 由系统原生支持；AGP 9 会警告该依赖多余，`MultiDex.install()` 也已一并移除 |
 | 发布签名 | 四项 `key.*` 齐全才启用 | 密钥属本地私有配置；缺失时 `assembleDebug` 仍可构建，仅 release 打包失败并说明缺哪项 |

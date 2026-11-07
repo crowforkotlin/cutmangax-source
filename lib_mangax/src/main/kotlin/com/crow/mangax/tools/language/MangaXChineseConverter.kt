@@ -10,10 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -61,10 +57,11 @@ object MangaXChineseConverter {
      * @author crowforkotlin
      */
     fun clearDictDataFolder(context: Context) {
+        // native 侧按路径缓存了 converter，删掉词典后必须一并丢弃，否则旧 converter 还持有已删除的词典。
+        nativeClearConverterCache()
         File(context.filesDir.toString(), "opencc_data").deleteRecursively()
     }
 
-    private val mMutex = Mutex()
     /**
      * 转换文本
      *
@@ -79,9 +76,10 @@ object MangaXChineseConverter {
         }.await()
     }
 
-    private external fun convert(text: String, configFile: String, absoluteDataFolderPath: String): String
-
+    // native 侧按配置文件路径缓存 converter，因此这里每次只传路径，重复加载不会发生。
     private external fun nativeConvert(text: String, filePath: String): String
+
+    private external fun nativeClearConverterCache()
 
     fun cancel() { mConvertScope.cancel() }
 }

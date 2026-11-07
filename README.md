@@ -14,9 +14,9 @@
 [![Join Telegram](https://img.shields.io/badge/-telegram-red?color=white&logo=telegram&logoColor=blue)](https://t.me/+kFkVVuDOFsFiMzQ1)
 
 - ### **编译**
-  - **`OpenCC 是 git submodule，固定 tag ver.1.1.9；克隆后执行 git submodule update --init --recursive`**
-  - **`不要切到 master 或 ver.1.4.x：src 清单与 deps 目录名（darts-clone-0.32 / marisa-0.2.6）都对不上 lib_mangax/CMakeLists.txt`**
-  - **`opencc_config.h 已由 lib_mangax/src/main/jni/chinese_convert/opencc_config.h 提供，无需修改 OpenCC 源码`**
+  - **`OpenCC 是 git submodule，固定 tag ver.1.4.2；克隆后执行 git submodule update --init --recursive`**
+  - **`换版本必须同时改三处：.gitmodules、lib_mangax/CMakeLists.txt 的源清单与 deps 路径、lib_mangax/src/main/assets/opencc_data（config 结构是单向的，1.4.x 的 config 不能被 1.1.x 解析）`**
+  - **`OpenCC 1.4.x 需要 C++17；deps 为 marisa-0.3.1 与 darts-clone-0.32h（darts.h 在 include/ 下）`**
   - **`需要 JDK 17+、Android SDK Platform 36、build-tools 36.0.0、NDK 30.0.16248370；版本常量见 buildSrc/src/main/kotlin/AppConfigs.kt`**
   - **`local.properties 至少需要 sdk.dir；要打 release 或复用发布签名，再加 key.path、key.store.password、key.password、key.alias 四项`**
 

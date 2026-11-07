@@ -4,8 +4,8 @@ cmake_minimum_required(VERSION 3.22.1)
 # 设置项目名
 project(ChineseConverter)
 
-# 设置 C++ 标准版本
-set(CMAKE_CXX_STANDARD 11)
+# 设置 C++ 标准版本；OpenCC 1.4.x 的 ResourceProvider.hpp 使用 std::string_view，C++11 无法编译
+set(CMAKE_CXX_STANDARD 17)
 
 # 设置 Android 平台版本
 set(CMAKE_SYSTEM_VERSION 23)
@@ -22,48 +22,55 @@ add_compile_options(-fexceptions)
 add_link_options(-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384)
 
 # 添加源文件 编译成名为OpenCC的静态库（编译时链接到程序中）
+# 源文件清单与 OpenCC ver.1.4.2 的 src/CMakeLists.txt 一致（不含 py_opencc.cpp 与测试）
 add_library(OpenCC STATIC
         src/main/jni/chinese_convert/OpenCC/src/BinaryDict.cpp
         src/main/jni/chinese_convert/OpenCC/src/Config.cpp
         src/main/jni/chinese_convert/OpenCC/src/Conversion.cpp
+        src/main/jni/chinese_convert/OpenCC/src/ConversionAmbiguities.cpp
+        src/main/jni/chinese_convert/OpenCC/src/ConversionCandidates.cpp
         src/main/jni/chinese_convert/OpenCC/src/ConversionChain.cpp
         src/main/jni/chinese_convert/OpenCC/src/Converter.cpp
         src/main/jni/chinese_convert/OpenCC/src/DartsDict.cpp
         src/main/jni/chinese_convert/OpenCC/src/Dict.cpp
+        src/main/jni/chinese_convert/OpenCC/src/DictConverter.cpp
         src/main/jni/chinese_convert/OpenCC/src/DictEntry.cpp
         src/main/jni/chinese_convert/OpenCC/src/DictGroup.cpp
         src/main/jni/chinese_convert/OpenCC/src/Lexicon.cpp
         src/main/jni/chinese_convert/OpenCC/src/MarisaDict.cpp
         src/main/jni/chinese_convert/OpenCC/src/MaxMatchSegmentation.cpp
         src/main/jni/chinese_convert/OpenCC/src/PhraseExtract.cpp
+        src/main/jni/chinese_convert/OpenCC/src/PipelineConverter.cpp
+        src/main/jni/chinese_convert/OpenCC/src/PluginSegmentation.cpp
+        src/main/jni/chinese_convert/OpenCC/src/PrefixMatch.cpp
+        src/main/jni/chinese_convert/OpenCC/src/ResourceProvider.cpp
+        src/main/jni/chinese_convert/OpenCC/src/SerializableDict.cpp
         src/main/jni/chinese_convert/OpenCC/src/SerializedValues.cpp
         src/main/jni/chinese_convert/OpenCC/src/Segmentation.cpp
         src/main/jni/chinese_convert/OpenCC/src/SimpleConverter.cpp
+        src/main/jni/chinese_convert/OpenCC/src/SingleStageConverter.cpp
         src/main/jni/chinese_convert/OpenCC/src/TextDict.cpp
         src/main/jni/chinese_convert/OpenCC/src/UTF8StringSlice.cpp
         src/main/jni/chinese_convert/OpenCC/src/UTF8Util.cpp
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/trie.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/agent.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/io/reader.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/io/writer.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/io/mapper.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/trie/louds-trie.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/trie/tail.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/vector/bit-vector.cc
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/marisa/keyset.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/trie.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/agent.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/io/reader.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/io/writer.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/io/mapper.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/trie/louds-trie.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/trie/tail.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/vector/bit-vector.cc
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/marisa/keyset.cc
 )
 
-# 添加编译标志
-target_compile_definitions(OpenCC PRIVATE OPENCC_ENABLE_DARTS)
-
-# 设置包含目录
+# 设置包含目录；1.4.x 的 darts.h 位于 darts-clone-0.32h/include/ 下
 target_include_directories(
         OpenCC PUBLIC
         src/main/jni/chinese_convert/
         src/main/jni/chinese_convert/OpenCC/src/
-        src/main/jni/chinese_convert/OpenCC/deps/darts-clone-0.32/
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/include/
-        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.2.6/lib/
+        src/main/jni/chinese_convert/OpenCC/deps/darts-clone-0.32h/include/
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/include/
+        src/main/jni/chinese_convert/OpenCC/deps/marisa-0.3.1/lib/
         src/main/jni/chinese_convert/OpenCC/deps/rapidjson-1.1.0/
         src/main/jni/chinese_convert/OpenCC/deps/rapidjson-1.1.0/rapidjson
 )

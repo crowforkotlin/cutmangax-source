@@ -8,81 +8,127 @@
 
 | 目标 | 类型 | 源 |
 | --- | --- | --- |
-| `OpenCC` | 静态库 | `src/main/jni/chinese_convert/OpenCC/{src,deps}` 下的固定文件清单 |
-| `ChineseConverter` | 共享库 | `src/main/jni/chinese_convert/ChineseConverter.cpp`，链接 `OpenCC`、`log`、`android`、`Digest` |
-| `Digest` | 共享库 | `src/main/jni/digest/{Base64Util.cpp,DigestLib.cpp,DigestSignature.c}` |
+| `OpenCC` | 静态库 | `src/main/jni/chinese_convert/OpenCC/{src,deps}` 下的固定文件清单（37 个 `.cpp`/`.cc`） |
+| `ChineseConverter` | 共享库 | `src/main/jni/chinese_convert/ChineseConverter.cpp`，链接 `OpenCC`、`log`、`android` |
+| `Signature` | 共享库 | `src/main/jni/signature/{ConfigSignature.cpp,config_signature_core.c,config_cipher.c,monocypher/*}` |
 
-产物：`libChineseConverter.so`、`libDigest.so`。JNI 符号是
+产物：`libChineseConverter.so`、`libSignature.so`。JNI 符号是
 `Java_com_crow_mangax_tools_language_MangaXChineseConverter_nativeConvert`，
 类名或包名变更会直接导致 `UnsatisfiedLinkError`。
 
 词典在 `lib_mangax/src/main/assets/opencc_data/`，首次启动由
 `Context.copyFolder("opencc_data")` 复制到 `filesDir/opencc_data`，
 `MangaXChineseConverter.convert()` 传入 `<filesDir>/opencc_data/<type>.json`。
-配置名见 `tools/language/MangaXConversionType.kt`（14 个）；资源目录里另有 16 个 `.ocd2` 和一个 0 字节的 `zFinished2`。
+配置名见 `tools/language/MangaXConversionType.kt`（14 个）；资源目录为 22 个 `.ocd2`、14 个 `.json`
+和一个 0 字节的 `zFinished2` 标记，合计约 1.3 MB。
+
+## JNI 侧持有 converter 缓存
+
+`ChineseConverter.cpp` 用 `std::mutex` + `unordered_map<path, unique_ptr<SimpleConverter>>`
+按配置路径缓存 converter，首次调用加载、之后复用。
+
+**不要改回“每次调用新建”。** OpenCC 1.4.x 加载 s2t 配置与词典约 45 ms，单次转换只有微秒级；
+每调用新建等于把加载成本乘以调用次数。1.4.x 内部的词典缓存以 `weak_ptr` 索引，
+converter 存活期间条目不会被回收，因此缓存 converter 同时复用了跨配置共享的词典。
+
+实测（宿主 x64，200 次调用，`s2t`）：
+
+| 用法 | 1.1.9 | 1.4.2 |
+| --- | --- | --- |
+| 每次新建 converter（旧 JNI 写法），`s2t` | 27 ms/次 | 47 ms/次 |
+| converter 常驻（当前写法），单行转换 | 3.3 µs/次 | 1.4 µs/次 |
+
+内存上限是全部词库的并集：`assets/opencc_data` 本身只有 1.3 MB，实际驻留按配置递增。
 
 ## 词典格式：`.ocd2` 走 marisa，不走 Darts
 
-14 个 `.ocd2` 的文件头都是 `OPENCC_MARISA_0.2.5`，对应 `MarisaDict`：
+22 个 `.ocd2` 的文件头都是 `OPENCC_MARISA_0.2.5`，对应 `MarisaDict`：
 
-- `Config.cpp` 的 `type == "ocd2"` 分支无条件编译，`MarisaDict::NewFromFile` → `marisa::fread` 从 `FILE*` 顺序读入，不 `mmap`。
-- `type == "ocd"`（Darts）分支在 `#ifdef ENABLE_DARTS` 内。本仓库只定义了
-  `OPENCC_ENABLE_DARTS`（供 `Common.hpp` 的前向声明使用），因此 `.ocd` 分支被编译掉。
-  当前资源里没有 `.ocd`，不影响功能；若将来要加载 `.ocd`，需要同时定义 `ENABLE_DARTS`。
-- `marisa` 版本必须是 0.2.x：`OPENCC_MARISA_0.2.5` 是本仓库词典的实际格式。
+- `Config.cpp` 的 `type == "ocd2"` 分支无条件编译，`MarisaDict::NewFromFile` 顺序读入 `marisa::fread`，不 `mmap`。
+- `type == "ocd"`（Darts）分支在 `#ifdef ENABLE_DARTS` 内。当前资源里没有 `.ocd`，因此该宏未定义，
+  `.ocd` 分支被编译掉。**1.4.2 已不再引用 `OPENCC_ENABLE_DARTS`**，`Common.hpp` 里没有它，
+  `lib_mangax/CMakeLists.txt` 也不该再定义它。若将来要加载 `.ocd`，需要同时定义 `ENABLE_DARTS`。
+- marisa 版本必须是 0.3.x：1.4.2 的 `deps/marisa-0.3.1` 读写 0.2.6 写出的 `.ocd2` 正常
+  （两个方向都实测过，文件头仍是 `OPENCC_MARISA_0.2.5`）。
 
 ## OpenCC 源码准备
 
-OpenCC 是 **git submodule**，声明在 `.gitmodules`，gitlink 固定在 tag **ver.1.1.9**
-（commit `556ed22496d650bd0b13b6c163be9814637970ae`）：
+OpenCC 是 **git submodule**，声明在 `.gitmodules`，gitlink 固定在 tag **ver.1.4.2**
+（commit `025f371dc76b598d77384fbdab90c937471844d8`）：
 
 ```bash
 git submodule update --init --recursive
 ```
 
-历史上 `.gitmodules` 里的 `branch = master` 与实际 gitlink 不一致，本地已改为 `ver.1.1.9`。
-**不要切到 master 或 ver.1.4.x**，两个层面都会断：
+### 版本对照
 
-| 版本 | `CMakeLists.txt` 源文件清单 | `deps/` |
-| --- | --- | --- |
-| ver.1.1.9（当前） | 完全一致 | `darts-clone-0.32`、`marisa-0.2.6` |
-| ver.1.2.0 | 完全一致（但要求 C++17） | 同左 |
-| ver.1.3.0 / 1.3.2 | 多 1 / 6 个 `.cpp` | `marisa-0.3.1` |
-| ver.1.4.0 / 1.4.2 | 多 8 个 `.cpp` | `marisa-0.3.1`、`darts-clone-0.32h`（`darts.h` 移到 `include/`） |
+| 版本 | 非测试 `.cpp` | C++ 标准 | `deps/` 目录 | `opencc_config.h` |
+| --- | --- | --- | --- | --- |
+| ver.1.1.9 | 21 | 14（11 也可） | `darts-clone-0.32`、`marisa-0.2.6` | 需要本仓库 shim |
+| ver.1.2.0 | 21（与 1.1.9 完全相同） | 官方 17，**源码 11 可编** | 同 1.1.9 | 需要 shim |
+| ver.1.3.0 | 22 | 17 | `marisa-0.3.1` | 需要 shim |
+| ver.1.3.2 | 27 | 17 | 同 1.3.0 | 需要 shim |
+| **ver.1.4.2（当前）** | **28** | **17（`std::string_view`）** | **`darts-clone-0.32h`、`marisa-0.3.1`** | **不需要**，改为签入的 `src/opencc_config_schema.inc` |
 
-若将来要升到 1.4.x，需要同时做四件事：重写 `CMakeLists.txt` 的源文件清单、把
-`CMAKE_CXX_STANDARD` 抬到 17、把 `deps` 路径改成 `marisa-0.3.1` 与
-`darts-clone-0.32h/include`、并删掉 `opencc_config.h` shim（1.4.x 不再 include 它，
-改为 `#include "opencc_config_schema.inc"`，是上游签入文件）。1.4.x 另需 `dlopen`
-（Android 由 libc 提供，实测不加 `-ldl` 可链接）。
+换版本需要同时改三处，缺一处就编不过或运行期解析失败：
 
-**但 1.4.x 对这 14 种转换的输出零收益**：用 1.1.9 与 1.4.2 分别加载仓库现有 14 个 config
-与 16 个 `.ocd2`，14 组结果逐字节一致；1.4.2 的 `OCD2_HEADER` 仍是 `OPENCC_MARISA_0.2.5`。
-1.4.2 自带的 config 全部新增 `normalization` 段与 `match_policy`，并引用 8 个本仓库没有的
-词典（`CJK_Compatibility_Ideographs`、`TSCharactersExt`、`HKPhrases` 等），换版本等于换词典包。
+1. `.gitmodules` 的 `branch` 与 gitlink。
+2. `lib_mangax/CMakeLists.txt` 的源清单、`CMAKE_CXX_STANDARD`、`deps` 路径。
+3. `lib_mangax/src/main/assets/opencc_data/` 的 `.ocd2` 与 `.json`。
 
-### 唯一必须的适配：补 `opencc_config.h`
+### config 结构是单向的
 
-`OpenCC/src/Common.hpp` 无条件 `#include "opencc_config.h"`，该头只在 OpenCC 作为
-顶层 CMake 工程时由 `configure_file` 生成；本仓库把它的源文件拉进自己的工程，不会生成。
+1.4.x 的 config 去掉了 `segmentation` 段、新增 `normalization` 与 `match_policy`。
+用 1.1.9 解析 1.4.2 的 `s2t.json` 会直接抛 `Invalid format: Required property not found: segmentation`。
+反过来 1.4.2 解析 1.1.9 的 config 能跑（`segmentation` 与 `normalization` 都是可选的，
+`match_policy` 缺省为 `short_circuit`），但会向 stderr 打 schema 警告：
 
-做法：在 `src/main/jni/chinese_convert/opencc_config.h` 放两行，并把
-`src/main/jni/chinese_convert/` 加入 `OpenCC` 的 include 目录。文件在 OpenCC 目录之外，
-更新上游源码时无需重新打补丁。
-
-```c
-#pragma once
-#define OPENCC_ENABLE_DARTS 1
+```
+warning: config does not conform to schema: document path "/conversion_chain/0/dict", ...
 ```
 
-**不需要**修改 OpenCC 或 rapidjson 的源码，也**不需要**重命名 `deps` 下的目录（用 ver.1.1.9 时）。
+Android 上 stderr 进 logcat。仓库现在用的 14 个 config 全部来自 1.4.2，实测 0 条警告。
 
-### 版本与语言标准
+### 1.4.x 的唯一编译前提
 
-- C++11 与 C++14 都能编译（NDK r28 / clang 19 实测；仓库当前设 C++11）。
-- 用宿主机 clang 23 单独编译 OpenCC 时，`SerializedValues` 需要 `-include cstdint`，
-  且 `rapidjson-1.1.0/document.h` 的 `GenericStringRef::operator=` 报 const 赋值错误；
-  这两种情况在 NDK r28 上都不出现。宿主构建只用于跑通转换逻辑，不代表 Android 构建失败。
+不需要改 OpenCC 源码。`Common.hpp` 不再 include `opencc_config.h`，也没有 `OPENCC_ENABLE_DARTS`
+引用；`opencc_config_schema.inc` 是上游签入文件。`PluginSegmentation.cpp` 用 `dlopen`，
+Android 由 libc 提供，不加 `-ldl` 也能链接（实测）。
+
+## 引擎版本与词典版本要分开看
+
+**引擎升级对输出零影响**：用仓库原有的 16 个 `.ocd2` 与 14 个 config，1.2.0 / 1.3.2 / 1.4.2
+的 14 组输出与 1.1.9 逐字节一致。所有可见变化来自词典：
+
+| 用例 | 1.1.9 词典 | 1.4.2 词典 |
+| --- | --- | --- |
+| `互联网络`（s2twp） | 網際網路**絡** | 網際網路 |
+| `快闪存储器`（s2twp） | 快**快**閃記憶體**儲器** | 快閃記憶體 |
+| `内存条`（s2twp） | 記憶體**條** | 記憶體模組 |
+| `什么`（tw2s） | 什**幺** | 什么 |
+| `复盘`（s2t） | 覆盤 | 復盤 |
+| `征南` / `咸淳` / `谷神`（s2t） | 徵南 / 鹹淳 / 穀神 | 征南 / 咸淳 / 谷神 |
+
+1329 行中文语料上换词典后的改动行数：`jp2t` 159、`t2jp` 115、`s2twp` 44、`tw2sp` 27、
+`tw2t` 25、`tw2s` 9、`hk2t` 8、`s2t`/`s2tw`/`s2hk` 各 2，其余 0。
+
+新增词典 8 个：`CJK_Compatibility_Ideographs`、`HKPhrases`、`HKPhrasesRev`、`HKVariantsPhrases`、
+`JPShinjitaiCharactersRev`、`STPhrases_GeneratedFromRegionalPhrases`、`TSCharactersExt`、
+`TWVariantsPhrases`；1.4.2 已不引用 `JPVariants`、`JPVariantsRev`（已从 assets 删除）。
+
+### 重新生成词典
+
+```bash
+cd lib_mangax/src/main/jni/chinese_convert/OpenCC
+cmake -S . -B /tmp/b142 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+      -DENABLE_GTEST=OFF -DENABLE_BENCHMARK=OFF
+cmake --build /tmp/b142 --target Dictionaries -j"$(nproc)"
+# 产物：/tmp/b142/data/*.ocd2（22 个），config 在 OpenCC/data/config/
+```
+
+**不要**手工把 `.txt` 转 `.ocd2`：`TSCharactersExt`、`TWVariantsRev`、`HKVariantsRev`、
+`JPShinjitaiCharactersRev`、`STPhrases_GeneratedFromRegionalPhrases` 五个是生成文件，
+依赖 `data/scripts/*.py` 与彼此的输出。
 
 ### 与页大小无关的部分
 
@@ -90,7 +136,8 @@ OpenCC 与 marisa 源码中没有 `PAGE_SIZE`、`getpagesize()` 或 4 KB 常量�
 
 - `DartsDict::NewFromFile` 用 `malloc` + `fread`，`Darts::DoubleArray::set_array` 只追加一个 int32。
 - `MarisaDict::NewFromFile` 用 `marisa::fread(FILE*)`，走 `grimoire::Reader` 顺序读，不 `mmap`。
-- `Mapper::open_` 的 `mmap(NULL, size_, PROT_READ, MAP_SHARED, fd_, 0)` 偏移为 0，恒页对齐；该路径只在 `Trie::mmap(filename)` 时用到，本仓库不调用。
+- `Mapper::open_` 的 `mmap(NULL, size_, PROT_READ, MAP_SHARED, fd_, 0)` 偏移为 0，恒页对齐；该路径只在
+  `Trie::mmap(filename)` 时用到，本仓库不调用。
 
 **结论：16 KB 不需要改 OpenCC 源码，问题只在链接参数和第三方预编译库。**
 
@@ -109,12 +156,12 @@ APK 侧还有 zip 对齐：`zipalign -c -P 16 4 app.apk` 输出 `Verification su
 
 ### 本仓库实测
 
-NDK r30（`30.0.16248370`）+ 仓库文件清单 + 上面的 shim 头，`:app:assembleOnlineDebug` 后从 APK 解出的实测结果：
+NDK r30（`30.0.16248370`）+ 仓库文件清单，`:app:assembleOnlineDebug` 后从 APK 解出的实测结果：
 
 | 库 | `LOAD` Align | RELRO | 结论 |
 | --- | --- | --- | --- |
 | `libChineseConverter.so` | `0x4000` | 占满 `LOAD` 尾部 | 合规 |
-| `libDigest.so` | `0x4000` | 末尾 `0x4000` 对齐 | 合规 |
+| `libSignature.so` | `0x4000` | 末尾 `0x4000` 对齐 | 合规 |
 | `libmmkv.so`（`com.tencent:mmkv:1.3.17`） | `0x4000` | RELRO 覆盖到可写 `LOAD` 尾部 | 合规 |
 | `libdatastore_shared_counter.so`（datastore 1.2.1） | `0x4000` | RELRO 结束 `0x96c0` 与可写 `LOAD` 结束一致 | 合规 |
 | `libandroidx.graphics.path.so`（随 `ui-graphics` 1.7.2 引入） | `0x4000` | RELRO 覆盖到可写 `LOAD` 尾部 | 合规 |
@@ -129,6 +176,12 @@ NDK r30（`30.0.16248370`）+ 仓库文件清单 + 上面的 shim 头，`:app:as
 `1.3.17` 与 `1.3.9` 的公开 API 完全一致（逐类 `javap` 对比无差异），
 升级只改 `gradle/libs.versions.toml`。`1.3.17` 新增对 `libz.so` 的依赖（系统提供），
 AAR 自带 `proguard.txt` 的 native 方法 keep 规则。
+
+### OpenCC 1.4.2 对产物体积的影响
+
+stripped 后 `libChineseConverter.so`：1.1.9 是 1 044 256 B，1.4.2 是 1 548 680 B，**+约 493 KB**。
+apk 压缩后约 +170 KB。多出来的是 `PrefixMatch`、`ConversionCandidates`、`ConversionAmbiguities`、
+`PipelineConverter`、`PluginSegmentation`、`ResourceProvider`、`SingleStageConverter` 与 marisa 0.3.1。
 
 ### 工具链
 
@@ -168,12 +221,23 @@ $ANDROID_HOME/build-tools/36.0.0/zipalign -v -c -P 16 4 app.apk
 退出码 0 表示全部合规；实测 `:app:assembleOnlineDebug` 与 `:app:assembleOnlineRelease` 的
 产物均为 `zip ALIGNED` 且所有 `.so` 报告 `ALIGNED`。
 
+### 宿主验证转换逻辑
+
+不启 Android 也能验：编 `libopencc.a`（上文的 cmake 命令去掉 `--target Dictionaries`），
+链接一个读 stdin 的小程序即可跑全部 14 个 config。需要 `-std=c++17`
+与 `-I OpenCC/src -I OpenCC/deps/{rapidjson-1.1.0,marisa-0.3.1/include}`。
+宿主 clang 23 编 1.4.2 无需任何补丁（1.1.9 需要 `-include cstdint`）。
+
+JNI 层也能在宿主验：用 `$JAVA_HOME/include` 编 `ChineseConverter.cpp` 成 `libChineseConverter.so`，
+配一个同名空壳类 `com.crow.mangax.tools.language.MangaXChineseConverter` 即可直接调用
+`nativeConvert`。
+
 ### 历史遗留文件
 
 `lib_mangax/src/main/jni/chinese_convert/Android.mk` 和 `Application.mk` 是旧 ndk-build 配置，
-Gradle 只走 `externalNativeBuild { cmake }`，这两个文件不参与构建。
-`Android.mk` 里仍写着 `-DOPENCC_ENABLE_DARTS`，若要恢复 ndk-build 需另加 `ENABLE_DARTS`
-与 16 KB 链接参数（`LOCAL_LDFLAGS`）。
+Gradle 只走 `externalNativeBuild { cmake }`，这两个文件不参与构建。它们的源清单与 include 路径
+已同步到 1.4.2（`marisa-0.3.1`、`darts-clone-0.32h/include`、`-std=c++17`），
+若要恢复 ndk-build 还需另加 `ENABLE_DARTS` 与 16 KB 链接参数（`LOCAL_LDFLAGS`）。
 
 ### 本机环境前提
 

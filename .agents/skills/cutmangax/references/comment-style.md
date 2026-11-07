@@ -61,8 +61,9 @@ fun authHeaders(timestampSeconds: Long = System.currentTimeMillis() / 1000L): Ma
 `lib_mangax/src/main/jni/` 下的自有源码沿用 C++ 注释，同样中文、同样写原因：
 
 ```cpp
-// OpenCC 的 opencc_config.h 只在它作为顶层 CMake 工程时生成，
-// 这里由 chinese_convert/opencc_config.h 提供，避免改动上游源码。
+// 按配置文件路径缓存 SimpleConverter。
+// OpenCC 1.4.x 加载一次 s2t 配置与词典约 45 ms，而单次转换只有微秒级：
+// 每次 JNI 调用都新建 converter 会让加载成本落在每一次调用上。
 ```
 
 `OpenCC/` 目录是外部源码（`.gitignore` 排除），**不要翻译或改写其注释**。

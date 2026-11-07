@@ -1,44 +1,53 @@
 LOCAL_PATH := $(call my-dir)
 include $(CLEAR_VARS)
 $(info Value of MY_VARIABLE: $(LOCAL_PATH))
-LOCAL_CFLAGS    := -DOPENCC_ENABLE_DARTS
 
 LOCAL_MODULE    := OpenCC
-LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/darts-clone/
-LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/marisa-0.2.6/include/
-LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/marisa-0.2.6/lib/
+LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/darts-clone-0.32h/include/
+LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/marisa-0.3.1/include/
+LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/marisa-0.3.1/lib/
 LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/rapidjson-1.1.0/
 LOCAL_C_INCLUDES += $(LOCAL_PATH)/OpenCC/deps/rapidjson-1.1.0/rapidjson
 
+# 源文件清单与 OpenCC ver.1.4.2 的 src/CMakeLists.txt 一致（不含 py_opencc.cpp 与测试）
 LOCAL_SRC_FILES := \
 OpenCC/src/BinaryDict.cpp \
 OpenCC/src/Config.cpp \
-OpenCC/src/Conversion.cpp\
+OpenCC/src/Conversion.cpp \
+OpenCC/src/ConversionAmbiguities.cpp \
+OpenCC/src/ConversionCandidates.cpp \
 OpenCC/src/ConversionChain.cpp \
 OpenCC/src/Converter.cpp \
 OpenCC/src/DartsDict.cpp \
 OpenCC/src/Dict.cpp \
+OpenCC/src/DictConverter.cpp \
 OpenCC/src/DictEntry.cpp \
 OpenCC/src/DictGroup.cpp \
 OpenCC/src/Lexicon.cpp \
 OpenCC/src/MarisaDict.cpp \
 OpenCC/src/MaxMatchSegmentation.cpp \
 OpenCC/src/PhraseExtract.cpp \
+OpenCC/src/PipelineConverter.cpp \
+OpenCC/src/PluginSegmentation.cpp \
+OpenCC/src/PrefixMatch.cpp \
+OpenCC/src/ResourceProvider.cpp \
+OpenCC/src/SerializableDict.cpp \
 OpenCC/src/SerializedValues.cpp \
 OpenCC/src/Segmentation.cpp \
 OpenCC/src/SimpleConverter.cpp \
+OpenCC/src/SingleStageConverter.cpp \
 OpenCC/src/TextDict.cpp \
 OpenCC/src/UTF8StringSlice.cpp \
 OpenCC/src/UTF8Util.cpp \
-OpenCC/deps/marisa-0.2.6/lib/marisa/trie.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/agent.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/io/reader.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/io/writer.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/io/mapper.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/trie/louds-trie.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/trie/tail.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/grimoire/vector/bit-vector.cc \
-OpenCC/deps/marisa-0.2.6/lib/marisa/keyset.cc
+OpenCC/deps/marisa-0.3.1/lib/marisa/trie.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/agent.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/io/reader.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/io/writer.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/io/mapper.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/trie/louds-trie.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/trie/tail.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/grimoire/vector/bit-vector.cc \
+OpenCC/deps/marisa-0.3.1/lib/marisa/keyset.cc
 
 include $(BUILD_STATIC_LIBRARY)
 
