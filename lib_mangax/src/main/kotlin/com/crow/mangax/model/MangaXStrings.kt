@@ -22,27 +22,26 @@ object MangaXStrings {
         // (Top-Level Domain，TLD). Reported by the dynamic-site endpoint at
         // startup; the two measured-good hosts are also the fallbacks.
         const val CopyManga01 = "api.copy202602.com"
-        const val CopyManga02 = "api.manga2026.xyz"
+        const val CopyManga02 = "api.mangacopy.com"
 
         /**
          * 实测 `/api/v3/h5/homeIndex2` 返回 JSON 的主机。
          *
-         * 2026-11-06 实测：
-         * - 返回 JSON：`api.copy202602.com`、`api.manga2026.xyz`、`api.copy-manga.com`、
-         *   `api.copy2000.online`、`api.mangacopy.com`
-         * - 返回 HTML：`www.copy20.com`、`www.mangacopy.com`（站点首页，不是 API 主机）
-         * - TLS 失败：`api.2025copy.com`（证书校验不过）
+         * 2026-11-07 实测（`code=200`、`results` 非空才算可用）：
+         * - 可用：`api.copy202602.com`、`api.copy-manga.com`、`api.copy2000.online`、
+         *   `api.mangacopy.com`
+         * - 已失效：`api.manga2026.xyz`（根路径与 API 路径都返回 404 HTML）
+         *
+         * 只保留两个：静态站点选项就是这两个，多出来的域名只会让远程列表与设置页对不上，
+         * 而远程列表本来就要与这张白名单求交集。
          *
          * 之前踩过的坑：远程列表给过 `api.2025copy.com`，每个 `/api/v3` 路径都返回 HTML，
-         * Moshi 抛 "Use JsonReader.setLenient(true)"，首页显示错误占位。所以远程列表必须
-         * 与本白名单求交集，不能直接采信。
+         * 反序列化直接抛异常，首页显示错误占位。所以远程列表必须与本白名单求交集，
+         * 不能直接采信。
          */
         val CANDIDATE_COPY_HOSTS = listOf(
             CopyManga01,
-            CopyManga02,
-            "api.copy-manga.com",
-            "api.copy2000.online",
-            "api.mangacopy.com"
+            CopyManga02
         )
 
         /**

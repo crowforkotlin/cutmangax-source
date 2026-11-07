@@ -79,8 +79,12 @@ object AppConfigs {
 
     const val version_code_dev = 100001
     const val version_name_dev = "1.1"
-    const val version_code_release = 218
-    const val version_name_release = "2.1.2"
+    // 版本号从 1.0.0 重新起算：旧的 2.x 属于已经废弃的
+    // as-the-black-wings-slowly-fell 配置源，那套客户端从未随本配置链路发布。
+    // versionCode 必须严格大于用户已安装的值才能覆盖安装，旧 2.x 的 code 是 217/218，
+    // 所以这里用 4 位起步，避免与历史值撞区间。
+    const val version_code_release = 1000
+    const val version_name_release = "1.0.0"
 
     // ndk Version；r30 对 64 位 ABI 默认按 16 KB 页链接
     const val ndk_version = "30.0.16248370"
