@@ -60,7 +60,7 @@ metadata:
 | 内容 | `site.json`、`notice.json`、`update.json`、`changelog.json`、`header-copy.json`、`header-hot.json`、`group.json`、`img/` |
 | 存储形态 | 仓库里是 **ChaCha20-Poly1305 密文**，不是明文 JSON；明文副本 `*.json.plain` 只存在本地 |
 | 签名 | 每份密文配一个 `<name>.json.sig`，Ed25519 分离签名 |
-| 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`；**永不入库、永不进 app** |
+| 私钥 | 仓库外 `../.cutmangax-secrets/wuya-2.seed`；**永不入库、永不进 app** |
 | 公钥与对称密钥 | 都编译进 `libSignature.so`，见 `lib_mangax/src/main/jni/signature/` |
 | 客户端顺序 | 先验签（`config_signature_core.c`），再解密（`config_cipher.c`），缺一不可 |
 | 日常操作 | 在那个仓库里跑 `./scripts/remote.sh`（check / sign / status / commit） |

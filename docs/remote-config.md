@@ -52,7 +52,19 @@
 任一步失败即停，不会留下"提交了但没重新加密"的状态。
 
 脚本默认操作的配置目录是 `../cut-remote`，可用 `CUTMANG_CONFIG_REPO` 指向别处。
-私钥默认读 `../.cutmangax-secrets/wuya-1.seed`，可用 `CUTMANG_SIGN_SEED_FILE` 覆盖。
+私钥默认读 `../.cutmangax-secrets/wuya-2.seed`，可用 `CUTMANG_SIGN_SEED_FILE` 覆盖；
+对称主密钥默认读 `../.cutmangax-secrets/config-master.key`，可用 `CUTMANG_MASTER_KEY_FILE`
+或 `CUTMANG_MASTER_KEY` 覆盖。
+
+两把钥匙职责不同，不能混：
+
+| 钥匙 | 用途 | 泄漏后果 |
+| --- | --- | --- |
+| `wuya-2.seed`（Ed25519） | 签 `*.json.sig` | 攻击者能签出客户端认可的配置，**等同于拿到发布权** |
+| `config-master.key`（对称） | seal/unseal `*.json` | 只能解密仓库里的密文，不能伪造签名 |
+
+主密钥已经不再写死在签名工具里：本仓库将来公开时，历史里的常量等于永久泄漏。
+客户端那一份只能编译进 `config_cipher.c`——离线验签解密必须自带，没有别的选择。
 
 签名工具在 `tools/config-signer/`，首次使用需 `npm --prefix tools/config-signer install`。
 

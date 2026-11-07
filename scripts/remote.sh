@@ -28,8 +28,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG_REPO="${CUTMANG_CONFIG_REPO:-$ROOT/../cut-remote}"
 REMOTE_DIR="$CONFIG_REPO"
 SIGNER="$ROOT/tools/config-signer/cli.mjs"
-SEED_FILE="${CUTMANG_SIGN_SEED_FILE:-$ROOT/../.cutmangax-secrets/wuya-1.seed}"
-PUB_FILE="${CUTMANG_SIGN_PUB_FILE:-$ROOT/../.cutmangax-secrets/wuya-1.pub}"
+SEED_FILE="${CUTMANG_SIGN_SEED_FILE:-$ROOT/../.cutmangax-secrets/wuya-2.seed}"
+PUB_FILE="${CUTMANG_SIGN_PUB_FILE:-$ROOT/../.cutmangax-secrets/wuya-2.pub}"
 
 die() { echo "错误: $*" >&2; exit 1; }
 info() { echo "==> $*"; }

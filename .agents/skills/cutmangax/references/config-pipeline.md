@@ -72,14 +72,23 @@ AAD    = fileId
 
 | 项 | 位置 |
 | --- | --- |
-| 私钥 | 仓库外 `../.cutmangax-secrets/wuya-1.seed`（base64url，32 字节） |
-| 公钥 | 编译进 `libSignature.so`，见 `config_signature_core.c` 的 `PUBLIC_KEY` |
-| CI / 机器人 | Worker secret `CONFIG_SIGN_SEED` |
+| 签名私钥 | 仓库外 `../.cutmangax-secrets/wuya-2.seed`（base64url，32 字节） |
+| 对称主密钥 | 仓库外 `../.cutmangax-secrets/config-master.key`（64 位十六进制）；**不入库**，CLI 用 `CUTMANG_MASTER_KEY_FILE` / `CUTMANG_MASTER_KEY` 读 |
+| 签名公钥 | 编译进 `libSignature.so`，见 `config_signature_core.c` 的 `PUBLIC_KEY` |
+| 对称密钥（客户端） | 编译进 `libSignature.so`，见 `config_cipher.c` 的 `MASTER_KEY` |
+| CI / 机器人 | Worker secret `CONFIG_SIGN_SEED`（签名私钥）、`CONFIG_MASTER_KEY`（对称主密钥） |
 
-公钥当前值：`NTsdEKlVJKp0ycTFahJmiPuVMq5ojZEX-U7xxOj2iV8`（base64url）。
+公钥当前值：`UT3NHu-qcX9rnydnREZvy3jOEb5cUSMJr6BrwtG2_4I`（base64url，wuya-2）。
 
 **轮换时两边必须同时改**：先改 native 公钥、发版，再换签名端私钥。反过来会让旧版本应用全部
 验签失败并回退默认值。
+
+对称主密钥是另一条线：它只影响"能不能解开密文"，与签名无关。换它必须**同时**做三件事——
+改 `config_cipher.c`、改签名端的 `CONFIG_MASTER_KEY`、把 `cut-remote` 里所有 `*.json` 重新 seal。
+少做任何一件，客户端都只会看到"解密失败 → 回退内置默认值"，签名却是通过的，很容易误判成网络问题。
+
+wuya-1 已经轮换退役：那把私钥曾以"测试向量"的形式写进 qq-trigger 的 `test/*.mjs`，
+等于把签名权留在 git 历史里。测试现在用一次性密钥，不要再把生产密钥当测试常量。
 
 ## 操作流程
 

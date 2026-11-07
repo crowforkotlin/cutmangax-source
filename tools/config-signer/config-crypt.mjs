@@ -20,15 +20,58 @@
  */
 
 import { readFile, writeFile, readdir, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createCipheriv, createDecipheriv, createHmac, timingSafeEqual } from 'node:crypto';
 import * as ed25519 from '@noble/ed25519';
 
+/** 默认主密钥文件：仓库外，与签名私钥同一个 secrets 目录。 */
+const DEFAULT_MASTER_KEY_FILE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../.cutmangax-secrets/config-master.key',
+);
+
+/**
+ * 读取对称主密钥。
+ *
+ * 缺文件就报错而不是回退到某个内置值：回退会让人以为配置改成功，
+ * 实际写进仓库的是用另一把密钥加密的密文，客户端全部解不开。
+ *
+ * @returns {string} 64 位小写十六进制
+ */
+function resolveMasterKeyHex() {
+  const inline = String(process.env.CUTMANG_MASTER_KEY || '').trim();
+  let text = inline;
+  if (text === '') {
+    const path = process.env.CUTMANG_MASTER_KEY_FILE || DEFAULT_MASTER_KEY_FILE;
+    try {
+      text = readFileSync(path, 'utf8').trim();
+    } catch (error) {
+      throw new Error(`读不到配置主密钥 ${path}（${error.code || error.message}）`);
+    }
+  }
+  const hex = text.toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(hex)) {
+    throw new Error(`配置主密钥应为 64 位十六进制，实际 ${hex.length} 字符`);
+  }
+  return hex;
+}
+
 /* ------------------------------------------------------------------ 常量 */
 
-/** 与 native 的 config_cipher.c 保持一致；改动会让所有已发布密文失效。 */
-const MASTER_KEY_HEX =
-  '0b636712a4ac4eaab85bb3798afd12e9f6390903680c442475ba814b61bc6128';
+/**
+ * 主密钥来源。**不写死在源码里**：本仓库将来会公开，历史里的常量等于永久泄漏。
+ *
+ * 取值顺序：
+ * 1. `CUTMANG_MASTER_KEY` 环境变量（64 位十六进制）
+ * 2. `CUTMANG_MASTER_KEY_FILE` 指定的文件
+ * 3. 默认文件 `../.cutmangax-secrets/config-master.key`（仓库外，scripts/remote.sh 同款路径）
+ *
+ * 与 native 的 config_cipher.c 里的 MASTER_KEY 必须逐字节一致，
+ * 换掉它等于换一整套密文：仓库里所有 *.json 都要重新 seal。
+ */
+const MASTER_KEY_HEX = resolveMasterKeyHex();
 
 /** 密钥派生上下文，同 native 的 DERIVE_CONTEXT。 */
 const DERIVE_CONTEXT = 'cutmangax.config.v1';
