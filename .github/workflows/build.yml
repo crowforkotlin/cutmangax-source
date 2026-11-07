@@ -21,11 +21,11 @@ jobs:
           java-version: 17
 
       - name: Build Application
-        run: ./gradlew app:assembleOnlineRelease
+        run: ./gradlew app:assembleRelease
 
       - name: Archive Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release
           if-no-files-found: ignore
-          path: app/build/outputs/apk/online/release
+          path: app/build/outputs/apk/release

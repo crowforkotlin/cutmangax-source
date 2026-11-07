@@ -156,7 +156,7 @@ APK 侧还有 zip 对齐：`zipalign -c -P 16 4 app.apk` 输出 `Verification su
 
 ### 本仓库实测
 
-NDK r30（`30.0.16248370`）+ 仓库文件清单，`:app:assembleOnlineDebug` 后从 APK 解出的实测结果：
+NDK r30（`30.0.16248370`）+ 仓库文件清单，`:app:assembleDebug` 后从 APK 解出的实测结果：
 
 | 库 | `LOAD` Align | RELRO | 结论 |
 | --- | --- | --- | --- |
@@ -218,7 +218,7 @@ $ANDROID_HOME/build-tools/36.0.0/zipalign -v -c -P 16 4 app.apk
 
 本技能附带 [`scripts/check-16kb-alignment.sh`](../scripts/check-16kb-alignment.sh)，一次完成第 1、3 两项
 （APK 与目录都可输入）。脚本需要 `ANDROID_HOME` 指向含 `ndk/` 与 `build-tools/` 的 SDK，
-退出码 0 表示全部合规；实测 `:app:assembleOnlineDebug` 与 `:app:assembleOnlineRelease` 的
+退出码 0 表示全部合规；实测 `:app:assembleDebug` 与 `:app:assembleRelease` 的
 产物均为 `zip ALIGNED` 且所有 `.so` 报告 `ALIGNED`。
 
 ### 宿主验证转换逻辑

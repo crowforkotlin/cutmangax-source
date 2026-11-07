@@ -6,6 +6,8 @@
 *.log
 *.jks
 *.keystore
+*.p12
+*.pfx
 
 # Build, tooling and native build directories.
 **/build/
@@ -22,10 +24,6 @@
 
 # Local SDK path and release signing secrets (read by app/build.gradle.kts).
 local.properties
-
-# Local-only app module sources.
-/app/online/
-/app/internal/
 
 # 安装器临时文件。根目录的 update.json 是远程配置（已纳入版本管理），
 # 不要再把它加回来忽略，否则客户端读到的 update.json 会缺签名。

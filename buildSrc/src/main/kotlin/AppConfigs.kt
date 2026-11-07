@@ -77,13 +77,10 @@ object AppConfigs {
     val version_code get() = version_code_release
     val version_name get() = version_name_release
 
-    const val version_code_dev = 1
-    const val version_name_dev = "1.0.0"
     // 版本号重新起算：旧的 2.x 属于已废弃的 as-the-black-wings-slowly-fell 配置源。
     // 从 1 开始、每次发版 +1，不做跳号——跳号只会让"第几个版本"这件事失去意义。
     // 注意 versionCode 必须严格大于设备上已安装的值才能覆盖安装，
-    // 装过旧 2.x（code 217/218）的设备需要先卸载；dev 与 release 的 applicationId 不同
-    // （`.dev.debug` 后缀），两者各自从 1 起算互不影响。
+    // 装过旧 2.x（code 217/218）的设备需要先卸载。
     const val version_code_release = 1
     const val version_name_release = "1.0.0"
 
@@ -98,13 +95,4 @@ object AppConfigs {
 
     // 自定义的 ProGuard 规则文件
     const val proguard_rules_pro = "proguard-rules.pro"
-
-    // 指定名为version 的维度 （一个抽象的概念）表示应用程序的不同版本
-    const val flavor_dimension = "version"
-
-    // 正式线上版本
-    const val flavor_online = "online"
-
-    // 开发版本
-    const val flavor_dev = "dev"
 }

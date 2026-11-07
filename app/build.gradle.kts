@@ -1,17 +1,8 @@
-import org.bouncycastle.jce.provider.BouncyCastleProvider
-import java.io.BufferedOutputStream
+import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.security.Security
-import java.util.Base64
 import java.util.Properties
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
-import javax.crypto.Cipher
-import javax.crypto.spec.SecretKeySpec
 
 plugins {
     alias(app.plugins.android.application)
@@ -58,9 +49,9 @@ fun signingCertificateSha256(): String {
     val password = requireNotNull(releaseStorePassword)
     val alias = requireNotNull(releaseKeyAlias)
     return try {
-        // 文件扩展名不能代表密钥库格式，使用 JDK 的 JKS 实现加载发布证书。
-        val keyStore = KeyStore.getInstance("JKS")
-        store.inputStream().use { stream -> keyStore.load(stream, password.toCharArray()) }
+        // 不写死 "JKS"：这个重载按文件内容自动识别格式，PKCS12 与 JKS 都能读。
+        // JKS 是私有格式，keytool 已建议迁移到 PKCS12；写死 JKS 会在换格式时静默读错。
+        val keyStore = KeyStore.getInstance(store, password.toCharArray())
         if (!keyStore.isKeyEntry(alias)) {
             throw GradleException("key.alias 必须指向 APK 签名私钥条目")
         }
@@ -186,7 +177,7 @@ android {
     // 应用程序的构建类型
     buildTypes {
 
-        // 调试版本
+        // 调试版本：不混淆、可调试
         debug {
 
             // 关闭代码压缩
@@ -195,6 +186,9 @@ android {
             // 关闭资源深度压缩
             isShrinkResources = false
 
+            // 显式开启调试：默认值虽是 true，但写在配置里才不会被别处覆盖而不自知
+            isDebuggable = true
+
             isJniDebuggable = false
             isProfileable = false
 
@@ -202,14 +196,18 @@ android {
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
 
-        // 发行版本
+        // 发行版本：混淆 + 关闭调试
         release {
 
-            // 开启代码压缩
+            // 开启代码压缩（含名称混淆）
             isMinifyEnabled = true
 
             // 开启资源深度压缩
             isShrinkResources = true
+
+            // 关闭调试：debuggable=true 会让任何持有 adb 的人附加调试器、
+            // 读取内存里的主密钥与配置明文，等于把前面那套加密自证作废
+            isDebuggable = false
 
             // 添加ProGuard配置，优化发行版性能
             proguardFiles(
@@ -235,43 +233,6 @@ android {
     // Compose 与 Kotlin 编译器选项：Compose 编译器随 Kotlin 2.4.0 的
     // org.jetbrains.kotlin.plugin.compose 提供，不再需要 composeOptions 的扩展版本；
     // jvmTarget 由 AGP 内置 Kotlin 从 compileOptions.targetCompatibility 推导（11）。
-
-    // （产品口味） 是一个抽象的概念，表示应用程序的不同版本
-    productFlavors {
-
-        // 维度 抽象的概念，表示应用程序的不同版本
-        flavorDimensions.add(AppConfigs.flavor_dimension)
-
-        // 正式线上版本
-        create(AppConfigs.flavor_online) {
-
-            // 指定维度
-            dimension = AppConfigs.flavor_dimension
-
-            // 版本名后缀
-            versionNameSuffix = versionName
-
-            // 是否使用线上环境
-            buildConfigField("boolean", "IS_ONLINE_ENV", "true")
-        }
-
-        // 开发版本
-        create(AppConfigs.flavor_dev) {
-
-            // 指定维度
-            versionNameSuffix = ".dev.debug"
-            applicationIdSuffix = ".dev.debug"
-            dimension = AppConfigs.flavor_dimension
-            versionCode = AppConfigs.version_code_dev
-            versionName = AppConfigs.version_name_dev
-
-            // 是否使用线上环境
-            buildConfigField("boolean", "IS_ONLINE_ENV", "false")
-
-            // 设置APK名
-//            setProperty("archivesBaseName", "PasteMangaX Debug-$versionName")
-        }
-    }
 }
 
 // release 打包必须有发布证书指纹，避免产出未签名或未启用自检的 APK / AAB。
@@ -304,137 +265,4 @@ dependencies {
 
     // 完整性校验的算法一致性测试（不依赖 Android 运行时）
     testImplementation(app.junit.junit)
-}
-
-//afterEvaluate { doApkFinishedJob() }
-
-tasks.register("ApkFinishedJob") {
-    doApkFinishedJob("online", "release")
-//    doApkFinishedJob("online", "debug")
-//    doApkFinishedJob("dev", "release")
-//    doApkFinishedJob("dev", "debug")
-}
-
-fun doApkFinishedJob(flavor: String, buildType: String) {
-    fun unzip(zipFile: File, targetDirectory: File) {
-        ZipInputStream(FileInputStream(zipFile)).use { zis ->
-            generateSequence { zis.nextEntry }.forEach { zipEntry ->
-                val outputFile = File(targetDirectory, zipEntry.name)
-                if (zipEntry.isDirectory) {
-                    if (!outputFile.isDirectory && !outputFile.mkdirs()) {
-                        throw RuntimeException("Failed to create directory ${outputFile.absolutePath}")
-                    }
-                } else {
-                    outputFile.parentFile?.mkdirs()
-                    BufferedOutputStream(FileOutputStream(outputFile)).use { output ->
-                        zis.copyTo(output)
-                    }
-                }
-                zis.closeEntry()
-            }
-        }
-    }
-
-    runCatching {
-        println(" ----------------------- ")
-        val file = project.file("$flavor/$buildType")
-        val zipDir = File(file, "zip")
-        val unZipDir = File(file, "unZip")
-        if (!zipDir.exists()) zipDir.mkdir() else zipDir.deleteRecursively()
-        if (!unZipDir.exists()) unZipDir.mkdir() else unZipDir.deleteRecursively()
-        file.list()?.forEach {
-            if (it.endsWith(".apk")) {
-                val apk = File(file, it)
-                val zip = File(zipDir, it.replace(".apk", ".zip"))
-                if (!zip.exists()) apk.copyTo(zip)
-                var apkRealFileName = ""
-                val apkListName = apk.name.split("-")
-                val apkNameSize = apkListName.size - 1
-                apkListName.forEachIndexed { index, s ->
-                    val hasRelease = s.startsWith(buildType)
-                    if (s != "universal" && s != flavor && !hasRelease) {
-                        apkRealFileName += if(index == apkNameSize) s else "$s-"
-                    } else {
-                        if (hasRelease) {
-                            if (apkRealFileName.last() == '-') {
-                                apkRealFileName = apkRealFileName.removeSuffix("-") + ".apk"
-                            } else {
-                                apkRealFileName += ".apk"
-                            }
-                        }
-                    }
-                }
-                apk.renameTo(File(file, apkRealFileName))
-            }
-        }
-
-        // 解压zip文件
-
-        zipDir.list()?.forEach { zipFileName ->
-            if (zipFileName.endsWith(".zip")) {
-                val zipFile = File(zipDir, zipFileName)
-                val abiDir = File(unZipDir, zipFileName.removeSuffix(".zip"))
-                unzip(zipFile, abiDir)
-                val crc = ZipFile(zipFile).getEntry("classes.dex").crc
-                val bytes = zipFile.length()
-                val kilobytes = bytes / 1024
-                val megabytes = kilobytes / 1024.0
-                val formattedMegabytes = String.format("%.2f", megabytes)
-                println("$zipFileName --- $crc --- ${Base64.getEncoder().encodeToString(crc.toString().toByteArray())} --- ${formattedMegabytes}MB")
-            }
-        }
-        println(" ----------------------- ")
-
-
-    }
-        .onFailure { println(it.stackTraceToString()) }
-
-
-}
-
-fun String.encrypt() : String? {
-    val secret = "QMMJDfSBrpeHnbm6"
-    try {
-        Security.addProvider(BouncyCastleProvider())
-        val cipher = Cipher.getInstance("AES/ECB/PKCS7Padding", "BC")
-        val secretKey = SecretKeySpec(secret.toByteArray(charset("UTF-8")), "AES")
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey)
-        return Base64.getEncoder().encodeToString(cipher.doFinal(this.toByteArray(charset("UTF-8"))))
-    } catch (e: Exception) {
-        println("Error while encrypting: $e")
-    }
-    return null
-}
-
-fun String.decrypt() : String? {
-    try {
-        val secret = "QMMJDfSBrpeHnbm6"
-        Security.addProvider(BouncyCastleProvider())
-        val cipher = Cipher.getInstance("AES/ECB/PKCS7Padding", "BC")
-        val secretKey = SecretKeySpec(secret.toByteArray(charset("UTF-8")), "AES")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey)
-        return String(cipher.doFinal(Base64.getDecoder().decode(this)))
-    } catch (e: Exception) {
-        println("Error while decrypting: $e")
-    }
-    return null
-}
-
-fun processFileNames(fileNames: List<String>, versionName: String): List<String> {
-    return fileNames.map { fileName ->
-        processFileName(fileName, versionName)
-    }
-}
-
-fun processFileName(fileName: String, versionName: String): String {
-    // Step 1: Remove the last segment after the last '-' but before the '.'
-    val baseName = fileName.substringBeforeLast('-') + "." +fileName.substringAfterLast('.')
-
-    // Step 2: Replace 'app-online' and 'app-dev' with 'PasteMangaX-${versionName}'
-    val replacedName = baseName
-        .replace("app-online", "PasteMangaX-$versionName")
-        .replace("app-dev", "PasteMangaX-$versionName")
-
-    // Step 3: Remove '-universal-' if it exists
-    return replacedName.replace("-universal", "")
 }

@@ -104,9 +104,9 @@ metadata:
 | NDK / buildTools | `30.0.16248370` / `36.0.0` | 同上 |
 | AGP / Kotlin / Gradle | 9.3.0 / 2.4.0（内置）/ 9.5.0 | `gradle/app.versions.toml`、`gradle/wrapper/gradle-wrapper.properties` |
 | ABI | 仅 `arm64-v8a`（`splits.abi.include`） | `app/build.gradle.kts` |
-| flavor / buildType | `online`、`dev` / `debug`、`release` | `app/build.gradle.kts` |
+| buildType | `debug`、`release`（无 product flavor） | `app/build.gradle.kts` |
 
-任务名形如 `:app:assembleOnlineRelease`。
+任务名：`:app:assembleDebug` / `:app:assembleRelease`。
 
 ## 参考文档路由
 
@@ -120,11 +120,12 @@ metadata:
 | [`references/comment-style.md`](references/comment-style.md) | 新增或重写注释、KDoc、文件头 |
 | [`references/config-pipeline.md`](references/config-pipeline.md) | 改配置 JSON、签名/验签、密钥轮换、站点来源，或排查「配置没生效 / 验签失败」 |
 | [`references/qq-trigger.md`](references/qq-trigger.md) | 改 QQ 机器人的指令、签名下发、与配置仓库的联动 |
+| [`docs/signing.md`](../docs/signing.md) | 换密钥库、配置发布签名、排查 `AppIntegrity` 自检失败或 PKCS#12 / JKS 格式问题 |
 
 ## 硬性约束
 
 1. **注释用中文，写「为什么」**。不复述代码，不记录迁移历史，不猜测库行为。风格见 `references/comment-style.md`。
-2. **不提交本地密钥**。`local.properties`、`*.jks`、`*.keystore` 已在 `.gitignore`。`app/build.gradle.kts` 从 `local.properties` 读取 `key.path`、`key.store.password`、`key.password`、`key.alias`：四项齐全才启用发布签名；只给 `key.path` 而缺其余三项会在配置阶段报错；四项全缺时 `assembleDebug` 使用 AGP 默认 debug 密钥，只有 release 打包会失败并提示缺什么。
+2. **不提交本地密钥**。`local.properties`、`*.jks`、`*.keystore`、`*.p12` 已在 `.gitignore`。`app/build.gradle.kts` 从 `local.properties` 读取 `key.path`、`key.store.password`、`key.password`、`key.alias`：四项齐全才启用发布签名；只给 `key.path` 而缺其余三项会在配置阶段报错；四项全缺时 `assembleDebug` 使用 AGP 默认 debug 密钥，只有 release 打包会失败并提示缺什么。
 3. **OpenCC 是 git submodule，固定在 tag ver.1.4.2**，源码不按本仓库风格改写，也不打补丁（1.4.x 无需 `opencc_config.h`）。改动只允许落在 `lib_mangax/CMakeLists.txt`、`Android.mk`/`Application.mk` 与 `ChineseConverter.cpp`；换版本必须同时改 `.gitmodules`、CMake 源清单与 `assets/opencc_data`，步骤与版本对照见 `references/native-build.md`。
 4. **网络路径只有一处拦截器**：`app/src/main/kotlin/com/crow/cutmangax/model/di/NetworkModule.kt` 的 `addInterceptor` 重写主机并注入鉴权头；路径常量集中在 `lib_mangax/src/main/kotlin/com/crow/mangax/model/MangaXStrings.kt` 的 `URL` 对象。新增接口先改 `URL`，不要在业务层拼字符串主机名。
 5. **响应模型的容错有两条路径**，改动前先确认走哪条：Retrofit 响应体走 `LenientConverterFactory`；远程配置这类经 `toTypeEntity` 解析的走 `Any?.sanitiseJsonNulls()`。见 `references/api-contract.md`。

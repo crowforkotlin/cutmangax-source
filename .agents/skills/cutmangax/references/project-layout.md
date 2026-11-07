@@ -36,12 +36,14 @@ module_x/src/main/kotlin/com/crow/module_x/
 
 ## 构建变体与产物
 
-- flavor：`online`、`dev`；buildType：`debug`、`release`。
-- APK 输出在 `app/build/outputs/apk/<flavor>/<buildType>/`，文件名由 `project.base.archivesName`
-  （默认 `app`）与 variant 名拼成，例如 `app-online-debug.apk`、`app-online-universal-release.apk`。
+- 只有 buildType：`debug`、`release`。**没有 product flavor**——曾经的 `online` / `dev`
+  差异只有 `IS_ONLINE_ENV` 一个字段，而这个字段从未被任何代码读取，白搭两层变体。
+- APK 输出在 `app/build/outputs/apk/<buildType>/`，文件名由 `project.base.archivesName`
+  （默认 `app`）与 variant 名拼成，例如 `app-debug.apk`、`app-universal-release.apk`。
   `defaultConfig` 里没有可用的 `archivesBaseName`：AGP 9 已删除该扩展属性，改名请用 Gradle 的 `base { archivesName = ... }`。
-- `release` 开启 `isMinifyEnabled` 与 `isShrinkResources`，规则在 `app/proguard-rules.pro`。
-- `debug` 使用同一个 release 签名（`build.gradle.kts` 的 `signingConfig` 显式指定）。
+- `release`：`isMinifyEnabled` + `isShrinkResources` + `isDebuggable = false`，规则在 `app/proguard-rules.pro`。
+- `debug`：不混淆、`isDebuggable = true`；配置了发布密钥时同样使用 release 签名（便于覆盖安装）。
+- 任务名：`:app:assembleDebug`、`:app:assembleRelease`。
 
 ## 关键常量位置
 
