@@ -171,7 +171,9 @@ class ComicPageHorizontalFragment : ComicReaderFragment<BookFragmentComicPageBin
                     if (isDetached || position >= (mAdapter?.itemCount ?: 0)) return
                     if (position == -1) {
                         mBinding.pager.post {
+                            if (isDetached || !isAdded || view == null) return@post
                             mBinding.pager.post {
+                                if (isDetached || !isAdded || view == null) return@post
                                 mBinding.pager.scrollBy(if(mReverse) -resources.displayMetrics.widthPixels else resources.displayMetrics.widthPixels, 0)
                                 getPosItem { index, pagePos, pageId, itemPos -> updateUiState(-1, positionOffset, pageId) }
                             }

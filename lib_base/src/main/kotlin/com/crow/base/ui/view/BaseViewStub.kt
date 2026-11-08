@@ -37,6 +37,16 @@ abstract class BaseViewStub<VB : ViewBinding>(
 
     var mVsBinding: VB? = null
 
+    /**
+     * 宿主是否已经销毁。
+     *
+     * ViewStub.inflate() 要求自身仍挂在父容器上，否则抛
+     * `IllegalStateException: ViewStub must have a non-null ViewGroup viewParent`。
+     * 淡出动画的 withEndAction 与外部 post 都可能在 Activity 销毁后才执行，
+     * 所以销毁后直接放弃加载，而不是让 inflate 抛异常。
+     */
+    private var mDestroyed = false
+
 
     abstract fun bindViewBinding(view: View): VB
 
@@ -49,6 +59,7 @@ abstract class BaseViewStub<VB : ViewBinding>(
     override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
         when (event) {
             Lifecycle.Event.ON_DESTROY -> {
+                mDestroyed = true
                 mView = null
                 mVsBinding = null
                 mLifecycle.removeObserver(this)
@@ -65,13 +76,15 @@ abstract class BaseViewStub<VB : ViewBinding>(
      * @author crowforkotlin
      */
     fun loadLayout(visible: Boolean, animation: Boolean = false) {
+        // 宿主已销毁或 ViewStub 已脱离父容器（宿主视图树被移除）时 inflate() 会抛
+        // IllegalStateException，直接放弃本次加载。
+        if (mDestroyed || (mView == null && mViewStub.parent == null)) return
         if (mView == null) {
-            mView = mViewStub.inflate()
-            mView?.let { view ->
-                val binding = bindViewBinding(view)
-                mVsBinding = binding
-                mOnBinding.onBinding(view, binding)
-            }
+            val view = runCatching { mViewStub.inflate() }.getOrNull() ?: return
+            mView = view
+            val binding = bindViewBinding(view)
+            mVsBinding = binding
+            mOnBinding.onBinding(view, binding)
             if (animation) {
                 if (isVisible()) mView?.animateFadeIn()
                 else {

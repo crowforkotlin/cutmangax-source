@@ -184,7 +184,9 @@ class ComicStriptFragment : ComicReaderFragment<BookFragmentComicBinding>() {
                     if (isDetached || position >= (mAdapter?.itemCount ?: 0)) return
                     if (position == -1) {
                         mBinding.list.post {
+                            if (isDetached || !isAdded || view == null) return@post
                             mBinding.list.post {
+                                if (isDetached || !isAdded || view == null) return@post
                                 mBinding.list.scrollBy(0, resources.getDimensionPixelSize(baseR.dimen.base_dp192))
                                 getPosItem { index, pagePos, pageId, itemPos -> updateUiState(-1, positionOffset, pageId) }
                             }

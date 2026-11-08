@@ -173,7 +173,9 @@ class ComicPageVerticalFragment : ComicReaderFragment<BookFragmentComicPageBindi
                     if (isDetached || position >= (mAdapter?.itemCount ?: 0)) return
                     if (position == -1) {
                         mBinding.pager.post {
+                            if (isDetached || !isAdded || view == null) return@post
                             mBinding.pager.post {
+                                if (isDetached || !isAdded || view == null) return@post
                                 mBinding.pager.scrollBy(0, if(mReverse) -resources.displayMetrics.heightPixels else resources.displayMetrics.heightPixels)
                                 getPosItem { index, pagePos, pageId, itemPos -> updateUiState(-1, positionOffset, pageId) }
                             }

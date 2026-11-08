@@ -187,13 +187,16 @@ class ComicStandardFragment : ComicReaderFragment<BookFragmentComicBinding>() {
                     if (isDetached || position >= (mAdapter?.itemCount ?: 0)) return
                     if (position == -1) {
                         mBinding.list.post {
+                            if (isDetached || !isAdded || view == null) return@post
                             (mBinding.list.layoutManager as LinearLayoutManager).apply {
                                 if (!isAttachedToWindow) return@post
                                 val firstItemView = findViewByPosition(mBinding.list.findFisrtVisibleViewPosition())
                                 firstItemView?.post {
+                                    if (isDetached || !isAdded || view == null) return@post
                                     if (!firstItemView.isAttachedToWindow) return@post
                                     mBinding.list.scrollBy(0, firstItemView.measuredHeight)
                                     mBinding.list.post {
+                                        if (isDetached || !isAdded || view == null) return@post
                                         getPosItem { index, pagePos, pageId, itemPos -> updateUiState(-1, positionOffset, pageId) }
                                     }
                                 }
