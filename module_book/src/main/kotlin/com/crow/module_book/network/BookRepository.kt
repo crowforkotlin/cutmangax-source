@@ -1,6 +1,7 @@
 package com.crow.module_book.network
 
 import kotlinx.serialization.json.JsonElement
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.resp.MangaXResultResp
 import kotlinx.coroutines.flow.Flow
 
@@ -21,7 +22,16 @@ class BookRepository(private val service: ComicService) {
         return result
     }
 
-    fun getComicPage(pathword: String, uuid: String) = service.getComicPage(pathword, uuid)
+    /**
+     * 章节图片。
+     *
+     * 登录态走 `chapter2download`（返回全部页）；未登录时该接口返回 401
+     * （`Authentication credentials were not provided.` / `Invalid token header...`），
+     * 因此游客分支改走 `chapter2`，能拿到 5 张试看图而不是报错。
+     */
+    fun getComicPage(pathword: String, uuid: String) =
+        if (MangaXPreferencesConfig.mCopyToken.isNotBlank()) service.getComicPage(pathword, uuid)
+        else service.getComicPageAsGuest(pathword, uuid)
 
     fun getComicBrowserHistory(pathword: String) = service.getComicBrowserHistory(pathword)
 
@@ -31,7 +41,6 @@ class BookRepository(private val service: ComicService) {
 
     fun getNovelChapter(pathword: String) = service.getNovelChapter(pathword)
 
-    fun getNovelCatelogue(pathword: String) = service.getNovelCatelogue(pathword)
 
     fun getNovelCatelogueByVolume(pathword: String, volumeId: String) =
         service.getNovelCatelogueByVolume(pathword, volumeId)

@@ -54,7 +54,7 @@ fun CrashScreen(exception: Throwable?, onRestartClick: () -> Unit, onAcceptClick
         acceptText = stringResource(R.string.base_crash_screen_shared),
         onAcceptClick = {
             scope.launch {
-                CrashLogUtil(context).dumpLogs()
+                CrashLogUtil(context).dumpLogs(exception)
             }
         },
         rejectText = stringResource(R.string.base_crash_screen_restart_application),
@@ -68,7 +68,7 @@ fun CrashScreen(exception: Throwable?, onRestartClick: () -> Unit, onAcceptClick
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Text(
-                text = exception?.stackTraceToString() ?: exception.toString(),
+                text = exception?.stackTraceToString() ?: "No stack trace was provided for this crash.",
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 letterSpacing = TextUnit(0f, TextUnitType.Sp),

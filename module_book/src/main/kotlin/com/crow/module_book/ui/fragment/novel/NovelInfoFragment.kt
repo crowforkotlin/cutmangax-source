@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.core.view.isGone
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import coil3.imageLoader
@@ -41,12 +42,16 @@ import com.crow.module_book.R
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.NovelChapterResp
+import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import com.crow.module_book.model.resp.comic_info.Status
 import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toDataNullable
-import com.crow.mangax.network.okhttp.ModelTreeCoercer
-import com.crow.base.tools.extensions.toTypeEntity
-import com.crow.module_book.model.resp.NovelCatelogueResp
+import com.crow.mangax.tools.download.ComicDownloader
+import com.crow.mangax.tools.download.NovelDownloadStore
+import com.crow.module_book.model.resp.novel_catelogue.Volume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import com.crow.module_book.ui.activity.NovelReaderActivity
 import com.crow.module_book.ui.adapter.novel.NovelChapterRvAdapter
 import com.crow.module_book.ui.fragment.BookInfoFragment
@@ -54,6 +59,12 @@ import com.google.android.material.chip.Chip
 import kotlinx.coroutines.launch
 
 class NovelInfoFragment : BookInfoFragment() {
+
+    /** 序列化卷信息写入缓存；忽略未知字段，避免服务端加字段时写失败。 */
+    private val volumeJson = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     /**
      * Regist FlowBus
@@ -73,8 +84,8 @@ class NovelInfoFragment : BookInfoFragment() {
      */
     private var mAdapter: NovelChapterRvAdapter? = null
 
-    /** Last catalogue received, kept for the chapter tap handler. */
-    private var mNovelCatelogue: NovelCatelogueResp? = null
+    /** 章节目录（即卷列表）；每项自带卷 id，供点击阅读与下载使用。 */
+    private var mVolumes: List<NovelChapterResult> = emptyList()
 
     /**
      * 显示轻小说信息页面
@@ -190,30 +201,11 @@ class NovelInfoFragment : BookInfoFragment() {
         if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mVm.input(BookIntent.GetNovelBrowserHistory(mPathword))
 
         if (mVm.mNovelInfoPage == null) mVm.input(BookIntent.GetNovelInfoPage(mPathword))
-
-        // The chapter reader needs each volume's id and text address, which only the
-        // catalogue carries. It is fetched up front so the first tap is instant.
-        loadVolumes()
+        // 章节列表本身就来自 /volumes（GetNovelInfoPage 成功后会发 GetNovelChapter）。
+        // 原先这里再单独请求一次 /volumes 并去取目录，两条并发请求会撞服务端限流，
+        // 先弹一次「加载失败」再被成功结果覆盖，表现为错误提示一闪而过。
     }
 
-    /**
-     * Lists the novel's volumes, then loads the first one's chapters.
-     *
-     * `/volumes` answers volume metadata only (`id`, `name`, `count`); the chapters
-     * live under `/volume/{id}`. The framework only ever called `/volumes`, which is
-     * why the chapter list stayed empty.
-     */
-    private fun loadVolumes() {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val volumes = runCatching { mVm.getVolumesOnce(mPathword).toDataNullable() }.getOrNull()
-            val tree = ModelTreeCoercer.complete(volumes?.mResults)
-            val parsed = toTypeEntity<NovelChapterResp>(tree)
-                ?: toTypeEntity<NovelChapterResp>(volumes?.mResults)
-            val list = parsed?.mList.orEmpty()
-            if (list.isEmpty()) return@launch
-            mVm.input(BookIntent.GetNovelCatelogue(mPathword, list.first().id.orEmpty()))
-        }
-    }
 
     /**
      * 处理章节
@@ -236,6 +228,9 @@ class NovelInfoFragment : BookInfoFragment() {
 
             if (!mBinding.chapterList.isVisible) mBinding.chapterList.animateFadeIn()
 
+
+            // 记录下来供「开始阅读」「下载」使用：首项即第一卷。
+            mVolumes = chapterResp.mList
             notifyChapterPageShowNow(chapterResp, isChangeGroup)
         }
     }
@@ -270,27 +265,14 @@ class NovelInfoFragment : BookInfoFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         mAdapter = NovelChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { novelChapter ->
-            // Tapping a chapter used to show "很抱歉暂未开发完成...". A novel chapter
-            // has no page API: the whole volume is one text file and each chapter is a
-            // line range inside it, so the reader gets the volume id and the index.
-            // The catalogue is delivered through the intent, not stored on the view
-            // model, so the fragment keeps the last one it saw.
-            val volume = mNovelCatelogue?.volume
-            if (volume == null || volume.txtAddr.isNullOrBlank()) {
+            // 章节列表就是卷列表：每项自带卷 id，阅读器再用它去取本卷正文并按
+            // novelChapter.index 定位到该卷内的章节，所以这里不需要预取的目录。
+            val volumeId = novelChapter.id.orEmpty()
+            if (volumeId.isBlank()) {
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
                 return@NovelChapterRvAdapter
             }
-            startActivity(
-                Intent(mContext, NovelReaderActivity::class.java).apply {
-                    putExtra(NovelReaderActivity.EXTRA_PATH_WORD, mPathword)
-                    putExtra(
-                        NovelReaderActivity.EXTRA_BOOK_NAME,
-                        mVm.mNovelInfoPage?.mNovel?.mName.orEmpty()
-                    )
-                    putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, volume.id.orEmpty())
-                    putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, novelChapter.index)
-                }
-            )
+            openReader(volumeId, novelChapter.index)
         }
         super.onViewCreated(view, savedInstanceState)
     }
@@ -318,10 +300,6 @@ class NovelInfoFragment : BookInfoFragment() {
                 is BookIntent.GetNovelChapter -> doOnBookPageChapterIntent<NovelChapterResp>(intent)
                 is BookIntent.GetNovelInfoPage -> doOnBookPageIntent(intent) { showNovelInfoPage() }
                 is BookIntent.AddNovelToBookshelf -> { processAddNovelIntent(intent) }
-                is BookIntent.GetNovelCatelogue -> {
-                    // Kept for the chapter tap: it needs the volume id and its text file.
-                    mNovelCatelogue = intent.novelCatelogue
-                }
                 is BookIntent.GetNovelBrowserHistory -> {
                     intent.mViewState
                         .doOnSuccess() {
@@ -368,15 +346,95 @@ class NovelInfoFragment : BookInfoFragment() {
             mVm.input(BookIntent.AddNovelToBookshelf(mVm.mUuid ?: return@setClickListener, if (mBinding.bookInfoAddToBookshelf.tag == null) 1 else 0))
         }
 
-        // 评论
-        mBinding.comment.setClickListener { toast(getString(com.crow.mangax.R.string.mangax_in_development)) }
+        // 小说评论：服务端已关闭（/api/v3/comments?book_id= 返回 210「評論功能關閉」，
+        // /api/v3/bookcomments 返回 500），因此直接隐藏入口，不留一个点了没反应的按钮。
+        // book_fragment.xml 与漫画详情页共用，所以在页面内隐藏而不是删布局节点；
+        // diver_comment 是该按钮左侧的分隔线，一并隐藏，避免留下孤立竖线。
+        mBinding.comment.isGone = true
+        mBinding.diverComment.isGone = true
 
         // 下载
-        mBinding.bookInfoDownload.setClickListener { toast(getString(com.crow.mangax.R.string.mangax_in_development)) }
+        mBinding.bookInfoDownload.setClickListener { downloadCurrentVolume() }
 
         // 开始阅读
-        mBinding.bookInfoReadnow.setClickListener { toast(getString(com.crow.mangax.R.string.mangax_in_development)) }
+        mBinding.bookInfoReadnow.setClickListener { startReading() }
 
+    }
+
+    /**
+     * 下载第一卷整卷正文到本地，供离线阅读。
+     *
+     * 下载粒度是卷：服务端一个卷就是一个正文文件，阅读器按每章行区间切片，
+     * 所以整卷存下来即可覆盖该卷所有章节。正文地址只在章节目录（`/volume/{id}`）里，
+     * 点击时按需取一次，不在进入页面时预取。
+     */
+    private fun downloadCurrentVolume() {
+        val volumeId = mVolumes.firstOrNull()?.id.orEmpty()
+        if (volumeId.isBlank()) {
+            toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
+            return
+        }
+
+        if (NovelDownloadStore.isDownloaded(mContext, mPathword, volumeId)) {
+            // 已缓存时再点视为删除，避免重复下载占空间。
+            NovelDownloadStore.delete(mContext, mPathword, volumeId)
+            toast(getString(R.string.book_download_removed))
+            return
+        }
+
+        toast(getString(R.string.book_download_started))
+        viewLifecycleOwner.lifecycleScope.launch {
+            val catalogue = runCatching { mVm.getCatalogueOnce(mPathword, volumeId).toDataNullable() }.getOrNull()
+            val volume = catalogue?.mResults?.volume
+            val address = volume?.txtAddr.orEmpty()
+            if (volume == null || address.isBlank()) {
+                toast(getString(com.crow.mangax.R.string.mangax_loading_error))
+                return@launch
+            }
+            // 正文在 CDN 上，用与阅读器相同的取文本通道，编码回退逻辑一致。
+            val (text, reason) = withContext(Dispatchers.IO) {
+                ComicDownloader(mContext.applicationContext).fetchTextResult(address)
+            }
+            if (text.isNullOrEmpty()) {
+                toast(getString(com.crow.mangax.R.string.mangax_loading_error))
+                if (com.crow.mangax.BuildConfig.DEBUG) android.util.Log.d("CutmangaxNovel", "download failed: $reason")
+                return@launch
+            }
+            val saved = NovelDownloadStore.save(
+                context = mContext.applicationContext,
+                pathword = mPathword,
+                volumeId = volumeId,
+                text = text,
+                meta = volumeJson.encodeToString(Volume.serializer(), volume)
+            )
+            toast(getString(if (saved) R.string.book_download_success else com.crow.mangax.R.string.mangax_unknow_error))
+        }
+    }
+
+    /**
+     * 从第一卷第一章开始阅读。
+     *
+     * 章节列表就是卷列表，每项自带卷 id；阅读器再用该 id 去取本卷正文。
+     */
+    private fun startReading() {
+        val volume = mVolumes.firstOrNull()
+        if (volume?.id.isNullOrBlank()) {
+            toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
+            return
+        }
+        openReader(volume!!.id.orEmpty(), 0)
+    }
+
+    /** 打开阅读器。 */
+    private fun openReader(volumeId: String, chapterIndex: Int) {
+        startActivity(
+            Intent(mContext, NovelReaderActivity::class.java).apply {
+                putExtra(NovelReaderActivity.EXTRA_PATH_WORD, mPathword)
+                putExtra(NovelReaderActivity.EXTRA_BOOK_NAME, mVm.mNovelInfoPage?.mNovel?.mName.orEmpty())
+                putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, volumeId)
+                putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
+            }
+        )
     }
 
     /**

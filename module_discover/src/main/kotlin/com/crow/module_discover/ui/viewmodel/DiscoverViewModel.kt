@@ -121,7 +121,9 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
                     mNovelHomeData = flowResult(
                         repository.getNovelHome(position, pageSize, mOrder),
                         intent
-                    ) { value -> intent.copy(novelHomeResp = value.mResults) }.mResults
+                    ) { value ->
+                        intent.copy(novelHomeResp = value.mResults)
+                    }.mResults
                     mNovelHomeData
                 }
             }
@@ -136,6 +138,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
             is DiscoverIntent.GetNovelHome -> getNovelHome(intent)
         }
     }
+
 }
 
 /** Treats a missing Int as 0 so paging arithmetic keeps compiling. */

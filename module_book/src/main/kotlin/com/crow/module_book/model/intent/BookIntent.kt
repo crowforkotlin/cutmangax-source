@@ -32,7 +32,6 @@ open class BookIntent : BaseMviIntent() {
 
     data class GetNovelBrowserHistory(val pathword: String = "", val novelBrowser: NovelBrowserResp? = null): BookIntent()
 
-    data class GetNovelCatelogue(val pathword: String = "", val uuid: String = "", val novelCatelogue: NovelCatelogueResp? = null): BookIntent()
 
     data class GetNovelPage(val pathword: String = "", val uuid: String = "", val novelPage: ResponseBody? = null): BookIntent()
 

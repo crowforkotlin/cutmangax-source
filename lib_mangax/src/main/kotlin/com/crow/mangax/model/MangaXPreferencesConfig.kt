@@ -43,6 +43,18 @@ private const val APP_HOT_HEADER  = "A-HOT-HEADER"
 
 object MangaXPreferencesConfig {
 
+    /**
+     * 把 token 写进请求头表。
+     *
+     * token 为空时必须移除该头而不是写 `Token `：空值会被服务端判为
+     * `Invalid token header. No credentials provided.`，只有"不带 authorization"
+     * 才是真正的游客请求。
+     */
+    private fun applyAuthorizationHeader(headers: MutableMap<String, String>, token: String) {
+        if (token.isBlank()) headers.remove("authorization")
+        else headers["authorization"] = "Token $token"
+    }
+
     /** 黑夜模式 0 follow system 1 light  2 dark */
     val mTheme: Int get() = baseMMKV.getInt(APP_THEME, 0)
     fun saveTheme(value: Int) { baseMMKV.putInt(APP_THEME, value) }
@@ -149,7 +161,7 @@ object MangaXPreferencesConfig {
     fun saveCopyToken(value: String) {
         baseMMKV.putString(APP_COPY_TOKEN, value)
         mCopyToken = value
-        _mCopyHeader["authorization"] = "Token $value"
+        applyAuthorizationHeader(_mCopyHeader, value)
     }
 
     /** CopyName */
@@ -165,8 +177,8 @@ object MangaXPreferencesConfig {
         private set
     fun saveHotToken(value: String) {
         baseMMKV.putString(APP_HOT_TOKEN, value)
-        _mHotHeader["authorization"] = "Token $value"
         mHotToken = value
+        applyAuthorizationHeader(_mHotHeader, value)
     }
 
     private val _mCopyHeader by lazy {
@@ -176,7 +188,6 @@ object MangaXPreferencesConfig {
         mutableMapOf<String, String>(
             "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
             "platform" to "1",
-            "authorization" to "Token $mCopyToken",
             "region" to mCopyRoute,
             "webp" to "1",
             "referer" to "com.copymanga.app-2.5.0",
@@ -240,6 +251,10 @@ object MangaXPreferencesConfig {
         mHotToken = baseMMKV.getString(APP_HOT_TOKEN, "") ?: ""
         mCopyName = baseMMKV.getString(APP_COPY_NAME, "") ?: ""
         mDeveloperModeEnable = baseMMKV.getBoolean(APP_DEVELOPER_MODE, false)
+        // 默认头表可能已创建，这里把已恢复的 token 写回去；
+        // token 为空时不放该头，避免发出 "Token " 被服务端判为非法凭证。
+        applyAuthorizationHeader(_mCopyHeader, mCopyToken)
+        applyAuthorizationHeader(_mHotHeader, mHotToken)
         if (mDeveloperModeEnable) {
             _mCopyHeader["X-Forwarded-For"] = "127.0.0.1"
         } else {

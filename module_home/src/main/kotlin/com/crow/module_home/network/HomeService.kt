@@ -10,6 +10,7 @@ import com.crow.module_home.model.resp.search.SearchComicResp
 import com.crow.module_home.model.resp.search.SearchNovelResp
 import com.crow.module_home.model.resp.topic.TopicResp
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonElement
 import okhttp3.ResponseBody
 import retrofit2.http.GET
 import retrofit2.http.HeaderMap
@@ -74,5 +75,5 @@ interface HomeService {
         @Query("offset") start: Int = 0,
         @Query("limit") limit: Int = 0,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<Map<String, Any>>>
+    ): Flow<MangaXResultResp<JsonElement>>
 }

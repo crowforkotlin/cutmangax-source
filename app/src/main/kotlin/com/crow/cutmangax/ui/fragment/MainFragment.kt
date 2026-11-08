@@ -1,4 +1,4 @@
-﻿@file:Suppress("ClickableViewAccessibility")
+@file:Suppress("ClickableViewAccessibility")
 package com.crow.cutmangax.ui.fragment
 
 //import com.crow.module_lolicon.R as loliconR
@@ -31,9 +31,7 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.tools.extensions.updatePadding
 import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.mangax.model.MangaXEvent
-import com.crow.mangax.model.MangaXStrings
 import com.crow.module_book.R as bookR
-import androidx.core.os.bundleOf
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
@@ -209,6 +207,10 @@ class MainFragment : BaseMviFragment<AppFragmentMainBinding>() {
      */
     private fun openNovelSection() {
         mBinding.root.close()
+        // 记住进入前的底部页。轻小说列表挂在 Activity 图，切换底部页只是为了
+        // 让嵌套图实例化出 DiscoverComicFragment 把它推上去；不还原的话，
+        // 返回时露出的嵌套图会停在漫画页。
+        val previousItemId = mBinding.bottomNavigation.selectedItemId
         mBinding.bottomNavigation.selectedItemId = mangaR.id.main_menu_discovery_comic
         viewLifecycleScope {
             delay(350)
@@ -217,6 +219,10 @@ class MainFragment : BaseMviFragment<AppFragmentMainBinding>() {
                 host.childFragmentManager.fragments
                     .filterIsInstance<com.crow.module_discover.ui.fragment.DiscoverComicFragment>()
                     .forEach { it.showNovelSide() }
+            }
+            // 还原进入前的底部页，返回时回到原页面而不是漫画页。
+            if (previousItemId != View.NO_ID && previousItemId != mangaR.id.main_menu_discovery_comic) {
+                mBinding.bottomNavigation.selectedItemId = previousItemId
             }
         }
     }
@@ -241,18 +247,6 @@ class MainFragment : BaseMviFragment<AppFragmentMainBinding>() {
                         // moves to the right graph; the nested controller then opens the
                         // novel side, which lives in that graph and not here.
                         openNovelSection()
-                    },
-                    MineItem(mangaR.drawable.base_ic_download_24dp, getString(mineR.string.mine_download)) {
-                        findNavController().navigate(
-                            mangaR.id.appDownloadManagerFragment, null, buildDefaultNavOption()
-                        )
-                    },
-                    MineItem(mangaR.drawable.mangax_ic_user_24dp, getString(bookR.string.book_novel_section)) {
-                        findNavController().navigate(
-                            mangaR.id.main_menu_discovery_comic,
-                            bundleOf(MangaXStrings.NOVEL_SECTION to true),
-                            buildDefaultNavOption()
-                        )
                     },
                     MineItem(mineR.drawable.mine_ic_history_24dp, getString(mainR.string.main_history)) {
                         findNavController().navigate(R.id.appHistoryFragment, null, buildDefaultNavOption())

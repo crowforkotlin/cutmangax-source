@@ -80,11 +80,13 @@ object MangaXStrings {
 
         const val ComicInfo = "/api/v3/comic2/{pathword}"
         const val ComicChapter = "/api/v3/comic/{pathword}/group/{group}/chapters"
-        // 章节图片只走 chapter2download：服务端对在线阅读路径 chapter2 只下发 5 张试看图
-        // （响应里 show_app=true、words=[0..4]，与登录态无关），而 chapter2download 返回
-        // 全部 size 张且 words 与 contents 等长，可直接按 words 重排。实测同一 token 同一章：
-        // chapter2 -> contents=5/words=[0,1,2,3,4]；chapter2download -> contents=13/words 13 项。
+        // 章节图片有两个接口，按登录态二选一：
+        // - chapter2download 返回全部 size 张且 words 与 contents 等长，但必须带有效 token，
+        //   游客请求返回 401（实测：不带 authorization / "Token " / "Token null" 三种都是 401）。
+        // - chapter2 游客可用，但服务端只下发 5 张试看图（show_app=true、words=[0..4]）。
+        // 实测同一章节：chapter2 -> contents=5；chapter2download -> contents=13/words 13 项。
         const val ComicPage = "/api/v3/comic/{pathword}/chapter2download/{uuid}"
+        const val ComicPageGuest = "/api/v3/comic/{pathword}/chapter2/{uuid}"
         const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query"
         const val ComicHistory = "/api/v3/member/browse/comics"
         const val ComicAddToBookshelf = "/api/v3/member/collect/comic"
@@ -101,7 +103,6 @@ object MangaXStrings {
         const val NovelChapter = "/api/v3/book/{pathword}/volumes"
         const val NovelBrowserHistory = "/api/v3/book/{pathword}/query"
         const val NovelHistory = "/api/v3/member/browse/books"
-        const val NovelCatelogue = "/api/v3/book/{pathword}/volume/1847"
     const val NovelCatelogue_BASE = "/api/v3/book/{pathword}/volume/"
         const val NovelAddToBookshelf = "/api/v3/member/collect/book"
         const val NovelSearch = "/api/v3/search/books"

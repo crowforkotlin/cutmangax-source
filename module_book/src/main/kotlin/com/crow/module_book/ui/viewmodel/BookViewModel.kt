@@ -101,7 +101,6 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
             is BookIntent.GetNovelChapter -> getNovelChapter(intent)
             is BookIntent.GetNovelPage -> getNovelPage(intent)
             is BookIntent.GetNovelBrowserHistory -> getNovelBrowserHistory(intent)
-            is BookIntent.GetNovelCatelogue -> getNovelCatelogue(intent)
             is BookIntent.AddComicToBookshelf -> addComicToBookshelf(intent)
             is BookIntent.AddNovelToBookshelf -> addNovelToBookshelf(intent)
             is BookIntent.GetComicTotalComment -> getComicTotalComment(intent)
@@ -301,11 +300,6 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
         }
     }
 
-    private fun getNovelCatelogue(intent: BookIntent.GetNovelCatelogue) {
-        flowResult(intent, repository.getNovelCatelogue(intent.pathword)) { value ->
-            intent.copy(novelCatelogue = value.mResults)
-        }
-    }
 }
 
 /** Debug-only trace; the tag is what the device harness filters on. */

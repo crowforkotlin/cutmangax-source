@@ -35,6 +35,9 @@ import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.ui.adapter.TopicListAdapter
 import com.crow.module_home.ui.viewmodel.TopicViewModel
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
 
@@ -158,19 +161,19 @@ class TopicFragment : BaseMviFragment<HomeFragmentTopicBinding>() {
                 is TopicIntent.GetTopicInfo -> {
                     intent.mViewState
                         .doOnSuccess {
-                            intent.result?.apply {
-                                val text = get("brief").toString()
-                                if (text.isEmpty()) return@doOnSuccess
-                                if (mBinding.headerText.text.isNullOrEmpty()) {
-                                    viewLifecycleScope {
-                                        mBinding.headerText.text = MangaXChineseConverter.convert(text)
-                                        val transition = TransitionSet()
-                                            .setDuration(BASE_ANIM_300L)
-                                            .addTransition(ChangeBounds())
-                                            .addTransition(Fade().addTarget(mBinding.baseHeader))
-                                        TransitionManager.beginDelayedTransition(mBinding.root, transition)
-                                        mBinding.baseHeader.isVisible = true
-                                    }
+                            val brief = intent.result?.let { element ->
+                                runCatching { element.jsonObject["brief"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                            }.orEmpty()
+                            if (brief.isEmpty()) return@doOnSuccess
+                            if (mBinding.headerText.text.isNullOrEmpty()) {
+                                viewLifecycleScope {
+                                    mBinding.headerText.text = MangaXChineseConverter.convert(brief)
+                                    val transition = TransitionSet()
+                                        .setDuration(BASE_ANIM_300L)
+                                        .addTransition(ChangeBounds())
+                                        .addTransition(Fade().addTarget(mBinding.baseHeader))
+                                    TransitionManager.beginDelayedTransition(mBinding.root, transition)
+                                    mBinding.baseHeader.isVisible = true
                                 }
                             }
                         }

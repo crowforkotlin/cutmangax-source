@@ -135,6 +135,9 @@ class DiscoverNovelFragment : BaseMviFragment<DiscoverFragmentNovelBinding>() {
                             }
                         }
                         .doOnSuccess() {
+                            // 无条件隐藏：布局默认 gone 之后，成功路径不该再依赖"当前是否可见"判断。
+                            // 视图重建会让绑定回到默认值，按旧写法会漏掉这一次隐藏。
+                            mBinding.discoverNovelTipsError.isVisible = false
                             if (mBinding.discoverNovelRefresh.isRefreshing) mBinding.discoverNovelRefresh.finishRefresh()
                             // 错误提示 可见
                             if (mBinding.discoverNovelTipsError.isVisible) {

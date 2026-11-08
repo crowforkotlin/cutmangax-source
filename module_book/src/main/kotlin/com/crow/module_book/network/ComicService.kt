@@ -52,9 +52,17 @@ interface ComicService {
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<JsonElement>>
 
-    // 获取漫画内容
+    // 获取漫画内容（登录态：全页）
     @GET(URL.ComicPage)
     fun getComicPage(
+        @Path(PATH_WORD) pathword: String,
+        @Path("uuid") uuid: String,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<JsonElement>>
+
+    // 获取漫画内容（游客：服务端只给 5 张试看图，但不会 401）
+    @GET(URL.ComicPageGuest)
+    fun getComicPageAsGuest(
         @Path(PATH_WORD) pathword: String,
         @Path("uuid") uuid: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
@@ -89,16 +97,8 @@ interface ComicService {
     ): Flow<ResponseBody>
 
     // 获取小说目录
-    // The endpoint is `/api/v3/book/{pathword}/volume/{volumeId}`; the constant keeps
-    // the shape for callers that want a fixed volume, while this overload lets the
-    // caller pick one. `NovelChapter` (`/volumes`) only lists volume metadata — the
-    // chapter entries live under each volume, which is why chapters used to be empty.
-    @GET(URL.NovelCatelogue)
-    fun getNovelCatelogue(
-        @Path(PATH_WORD) pathword: String,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<NovelCatelogueResp>>
-
+    // 只保留按卷取目录：`/volumes` 只给卷元数据，章节目录在 `/volume/{id}` 里。
+    // 之前还有一个硬编码 `volume/1847` 的重载，会取到别的书的卷，已删除。
     @GET("${URL.NovelCatelogue_BASE}{volumeId}")
     fun getNovelCatelogueByVolume(
         @Path(PATH_WORD) pathword: String,
