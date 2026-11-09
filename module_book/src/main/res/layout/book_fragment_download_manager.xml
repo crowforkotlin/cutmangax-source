@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Download manager. It lists what is already on disk (downloaded chapters are
-  written by the chapter download screen), so there is no queue state to keep here.
+  下载管理。列出已经落盘的内容：漫画按"话"、小说按"卷"。
+  版式与书架一致：顶部 TabLayout 切换类型，下方 3 列网格卡片。
+  分栏是因为两类条目字段与删除粒度不同：漫画按话删，小说按卷删。
 -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
@@ -21,6 +22,17 @@
         app:title="@string/book_download_manager"
         app:titleTextAppearance="@style/MangaX.TextAppearance.Material3.ActionBar.Title.Bold" />
 
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/toolbar"
+        app:tabGravity="fill"
+        app:tabIndicatorFullWidth="true"
+        app:tabMode="fixed" />
+
     <TextView
         android:id="@+id/empty"
         android:layout_width="match_parent"
@@ -30,17 +42,25 @@
         android:text="@string/book_download_empty"
         android:textSize="@dimen/base_sp14"
         android:visibility="gone"
-        app:layout_constraintTop_toBottomOf="@id/toolbar" />
+        app:layout_constraintTop_toBottomOf="@id/tabs" />
 
-    <androidx.recyclerview.widget.RecyclerView
+    <com.crow.mangax.ui.view.MangaXScrollingRecyclerView
         android:id="@+id/list"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+        android:background="@android:color/transparent"
+        android:overScrollMode="never"
+        android:paddingStart="@dimen/base_dp1"
+        android:paddingEnd="@dimen/base_dp1"
+        android:scrollbarSize="@dimen/base_dp2_5"
+        android:scrollbarThumbVertical="@drawable/mangax_scrollbar_radius"
+        android:scrollbars="vertical"
+        app:layoutManager="androidx.recyclerview.widget.GridLayoutManager"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/toolbar"
-        tools:listitem="@layout/book_fragment_comic_download_item" />
+        app:layout_constraintTop_toBottomOf="@id/tabs"
+        app:spanCount="3"
+        tools:listitem="@layout/book_fragment_download_card" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

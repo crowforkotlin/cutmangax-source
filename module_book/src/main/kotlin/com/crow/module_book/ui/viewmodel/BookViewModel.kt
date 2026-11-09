@@ -140,6 +140,20 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      * repository instance is already injected here, and opening a second DI path for
      * two calls would only add wiring.
      */
+    /** 一次性取漫画详情；下载页用它把详情落盘，供离线进入详情页时展示。 */
+    fun getComicInfoOnce(pathword: String): Flow<MangaXResultResp<ComicInfoResp>> =
+        repository.getComicInfo(pathword)
+
+
+    /**
+     * 用本地缓存的详情填充状态，供离线进入详情页时渲染。
+     *
+     * 与 [getComicInfoOnce] 的区别：不发请求。调用方负责从磁盘读 JSON 并反序列化。
+     */
+    fun applyCachedComicInfo(info: ComicInfoResp) {
+        mComicInfoPage = info
+        mUuid = info.mComic?.mUuid
+    }
     fun getChapterOnce(pathword: String, group: String): Flow<MangaXResultResp<JsonElement>> =
         repository.getComicChapter(pathword, group, 0, 500)
 

@@ -86,6 +86,17 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         }
     }
 
+    /**
+     * 只读本地缓存，不发网络请求。
+     *
+     * 由下载管理页传入 [MangaXStrings.OFFLINE_ONLY]；其它入口不传，行为不变。
+     * 详情与章节都跳过请求后，页面展示的是"作品信息为空 + 章节为空"，
+     * 所以下载页进入时同时把已知的书名写进 [MangaXStrings.NAME]，至少标题正确。
+     */
+    protected val mOfflineOnly: Boolean by lazy {
+        arguments?.getBoolean(MangaXStrings.OFFLINE_ONLY, false) == true
+    }
+
     /** 是否添加选项卡 */
     protected var mIsTabAlreadyAdded = false
     protected var mIsMoreTabAlreadyAdded = false

@@ -18,8 +18,11 @@ object ComicDownloadStore {
 
     private const val ROOT = "comic_download"
     private const val MANIFEST = "pages.json"
+    private const val INFO = "comic.json"
     private val FILE_NAME_PATTERN = Regex("\"file\":\"([^\"]+)\"")
     private val BOOK_NAME_PATTERN = Regex("\"book_name\":\"([^\"]*)\"")
+    private val PATH_WORD_PATTERN = Regex("\"path_word\":\"([^\"]*)\"")
+    private val COVER_PATTERN = Regex("\"cover\":\"([^\"]*)\"")
     private val CHAPTER_NAME_PATTERN = Regex("\"chapter_name\":\"([^\"]*)\"")
 
     /** Directory for one chapter: `<externalCacheDir>/comic_download/<book>/<chapter>/`. */
@@ -30,6 +33,64 @@ object ComicDownloadStore {
 
     fun manifestFile(context: Context, bookUuid: String, chapterUuid: String): File =
         File(chapterDir(context, bookUuid, chapterUuid), MANIFEST)
+
+    /** 作品级目录：`<externalCacheDir>/comic_download/<book>/`。 */
+    fun bookDir(context: Context, bookUuid: String): File {
+        val base = context.externalCacheDir?.absoluteFile ?: File(context.filesDir, "cache")
+        return File(File(base, ROOT), sanitise(bookUuid))
+    }
+
+    /**
+     * 详情页信息的落盘位置。
+     *
+     * 详情页的字段（作者、状态、简介、最新话等）只来自网络接口。离线进入详情页时要能
+     * 展示这些内容，下载时必须存一份，否则离线只能显示空值。
+     */
+    fun infoFile(context: Context, bookUuid: String): File = File(bookDir(context, bookUuid), INFO)
+
+    /**
+     * 按 pathword 反查作品目录名。
+     *
+     * 目录名是 bookUuid，而详情页只知道 pathword；从任一章节的 manifest 里读出 path_word 比对。
+     * 旧缓存没有 path_word 字段，查不到时返回 null。
+     */
+    fun bookUuidByPathWord(context: Context, pathWord: String): String? {
+        if (pathWord.isBlank()) return null
+        return listBooks(context).firstOrNull { book ->
+            val chapter = listChapters(context, book).firstOrNull() ?: return@firstOrNull false
+            val text = runCatching {
+                manifestFile(context, book, chapter).readText(Charsets.UTF_8)
+            }.getOrNull() ?: return@firstOrNull false
+            PATH_WORD_PATTERN.find(text)?.groupValues?.get(1) == pathWord
+        }
+    }
+
+    /** 读取下载时存下的详情 JSON；没有则返回 null。 */
+    fun readInfo(context: Context, bookUuid: String): String? {
+        val file = infoFile(context, bookUuid)
+        if (!file.isFile || file.length() == 0L) return null
+        return runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+    }
+
+    /**
+     * 作品封面 URL，取自下载时存下的详情。
+     *
+     * 与章节首图不同：那是正文里的一页，内容随机；这里的封面是作品条目本身的配图，
+     * 与首页、书架展示的是同一张。没有详情缓存时返回 null。
+     */
+    fun readCover(context: Context, bookUuid: String): String? {
+        val json = readInfo(context, bookUuid) ?: return null
+        return COVER_PATTERN.find(json)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
+    }
+
+    /** 写入详情 JSON；失败静默，不影响图片下载结果。 */
+    fun writeInfo(context: Context, bookUuid: String, json: String) {
+        runCatching {
+            val dir = bookDir(context, bookUuid)
+            if (!dir.isDirectory && !dir.mkdirs()) return
+            infoFile(context, bookUuid).writeText(json, Charsets.UTF_8)
+        }
+    }
 
     /** True when the chapter has a manifest and at least one stored page. */
     fun isDownloaded(context: Context, bookUuid: String, chapterUuid: String): Boolean {
@@ -124,6 +185,20 @@ object ComicDownloadStore {
             manifestFile(context, bookUuid, chapter).readText(Charsets.UTF_8)
         }.getOrNull() ?: return null
         return BOOK_NAME_PATTERN.find(text)?.groupValues?.get(1)
+    }
+
+    /**
+     * 作品 pathword。
+     *
+     * 下载页要能点进详情页，而详情页按 pathword 定位；早先的 manifest 里只有 bookUuid，
+     * 老缓存读不到时返回 null，调用方据此决定是否禁用跳转。
+     */
+    fun readPathWord(context: Context, bookUuid: String): String? {
+        val chapter = listChapters(context, bookUuid).firstOrNull() ?: return null
+        val text = runCatching {
+            manifestFile(context, bookUuid, chapter).readText(Charsets.UTF_8)
+        }.getOrNull() ?: return null
+        return PATH_WORD_PATTERN.find(text)?.groupValues?.get(1)?.takeIf { it.isNotBlank() }
     }
 
     /** Chapter title read from its manifest. */

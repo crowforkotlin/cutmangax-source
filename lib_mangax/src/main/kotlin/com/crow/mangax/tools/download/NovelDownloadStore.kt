@@ -2,6 +2,10 @@ package com.crow.mangax.tools.download
 
 import android.content.Context
 import java.io.File
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 轻小说整卷正文的离线缓存。
@@ -48,6 +52,13 @@ object NovelDownloadStore {
         return runCatching { file.readText() }.getOrNull()
     }
 
+    /** 读取已缓存的卷信息（章节名与行区间），供下载页展示与离线重建章节列表。 */
+    fun readMeta(context: Context, pathword: String, volumeId: String): String? {
+        val file = metaFile(context, pathword, volumeId)
+        if (!file.isFile || file.length() == 0L) return null
+        return runCatching { file.readText() }.getOrNull()
+    }
+
     /** 写入正文与元信息，任一失败都不留下半份缓存。 */
     fun save(context: Context, pathword: String, volumeId: String, text: String, meta: String): Boolean =
         runCatching {
@@ -77,6 +88,50 @@ object NovelDownloadStore {
                 File(dir, TEXT).let { it.isFile && it.length() > 0 } &&
                 File(dir, META).let { it.isFile && it.length() > 0 }
         } ?: 0
+
+    /**
+     * 列出已缓存的小说，供下载管理页展示。
+     *
+     * 一个卷一条：卷是缓存的最小单位，卷内章节共用同一份正文。
+     * 卷名与章节数从 `volume.json` 读，读不出来时退化成 id，不让整行消失。
+     */
+    fun listVolumes(context: Context): List<DownloadedVolume> {
+        val bookDirs = root(context).listFiles()?.filter { it.isDirectory } ?: return emptyList()
+        return bookDirs.flatMap { bookDir ->
+            val pathword = bookDir.name
+            bookDir.listFiles()?.filter { it.isDirectory }?.mapNotNull { volumeDir ->
+                val volumeId = volumeDir.name
+                if (!isDownloaded(context, pathword, volumeId)) return@mapNotNull null
+                val meta = readMeta(context, pathword, volumeId)
+                DownloadedVolume(
+                    mPathword = pathword,
+                    mVolumeId = volumeId,
+                    mVolumeName = meta?.volumeName().orEmpty().ifBlank { volumeId },
+                    mChapterCount = meta?.chapterCount() ?: 0,
+                    mBytes = textFile(context, pathword, volumeId).length()
+                )
+            }.orEmpty()
+        }
+    }
+
+    /** 下载页需要的最小信息集。 */
+    data class DownloadedVolume(
+        val mPathword: String,
+        val mVolumeId: String,
+        val mVolumeName: String,
+        val mChapterCount: Int,
+        val mBytes: Long
+    )
+
+    private val mJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+    private fun String.volumeName(): String? = runCatching {
+        mJson.parseToJsonElement(this).jsonObject["name"]?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
+
+    private fun String.chapterCount(): Int? = runCatching {
+        mJson.parseToJsonElement(this).jsonObject["contents"]?.jsonArray?.size
+    }.getOrNull()
 
     private fun sanitise(raw: String): String =
         raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "unknown" }

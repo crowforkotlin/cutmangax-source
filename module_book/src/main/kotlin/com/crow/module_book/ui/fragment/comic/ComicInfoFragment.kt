@@ -37,6 +37,9 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.module_book.model.resp.ComicInfoResp
+import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getSpannableString
 import com.crow.mangax.tools.extensions.navigate
@@ -57,6 +60,9 @@ import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
 class ComicInfoFragment : BookInfoFragment() {
+
+    /** 缓存详情反序列化用；与写入端保持一致的宽松策略。 */
+    private val bookInfoJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     /**
      * Regist FlowBus
@@ -223,6 +229,8 @@ class ComicInfoFragment : BookInfoFragment() {
      * 2023-06-15 23:02:55 周四 下午
      */
     override fun onRefresh() {
+        // 下载页进入时只读本地，不请求详情与章节。
+        if (mOfflineOnly) { mBinding.bookInfoRefresh.finishRefresh(); return }
         if (mVm.mComicInfoPage == null) {
             mVm.input(BookIntent.GetComicInfoPage(mPathword))
         }
@@ -235,13 +243,76 @@ class ComicInfoFragment : BookInfoFragment() {
      * 2023-06-15 23:01:37 周四 下午
      */
     override fun onInitData() {
+        // 下载页进入时只读本地：不请求详情，因此也不会连带请求章节
+        // （GetComicInfoPage 成功后会自动发 GetComicChapter，见父类实现）。
+        if (mOfflineOnly) { loadCachedInfo(); return }
 
         mVm.input(BookIntent.GetComicInfoPage(mPathword))
     }
 
+    /**
+     * 只用本地缓存的详情渲染页面。
+     *
+     * 缓存由下载时写入（[ComicDownloadStore.writeInfo]）；没有缓存说明这作品是别处下载的旧数据，
+     * 保持空白并提示，而不是偷偷发一次网络请求。
+     */
+    /**
+     * 从章节名里取出话数，用于升序排列。
+     *
+     * 兼容「第01话」「第01話」「第12.5话」这类写法：取名称里第一个数字（含小数）。
+     * 取不到数字时返回 null，排序时统一排在后面，避免把「番外」之类挤到最前。
+     */
+    private fun chapterOrderOf(chapterName: String): Double? =
+        Regex("[0-9]+(?:\\.[0-9]+)?").find(chapterName)?.value?.toDoubleOrNull()
+
+    private fun loadCachedInfo() {
+        val uuid = ComicDownloadStore.bookUuidByPathWord(requireContext(), mPathword)
+        val json = uuid?.let { ComicDownloadStore.readInfo(requireContext(), it) }
+        val info = json?.let {
+            runCatching { bookInfoJson.decodeFromString(ComicInfoResp.serializer(), it) }.getOrNull()
+        }
+        if (info == null) {
+            toast(getString(R.string.book_download_detail_unavailable))
+            return
+        }
+        mVm.applyCachedComicInfo(info)
+        showComicInfoPage()
+
+        // 章节列表只列本地已下载的话：离线时没有完整目录，把没下载的也列出来点了会失败。
+        val bookUuid = uuid ?: return
+        // listChapters() 返回的是文件系统遍历顺序，不是话数顺序；详情页要按第01、第02……排列，
+        // 所以从章节名里取数字当排序键，解析不出来的排在最后。
+        val downloaded = ComicDownloadStore.listChapters(requireContext(), bookUuid)
+            .map { chapterUuid ->
+                val chapterName = ComicDownloadStore.readChapterName(requireContext(), bookUuid, chapterUuid)
+                    .orEmpty().ifBlank { chapterUuid }
+                Triple(chapterUuid, chapterName, chapterOrderOf(chapterName))
+            }
+            .sortedWith(compareBy<Triple<String, String, Double?>> { it.third == null }.thenBy { it.third ?: Double.MAX_VALUE }.thenBy { it.second })
+            .mapIndexed { position, (chapterUuid, chapterName, _) ->
+                ComicChapterResult(
+                    comicId = bookUuid,
+                    comicPathWord = mPathword,
+                    uuid = chapterUuid,
+                    name = chapterName,
+                    index = position,
+                    size = ComicDownloadStore.pageCount(requireContext(), bookUuid, chapterUuid)
+                )
+            }
+        if (downloaded.isEmpty()) {
+            processChapterFailureResult(getString(R.string.book_download_local_chapters_empty))
+            return
+        }
+        if (!mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeIn()
+        if (!mBinding.chapterList.isVisible) mBinding.chapterList.animateFadeIn()
+        mAdapter?.submitList(downloaded)
+        showComicInfoPage()
+    }
+
     override fun onResume() {
         super.onResume()
-        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mVm.input(BookIntent.GetComicBrowserHistory(mPathword))
+        // 离线入口不查阅读历史：那同样是一次网络请求。
+        if (!mOfflineOnly && MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mVm.input(BookIntent.GetComicBrowserHistory(mPathword))
     }
 
     /**

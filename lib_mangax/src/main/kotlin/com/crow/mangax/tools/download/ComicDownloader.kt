@@ -11,6 +11,8 @@ import java.util.concurrent.TimeUnit
 /** One chapter queued for download. */
 data class ChapterDownloadTask(
     val mBookUuid: String,
+    /** 详情页要用 pathword 定位作品；只存 bookUuid 打不开详情。 */
+    val mPathWord: String,
     val mBookName: String,
     val mChapterUuid: String,
     val mChapterName: String,
@@ -138,6 +140,7 @@ class ComicDownloader(context: Context) {
         }
         val manifest = mapOf(
             "book_uuid" to task.mBookUuid,
+            "path_word" to task.mPathWord,
             "book_name" to task.mBookName,
             "chapter_uuid" to task.mChapterUuid,
             "chapter_name" to task.mChapterName,
@@ -150,6 +153,7 @@ class ComicDownloader(context: Context) {
             append("\"book_name\":\"").append(escape(task.mBookName)).append("\",")
             append("\"chapter_uuid\":\"").append(escape(task.mChapterUuid)).append("\",")
             append("\"chapter_name\":\"").append(escape(task.mChapterName)).append("\",")
+            append("\"path_word\":\"").append(escape(task.mPathWord)).append("\",")
             append("\"total\":").append(task.mPageUrls.size).append(',')
             append("\"pages\":[")
             append(pages.joinToString(",") { page ->

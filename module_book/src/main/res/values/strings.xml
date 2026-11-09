@@ -83,8 +83,8 @@
 	<string name="book_select_none_bold"><b>取消全选</b></string>
 	<string name="book_download_selected">下载所选</string>
 	<string name="book_download_none_selected">请先选择要下载的章节</string>
-	<string name="book_download_done">已下载 %1$d 话</string>
-	<string name="book_download_partial">完成 %1$d / %2$d 话</string>
+	<string name="book_download_done">下载完成</string>
+	<string name="book_download_partial">下载完成 %1$d / %2$d 话</string>
 	<string name="book_download_ready">已下载</string>
 	<string name="book_previous_chapter">上一章</string>
 	<string name="book_next_chapter">下一章</string>
@@ -100,4 +100,12 @@
 	<string name="book_download_started">开始下载本卷…</string>
 	<string name="book_download_success">本卷已缓存，可离线阅读</string>
 	<string name="book_download_removed">已删除本卷缓存</string>
+	<string name="book_download_tab_comic">漫画</string>
+	<string name="book_download_tab_novel">小说</string>
+	<string name="book_download_volume_chapters">共 %1$d 章</string>
+	<string name="book_cover_preview_unavailable">当前页面不支持查看大图</string>
+	<string name="book_download_detail_unavailable">这条缓存缺少作品信息，无法打开详情</string>
+	<string name="book_download_local_chapters_empty">本地还没有下载任何章节</string>
+	<string name="book_download_started_count">开始下载</string>
+	<string name="book_download_chapter_count">已下载 %1$d 话</string>
 </resources>

@@ -9,6 +9,14 @@ object MangaXStrings {
 
     const val PATH_WORD = "pathword"
     const val NAME = "name"
+
+    /**
+     * 详情页是否只读本地缓存、不发网络请求。
+     *
+     * 下载管理页点进来的详情页用 true：那里的内容都在磁盘上，进入时没必要再请求
+     * 详情与章节接口。其它入口不传，保持原有的联网行为。
+     */
+    const val OFFLINE_ONLY = "offline_only"
     const val IMAGE_URL = "image_url"
     const val ID = "id"
     const val VALUE = "VALUE"

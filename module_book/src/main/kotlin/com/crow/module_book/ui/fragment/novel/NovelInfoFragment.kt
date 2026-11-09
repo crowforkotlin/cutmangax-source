@@ -327,10 +327,18 @@ class NovelInfoFragment : BookInfoFragment() {
         super.initListener()
 
         // 封面
+        // 本页由 NovelActivity 直接托管，那里没有 NavController（轻小说详情不走导航图，
+        // 见 NovelActivity 的类注释）。直接调 navigate() 会抛 "does not have a NavController set"，
+        // 所以这里先确认有控制器再跳，没有就提示。
         mBinding.bookInfoCardview.setClickListener {
-            navigate(
-                resId =  com.crow.mangax.R.id.appImageFragment,
-                args = bundleOf(
+            val nav = runCatching { androidx.navigation.fragment.NavHostFragment.findNavController(this) }.getOrNull()
+            if (nav == null) {
+                toast(getString(R.string.book_cover_preview_unavailable))
+                return@setClickListener
+            }
+            nav.navigate(
+                com.crow.mangax.R.id.appImageFragment,
+                bundleOf(
                     MangaXStrings.IMAGE_URL to mVm.mNovelInfoPage?.mNovel?.mCover,
                     MangaXStrings.NAME to mVm.mNovelInfoPage?.mNovel?.mName
                 )

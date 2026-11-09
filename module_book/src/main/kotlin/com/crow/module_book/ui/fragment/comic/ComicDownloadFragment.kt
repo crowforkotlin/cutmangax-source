@@ -21,6 +21,8 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
 import com.crow.mangax.tools.download.ChapterDownloadState
 import com.crow.mangax.tools.download.ChapterDownloadTask
+import com.crow.module_book.model.resp.ComicInfoResp
+import kotlinx.serialization.encodeToString
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.extensions.navigateBack
@@ -60,6 +62,9 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
     private var mDownloader: ComicDownloader? = null
     private var mBookUuid: String = ""
     private var mBookName: String = ""
+
+    /** 详情序列化用的 Json；忽略未知字段，服务端加字段时不至于写失败。 */
+    private val bookInfoJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var mChapterPathWord: String = ""
     private var mSelectAll = false
 
@@ -198,6 +203,14 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
+            // 开始下载就先给一次反馈：批量下载要拉几十张图，只在结束时提示的话
+            // 中间没有任何回应，用户会以为点击没生效而反复点。
+            toast(getString(R.string.book_download_started_count))
+
+            // 先把详情存进缓存目录：离线进详情页要展示作者、状态、简介、最新话这些字段，
+            // 它们只来自网络接口，不在这里存一份的话离线只能显示空值。
+            cacheComicInfo()
+
             var done = 0
             for (item in selected) {
                 val state = downloadChapter(item.mChapter)
@@ -205,13 +218,32 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
                 adapter.markState(item.mChapter.uuid.orEmpty(), state)
             }
             toast(
-                if (done == selected.size) getString(R.string.book_download_done, done)
+                if (done == selected.size) getString(R.string.book_download_done)
                 else getString(R.string.book_download_partial, done, selected.size)
             )
             adapter.selectAll(false)
             mSelectAll = false
             mBinding.toolbar.menu.findItem(R.id.action_bookmark)?.title =
                 getString(R.string.book_select_all_bold)
+        }
+    }
+
+    /**
+     * 把详情信息写进作品缓存目录。
+     *
+     * 失败不影响下载：详情只是为了让离线页面有内容可显示，拿不到就保持空值。
+     */
+    private suspend fun cacheComicInfo() {
+        if (mBookUuid.isBlank()) return
+        runCatching {
+            val resp = mBookVm.getComicInfoOnce(mChapterPathWord).toDataNullable() ?: return
+            if (resp.mCode != 200) return
+            val info = resp.mResults ?: return
+            ComicDownloadStore.writeInfo(
+                requireContext(),
+                mBookUuid,
+                bookInfoJson.encodeToString(ComicInfoResp.serializer(), info)
+            )
         }
     }
 
@@ -234,7 +266,7 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
 
         val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
         return mDownloader?.download(
-            ChapterDownloadTask(mBookUuid, mBookName, uuid, chapter.name, urls)
+            ChapterDownloadTask(mBookUuid, mChapterPathWord, mBookName, uuid, chapter.name, urls)
         ) { state ->
             mAdapter?.markState(uuid, state)
         }
