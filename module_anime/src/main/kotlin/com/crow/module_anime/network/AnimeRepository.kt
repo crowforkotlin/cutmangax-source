@@ -47,11 +47,13 @@ class AnimeRepository(val service: AnimeService) {
     }
 
     fun reg(regReq: RegReq): Flow<MangaXResultResp<JsonElement>> {
-        AnimeDiag.log("reg -> host=${MangaXStrings.URL.HotManga} user=${regReq.mUsername}")
+        // 只记主机与登录态，不记用户名：诊断需要的是"请求到哪、有没有 token"，不是账号。
+        AnimeDiag.log("reg -> host=${MangaXStrings.URL.HotManga}")
         return service.reg(regReq)
             .flowOn(Dispatchers.IO)
             .onEach { value ->
-                AnimeDiag.log("reg <- code=${value.mCode} message=${value.mMessage} results=${value.mResults.toString().take(300)}")
+                // 不打印响应体：注册/登录响应含 token 与账号信息，落在文件里等于泄露。
+                AnimeDiag.log("reg <- code=${value.mCode} message=${value.mMessage}")
             }
             .onCompletion { cause -> cause?.let { AnimeDiag.log("reg !! ${it::class.simpleName}: ${it.message}") } }
     }
@@ -59,7 +61,8 @@ class AnimeRepository(val service: AnimeService) {
     fun login(username: String, password: String): Flow<MangaXResultResp<JsonElement>> {
         val salt = Random.nextInt(10000).toString()
         val encodePwd = Base64.encode("$password-$salt".toByteArray(), Base64.DEFAULT).decodeToString()
-        AnimeDiag.log("login -> host=${MangaXStrings.URL.HotManga} user=$username salt=$salt")
+        // salt 与密码一起参与登录签名，写进日志等于泄露可重放的凭据，这里只记主机。
+        AnimeDiag.log("login -> host=${MangaXStrings.URL.HotManga} userLen=${username.length}")
 
         return service.login(
             username = username,
