@@ -58,7 +58,8 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
                         mPassword = mPassword,
                         mNickname = mNickname ?: "null",
                         mGender = null,
-                        mIcon = mIconUrl ?: "null",
+                        // 头像缺失时给 null，不能写 "null"：loadIcon 会把它拼进 URL 变成 .../null。
+                        mIcon = mIconUrl?.takeIf { it.isNotBlank() },
                         mToken = mToken ?: "null",
                         mCreateDate = mDatetimeCreated ?: "null",
                     )

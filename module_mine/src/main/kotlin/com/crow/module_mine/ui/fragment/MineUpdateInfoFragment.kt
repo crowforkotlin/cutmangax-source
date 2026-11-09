@@ -10,6 +10,13 @@ import com.crow.base.tools.extensions.navigateIconClickGap
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.showSnackBar
 import com.crow.base.tools.extensions.toast
+import com.crow.base.tools.extensions.DataStoreAgent
+import com.crow.base.tools.extensions.asyncEncode
+import com.crow.mangax.database.appMangaXDatabase
+import com.crow.base.tools.extensions.toJson
+import com.crow.mangax.model.MangaXPreferencesConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
@@ -124,13 +131,37 @@ class MineUpdateInfoFragment : BaseMviFragment<MineFragmentInfoBinding>() {
                             mBinding.account.text = getString(R.string.mine_username, info?.mUsername.orEmpty())
                             mBinding.nickname.text = getString(R.string.mine_nickname, info?.mNickname.orEmpty())
                             mBinding.gender.text = getString(R.string.mine_gender, info?.mGender?.mDisplay.orEmpty())
+                            // 数据库已在数据层更新；同步内存与 DataStore，页面内与重启后都能拿到新头像。
+                            syncAccountToMemory()
                         }
                     }
             }
         }
     }
 
+    /**
+     * 把数据库里的最新账号同步到内存状态与 DataStore。
+     *
+     * MangaXViewModel.mAccount 是 StateFlow，界面靠它渲染头像与昵称；
+     * DataStore 决定下次启动读到的值。两处都要更新，否则页面内与重启后表现不一致。
+     */
+    private fun syncAccountToMemory() {
+        viewLifecycleScope {
+            val account = withContext(Dispatchers.IO) {
+                MangaXPreferencesConfig.mCopyName.takeIf { it.isNotEmpty() }?.let {
+                    appMangaXDatabase.mMineDao.findAccount(it)
+                }
+            } ?: return@viewLifecycleScope
+            mMangaXVm.updateAccount(account)
+            withContext(Dispatchers.IO) {
+                DataStoreAgent.DATA_USER.asyncEncode(toJson(account))
+            }
+        }
+    }
+
     override fun initData(savedInstanceState: Bundle?) {
         mMineVm.input(MineIntent.GetAccountUpdateInfo())
+        // 进入页面即刷新一次：MangaXViewModel 的 mAccount 只在登录与读本地时赋值，
+        // 不在这里把接口结果同步回去，改过头像的用户会一直看到旧图。
     }
 }

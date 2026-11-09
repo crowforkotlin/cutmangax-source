@@ -186,6 +186,18 @@ fun getImageUrlByProxy(url: String): String {
         url
     }
 }
+/**
+ * 把头像字段转成可直接请求的 URL。
+ *
+ * 服务端两个字段语义不同：`avatar` 是完整地址，`avatar_rp` 是相对路径。调用方可能把任一
+ * 字段传进来，所以这里按前缀判断，已经是完整地址就不再拼域名。
+ */
+private fun String.toAbsoluteIconUrl(): String = when {
+    isBlank() -> this
+    startsWith("http://", ignoreCase = true) || startsWith("https://", ignoreCase = true) -> this
+    else -> MangaXStrings.URL.MangaFuna.plus(this)
+}
+
 fun getImageUrlByResolution(imageUrl: String): String {
     return when {
         imageUrl.contains("c800x.") -> imageUrl.replace("c800x.", "c${MangaXPreferencesConfig.mResolution}x.")
@@ -198,7 +210,9 @@ fun getImageUrlByResolution(imageUrl: String): String {
 fun loadIcon(icon: String?, size: Float = 48f, onReady: (resource: Drawable) -> Unit) {
     app.imageLoader.enqueue(
         ImageRequest.Builder(app)
-            .data(if (icon == null) R.drawable.base_icon_app else getImageUrlByProxy(MangaXStrings.URL.MangaFuna.plus(icon)))
+            // 接口既可能给相对路径（`user/cover/x.png`），也可能给完整 URL。
+            // 早先无条件拼域名，完整 URL 会变成 `https://域名/https://...`，必然加载失败并露出默认头像。
+            .data(if (icon == null) R.drawable.base_icon_app else getImageUrlByProxy(icon.toAbsoluteIconUrl()))
             .allowConversionToBitmap(true)
             .placeholder(R.drawable.base_icon_app)
             .transformations(CircleCropTransformation())

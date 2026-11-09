@@ -52,15 +52,27 @@ class MineRepository(val service: MineService) {
         }.flowOn(Dispatchers.IO)
     }
 
+    /**
+     * 用户信息。
+     *
+     * 除了性别，这里也把头像与昵称写回本地：登录响应里的 avatar 可能为空（用户后来在别的端
+     * 设过头像），而头像是登录后才唯一一次有机会刷新的地方，不在这里更新就永远停在旧值。
+     * 空值不覆盖已有值，避免接口少发字段时把本地头像清掉。
+     */
     fun getAccountUpdateInfo(): Flow<MangaXResultResp<MineUpdateInfoResp>> {
         return service.getUserUpdateInfo()
             .onEach { resp ->
                 if (resp.mCode != 200) return@onEach
-                resp.mResults.mInfo?.apply {
-                    appMangaXDatabase.mMineDao.updateAccount((appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName) ?: return@onEach).copy(
-                        mGender = mGender?.mDisplay.orEmpty(),
-                    ))
-                }
+                val info = resp.mResults.mInfo ?: return@onEach
+                val current = appMangaXDatabase.mMineDao
+                    .findAccount(MangaXPreferencesConfig.mCopyName) ?: return@onEach
+                appMangaXDatabase.mMineDao.updateAccount(
+                    current.copy(
+                        mGender = info.mGender?.mDisplay.orEmpty(),
+                        mIcon = info.mIconUrl.takeIf { it.isNotBlank() } ?: current.mIcon,
+                        mNickname = info.mNickname.takeIf { it.isNotBlank() } ?: current.mNickname
+                    )
+                )
             }
             .flowOn(Dispatchers.IO)
     }
