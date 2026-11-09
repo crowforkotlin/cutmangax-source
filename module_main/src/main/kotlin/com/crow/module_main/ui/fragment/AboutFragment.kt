@@ -103,8 +103,8 @@ class AboutFragment : BaseMviFragment<MainFragmentAboutBinding>() {
 
         val builder = SpannableStringBuilder()
 
-        // 电子邮箱：crowforkotlin@gmail.com
-        builder.appendLine("4qaBIOeUteWtkOmCrueuse+8mmNyb3dmb3Jrb3RsaW5AZ21haWwuY29t".base64DecodeToString())
+        // 电子邮箱：unknownrealize@proton.me
+        builder.appendLine("4qaBIOeUteWtkOmCrueuse+8mnVua25vd25yZWFsaXplQHByb3Rvbi5tZQ==".base64DecodeToString())
         builder.appendLine()
 
         // 如有Bug请电邮联系，感谢各位以来的长期支持！

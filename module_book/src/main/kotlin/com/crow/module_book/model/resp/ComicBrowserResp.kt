@@ -11,7 +11,9 @@ data class ComicBrowserResp(
     val mBrowse: Browse? = null,
 
     @SerialName("collect")
-    val mCollectId: Int = 0,
+    // 服务端未收藏时返回 null，收藏时给出收藏 id。必须用可空类型承接：
+    // 若声明成 Int = 0，`mCollectId == null` 恒为 false，"未收藏"会被判成"已收藏"。
+    val mCollectId: Int? = null,
 
     @SerialName("is_lock")
     val mIsLock: Boolean = false,

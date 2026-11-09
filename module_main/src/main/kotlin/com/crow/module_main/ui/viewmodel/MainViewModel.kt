@@ -6,6 +6,7 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.module_main.model.config.HeaderPatch
+import com.crow.module_main.model.config.Notice
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.network.AppRepository
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +46,16 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
                 intent.copy(resp = patch)
             }
         }
+    }
+
+    /**
+     * 前台主动取一次公告。失败返回 null，调用方静默跳过。
+     *
+     * 走 suspend 通道而不是 [dispatcher]：调用方只需要结果，不需要多一条意图输出，
+     * 也就不会和已有的 GetNotice 流程争同一个弹窗。
+     */
+    suspend fun getNoticeOnce(): Notice? = withContext(Dispatchers.IO) {
+        repository.notice().getOrNull()
     }
 
     /**

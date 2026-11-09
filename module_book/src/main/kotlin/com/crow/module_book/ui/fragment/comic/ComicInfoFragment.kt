@@ -290,7 +290,8 @@ class ComicInfoFragment : BookInfoFragment() {
                     intent.mViewState
                         .doOnSuccess {
                             intent.comicBrowser?.apply {
-                                if (mCollectId == null) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
+                                // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏。
+                                if (mCollectId == null || mCollectId <= 0) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
                                 mAdapter?.apply {
                                     mChapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
                                     mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)

@@ -38,6 +38,7 @@ import com.crow.module_main.ui.view.showNoticeDialog
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import com.crow.cutmangax.R
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
 
@@ -45,6 +46,15 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 
     private var mBackDispatcher: OnBackPressedCallback? = null
     private var mNoticeBinding: MainNoticeLayoutBinding? = null
+
+    /** 已经弹出过的公告版本，防止 Service 轮询与 onResume 重复投递时各弹一次。 */
+    private var mShownNoticeVersion: Long = 0
+
+    /** 当前弹窗对应的公告版本；关闭弹窗时写进 MMKV，作为"已读"依据。 */
+    private var mPendingNoticeVersion: Long = 0
+
+    /** 上次 onResume 主动拉公告的时间，用于节流。 */
+    private var mLastNoticePullAt: Long = 0
     private val mVm by viewModel<MainViewModel>()
     private val mMangaXVm by globalViewModel<MangaXViewModel>()
 
@@ -102,6 +112,28 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         }
     }
 
+    /**
+     * 回到前台时主动拉一次公告。
+     *
+     * Service 每 60 秒轮询一次，用户在两次轮询之间回到应用时，新公告要等到下一次轮询
+     * 才有机会出现。这里在每次 onResume 直接拉一次，配合粘性通道，公告不必等轮询周期。
+     * 失败静默：公告拿不到不该打扰用户，Service 的轮询仍是兜底。
+     */
+    override fun onResume() {
+        super.onResume()
+        // 节流：弹窗、拉起系统界面都会回调 onResume，频繁拉取只会重复投递。
+        val now = System.currentTimeMillis()
+        if (now - mLastNoticePullAt < 60_000L) return
+        mLastNoticePullAt = now
+        lifecycleScope.launch {
+            val notice = runCatching { mVm.getNoticeOnce() }.getOrNull() ?: return@launch
+            if (!markNoticeShown(notice.version)) return@launch
+            mPendingNoticeVersion = notice.version
+            // 直接弹而不是再投一次粘性事件：这里本来就在前台，投递只会在订阅端再判一遍。
+            showNoticeDialog()
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         mBackDispatcher?.remove()
@@ -120,6 +152,20 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
                     MangaXEvent.UPDATE_ROUTE -> { mVm.input(AppIntent.GetHeaderCopy()) }
                     MangaXEvent.UPDATE_SITE -> { mVm.input(AppIntent.GetSite()) }
                 }
+
+            }
+        }
+
+        // 公告走粘性通道：轮询在 Service 线程发出，早于本界面的订阅，普通总线会丢弃那一次。
+        // 粘性通道 replay = 1，订阅时会补收最近一条未读公告。
+        lifecycleScope {
+            FlowBus.withStick<Any>(FlowBus.ANNOUNCEMENT).events.collectLatest {
+                val notice = (it as? BaseValue)?.mValue as? com.crow.module_main.model.config.Notice
+                // 只在确实比本地已读新时才弹；弹之前记下本次展示的版本，
+                // 这样 Service 的轮询与 onResume 的重复投递不会各弹一次。
+                if (notice == null || !markNoticeShown(notice.version)) return@collectLatest
+                mPendingNoticeVersion = notice.version
+                showNoticeDialog()
             }
         }
 
@@ -131,7 +177,12 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 
                 is AppIntent.GetNotice -> intent.mViewState
                     .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
-                    .doOnSuccess { mNoticeBinding?.let { binding -> lifecycleScope.initContent(binding, intent.resp ?: return@doOnSuccess) } }
+                    .doOnSuccess {
+                        val resp = intent.resp ?: return@doOnSuccess
+                        // 首页铃铛这条路径不知道版本号，从响应里取，关闭弹窗时写进已读。
+                        mPendingNoticeVersion = resp.version
+                        mNoticeBinding?.let { binding -> lifecycleScope.initContent(binding, resp) }
+                    }
 
                 is AppIntent.GetUpdate -> intent.mViewState
                     .doOnSuccess {
@@ -152,10 +203,33 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     private fun com.crow.module_main.model.config.SiteList.firstUsable(): String? =
         sites.sortedBy { it.level }.firstOrNull { MangaXStrings.URL.isUsableCopySite(it.url) }?.url
 
+    /**
+     * 记录"这条公告已经弹过"。
+     *
+     * @return true 表示本次可以弹；同一个版本第二次进来返回 false。
+     */
+    private fun markNoticeShown(version: Long): Boolean {
+        // 持久判据是 MMKV 里的 mNoticeVersion（关闭弹窗时写入）；这里只拦"同一次进程内重复投递"，
+        // 所以不写 MMKV，否则用户在弹窗里还没点"已知晓"就被记成已读。
+        if (version <= MangaXPreferencesConfig.mNoticeVersion) return false
+        if (version == mShownNoticeVersion) return false
+        mShownNoticeVersion = version
+        return true
+    }
+
     private fun showNoticeDialog() {
+        // 公告可能由三条路径触发（首页铃铛、Service 轮询、onResume 主动拉取），
+        // 每条都可能重复投递。已经有一个在显示时直接返回，否则会叠出多份。
+        if (mNoticeBinding != null) return
         var pair: Pair<MainNoticeLayoutBinding, AlertDialog>? = null
         pair = showNoticeDialog(layoutInflater, false,
             dismissCallback = {
+                // 这条路径（NoticeView.kt:36 的重载）本身不写已读版本，必须在这里补上，
+                // 否则点"已知晓"只是关掉弹窗，下次启动同一条公告还会再弹。
+                if (mPendingNoticeVersion > MangaXPreferencesConfig.mNoticeVersion) {
+                    MangaXPreferencesConfig.saveNoticeVersion(mPendingNoticeVersion)
+                }
+                mPendingNoticeVersion = 0
                 mNoticeBinding = null
                 pair?.second?.dismiss()
             },

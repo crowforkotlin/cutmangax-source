@@ -304,7 +304,8 @@ class NovelInfoFragment : BookInfoFragment() {
                     intent.mViewState
                         .doOnSuccess() {
                             intent.novelBrowser!!.apply {
-                                if (mCollect == null) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
+                                // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏。
+                                if (mCollect == null || mCollect <= 0) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
                                 mAdapter?.mChapterName = mBrowse?.chapterName ?: return@doOnSuccess
                                 mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
                                 mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@doOnSuccess)

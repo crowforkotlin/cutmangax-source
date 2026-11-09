@@ -26,6 +26,14 @@ object FlowBus {
         return eventBus as EventBus<T>
     }
 
+    /**
+     * 粘性事件：`replay = 1`，订阅者上线时能补收最近一条。
+     *
+     * 公告用它而不是普通总线：轮询在 Service 线程发出，界面的订阅往往晚于第一次投递，
+     * `replay = 0` 的普通总线会把那一次直接丢弃，表现成"公告从不弹出"。
+     */
+    const val ANNOUNCEMENT = "I1liIlLiONXUNBO"
+
     fun <T> withUnSafety(key: String): EventBus<T> {
         var eventBus = busMap[key]
         if (eventBus == null) {

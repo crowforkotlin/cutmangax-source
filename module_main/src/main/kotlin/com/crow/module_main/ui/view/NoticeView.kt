@@ -87,7 +87,9 @@ fun Context.showNoticeDialog(
             )
         }
         val dismiss: BaseIEventInterval<View> = BaseIEventInterval {
-            MangaXPreferencesConfig.saveNoticeVersion(remoteVersion)
+            // 取两者最大值再写：本地已读可能比远端更高（远端回退过版本号），
+            // 直接写 remoteVersion 会把它改小，导致同一条公告下次启动又弹。
+            MangaXPreferencesConfig.saveNoticeVersion(maxOf(MangaXPreferencesConfig.mNoticeVersion, remoteVersion))
             noticeDialog?.dismiss()
             dismissCallback()
         }
