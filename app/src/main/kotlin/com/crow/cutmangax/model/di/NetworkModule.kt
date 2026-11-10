@@ -3,7 +3,7 @@ package com.crow.cutmangax.model.di
 import android.text.TextUtils
 import android.util.Log
 import com.crow.base.tools.extensions.baseJson
-import com.crow.base.tools.extensions.log
+import com.crow.cutmangax.BuildConfig
 import com.crow.base.tools.network.FlowCallAdapterFactory
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings.PMXAPI
@@ -46,37 +46,20 @@ val networkModule = module {
                                     .forEach { (key, value) -> header(key, value) }
                             }
                             .build()
-                        val httpUrl = if(!MangaXPreferencesConfig.mApiProxyEnable) {
-                            URL.CopyManga
-                                .toHttpUrl()
-                                .newBuilder()
-                                .encodedPath(request.url.encodedPath)
-                                .encodedQuery(request.url.encodedQuery)
-                                .build()
-                        } else {
-                            if ((MangaXPreferencesConfig.mApiSecret?.length ?: 0) >= 20) {
-                                URL.WUYA_API_ROUTE
-                                    .toHttpUrl()
-                                    .newBuilder()
-                                    .encodedPath(request.url.encodedPath)
-                                    .encodedQuery(request.url.encodedQuery)
-                                    .build()
-                            } else {
-                                URL.CopyManga
-                                    .toHttpUrl()
-                                    .newBuilder()
-                                    .encodedPath(request.url.encodedPath)
-                                    .encodedQuery(request.url.encodedQuery)
-                                    .build()
-                            }
-                        }
+                        val useProxy = MangaXPreferencesConfig.mApiProxyEnable &&
+                            (MangaXPreferencesConfig.mApiSecret?.length ?: 0) >= 20
+                        val baseUrl = if (useProxy) URL.WUYA_API_ROUTE else URL.CopyManga
+                        val httpUrl = baseUrl.toHttpUrl().newBuilder()
+                            .encodedPath(request.url.encodedPath)
+                            .encodedQuery(request.url.encodedQuery)
+                            .build()
                         chain.proceed(
                            request.newBuilder()
                                .url(httpUrl)
                                .headers(
                                    request.headers
                                        .newBuilder()
-                                       .add("host", httpUrl.host)
+                                       .set("Host", httpUrl.host)
                                        .removeAll(PMXAPI)
                                        .removeAll("x-api-key")
                                        .build()
@@ -98,7 +81,7 @@ val networkModule = module {
                                     request.headers
                                         .newBuilder()
                                         .removeAll(PMXAPI)
-                                        .add("Host", httpUrl.host)
+                                        .set("Host", httpUrl.host)
                                         .build()
                                 )
                                 .build()
@@ -166,9 +149,13 @@ val networkModule = module {
                         Log.d("CutmangaxHttp", message)
                     }
                 }).apply {
-                    // 客户端尚未发布且响应结构仍在调整，调试期记录完整响应体。
-                    // 发版前改回 HttpLoggingInterceptor.Level.BASIC。
-                    level = HttpLoggingInterceptor.Level.BODY
+                    // BASIC 不读取正文，避免图片/更新包在交给调用者前被日志完整缓冲。
+                    // 发布版关闭 HTTP 日志；调试版只记录请求行与响应摘要，不记录头和正文。
+                    level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
+                        else HttpLoggingInterceptor.Level.NONE
+                    redactHeader("Authorization")
+                    redactHeader("Token")
+                    redactHeader("x-api-key")
                 }
             )
             // 不覆盖 sslSocketFactory / hostnameVerifier：用 OkHttp 默认（系统信任链 + 主机名校验）。

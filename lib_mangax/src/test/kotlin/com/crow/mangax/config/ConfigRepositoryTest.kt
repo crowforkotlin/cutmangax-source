@@ -102,6 +102,40 @@ class ConfigRepositoryTest {
     }
 
     @Test
+    fun `超大签名在验签前失败`() {
+        var verified = false
+        val result = repository(
+            signature = "0".repeat(1025),
+            verifier = ConfigRepository.Verifier { _, _, _ -> verified = true; true }
+        ).read("site.json", kotlinx.serialization.serializer<Payload>())
+        assertTrue(result.isFailure)
+        assertEquals(false, verified)
+    }
+
+    @Test
+    fun `超大配置在验签前失败`() {
+        var verified = false
+        val result = repository(
+            sealed = "x".repeat(4 * 1024 * 1024 + 1),
+            verifier = ConfigRepository.Verifier { _, _, _ -> verified = true; true }
+        ).read("site.json", kotlinx.serialization.serializer<Payload>())
+        assertTrue(result.isFailure)
+        assertEquals(false, verified)
+    }
+
+    @Test
+    fun `取消异常直接传播而不是回退镜像`() {
+        val cancelled = kotlinx.coroutines.CancellationException("cancelled")
+        try {
+            repository(verifier = ConfigRepository.Verifier { _, _, _ -> throw cancelled })
+                .read("site.json", kotlinx.serialization.serializer<Payload>())
+            org.junit.Assert.fail("Expected cancellation")
+        } catch (actual: kotlinx.coroutines.CancellationException) {
+            org.junit.Assert.assertSame(cancelled, actual)
+        }
+    }
+
+    @Test
     fun `所有镜像都 404 时返回 failure`() {
         val failing = OkHttpClient.Builder()
             .addInterceptor { chain ->

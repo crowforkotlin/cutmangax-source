@@ -71,18 +71,16 @@ class LenientConverter(
         val text = value.string()
         return try {
             delegate.convert(text.toJsonResponseBody())
-        } catch (first: Throwable) {
+        } catch (first: Exception) {
+            if (first is kotlinx.coroutines.CancellationException) throw first
             val repaired = repair(text) ?: throw first
             try {
                 delegate.convert(repaired.toJsonResponseBody())
-            } catch (second: Throwable) {
-                // 修补后仍不匹配说明是结构性问题（字段改名、类型变了），
-                // 此时把两次错误都记下来，避免只看到第二次的"缺少字段"。
-                android.util.Log.d(
-                    "CutmangaxLenient",
-                    "first=${first.message} | second=${second.message} | head=${repaired.take(400)}"
-                )
-                throw second
+            } catch (second: Exception) {
+                if (second is kotlinx.coroutines.CancellationException) throw second
+                // 保留原始解析位置，并附上修补失败信息；不将响应正文写入日志。
+                if (second !== first) first.addSuppressed(second)
+                throw first
             }
         }
     }

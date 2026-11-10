@@ -94,6 +94,12 @@ class NovelInfoFragment : BookInfoFragment() {
      */
     private fun showNovelInfoPage() {
         val novelInfoPage = mVm.mNovelInfoPage?.mNovel ?: return
+        // 访问详情时也补齐旧下载的作品信息，不重新下载卷正文。
+        val context = requireContext().applicationContext
+        val pathword = mPathword
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            NovelDownloadStore.writeBookInfo(context, pathword, novelInfoPage.mName, novelInfoPage.mCover)
+        }
         mVm.findReadedBookChapterOnDB(novelInfoPage.mUuid.orEmpty(), BookType.NOVEL)
         val cover = getImageUrlByProxy(novelInfoPage.mCover)
         mProgressFactory = MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ -> mBinding.bookInfoProgressText.text = MangaXProgressFactory.formateProgress(percentage) }
@@ -409,13 +415,19 @@ class NovelInfoFragment : BookInfoFragment() {
                 if (com.crow.mangax.BuildConfig.DEBUG) android.util.Log.d("CutmangaxNovel", "download failed: $reason")
                 return@launch
             }
-            val saved = NovelDownloadStore.save(
-                context = mContext.applicationContext,
-                pathword = mPathword,
-                volumeId = volumeId,
-                text = text,
-                meta = volumeJson.encodeToString(Volume.serializer(), volume)
-            )
+            val context = requireContext().applicationContext
+            val pathword = mPathword
+            val book = mVm.mNovelInfoPage?.mNovel
+            val saved = withContext(Dispatchers.IO) {
+                if (book != null) NovelDownloadStore.writeBookInfo(context, pathword, book.mName, book.mCover)
+                NovelDownloadStore.save(
+                    context = context,
+                    pathword = pathword,
+                    volumeId = volumeId,
+                    text = text,
+                    meta = volumeJson.encodeToString(Volume.serializer(), volume)
+                )
+            }
             toast(getString(if (saved) R.string.book_download_success else com.crow.mangax.R.string.mangax_unknow_error))
         }
     }

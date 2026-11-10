@@ -19,23 +19,22 @@ std::mutex &ConverterCacheMutex() {
     return mutex;
 }
 
-std::unordered_map<std::string, std::unique_ptr<opencc::SimpleConverter>> &ConverterCache() {
-    static std::unordered_map<std::string, std::unique_ptr<opencc::SimpleConverter>> cache;
+std::unordered_map<std::string, std::shared_ptr<opencc::SimpleConverter>> &ConverterCache() {
+    static std::unordered_map<std::string, std::shared_ptr<opencc::SimpleConverter>> cache;
     return cache;
 }
 
-opencc::SimpleConverter *GetConverter(const std::string &configPath) {
+std::shared_ptr<opencc::SimpleConverter> GetConverter(const std::string &configPath) {
     std::lock_guard<std::mutex> lock(ConverterCacheMutex());
     auto &cache = ConverterCache();
     auto it = cache.find(configPath);
     if (it != cache.end()) {
-        return it->second.get();
+        return it->second;
     }
     // 构造失败会抛异常，此时不写入缓存，下次调用重新尝试。
-    std::unique_ptr<opencc::SimpleConverter> converter(new opencc::SimpleConverter(configPath));
-    opencc::SimpleConverter *raw = converter.get();
-    cache.emplace(configPath, std::move(converter));
-    return raw;
+    auto converter = std::make_shared<opencc::SimpleConverter>(configPath);
+    cache.emplace(configPath, converter);
+    return converter;
 }
 
 // 把 jstring 转成 std::string。返回 false 表示原始字符尚未取得（JNI 已抛异常）。
@@ -90,7 +89,8 @@ Java_com_crow_mangax_tools_language_MangaXChineseConverter_nativeConvert(
 
     jstring result = nullptr;
     try {
-        opencc::SimpleConverter *converter = GetConverter(configPath);
+        // 在缓存锁内复制 shared_ptr，clear 只移除缓存引用，不销毁正在使用的 converter。
+        const auto converter = GetConverter(configPath);
         result = env->NewStringUTF(converter->Convert(text).c_str());
     } catch (const std::exception &e) {
         ThrowJavaException(env, e.what());

@@ -10,6 +10,8 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.fail
 import org.junit.Test
 import retrofit2.Converter
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -78,6 +80,26 @@ class LenientConverterTest {
         val envelope = result as MangaXResultResp<Body>
         assertEquals("", envelope.mResults.mPrev)
         assertEquals(7, envelope.mResults.mFreeType)
+    }
+
+    @Test
+    fun `修补仍失败时保留原始异常并附带第二次异常`() {
+        val first = IllegalArgumentException("original")
+        val second = IllegalStateException("repaired")
+        var calls = 0
+        val delegate = Converter<okhttp3.ResponseBody, Any?> { response ->
+            response.close()
+            if (calls++ == 0) throw first else throw second
+        }
+        val converter = LenientConverter(baseJson, delegate, null)
+        try {
+            converter.convert(body("{}"))
+            fail("Expected original exception")
+        } catch (actual: IllegalArgumentException) {
+            assertSame(first, actual)
+            assertSame(second, actual.suppressed.single())
+            assertEquals(2, calls)
+        }
     }
 
     @Test

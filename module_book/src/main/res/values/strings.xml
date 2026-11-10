@@ -95,6 +95,7 @@
 	<string name="book_download_empty">还没有下载任何章节</string>
 	<string name="book_download_pages">%1$d 张图片</string>
 	<string name="book_download_deleted">已删除 %1$s</string>
+	<string name="book_download_delete_failed">删除 %1$s 失败，请重试</string>
 	<string name="book_novel_section">轻小说</string>
 
 	<string name="book_download_started">开始下载本卷…</string>

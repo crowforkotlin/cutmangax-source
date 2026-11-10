@@ -41,10 +41,9 @@ class MangaXProgressFactory private constructor (val mUrl: String) {
          */
         @MainThread
         fun createProgressListener(url: String, progressListener: MangaXProgressListener): MangaXProgressFactory {
-            val progressFactory = MangaXProgressFactory(url)
-            mProgressManagerMap.remove(url)
+            val progressFactory = MangaXProgressFactory(url).setProgressListener(progressListener)
             mProgressManagerMap[url] = progressFactory
-            return progressFactory.setProgressListener { iUrl, isComplete, percentage, bytesRead, totalBytes -> progressListener.onProgress(iUrl, isComplete, percentage, bytesRead, totalBytes) }
+            return progressFactory
         }
 
         /**
@@ -88,13 +87,24 @@ class MangaXProgressFactory private constructor (val mUrl: String) {
      */
     val mRequestProgressListener = object : MangaXProgressResponseBody.InternalProgressListener {
         override fun onProgress(url: String, bytesRead: Long, totalBytes: Long) {
-            mProgressPercentage = ((bytesRead / totalBytes.toDouble()) * 100).toInt()
-            val isComplete = mProgressPercentage >= 100
-            if (isComplete) {
-                remove()
-                removeProgressListener()
+            val safeBytesRead = bytesRead.coerceAtLeast(0L)
+            // 未知长度在读到 EOF 前保持 0%；ResponseBody 在 EOF 时传入实际总长度。
+            val isComplete = totalBytes >= 0L && safeBytesRead >= totalBytes
+            mProgressPercentage = when {
+                isComplete -> 100
+                totalBytes > 0L -> ((safeBytesRead.toDouble() / totalBytes) * 100).toInt().coerceIn(0, 99)
+                else -> 0
             }
-            mProgressListener?.onProgress(url, isComplete, mProgressPercentage, bytesRead, totalBytes)
+            val listener = mProgressListener
+            try {
+                listener?.onProgress(url, isComplete, mProgressPercentage, safeBytesRead, totalBytes)
+            } finally {
+                if (isComplete) {
+                    remove()
+                    // 回调中重新设置的监听器不属于本次请求的清理对象。
+                    if (mProgressListener === listener) removeProgressListener()
+                }
+            }
         }
     }
 
@@ -136,7 +146,7 @@ class MangaXProgressFactory private constructor (val mUrl: String) {
      */
     @MainThread
     fun remove(url: String = mUrl): MangaXProgressFactory {
-        mProgressManagerMap.remove(url)
+        mProgressManagerMap.remove(url, this)
         return this
     }
 }

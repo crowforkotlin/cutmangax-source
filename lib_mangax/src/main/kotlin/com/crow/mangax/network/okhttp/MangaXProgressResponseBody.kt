@@ -29,7 +29,7 @@ class MangaXProgressResponseBody (
 
     interface InternalProgressListener { fun onProgress(url: String, bytesRead: Long, totalBytes: Long) }
 
-    private lateinit var mBufferedSource: BufferedSource
+    private val mBufferedSource: BufferedSource by lazy { source(responseBody.source()).buffer() }
 
     override fun contentType(): MediaType? {
         return responseBody.contentType()
@@ -40,7 +40,6 @@ class MangaXProgressResponseBody (
     }
 
     override fun source(): BufferedSource {
-        mBufferedSource = source(responseBody.source()).buffer()
         return mBufferedSource
     }
 
@@ -49,14 +48,26 @@ class MangaXProgressResponseBody (
 
             var mTotalBytesRead: Long = 0
             var mLastTotalBytesRead: Long = 0
+            var mCompleted: Boolean = false
 
             override fun read(sink: Buffer, byteCount: Long): Long {
                 val bytesRead = super.read(sink, byteCount)
-                mTotalBytesRead += if (bytesRead == -1L) 0 else bytesRead
-                if (mLastTotalBytesRead != mTotalBytesRead) {
+                if (bytesRead > 0L) mTotalBytesRead += bytesRead
+                val isComplete = bytesRead == -1L
+                if (!mCompleted && (mLastTotalBytesRead != mTotalBytesRead || isComplete)) {
                     mLastTotalBytesRead = mTotalBytesRead
+                    mCompleted = isComplete
+                    // 捕获本次读取的值，避免主线程执行回调时读到后续读取的累计值。
+                    val totalBytesRead = mTotalBytesRead
+                    val reportedLength = contentLength()
+                    // 未知/零长度仅在 EOF 时用实际长度通知完成；读取期间不计算百分比。
+                    val totalBytes = when {
+                        reportedLength > 0L -> reportedLength
+                        isComplete -> totalBytesRead
+                        else -> -1L
+                    }
                     mHandler.post {
-                        internalProgressListener.onProgress(url, mTotalBytesRead, contentLength())
+                        internalProgressListener.onProgress(url, totalBytesRead, totalBytes)
                     }
                 }
                 return bytesRead

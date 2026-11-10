@@ -1,10 +1,21 @@
 package com.crow.module_book.ui.fragment.comic
 
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.view.isGone
+import androidx.lifecycle.lifecycleScope
+import androidx.core.view.isVisible
+import com.crow.module_book.network.BookRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import org.koin.android.ext.android.get
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
@@ -16,7 +27,6 @@ import com.crow.base.application.app
 import com.crow.base.tools.extensions.immersionPadding
 import com.crow.base.tools.extensions.navigateIconClickGap
 import com.crow.base.tools.extensions.setClickListener
-import com.crow.base.tools.extensions.showSnackBar
 import com.crow.base.tools.extensions.toast
 import com.crow.base.tools.extensions.updatePadding
 import com.crow.base.ui.fragment.BaseMviFragment
@@ -34,15 +44,16 @@ import com.crow.module_book.databinding.BookFragmentDownloadManagerBinding
  * 下载管理：磁盘上已经存了什么。
  *
  * 版式与书架一致：顶部两个 Tab 切换类型，下方 3 列网格卡片。
- * - 漫画：一话一张卡片，封面取该话已下载的第一张图，由 [ComicDownloadFragment] 写入磁盘；
- * - 小说：一卷一张卡片，没有可复用的封面资源，用占位图标代替。
+ * - 漫画：一部作品一张卡片，使用已缓存的作品封面；
+ * - 小说：一卷一张卡片，显示作品封面、作品名和卷名。
  *
- * 分栏而不是混排，是因为两者字段与删除粒度都不同：漫画按话删，小说按卷删。
- * 两个 Store 各自是唯一数据来源，本页只读，删除时交给对应 Store。
+ * 目录扫描与删除在 IO 线程执行，界面仅提交结果给适配器。
  */
 class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBinding>() {
 
     private var mAdapter: Adapter? = null
+    private var mRefreshJob: Job? = null
+    private val mDeletingKeys = mutableSetOf<String>()
 
     /** 当前分栏；与 TabLayout 的 position 对应。 */
     private var mTab: Tab = Tab.COMIC
@@ -77,67 +88,88 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
         })
     }
 
-    override fun initData(savedInstanceState: Bundle?) {
-        refresh()
-    }
-
     override fun onResume() {
         super.onResume()
         refresh()
     }
 
-    /** 从两个 Store 读当前分栏的条目；Store 是唯一数据来源。 */
+    override fun onDestroyView() {
+        mRefreshJob?.cancel()
+        mRefreshJob = null
+        mBinding.list.adapter = null
+        mAdapter = null
+        super.onDestroyView()
+    }
+
+    /** 新刷新取消旧任务，避免快速切换分栏后显示上一个分栏的数据。 */
     private fun refresh() {
-        val rows = when (mTab) {
-            Tab.COMIC -> comicRows()
-            Tab.NOVEL -> novelRows()
+        val context = requireContext().applicationContext
+        val tab = mTab
+        mRefreshJob?.cancel()
+        mRefreshJob = viewLifecycleOwner.lifecycleScope.launch {
+            val rows = withContext(Dispatchers.IO) {
+                when (tab) {
+                    Tab.COMIC -> comicRows(context)
+                    Tab.NOVEL -> novelRows(context)
+                }
+            }
+            mBinding.empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+            mAdapter?.submitList(rows)
+            if (tab == Tab.NOVEL) {
+                // 先显示本地条目，再按作品补齐旧下载；失败保留本地结果。
+                val missing = withContext(Dispatchers.IO) {
+                    NovelDownloadStore.listVolumes(context)
+                        .filter { it.mBookName.isNullOrBlank() || it.mCover.isNullOrBlank() }
+                        .map { it.mPathword }.distinct()
+                }
+                val repository = if (missing.isNotEmpty()) get<BookRepository>() else null
+                for (pathword in missing) {
+                    try {
+                        val response = withTimeout(12_000L) { repository!!.getNovelInfo(pathword).first() }
+                        val book = response.mResults?.mNovel ?: continue
+                        if (response.mCode != 200) continue
+                        withContext(Dispatchers.IO) {
+                            NovelDownloadStore.writeBookInfo(context, pathword, book.mName, book.mCover)
+                        }
+                        val updated = withContext(Dispatchers.IO) { novelRows(context) }
+                        mAdapter?.submitList(updated)
+                    } catch (cancelled: CancellationException) {
+                        if (cancelled is kotlinx.coroutines.TimeoutCancellationException) continue
+                        throw cancelled
+                    } catch (_: Exception) {
+                        // 断网/接口异常不影响已有卷的展示与阅读，下次刷新重试。
+                    }
+                }
+            }
         }
-        mBinding.empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-        mAdapter?.submitList(rows)
     }
 
     /**
      * 漫画按作品聚合：一部作品一张卡片。
      *
      * 一话一张卡片会把同一部作品摊成多张，书架上只有一张卡片，两个页面看起来是两个不同的东西。
-     * 卡片上显示已下载话数，点进去在详情页里看具体是哪几话。
+     * 卡片仅显示作品名和封面，点进详情页再查看已下载章节。
      */
-    private fun comicRows(): List<Row> {
-        return ComicDownloadStore.listBooks(requireContext()).mapNotNull { book ->
-            val chapters = ComicDownloadStore.listChapters(requireContext(), book)
-            if (chapters.isEmpty()) return@mapNotNull null
+    private fun comicRows(context: Context): List<Row> =
+        ComicDownloadStore.listBookSummaries(context).map { book ->
             Row(
-                mKey = book,
-                mTitle = ComicDownloadStore.readBookName(requireContext(), book).orEmpty()
-                    .ifBlank { book },
-                mSubtitle = getString(R.string.book_download_chapter_count, chapters.size),
-                // 取第一话已落盘的第一张图当封面；没有图片时留空，由占位图标兜底。
-                mDetail = chapters.firstOrNull()
-                    ?.let { chapter ->
-                        getString(
-                            R.string.book_download_pages,
-                            ComicDownloadStore.pageCount(requireContext(), book, chapter)
-                        )
-                    }
-                    .orEmpty(),
-                // 封面用作品封面（详情接口的 cover），与首页、书架看到的是同一张。
-                mCover = ComicDownloadStore.readCover(requireContext(), book),
-                mPathWord = ComicDownloadStore.readPathWord(requireContext(), book).orEmpty()
+                mKey = book.bookUuid,
+                mTitle = book.name.orEmpty().ifBlank { book.bookUuid },
+                mCover = book.cover,
+                mPathWord = book.pathWord.orEmpty(),
+                mIsComic = true
             )
         }
-    }
 
-    private fun novelRows(): List<Row> =
-        NovelDownloadStore.listVolumes(requireContext()).map { volume ->
+    private fun novelRows(context: Context): List<Row> =
+        NovelDownloadStore.listVolumes(context).map { volume ->
             Row(
                 mKey = "${volume.mPathword}/${volume.mVolumeId}",
-                mTitle = volume.mVolumeName,
-                mSubtitle = getString(R.string.book_download_volume_chapters, volume.mChapterCount),
-                mDetail = android.text.format.Formatter
-                    .formatShortFileSize(requireContext(), volume.mBytes),
-                // 小说正文没有图片，用应用图标占位，保持卡片尺寸一致。
-                mCover = null,
-                mPathWord = volume.mPathword
+                mTitle = volume.mBookName ?: volume.mPathword,
+                mCover = volume.mCover,
+                mPathWord = volume.mPathword,
+                mIsComic = false,
+                mSubtitle = volume.mVolumeName
             )
         }
 
@@ -152,8 +184,8 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
             toast(getString(R.string.book_download_detail_unavailable))
             return
         }
-        when (mTab) {
-            Tab.COMIC -> requireActivity().navigate(
+        when {
+            row.mIsComic -> requireActivity().navigate(
                 resId = com.crow.mangax.R.id.appComicInfoFragment,
                 args = androidx.core.os.bundleOf(
                     MangaXStrings.PATH_WORD to row.mPathWord,
@@ -163,7 +195,7 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
                 )
             )
 
-            Tab.NOVEL -> startActivity(
+            else -> startActivity(
                 android.content.Intent().apply {
                     setClassName(requireContext(), NOVEL_ACTIVITY)
                     putExtra(MangaXStrings.PATH_WORD, row.mPathWord)
@@ -179,37 +211,51 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
      * 漫画卡片按作品聚合，所以删除的是该作品已下载的所有话；小说删除的是那一卷。
      */
     private fun delete(row: Row) {
-        when (mTab) {
-            Tab.COMIC -> {
-                // mKey 是 bookUuid，逐话删；Store 里没有整本删除的接口。
-                ComicDownloadStore.listChapters(requireContext(), row.mKey)
-                    .forEach { chapter -> ComicDownloadStore.delete(requireContext(), row.mKey, chapter) }
-            }
-
-            Tab.NOVEL -> {
-                val parts = row.mKey.split("/")
-                if (parts.size < 2) return
-                NovelDownloadStore.delete(requireContext(), parts[0], parts[1])
+        val key = "${row.mIsComic}:${row.mKey}"
+        if (!mDeletingKeys.add(key)) return
+        val context = requireContext().applicationContext
+        // 删除属于用户已发起的操作，使用 Fragment 生命周期，避免销毁视图时中断删除。
+        lifecycleScope.launch {
+            try {
+                val deleted = withContext(Dispatchers.IO) {
+                    try {
+                        if (row.mIsComic) {
+                            ComicDownloadStore.deleteBook(context, row.mKey)
+                        } else {
+                            val parts = row.mKey.split("/", limit = 2)
+                            parts.size == 2 && NovelDownloadStore.delete(context, parts[0], parts[1])
+                        }
+                    } catch (_: java.io.IOException) {
+                        false
+                    } catch (_: SecurityException) {
+                        false
+                    }
+                }
+                if (view != null) {
+                    val message = if (deleted) R.string.book_download_deleted else R.string.book_download_delete_failed
+                    toast(getString(message, row.mTitle))
+                    refresh()
+                }
+            } finally {
+                mDeletingKeys.remove(key)
             }
         }
-        toast(getString(R.string.book_download_deleted, row.mTitle))
-        refresh()
     }
 
     /**
      * 一张卡片的数据。
      *
-     * @param mKey 删除时定位存储用的键：漫画 `bookUuid/chapterUuid`，小说 `pathword/volumeId`。
-     * @param mCover 封面文件；为 null 时显示占位图标。
+     * @param mKey 删除时定位存储用的键：漫画 `bookUuid`，小说 `pathword/volumeId`。
+     * @param mIsComic 条目自身的类型，避免切换分栏期间按新分栏解释旧卡片。
      */
     data class Row(
         val mKey: String,
         val mTitle: String,
-        val mSubtitle: String,
-        val mDetail: String,
         /** 封面 URL，取自详情缓存；为 null 时显示默认图标。 */
         val mCover: String?,
         val mPathWord: String,
+        val mIsComic: Boolean,
+        val mSubtitle: String? = null,
     )
 
     inner class Adapter : ListAdapter<Row, Adapter.VH>(DIFF) {
@@ -239,8 +285,8 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
             val row = getItem(position)
             val binding = holder.binding
             binding.name.text = row.mTitle
-            // 只显示作品名。
-            // 名称下方那行文字（已下载话数、张数）已从布局移除，这里不再绑定。
+            binding.subtitle.text = row.mSubtitle
+            binding.subtitle.isVisible = !row.mSubtitle.isNullOrBlank()
             app.imageLoader.enqueue(
                 ImageRequest.Builder(binding.image.context)
                     .data(row.mCover?.let { getImageUrlByProxy(it) } ?: com.crow.mangax.R.drawable.base_icon_app)

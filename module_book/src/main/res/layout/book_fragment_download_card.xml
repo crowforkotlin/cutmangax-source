@@ -48,10 +48,26 @@
         android:minLines="2"
         android:textSize="@dimen/base_sp12"
         android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="@id/cardview"
         app:layout_constraintStart_toStartOf="@id/cardview"
         app:layout_constraintTop_toBottomOf="@id/cardview"
         tools:text="@string/base_app_name" />
+
+    <TextView
+        android:id="@+id/subtitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/base_dp2_5"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textSize="@dimen/base_sp12"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/name"
+        app:layout_constraintStart_toStartOf="@id/cardview"
+        app:layout_constraintEnd_toEndOf="@id/cardview"
+        app:layout_constraintBottom_toBottomOf="parent"
+        tools:text="第一卷"
+        tools:visibility="visible" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

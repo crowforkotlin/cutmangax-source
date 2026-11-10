@@ -1,11 +1,26 @@
 package com.crow.mangax.tools.download
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /** One chapter queued for download. */
@@ -68,19 +83,35 @@ class ComicDownloader(context: Context) {
             )
         }
 
-        val dir = ComicDownloadStore.chapterDir(appContext, task.mBookUuid, task.mChapterUuid)
+        val dir = ComicDownloadStore.chapterDir(appContext, task.mBookUuid, task.mChapterUuid).canonicalFile
+        withChapterLock(dir.path) { downloadChapter(task, dir, onProgress) }
+    }
+
+    private suspend fun downloadChapter(
+        task: ChapterDownloadTask,
+        dir: File,
+        onProgress: (ChapterDownloadState) -> Unit
+    ): ChapterDownloadState {
+        currentCoroutineContext().ensureActive()
+        val total = task.mPageUrls.size
+        // 在取得锁后重新读取磁盘：另一实例可能已经下载完成，且 CDN URL 后缀可能变化。
+        val existingPages = ComicDownloadStore.localPagePaths(appContext, task.mBookUuid, task.mChapterUuid)
+        if (existingPages.size == total) {
+            return ChapterDownloadState(task.mChapterUuid, task.mChapterName, total, total).also(onProgress)
+        }
         if (!dir.exists() && !dir.mkdirs()) {
-            return@withContext ChapterDownloadState(
+            return ChapterDownloadState(
                 task.mChapterUuid, task.mChapterName, 0, total, "无法创建下载目录"
             )
         }
 
         var saved = 0
         for ((index, url) in task.mPageUrls.withIndex()) {
+            currentCoroutineContext().ensureActive()
             val target = File(dir, pageFileName(index, url))
             if (target.isFile && target.length() > 0) {
                 saved++
-                onProgress(ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total))
+                if (saved < total) onProgress(ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total))
                 continue
             }
             val failure = fetch(url, target)
@@ -89,40 +120,101 @@ class ComicDownloader(context: Context) {
                     task.mChapterUuid, task.mChapterName, saved, total, failure
                 )
                 onProgress(state)
-                return@withContext state
+                return state
             }
             saved++
-            onProgress(ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total))
+            if (saved < total) onProgress(ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total))
         }
 
-        writeManifest(task, dir)
-        ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total)
+        currentCoroutineContext().ensureActive()
+        try {
+            writeManifest(task, dir)
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            val state = ChapterDownloadState(
+                task.mChapterUuid, task.mChapterName, saved, total, "清单写入失败"
+            )
+            onProgress(state)
+            return state
+        }
+        return ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total).also(onProgress)
     }
 
     /** Returns null on success, or a short reason on failure. */
-    private fun fetch(url: String, target: File): String? {
-        val request = Request.Builder().url(url).get().build()
+    private suspend fun fetch(url: String, target: File): String? {
+        val temp = File(target.parentFile, "${target.name}.part")
+        val context = currentCoroutineContext()
         return try {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return "HTTP ${response.code}"
-                val body = response.body ?: return "响应为空"
-                val temp = File(target.parentFile, "${target.name}.part")
-                body.byteStream().use { input ->
-                    temp.outputStream().use { output -> input.copyTo(output) }
-                }
-                if (temp.length() == 0L) {
+            val request = Request.Builder().url(url).get().build()
+            requestResult(request) { response ->
+                try {
+                    if (!response.isSuccessful) return@requestResult "HTTP ${response.code}"
+                    val body = response.body ?: return@requestResult "响应为空"
+                    body.byteStream().use { input ->
+                        temp.outputStream().use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                context.ensureActive()
+                                val count = input.read(buffer)
+                                if (count == -1) break
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    context.ensureActive()
+                    if (temp.length() == 0L) return@requestResult "图片为空"
+                    if (!temp.renameTo(target)) return@requestResult "写入失败"
+                    null
+                } finally {
                     temp.delete()
-                    return "图片为空"
                 }
-                if (!temp.renameTo(target)) {
-                    temp.delete()
-                    return "写入失败"
-                }
-                null
             }
         } catch (failure: Exception) {
-            target.delete()
+            if (failure is CancellationException) throw failure
+            context.ensureActive()
             failure.javaClass.simpleName
+        }
+    }
+
+    /** Keep cancellation attached until the response body has been consumed and closed. */
+    private suspend fun <T> requestResult(request: Request, read: (Response) -> T): T {
+        val finished = CompletableDeferred<Unit>()
+        try {
+            return suspendCancellableCoroutine { continuation ->
+                try {
+                    val call = client.newCall(request)
+                    continuation.invokeOnCancellation { call.cancel() }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: IOException) {
+                            try {
+                                continuation.resumeWith(Result.failure(e))
+                            } finally {
+                                finished.complete(Unit)
+                            }
+                        }
+
+                        override fun onResponse(call: Call, response: Response) {
+                            try {
+                                val result = runCatching {
+                                    response.use {
+                                        continuation.context.ensureActive()
+                                        read(it)
+                                    }
+                                }
+                                continuation.resumeWith(result)
+                            } finally {
+                                finished.complete(Unit)
+                            }
+                        }
+                    })
+                } catch (failure: Exception) {
+                    finished.complete(Unit)
+                    continuation.resumeWith(Result.failure(failure))
+                }
+            }
+        } finally {
+            // 取消只停止等待会让回调仍在写/删除 .part；等回调关闭响应并完成清理后才释放章节锁。
+            withContext(NonCancellable) { finished.await() }
         }
     }
 
@@ -135,35 +227,31 @@ class ComicDownloader(context: Context) {
      * the offline reader on the same numbering the images were saved under.
      */
     private fun writeManifest(task: ChapterDownloadTask, dir: File) {
-        val pages = task.mPageUrls.mapIndexed { index, url ->
-            mapOf("index" to index, "url" to url, "file" to pageFileName(index, url))
-        }
-        val manifest = mapOf(
-            "book_uuid" to task.mBookUuid,
-            "path_word" to task.mPathWord,
-            "book_name" to task.mBookName,
-            "chapter_uuid" to task.mChapterUuid,
-            "chapter_name" to task.mChapterName,
-            "total" to task.mPageUrls.size,
-            "pages" to pages
-        )
-        val text = buildString {
-            append('{')
-            append("\"book_uuid\":\"").append(escape(task.mBookUuid)).append("\",")
-            append("\"book_name\":\"").append(escape(task.mBookName)).append("\",")
-            append("\"chapter_uuid\":\"").append(escape(task.mChapterUuid)).append("\",")
-            append("\"chapter_name\":\"").append(escape(task.mChapterName)).append("\",")
-            append("\"path_word\":\"").append(escape(task.mPathWord)).append("\",")
-            append("\"total\":").append(task.mPageUrls.size).append(',')
-            append("\"pages\":[")
-            append(pages.joinToString(",") { page ->
-                "{\"index\":${page["index"]},\"url\":\"${escape(page["url"] as String)}\"," +
-                    "\"file\":\"${escape(page["file"] as String)}\"}"
+        val manifest = buildJsonObject {
+            put("book_uuid", task.mBookUuid)
+            put("book_name", task.mBookName)
+            put("chapter_uuid", task.mChapterUuid)
+            put("chapter_name", task.mChapterName)
+            put("path_word", task.mPathWord)
+            put("total", task.mPageUrls.size)
+            put("pages", buildJsonArray {
+                task.mPageUrls.forEachIndexed { index, url ->
+                    add(buildJsonObject {
+                        put("index", index)
+                        put("url", url)
+                        put("file", pageFileName(index, url))
+                    })
+                }
             })
-            append("]}")
         }
-        ComicDownloadStore.manifestFile(appContext, task.mBookUuid, task.mChapterUuid)
-            .writeText(text, Charsets.UTF_8)
+        val temp = File(dir, "pages.json.part")
+        try {
+            temp.writeText(manifest.toString(), Charsets.UTF_8)
+            val target = ComicDownloadStore.manifestFile(appContext, task.mBookUuid, task.mChapterUuid)
+            if (!temp.renameTo(target)) throw IOException("Manifest rename failed")
+        } finally {
+            temp.delete()
+        }
     }
 
     private fun pageFileName(index: Int, url: String): String {
@@ -172,12 +260,6 @@ class ComicDownloader(context: Context) {
             .takeIf { it.length in 1..5 } ?: "jpg"
         return "%04d.%s".format(index, extension)
     }
-
-    private fun escape(value: String): String = value
-        .replace("\\", "\\\\")
-        .replace("\"", "\\\"")
-        .replace("\n", "\\n")
-        .replace("\r", "")
 
     /**
      * Fetches a novel volume's text file and decodes it.
@@ -196,23 +278,26 @@ class ComicDownloader(context: Context) {
     /**
      * Same as [fetchText] but keeps the reason, which the caller logs.
      *
-     * Suspends instead of blocking: OkHttp's `execute()` throws
-     * `NetworkOnMainThreadException` when the caller is a UI coroutine, which is
-     * exactly where a reader loads its chapter. The call runs on the IO dispatcher.
+     * OkHttp consumes the response on its callback thread. Cancelling the calling
+     * coroutine cancels the call, including an in-progress response body read.
      */
     suspend fun fetchTextResult(address: String): Pair<String?, String> =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(address).get().build()
             try {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return@withContext null to "HTTP ${response.code}"
-                    val bytes = response.body?.bytes() ?: return@withContext null to "empty body"
-                    if (bytes.isEmpty()) return@withContext null to "zero bytes"
+                val request = Request.Builder().url(address).get().build()
+                val context = currentCoroutineContext()
+                requestResult(request) { response ->
+                    if (!response.isSuccessful) return@requestResult null to "HTTP ${response.code}"
+                    val bytes = response.body?.bytes() ?: return@requestResult null to "empty body"
+                    context.ensureActive()
+                    if (bytes.isEmpty()) return@requestResult null to "zero bytes"
                     val decoded = decode(bytes)
                     if (decoded == null) null to "decode failed (${bytes.size} bytes)"
                     else decoded to "ok ${bytes.size} bytes"
                 }
             } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                currentCoroutineContext().ensureActive()
                 null to "${failure.javaClass.simpleName}: ${failure.message?.take(80)}"
             }
         }
@@ -243,6 +328,28 @@ class ComicDownloader(context: Context) {
     }
 
     private companion object {
+        private class ChapterLock {
+            val mutex = Mutex()
+            var users = 0
+        }
+
+        private val chapterLocks = mutableMapOf<String, ChapterLock>()
+
+        /** 持有者和等待者都计数；最后一个调用退出时移除，避免章节数持续增加缓存。 */
+        private suspend fun <T> withChapterLock(path: String, action: suspend () -> T): T {
+            val entry = synchronized(chapterLocks) {
+                chapterLocks.getOrPut(path) { ChapterLock() }.also { it.users++ }
+            }
+            try {
+                return entry.mutex.withLock { action() }
+            } finally {
+                synchronized(chapterLocks) {
+                    entry.users--
+                    if (entry.users == 0) chapterLocks.remove(path)
+                }
+            }
+        }
+
         val TEXT_CHARSETS = listOf(
             java.nio.charset.Charset.forName("UTF-8"),
             java.nio.charset.Charset.forName("GBK"),
