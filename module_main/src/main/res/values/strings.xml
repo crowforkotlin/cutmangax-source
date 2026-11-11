@@ -39,6 +39,18 @@
 	<string name="main_about_tg_gropu" translatable="false">https://t.me/+kFkVVuDOFsFiMzQ1</string>
 	<string name="main_update_tips" translatable="false">版本已经是最新的了！</string>
 	<string name="main_update_error" translatable="false">检查版本更新错误！</string>
+	<string name="main_update_channel" translatable="false">应用更新</string>
+	<string name="main_update_waiting" translatable="false">等待网络连接…</string>
+	<string name="main_update_downloading" translatable="false">正在下载更新</string>
+	<string name="main_update_progress" translatable="false">%1$d%% · %2$s / %3$s</string>
+	<string name="main_update_progress_unknown" translatable="false">正在下载 %1$s</string>
+	<string name="main_update_downloaded" translatable="false">更新包已下载完成</string>
+	<string name="main_update_downloaded_tips" translatable="false">点击安装</string>
+	<string name="main_update_failed" translatable="false">更新下载失败</string>
+	<string name="main_update_failed_reason" translatable="false">下载失败：%1$s</string>
+	<string name="main_update_unknown_error" translatable="false">未知错误</string>
+	<string name="main_update_install_failed" translatable="false">无法打开安装程序，请检查设备是否有可用的安装器</string>
+	<string name="main_update_cancel_download" translatable="false">取消</string>
     <string name="main_save_local" translatable="false">保存到本地</string>
     <string name="main_dark_mode" translatable="false">黑夜模式</string>
 	<string name="main_theme" translatable="false">应用主题</string>
@@ -54,9 +66,6 @@
 	<string name="main_custom_proxy_switch_tips">> 启用自建反向代理站点</string>
 	<string name="main_image_proxy_switch_tips">专用图床密钥代理</string>
     <string name="main_save_failure">保存失败，请重试...</string>
-    <string name="main_update_now">在线更新</string>
-    <string name="main_update_error_cancel_permission_update">在线更新需要获取通知权限！</string>
-    <string name="main_update_error_cancel_permission_install">在线更新需要获取安装应用权限！</string>
 	<string name="main_developer_mode">> 开发者调试模式</string>
 	<string name="main_dynamic">自动分配（推荐）</string>
 	<string name="main_settings_style_theme">主题设置</string>

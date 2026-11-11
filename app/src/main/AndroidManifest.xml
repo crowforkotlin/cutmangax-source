@@ -4,7 +4,6 @@
 
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -31,7 +30,11 @@
             tools:targetApi="q" />
 
         <service android:name=".services.MainService"/>
-        <service android:name="com.crow.module_main.ui.view.UpdateForegroundService"/>
+
+        <!-- 下载任务的「取消」按钮走显式广播，只在应用内可达 -->
+        <receiver
+            android:name="com.crow.module_main.update.UpdateCancelReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

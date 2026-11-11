@@ -6,10 +6,10 @@
 
 | 模块 | 职责 | 关键入口 |
 | --- | --- | --- |
-| `app` | 应用外壳：Koin 容器、OkHttp/Retrofit、崩溃页、下载与更新服务 | `com/crow/cutmangax/MainApplication.kt`、`model/di/NetworkModule.kt` |
+| `app` | 应用外壳：Koin 容器、OkHttp/Retrofit、崩溃页、后台轮询服务 | `com/crow/cutmangax/MainApplication.kt`、`model/di/NetworkModule.kt` |
 | `lib_base` | 通用扩展、Json 实例、DataStore、MMKV、基类 ViewModel/Adapter | `com/crow/base/tools/extensions/JsonExt.kt`、`DataStoreExt.kt`、`application/BaseApp.kt` |
 | `lib_mangax` | 拷贝漫画的模型、路径常量、签名、JNI 简繁转换、本地 Room 数据库 | `model/MangaXStrings.kt`、`model/MangaXPreferencesConfig.kt`、`tools/digest/CopyMangaSigner.kt`、`tools/language/` |
-| `module_main` | 主页、设置、历史、更新、应用级 Repository | `ui/fragment/SettingsFragment.kt`、`network/AppRepository.kt` |
+| `module_main` | 主页、设置、历史、应用内更新、应用级 Repository | `ui/fragment/SettingsFragment.kt`、`network/AppRepository.kt`、`update/UpdateWorker.kt` |
 | `module_home` | 首页推荐与专题 | `ui/compose/HomeBody.kt` |
 | `module_discover` | 分类检索 | `ui/viewmodel/DiscoverViewModel.kt` |
 | `module_bookshelf` | 书架 | `ui/viewmodel/BookshelfViewModel.kt` |

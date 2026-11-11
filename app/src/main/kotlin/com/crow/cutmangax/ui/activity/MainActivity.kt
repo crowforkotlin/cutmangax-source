@@ -63,7 +63,12 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 //    override fun getViewBinding() = AppActivityMainBinding.inflate(layoutInflater)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splash = if(savedInstanceState == null) installSplashScreen() else null
+        // 只在 Android 12 以下调用：31/32 上 core-splashscreen 1.0.1 的 Impl31.install() 会
+        // 给 decorView 挂一个 OnHierarchyChangeListener（持有的 $activity 强引用），而清除它的
+        // 唯一路径是 exit animation 回调——本界面在 31+ 不注册该回调（系统启动图自己会退场），
+        // 监听器就一直挂在 decorView 上，LeakCanary 报的就是 SplashScreen$Impl31$hierarchyListener$1。
+        // 31+ 的系统启动图来自主题里的 windowSplashScreen*，不需要这个库介入。
+        val splash = if (savedInstanceState == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) installSplashScreen() else null
 
         // 这里必须要设置Theme，不然下面设置splash中find content会导致theme异常
         setTheme(R.style.App_Theme_PasteMangaX)
@@ -240,7 +245,8 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     }
 
     private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && splashScreen != null) {
+        // splashScreen 本身只在 31 以下才会创建（见 onCreate），这里不再重复判 SDK。
+        if (splashScreen != null) {
             val root = findViewById<View>(android.R.id.content)
 
             splashScreen.setOnExitAnimationListener { splashProvider ->
