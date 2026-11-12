@@ -149,13 +149,13 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
 
     /** BaseEvent 单例 */
     /** 分组选择器的标签与 pathword（Compose 渲染） */
-    private var mMoreTabLabels by mutableStateOf<List<String>>(emptyList())
+    protected var mMoreTabLabels by mutableStateOf<List<String>>(emptyList())
     private var mMoreTabPathWords by mutableStateOf<List<String>>(emptyList())
-    private var mMoreTabSelected by mutableStateOf(0)
+    protected var mMoreTabSelected by mutableStateOf(0)
 
     /** 章节分段选择器的标签（1-100 / 101-200 ...） */
-    private var mChapterTabLabels by mutableStateOf<List<String>>(emptyList())
-    private var mChapterTabSelected by mutableStateOf(0)
+    protected var mChapterTabLabels by mutableStateOf<List<String>>(emptyList())
+    protected var mChapterTabSelected by mutableStateOf(0)
 
     /** 章节分段数量：子类下载逻辑要用 */
     protected val chapterTabCount: Int get() = mChapterTabLabels.size
@@ -478,7 +478,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
     }
 
     /** 分组选择器选中：换分组要清空分段、重算分页位置并重新请求章节 */
-    private fun onMoreTabSelected(index: Int) {
+    protected fun onMoreTabSelected(index: Int) {
         mBaseEvent.interval {
             if (!mIsMoreTabAlreadyAdded) return@interval
             val pathWord = mMoreTabPathWords.getOrNull(index) ?: return@interval
@@ -491,7 +491,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
     }
 
     /** 章节分段选中：0-100 话 / 101-200 话 */
-    private fun onChapterTabSelected(index: Int) {
+    protected fun onChapterTabSelected(index: Int) {
         mBaseEvent.interval {
             if (!mIsTabAlreadyAdded) return@interval
             mChapterTabSelected = index

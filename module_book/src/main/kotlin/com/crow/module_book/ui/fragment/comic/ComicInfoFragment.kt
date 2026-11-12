@@ -62,6 +62,9 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import com.crow.module_book.ui.compose.ComicInfoScreen
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.crow.mangax.tools.extensions.navigateBack
 
 class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
 
@@ -111,6 +114,12 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
      */
     /** 章节列表数据：Compose 直接渲染，不再经过适配器 */
     private var mChapterItems by mutableStateOf<List<ComicChapterResult>>(emptyList())
+
+    /** 下拉刷新状态：由 Compose 的 PullToRefreshBox 驱动 */
+    private var mIsRefreshing by mutableStateOf(false)
+
+    /** 整屏错误：章节一条都没有时才盖提示 */
+    private var mIsError by mutableStateOf(false)
 
     /** 最近读到的一话，用于列表高亮 */
     private var mReadChapter by mutableStateOf<String?>(null)
@@ -180,13 +189,13 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
      */
     private fun processAddComicIntent(intent: BookIntent.AddComicToBookshelf) {
         intent.mViewState
-            .doOnLoading { mBinding.bookInfoRefresh.autoRefreshAnimationOnly() }
+            .doOnLoading { mIsRefreshing = true }
             .doOnError { _, _ ->
-                mBinding.bookInfoRefresh.finishRefresh(500)
+                mIsRefreshing = false
                 toast(getString(mangaR.string.mangax_unknow_error))
             }
             .doOnSuccess {
-                mBinding.bookInfoRefresh.finishRefresh(500)
+                mIsRefreshing = false
                 if (intent.isCollect == 1) {
                     toast(getString(R.string.book_add_success))
                     setButtonRemoveFromBookshelf()
@@ -238,9 +247,9 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
 
         if (chapterResp is ComicChapterResp) {
 
-            mBinding.bookInfoRefresh.finishRefresh(500)
+            mIsRefreshing = false
 
-            if (mBinding.comicInfoErrorTips.isVisible) { mBinding.comicInfoErrorTips.animateFadeOutInVisibility() }
+            mIsError = false
 
             if (!mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeIn()
 
@@ -257,7 +266,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
      */
     override fun onRefresh() {
         // 下载页进入时只读本地，不请求详情与章节。
-        if (mOfflineOnly) { mBinding.bookInfoRefresh.finishRefresh(); return }
+        if (mOfflineOnly) { mIsRefreshing = false; return }
         if (mVm.mComicInfoPage == null) {
             mVm.input(BookIntent.GetComicInfoPage(mPathword))
         }
@@ -393,6 +402,50 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         // 章节列表：Compose 的 LazyColumn 直接渲染 mChapterItems
         mBinding.chapterList.setContent {
             MangaXTheme { ChapterListContent() }
+        }
+
+        // 新骨架：整页由 ComicInfoScreen 渲染（旧的 XML 骨架保留并隐藏，等验证通过再删）
+        mBinding.comicComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mBinding.comicComposeRoot.setContent {
+            MangaXTheme {
+                ComicInfoScreen(
+                    title = mTitle,
+                    isRefreshing = mIsRefreshing,
+                    isError = mIsError,
+                    errorText = mErrorText,
+                    coverState = mCoverState,
+                    metaState = mMetaState,
+                    actionState = mActionState,
+                    descState = mDescState,
+                    fontScale = mDetailFontScale,
+                    moreTabLabels = mMoreTabLabels,
+                    moreTabSelected = mMoreTabSelected,
+                    chapterTabLabels = mChapterTabLabels,
+                    chapterTabSelected = mChapterTabSelected,
+                    chapters = mChapterItems,
+                    readChapter = mReadChapter,
+                    onBack = { navigateBack() },
+                    onRefresh = { mIsRefreshing = true; onRefresh() },
+                    onRetry = { mIsError = false; mIsRefreshing = true; onRefresh() },
+                    onCoverClick = { onCoverClick() },
+                    onCollect = { onCollectClick() },
+                    onDownload = { onDownloadClick() },
+                    onComment = { onCommentClick() },
+                    onReadNow = { onReadNowClick() },
+                    onMoreTabSelect = { onMoreTabSelected(it) },
+                    onChapterTabSelect = { onChapterTabSelected(it) },
+                    onChapterClick = { comic ->
+                        startComicActivity(
+                            comic.name.orEmpty(),
+                            comic.comicPathWord.orEmpty(),
+                            comic.comicId.orEmpty(),
+                            comic.uuid.orEmpty(),
+                            comic.prev,
+                            comic.next,
+                        )
+                    },
+                )
+            }
         }
     }
 
