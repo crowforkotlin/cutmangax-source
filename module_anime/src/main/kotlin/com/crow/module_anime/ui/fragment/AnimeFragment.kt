@@ -54,23 +54,18 @@ import com.crow.mangax.model.MangaXStrings.URL.HotManga
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.appEvent
 import com.crow.mangax.tools.extensions.navigate
-import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
-import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_anime.R
 import com.crow.module_anime.databinding.AnimeLayoutSiteBinding
 import com.crow.module_anime.databinding.AnimeTipsTokenLayoutBinding
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.tools.AnimeDiag
-import com.crow.module_anime.ui.adapter.AnimeAdapterDiscoverPageAdapter
 import com.crow.module_anime.ui.adapter.AnimeAdapterSearchPageAdapter
 import com.crow.module_anime.ui.adapter.AnimeSiteRvAdapter
 import com.crow.module_anime.ui.compose.AnimeDiscoverScreen
 import com.crow.module_anime.ui.compose.AnimeDiscoverUiState
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
-import com.scwang.smart.refresh.header.MaterialHeader
-import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -107,6 +102,9 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 
 /**
  * 番剧发现页。
@@ -148,13 +146,15 @@ class AnimeFragment : Fragment() {
     }
 
     /** 发现页适配器 */
-    private var mAdapter: AnimeAdapterDiscoverPageAdapter? = null
+    /** 分页刷新入口（Compose 侧注册） */
+    private var mRefreshAction: (() -> Unit)? = null
+
+    /** 主列表已加载条数：整屏错误与空态判断用 */
+    private var mItemCount = 0
 
     /** 搜索页适配器 */
-    private var mSearchAdapter: AnimeAdapterSearchPageAdapter? = null
 
     /** 列表本体：底栏双击要滚回顶部，只能拿到 RecyclerView 实例 */
-    private var mList: MangaXScrollingRecyclerView? = null
 
     /** 页面状态；副标题初值即"全部"，与旧实现一致 */
     private var mState by mutableStateOf(
@@ -180,14 +180,15 @@ class AnimeFragment : Fragment() {
     private var mAnimeSiteJob: Job? = null
 
     /** 主列表下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
-    private var mRefresh: SmartRefreshLayout? = null
 
     /** 搜索结果列表的下拉刷新容器 */
-    private var mSearchRefresh: SmartRefreshLayout? = null
 
     /** 刷新兜底计时器 */
     /** 回到顶部（Compose 侧注册） */
     private var mScrollToTop: (() -> Unit)? = null
+
+    /** 搜索结果已加载条数：搜索提示与空态判断用 */
+    private var mSearchItemCount = 0
 
     private var mRefreshTimeout: Job? = null
 
@@ -243,6 +244,8 @@ class AnimeFragment : Fragment() {
         // 滚动动画必须在带 MonotonicFrameClock 的作用域里跑
         SideEffect {
             mScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } }
+            mRefreshAction = { lazyItems.refresh() }
+            mItemCount = lazyItems.itemCount
         }
 
         PullToRefreshBox(
@@ -300,35 +303,74 @@ class AnimeFragment : Fragment() {
     }
 
     /**
-     * 搜索结果列表宿主：单列，与旧布局一致。
+     * 搜索结果列表宿主：单列 LazyColumn + PullToRefreshBox。
      *
-     * 下拉刷新同样放在 View 层，理由见 [DiscoverList]。
+     * 与主列表同一套写法：分页走 collectAsLazyPagingItems，下拉刷新走 Compose 指示器，
+     * 卡片复用共享的 ComicListCard（搜索结果显示的是年份，塞在时间那一行）。
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun SearchList() {
-        val refreshing = mState.searchRefreshing
-        LaunchedEffect(refreshing) { if (!refreshing) mSearchRefresh?.finishRefresh() }
-        AndroidView(
+        val pager = mVm.mSearchPageFlow
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
+        val listState = rememberLazyListState()
+
+        SideEffect { mSearchItemCount = lazyItems.itemCount }
+
+        PullToRefreshBox(
+            isRefreshing = mState.searchRefreshing,
+            onRefresh = { refreshSearch() },
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val list = RecyclerView(ctx).apply {
-                    layoutManager = LinearLayoutManager(ctx)
-                    adapter = mSearchAdapter
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    isVerticalScrollBarEnabled = true
-                    val padding = ctx.resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-                    setPadding(padding, 0, padding, 0)
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(count = lazyItems.itemCount) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) {
+                        ComicListCard(
+                            state = ComicCardUiState(
+                                name = item.mName.orEmpty(),
+                                hot = formatHotValue(item.mPopular),
+                                time = item.mYears,
+                                cover = item.mCover.orEmpty(),
+                            ),
+                            onClick = { navigateImageInfo(item.mPathWord, item.mName) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-                SmartRefreshLayout(ctx).apply {
-                    setRefreshHeader(MaterialHeader(ctx))
-                    setEnableLoadMore(false)
-                    setDisableContentWhenRefresh(true)
-                    setOnRefreshListener { refreshSearch() }
-                    addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    mSearchRefresh = this
+                // 分页页脚：加载中 / 失败重试
+                val append = lazyItems.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading -> CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
+                                is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
                 }
-            },
-        )
+            }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -337,12 +379,6 @@ class AnimeFragment : Fragment() {
         // 适配器在组合之前就位：AndroidView 的 factory 只执行一次，那时再建适配器
         // 的话，之后拿到的分页数据就没有地方可以提交。视图重建时必须跟着重建：
         // 适配器持有 viewLifecycleOwner 的作用域，复用旧实例会让繁简转换永远停在原文。
-        mAdapter = AnimeAdapterDiscoverPageAdapter(viewLifecycleOwner.lifecycleScope) { anime ->
-            navigateImageInfo(anime.mPathWord, anime.mName)
-        }
-        mSearchAdapter = AnimeAdapterSearchPageAdapter { anime ->
-            navigateImageInfo(anime.mPathWord, anime.mName)
-        }
 
         // 返回键：搜索层展开时先收起，否则连按两次退出应用
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
@@ -374,7 +410,7 @@ class AnimeFragment : Fragment() {
                                     mVm.mAccount?.apply { mVm.input(AnimeIntent.LoginIntent(mUsername, mPassword)) }
                                 }
                                 // 一条数据都没有时才整屏报错；已有内容就只提示，不盖掉列表
-                                if (mAdapter?.itemCount == 0) {
+                                if (mItemCount == 0) {
                                     mState = mState.copy(isRefreshing = false, isError = true)
                                 } else {
                                     mState = mState.copy(isRefreshing = false)
@@ -479,14 +515,14 @@ class AnimeFragment : Fragment() {
                                 finishSearchRefresh()
                                 mState = mState.copy(
                                     searchRefreshing = false,
-                                    searchTip = (mSearchAdapter?.itemCount ?: 0) == 0,
+                                    searchTip = mSearchItemCount == 0,
                                 )
                             }
                             .doOnSuccess {
                                 finishSearchRefresh()
                                 mState = mState.copy(
                                     searchRefreshing = false,
-                                    searchTip = (mSearchAdapter?.itemCount ?: 0) == 0,
+                                    searchTip = mSearchItemCount == 0,
                                 )
                             }
                     }
@@ -512,8 +548,7 @@ class AnimeFragment : Fragment() {
         // 导航图带 initSearchView 参数进来时直接展开搜索层
         if (arguments?.getBoolean("initSearchView", false) == true) {
             mState = mState.copy(searchOpen = true)
-            mVm.mSearchPageFlow?.onCollect(this@AnimeFragment) { mSearchAdapter?.submitData(it) }
-        }
+            }
 
         // 放在观察者注册之后：首次进入的请求与分页流的收集都要有人接住
         toCollectAnimeState()
@@ -523,12 +558,11 @@ class AnimeFragment : Fragment() {
         super.onDestroyView()
         finishRefresh()
         finishSearchRefresh()
-        mRefresh = null
-        mSearchRefresh = null
         // 刷新状态挂在 Fragment 上：离开时正在转的话，回来会一直转
         mState = mState.copy(isRefreshing = false, searchRefreshing = false)
-        mAdapter = null
-        mSearchAdapter = null
+        mRefreshAction = null
+        mItemCount = 0
+        mSearchItemCount = 0
         mScrollToTop = null
         mAnimeSiteJob?.cancel()
         mAnimeSiteJob = null
@@ -550,7 +584,7 @@ class AnimeFragment : Fragment() {
             delay(REFRESH_TIMEOUT_MS)
             mState = mState.copy(isRefreshing = false)
         }
-        mAdapter?.refresh()
+        mRefreshAction?.invoke()
     }
 
     /** 整屏错误时的重试：与下拉刷新同一条路径 */
@@ -566,7 +600,6 @@ class AnimeFragment : Fragment() {
      */
     private fun refreshSearch() {
         if (mState.searchQuery.trim().isEmpty()) {
-            mSearchRefresh?.finishRefresh()
             mState = mState.copy(searchTip = true)
             return
         }
@@ -626,7 +659,6 @@ class AnimeFragment : Fragment() {
         }
         mState = mState.copy(searchTip = false)
         mVm.input(AnimeIntent.AnimeSearchIntent(query))
-        mVm.mSearchPageFlow?.onCollect(this@AnimeFragment) { mSearchAdapter?.submitData(it) }
     }
 
     /**
@@ -763,7 +795,6 @@ class AnimeFragment : Fragment() {
             mVm.input(AnimeIntent.DiscoverPageIntent())
             mState = mState.copy(isRefreshing = true)
         }
-        mVm.mAnimePagerFlow?.onCollect(this) { mAdapter?.submitData(it) }
     }
 
     /**
@@ -773,8 +804,7 @@ class AnimeFragment : Fragment() {
      */
     private fun updateAnime() {
         viewLifecycleOwner.lifecycleScope.launch {
-            mAdapter?.submitData(PagingData.empty())
-            mVm.input(AnimeIntent.DiscoverPageIntent())
+                mVm.input(AnimeIntent.DiscoverPageIntent())
             toCollectAnimeState()
         }
     }
