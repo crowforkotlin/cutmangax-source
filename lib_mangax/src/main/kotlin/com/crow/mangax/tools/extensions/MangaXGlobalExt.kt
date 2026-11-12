@@ -65,10 +65,21 @@ import com.crow.mangax.R as mangaR
 const val MODE_COPY = 0
 const val MODE_HOT = 1
 
+/**
+ * 列表卡片的像素尺寸。
+ *
+ * 原公式 `width / (3 - width/height)` 只在**竖屏**成立（width/height≈0.45）。
+ * 现在应用支持横屏，横屏下 width/height≈2.2，分母变成 0.78，
+ * 算出来的高度会是 4000+ px —— 卡片被放大到整屏，列表里只看得到一张封面。
+ *
+ * 这里固定用「短边当宽、长边当高」：竖屏结果与原来完全一致，
+ * 横屏也不会因为方向变化把尺寸算飞。
+ */
 val appComicCardHeight: Int by lazy {
-    val width = app.resources.displayMetrics.widthPixels
-    val height = app.resources.displayMetrics.heightPixels
-    (width.toFloat() / (3.0 - width.toFloat() / height.toFloat())).toInt()
+    val metrics = app.resources.displayMetrics
+    val shortSide = minOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+    val longSide = maxOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+    (shortSide / (3.0 - shortSide / longSide)).toInt()
 }
 val appComicCardWidth: Int by lazy { (appComicCardHeight / 1.25).toInt() }
 val appDp10 by lazy { app.px2dp(app.resources.getDimensionPixelSize(baseR.dimen.base_dp10).toFloat()).toInt() }

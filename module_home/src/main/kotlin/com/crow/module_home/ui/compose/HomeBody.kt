@@ -6,7 +6,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -40,7 +39,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
@@ -65,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
-import coil3.compose.rememberAsyncImagePainter
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -224,7 +221,7 @@ fun Topic(
             repeat(topicSize) {
                 val topic = if (it < topicSize) topics[it] else null
                 TopicBannerCard(
-                    model = getImageUrlByProxy(getImageUrlByResolution(topic?.mImageUrl ?: "")),
+                    model = getImageUrlByProxy(topic?.mImageUrl ?: ""),
                     _name = topic?.mTitle ?: "",
                     text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
                     onClick = { topic?.let(onClickTopic) } ,
@@ -247,7 +244,7 @@ fun Topic(
             repeat(4) {
                 val topic = if (it < topicSize) topics[it] else null
                 TopicBannerCard(
-                    model = getImageUrlByProxy(getImageUrlByResolution(topic?.mImageUrl ?: "")),
+                    model = getImageUrlByProxy(topic?.mImageUrl ?: ""),
                     _name = topic?.mTitle ?: "",
                     onClick = { topic?.let(onClickTopic) },
                     text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
@@ -268,16 +265,23 @@ fun Topic(
     }
 }
 
-/** 专题横幅的默认宽高比：图片还没加载完时先用它占位 */
-private const val DEFAULT_TOPIC_RATIO = 2.5f
+/**
+ * 专题横幅的宽高比。
+ *
+ * 站内专题图是 **550×180** 的固定尺寸横图（3.06:1），按这个比例排版才不会裁切。
+ * 不用图片自身的 intrinsicSize：代理/图床可能返回缩放后的变体，
+ * 拿它算比例会在加载完成前后跳动，最后还未必等于原始比例。
+ */
+private const val TOPIC_BANNER_RATIO = 550f / 180f
 
 /**
  * 专题横幅卡片。
  *
  * 专题图是横向 banner，不是 849×1200 的漫画封面。之前复用 [InfoCard]，
  * 会按封面比例排版：竖屏下一张图占满整屏、图还被裁成中间一条。
- * 这里按图片自身的宽高比排版 —— 加载完成前用 [DEFAULT_TOPIC_RATIO] 占位，
- * 加载后按真实比例校正；比例夹在 1.2~4 之间，异常图片不会把页面撑坏。
+ *
+ * 现在固定按 [TOPIC_BANNER_RATIO]（550:180）排版，图片地址也不做分辨率替换：
+ * 框和图比例一致，[ContentScale.Crop] 就是「刚好铺满」，既不变形也不裁边。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -296,24 +300,26 @@ fun TopicBannerCard(
             name = MangaXChineseConverter.convert(_name)
         }
     }
-    val painter = rememberAsyncImagePainter(
-        model = ImageRequest.Builder(context).data(model).allowHardware(false).build(),
-        imageLoader = app.imageLoader,
-    )
-    val intrinsic = painter.intrinsicSize
-    val ratio = if (intrinsic.isSpecified && intrinsic.height > 0f) {
-        (intrinsic.width / intrinsic.height).coerceIn(1.2f, 4f)
-    } else {
-        DEFAULT_TOPIC_RATIO
-    }
     Column(modifier = modifier) {
-        Image(
-            painter = painter,
+        // 框的高度按「实际加载到的图片」算：先按站内 550:180 占位，
+        // 加载完成后用真实宽高换算比例。这样无论图床返回什么尺寸，
+        // Crop 都等于刚好铺满 —— 不会放大裁边，也不会拉伸变形。
+        var bannerRatio by remember { mutableStateOf(TOPIC_BANNER_RATIO) }
+        AsyncImage(
+            model = ImageRequest.Builder(context).data(model).allowHardware(false).build(),
+            imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+            onSuccess = { state ->
+                val image = state.result.image
+                if (image.height > 0) {
+                    bannerRatio = (image.width.toFloat() / image.height).coerceIn(0.5f, 6f)
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(ratio)
+                .aspectRatio(bannerRatio)
                 .clip(RoundedCornerShape(dimen10))
                 .border(
                     width = dimensionResource(baseR.dimen.base_dp1),
