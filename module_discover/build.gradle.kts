@@ -57,4 +57,7 @@ dependencies {
 
     // 列表卡片用 Compose 版 Coil 加载封面
     implementation(compose.coil)
+
+    // Compose 版分页：collectAsLazyPagingItems
+    implementation(app.androidx.paging.compose)
 }

@@ -91,7 +91,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:visibility="gone"
-        app:indicatorColor="@color/mangax_color_asc"
+        app:indicatorColor="?attr/colorPrimary"
         app:indicatorSize="@dimen/base_dp36"
         app:layout_constraintBottom_toTopOf="@+id/stript_guideline_hor_0.5"
         app:layout_constraintEnd_toEndOf="parent"

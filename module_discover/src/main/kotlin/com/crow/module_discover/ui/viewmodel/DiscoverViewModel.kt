@@ -1,5 +1,8 @@
 package com.crow.module_discover.ui.viewmodel
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -33,7 +36,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     var mCurrentItem: Int = 0
 
     // 暴露的 发现漫画主页流
-    var mDiscoverComicHomeFlowPager: Flow<PagingData<DiscoverComicHomeResult>>? = null
+    var mDiscoverComicHomeFlowPager: Flow<PagingData<DiscoverComicHomeResult>>? by mutableStateOf(null)
         private set
 
     // 暴露的 发现轻小说主页流

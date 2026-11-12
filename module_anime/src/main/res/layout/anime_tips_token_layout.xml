@@ -54,7 +54,7 @@
         android:layout_margin="@dimen/base_dp20"
         app:trackCornerRadius="@dimen/base_dp99"
         android:indeterminate="true"
-        app:indicatorColor="@color/mangax_color_asc"
+        app:indicatorColor="?attr/colorPrimary"
         app:indicatorSize="@dimen/base_dp36"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"

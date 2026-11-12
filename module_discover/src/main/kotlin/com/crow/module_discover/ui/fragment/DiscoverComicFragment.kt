@@ -40,17 +40,12 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.appEvent
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.extensions.tryConvert
-import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
-import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
-import com.crow.module_discover.ui.adapter.DiscoverComicAdapter
 import com.crow.module_discover.ui.compose.DiscoverComicScreen
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
-import com.scwang.smart.refresh.header.MaterialHeader
-import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -60,6 +55,32 @@ import org.koin.androidx.viewmodel.ext.android.getViewModel
 import kotlin.system.exitProcess
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.module_discover.ui.compose.ComicCardUiState
+import com.crow.module_discover.ui.compose.ComicListCard
 
 /**
  * 发现页（漫画）。
@@ -99,13 +120,14 @@ class DiscoverComicFragment : Fragment() {
         )
     }
 
-    /** 漫画适配器 */
-    private val mAdapter by lazy {
-        DiscoverComicAdapter { navigateComicInfo(it.mName.orEmpty(), it.mPathWord.orEmpty()) }
-    }
+    /** 列表滚动状态：底栏双击要滚回顶部（由 Compose 侧注册） */
+    private var mGridState: LazyGridState? = null
 
-    /** 列表本体：底栏双击要滚回顶部，只能拿到 RecyclerView 实例 */
-    private var mList: MangaXScrollingRecyclerView? = null
+    /** 分页数据刷新入口（由 Compose 侧注册） */
+    private var mRefreshAction: (() -> Unit)? = null
+
+    /** 当前已加载条数：整屏错误提示只在该为 0 时显示 */
+    private var mItemCount = 0
 
     /** 副标题两段：对应顶栏"类别 / 地区"，默认都是"全部" */
     private var mSubtitlePrefix by mutableStateOf(app.applicationContext.getString(mangaR.string.mangax_all))
@@ -116,9 +138,6 @@ class DiscoverComicFragment : Fragment() {
 
     /** 刷新兜底计时器；每次开始刷新重建，正常收尾时取消 */
     private var mRefreshTimeout: Job? = null
-
-    /** 下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
-    private var mRefresh: SmartRefreshLayout? = null
 
     /** 筛选弹窗：标题为空表示不显示 */
     private var mDialogTitle by mutableStateOf<String?>(null)
@@ -153,61 +172,82 @@ class DiscoverComicFragment : Fragment() {
     }
 
     /**
-     * 列表宿主。
+     * 列表宿主：Compose 的 LazyVerticalGrid + PullToRefreshBox。
      *
-     * 用 AndroidView 而不是 Compose 列表：分页页脚（[MangaXLoadStateAdapter]）、
-     * GridLayoutManager 的 spanSize 规则和"双击底栏滚回顶部"都依附于 RecyclerView。
-     *
-     * 下拉刷新放在 View 层：SmartRefreshLayout 直接包住 RecyclerView，两者之间是原生嵌套滚动。
-     * 换成 Compose 的 PullToRefreshBox 时手势要跨 AndroidView → Compose 的嵌套滚动桥，
-     * 实测收不到 RecyclerView 的滚动余量，表现就是"下拉没反应"。
+     * 迁移前这里是 AndroidView 包 RecyclerView + SmartRefreshLayout：卡片本身已经是 Compose，
+     * 列表容器却还是 View，下拉刷新只能靠 View 的头部，颜色跟 Compose 主题脱节。
+     * 换成 Compose 列表后，刷新指示器与主页同一套（跟随主题），双击回顶部也改用 LazyGridState。
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun ResultList() {
-        val refreshing = mRefreshing
-        // 成功 / 失败 / 超时都会把 mRefreshing 置回 false，这里负责把头部收回去。
-        // LaunchedEffect 只在状态真的变化时执行，不会打断正在跟手的手势。
-        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                SmartRefreshLayout(ctx).apply {
-                    setRefreshHeader(MaterialHeader(ctx))
-                    setEnableLoadMore(false)
-                    // 刷新期间锁住列表：否则用户继续滑动会和头部的回弹动画打架
-                    setDisableContentWhenRefresh(true)
-                    setOnRefreshListener { refreshComic() }
-                    addView(
-                        createGridList(ctx),
-                        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                    )
-                    mRefresh = this
-                    // 首次进入的转圈：只播头部动画，不触发刷新监听（否则会多拉一次）
-                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
-                }
-            },
-        )
-    }
+        val pager = mVm.mDiscoverComicHomeFlowPager
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
+        val gridState = rememberLazyGridState()
+        val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
-    /** 漫画网格：列数、分页页脚与"双击滚回顶部"都挂在它上面 */
-    private fun createGridList(ctx: Context): MangaXScrollingRecyclerView {
-        val columns = MangaXGrid.resolveColumns(ctx)
-        return MangaXScrollingRecyclerView(ctx).apply {
-            layoutManager = GridLayoutManager(ctx, columns).apply {
-                // 加载页脚独占一整行，卡片每行 columns 个
-                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int {
-                        val itemCount = mAdapter.itemCount
-                        return if (position == itemCount && itemCount > 0) columns else 1
+        // 把滚动状态与刷新入口交给 Fragment 侧使用（底栏双击、错误重试）
+        SideEffect {
+            mGridState = gridState
+            mRefreshAction = { lazyItems.refresh() }
+            mItemCount = lazyItems.itemCount
+        }
+
+        PullToRefreshBox(
+            isRefreshing = mRefreshing,
+            onRefresh = { refreshComic() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(count = lazyItems.itemCount) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) {
+                        ComicListCard(
+                            state = ComicCardUiState(
+                                name = item.mName.orEmpty(),
+                                hot = formatHotValue(item.mPopular),
+                                time = item.mDatetimeUpdated.orEmpty(),
+                                cover = item.mImageUrl.orEmpty(),
+                            ),
+                            onClick = { navigateComicInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                // 分页页脚：加载中 / 出错重试，独占一整行
+                val append = lazyItems.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading -> CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
+                                is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                                else -> Unit
+                            }
+                        }
                     }
                 }
             }
-            adapter = mAdapter.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter.retry() })
-            overScrollMode = View.OVER_SCROLL_NEVER
-            val padding = resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-            setPadding(padding, 0, padding, 0)
-            isVerticalScrollBarEnabled = true
-            mList = this
         }
     }
 
@@ -237,7 +277,7 @@ class DiscoverComicFragment : Fragment() {
                             .doOnError { _, _ ->
                                 finishRefresh()
                                 // 一条数据都没有时才整屏报错；已有内容就只提示，不盖掉列表
-                                if (mAdapter.itemCount == 0) {
+                                if (mItemCount == 0) {
                                     mError = true
                                 } else {
                                     toast(getString(mangaR.string.mangax_loading_error_need_refresh))
@@ -271,7 +311,9 @@ class DiscoverComicFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_discovery_comic
                 ) {
-                    mList?.scrollToTop()
+                    mGridState?.let { state ->
+                        viewLifecycleOwner.lifecycleScope.launch { state.animateScrollToItem(0) }
+                    }
                     refreshComic()
                 }
             }
@@ -294,9 +336,7 @@ class DiscoverComicFragment : Fragment() {
             mVm.input(DiscoverIntent.GetComicTag()) // 获取标签
             mVm.input(DiscoverIntent.GetComicHome()) // 获取发现主页
         }
-        mVm.mDiscoverComicHomeFlowPager?.onCollect(this) {
-            mAdapter.submitData(it)
-        }
+        // 分页流由 Compose 侧的 collectAsLazyPagingItems 收集，这里不再手动 submitData
     }
 
     /**
@@ -311,7 +351,7 @@ class DiscoverComicFragment : Fragment() {
         // 如果这次也失败，doOnError 会把它重新置回来。
         mError = false
         startRefresh()
-        mAdapter.refresh()
+        mRefreshAction?.invoke()
     }
 
     /**
@@ -341,8 +381,9 @@ class DiscoverComicFragment : Fragment() {
         // mRefreshing 挂在 Fragment 上而不是视图上：视图重建时它会原样留着。
         // 这里顺手收尾，否则离开页面时正在转的头部会带到下一次进入。
         finishRefresh()
-        mRefresh = null
-        mList = null
+        mGridState = null
+        mRefreshAction = null
+        mItemCount = 0
         MangaXProgressFactory.clear()
         BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER")
         BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER")
@@ -392,7 +433,8 @@ class DiscoverComicFragment : Fragment() {
      */
     private fun updateComic() {
         viewLifecycleOwner.lifecycleScope.launch {
-            mAdapter.submitData(PagingData.empty())
+            // 换条件时 ViewModel 会重建 Pager，Compose 侧的 collectAsLazyPagingItems
+            // 监听到新的 Flow 后自动重新收集，不需要手动清空旧数据
             mVm.input(DiscoverIntent.GetComicHome())
             toCollectViewModelState()
         }
@@ -404,7 +446,6 @@ class DiscoverComicFragment : Fragment() {
             mVm.input(DiscoverIntent.GetComicTag(showDialog = true, type = type))
             return
         }
-        mList?.stopScroll()
         openFilterDialog(type)
     }
 

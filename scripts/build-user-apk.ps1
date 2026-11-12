@@ -103,7 +103,7 @@ $log = Join-Path $toolchain ("build-user-" + (Get-Date -Format 'yyyyMMdd-HHmmss'
 Write-Host "[3/4] 构建 :app:assembleRelease，日志：$log"
 Push-Location $buildDir
 try {
-    & (Join-Path $buildDir 'gradlew.bat') --offline --console=plain :app:assembleRelease *> $log
+    & (Join-Path $buildDir 'gradlew.bat') --offline --console=plain "-Pkotlin.compiler.execution.strategy=in-process" :app:assembleRelease *> $log
     $gradleExit = $LASTEXITCODE
 } finally {
     Pop-Location
