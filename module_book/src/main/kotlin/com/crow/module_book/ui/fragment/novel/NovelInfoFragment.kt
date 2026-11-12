@@ -58,6 +58,9 @@ import androidx.compose.ui.Modifier
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.ui.compose.ChapterItemCard
 import com.crow.module_book.ui.compose.ChapterItemState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 
 class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
 
@@ -75,6 +78,7 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
         override val chapterTabLayout get() = mBinding.chapterTabLayout
         override val chapterList get() = mBinding.chapterList
     override val chapterCount get() = mChapterItems.size
+
         override val baseChild get() = mBinding.baseChild
     }
 
@@ -269,7 +273,15 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
     private fun ChapterListContent() {
         val items = mChapterItems
         val read = mReadChapter
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        val listState = rememberLazyListState()
+        // 列表不在顶部时关掉下拉刷新：否则向下的手势会被 SmartRefreshLayout 抢去当刷新，
+        // Compose 列表不参与 View 的嵌套滚动，它不知道内容还能不能上滑。
+        LaunchedEffect(listState) {
+            snapshotFlow { listState.canScrollBackward }.collect { canScrollBackward ->
+                mBinding.bookInfoRefresh.setEnableRefresh(!canScrollBackward)
+            }
+        }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             itemsIndexed(items) { index, novelChapter ->
                 ChapterItemCard(
                     state = ChapterItemState(
