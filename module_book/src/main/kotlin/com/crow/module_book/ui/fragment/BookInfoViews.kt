@@ -43,11 +43,11 @@ interface BookInfoViews {
     /** 下拉刷新容器，基类用它驱动整页刷新 */
     val bookInfoRefresh: SmartRefreshLayout
 
-    /** 分组选择器（漫画有分组，小说永远不添加分组） */
-    val moreTabLayout: TabLayout
+    /** 分组选择器（Compose 渲染；漫画有分组，小说永远不添加分组） */
+    val moreTabLayout: ComposeView
 
-    /** 章节分段选择器（0-100 话 / 101-200 话） */
-    val chapterTabLayout: TabLayout
+    /** 章节分段选择器（0-100 话 / 101-200 话），Compose 渲染 */
+    val chapterTabLayout: ComposeView
 
     val chapterList: View
 

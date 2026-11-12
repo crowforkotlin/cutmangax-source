@@ -521,7 +521,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
             resId = mangaR.id.appComicDownloadFragment,
             args = bundleOf(
                 MangaXStrings.VALUE to toJson(
-                    Download(groups, mBinding.chapterTabLayout.tabCount)
+                    Download(groups, chapterTabCount)
                 ),
                 "book_uuid" to comic.mUuid.orEmpty(),
                 "book_name" to comic.mName.orEmpty(),

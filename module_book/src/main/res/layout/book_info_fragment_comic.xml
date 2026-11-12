@@ -125,36 +125,26 @@
                 app:layout_behavior="com.crow.mangax.ui.cordinator.MangaXNestedContentScrollBehavior"
                 tools:visibility="visible">
 
-                <com.google.android.material.tabs.TabLayout
+                <androidx.compose.ui.platform.ComposeView
                     android:id="@+id/more_tab_layout"
-                    style="@style/ShapeAppearance.Material3.Corner.None"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/base_dp5"
                     android:layout_marginTop="@dimen/base_dp5"
                     android:layout_marginEnd="@dimen/base_dp5"
                     android:background="@android:color/transparent"
-                    android:contentDescription="@string/base_app_name"
                     android:visibility="gone"
-                    app:tabIndicatorFullWidth="true"
-                    app:tabMode="scrollable"
-                    app:tabTextAppearance="@style/Book.Tablayout.TextAppearance"
                     tools:visibility="visible" />
 
-                <com.google.android.material.tabs.TabLayout
+                <androidx.compose.ui.platform.ComposeView
                     android:id="@+id/chapter_tab_layout"
-                    style="@style/ShapeAppearance.Material3.Corner.None"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/base_dp5"
                     android:layout_marginTop="@dimen/base_dp5"
                     android:layout_marginEnd="@dimen/base_dp5"
                     android:background="@android:color/transparent"
-                    android:contentDescription="@string/base_app_name"
                     android:visibility="gone"
-                    app:tabIndicatorFullWidth="true"
-                    app:tabMode="scrollable"
-                    app:tabTextAppearance="@style/Book.Tablayout.TextAppearance"
                     tools:visibility="visible" />
 
                 <androidx.compose.ui.platform.ComposeView

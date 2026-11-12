@@ -52,6 +52,7 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.tabs.TabLayout.OnTabSelectedListener
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
+import com.crow.module_book.ui.compose.BookTabRow
 
 /**
  * 漫画 / 小说详情页的公共部分。
@@ -147,6 +148,17 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
     protected var mIsMoreTabAlreadyAdded = false
 
     /** BaseEvent 单例 */
+    /** 分组选择器的标签与 pathword（Compose 渲染） */
+    private var mMoreTabLabels by mutableStateOf<List<String>>(emptyList())
+    private var mMoreTabPathWords by mutableStateOf<List<String>>(emptyList())
+    private var mMoreTabSelected by mutableStateOf(0)
+
+    /** 章节分段选择器的标签（1-100 / 101-200 ...） */
+    private var mChapterTabLabels by mutableStateOf<List<String>>(emptyList())
+    private var mChapterTabSelected by mutableStateOf(0)
+
+    /** 章节分段数量：子类下载逻辑要用 */
+    protected val chapterTabCount: Int get() = mChapterTabLabels.size
     protected val mBaseEvent = BaseEvent.getSIngleInstance()
 
     /** 是否已收藏；原实现存在按钮的 tag 上，现在以状态为准 */
@@ -156,17 +168,19 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
     protected fun addBookMoreSelector(groups: Map<String, Group>?) {
         if (groups == null) {
             mViews.moreTabLayout.isGone = true
-        } else {
-            // 没有添加选项卡则执行内部逻辑
-            if (!mIsMoreTabAlreadyAdded) {
-                groups.entries.forEach { entry ->
-                    val tab = mViews.moreTabLayout.newTab()
-                    tab.tag = entry.value.mPathWord
-                    lifecycleScope.tryConvert(entry.value.mName, tab::setText)
-                    mViews.moreTabLayout.addTab(tab)
-                }
-                mIsMoreTabAlreadyAdded = true
-                mViews.moreTabLayout.animateFadeIn(BASE_ANIM_300L)
+            return
+        }
+        // 只在第一次填充：后续切分组时 TabLayout 原本会保留已添加的标签
+        if (mIsMoreTabAlreadyAdded) return
+        mMoreTabPathWords = groups.values.map { it.mPathWord }
+        mMoreTabLabels = groups.values.map { it.mName }
+        mMoreTabSelected = 0
+        mIsMoreTabAlreadyAdded = true
+        mViews.moreTabLayout.animateFadeIn(BASE_ANIM_300L)
+        // 分组名可能是繁体：逐条转换后替换显示文案
+        groups.values.forEachIndexed { index, group ->
+            lifecycleScope.tryConvert(group.mName) { converted ->
+                mMoreTabLabels = mMoreTabLabels.toMutableList().also { it[index] = converted }
             }
         }
     }
@@ -176,45 +190,26 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
 
         if (isChangeGroup == true) {
             mIsTabAlreadyAdded = false
-            mViews.chapterTabLayout.removeAllTabs()
+            mChapterTabLabels = emptyList()
         }
 
-        // 计算选项卡个数，使用向上取整的方式
+        // 计算分段个数，使用向上取整的方式
         val tabItemCount = ((comicChapterResp?.mTotal?.plus(99) ?: novelChapterResp?.mTotal?.plus(99)) ?: return run {
             if (mViews.chapterTabLayout.isVisible) {
                 mViews.chapterTabLayout.animateFadeOutGone()
             }
         }) / 100
 
-        // 没有添加选项卡则执行内部逻辑
         if (!mIsTabAlreadyAdded) {
-
-            // 选项卡个数 大于 1
             if (tabItemCount > 1) {
-
-                // 循环选项卡个数
-                repeat(tabItemCount) {
-
-                    // 创建tab
-                    val tab = mViews.chapterTabLayout.newTab()
-
-                    // 获取并设置text
-                    tab.text = if (it == 0) "1-100" else "${it * 100 + 1}-${it * 100 + 100}"
-
-                    // 添加Tab
-                    mViews.chapterTabLayout.addTab(tab)
+                mChapterTabLabels = List(tabItemCount) { index ->
+                    if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
                 }
-
-                // 章节选择器 淡入
+                mChapterTabSelected = 0
                 mViews.chapterTabLayout.animateFadeIn(BASE_ANIM_300L)
+            } else if (mViews.chapterTabLayout.isVisible) {
+                mViews.chapterTabLayout.animateFadeOutGone()
             }
-            else {
-                if (mViews.chapterTabLayout.isVisible) {
-                    mViews.chapterTabLayout.animateFadeOutGone()
-                }
-            }
-
-            // 设置已经添加选项卡为true
             mIsTabAlreadyAdded = true
         }
     }
@@ -456,39 +451,55 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
 
         // 返回按钮在 Compose 顶栏里，回调直接走 navigateBack()，不再需要在这里挂点击
 
-        mViews.moreTabLayout.addOnTabSelectedListener(object : OnTabSelectedListener {
-            override fun onTabUnselected(p0: TabLayout.Tab) { }
-            override fun onTabReselected(tab: TabLayout.Tab) { }
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                mBaseEvent.interval {
-                    // 当选项卡添加完成后就会触发该逻辑
-                    if (!mIsMoreTabAlreadyAdded) return@interval
-                    mViews.moreTabLayout.isEnabled = false
-                    mViews.bookInfoRefresh.autoRefreshAnimationOnly()
-                    mVm.reCountPos(tab.position)
-                    mVm.input(BookIntent.GetComicChapter(mPathword, tab.tag.toString(), 0, true))
-                }
+        // 两个选择器都改成 Compose：这里挂渲染入口，点击回调走下面的方法
+        mViews.moreTabLayout.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mViews.moreTabLayout.setContent {
+            MangaXTheme {
+                BookTabRow(
+                    labels = mMoreTabLabels,
+                    selectedIndex = mMoreTabSelected,
+                    onSelect = { onMoreTabSelected(it) },
+                )
             }
-        })
-
-        // 章节选择器 Tab 点击事件 0-100话 101-200话
-        mViews.chapterTabLayout.addOnTabSelectedListener(object : OnTabSelectedListener {
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                mBaseEvent.interval {
-                    // 当选项卡添加完成后就会触发该逻辑
-                    if (!mIsTabAlreadyAdded) return@interval
-                    mViews.chapterTabLayout.isEnabled = false
-                    mViews.bookInfoRefresh.autoRefreshAnimationOnly()
-                    mVm.reCountPos(tab.position)
-                    mVm.input(BookIntent.GetComicChapter(mPathword))
-                }
+        }
+        mViews.chapterTabLayout.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mViews.chapterTabLayout.setContent {
+            MangaXTheme {
+                BookTabRow(
+                    labels = mChapterTabLabels,
+                    selectedIndex = mChapterTabSelected,
+                    onSelect = { onChapterTabSelected(it) },
+                )
             }
-        })
+        }
 
         // 刷新
         mViews.bookInfoRefresh.setOnRefreshListener { mBaseEvent.interval { onRefresh() } ?: mViews.bookInfoRefresh.finishRefresh() }
+    }
+
+    /** 分组选择器选中：换分组要清空分段、重算分页位置并重新请求章节 */
+    private fun onMoreTabSelected(index: Int) {
+        mBaseEvent.interval {
+            if (!mIsMoreTabAlreadyAdded) return@interval
+            val pathWord = mMoreTabPathWords.getOrNull(index) ?: return@interval
+            mMoreTabSelected = index
+            mViews.moreTabLayout.isEnabled = false
+            mViews.bookInfoRefresh.autoRefreshAnimationOnly()
+            mVm.reCountPos(index)
+            mVm.input(BookIntent.GetComicChapter(mPathword, pathWord, 0, true))
+        }
+    }
+
+    /** 章节分段选中：0-100 话 / 101-200 话 */
+    private fun onChapterTabSelected(index: Int) {
+        mBaseEvent.interval {
+            if (!mIsTabAlreadyAdded) return@interval
+            mChapterTabSelected = index
+            mViews.chapterTabLayout.isEnabled = false
+            mViews.bookInfoRefresh.autoRefreshAnimationOnly()
+            mVm.reCountPos(index)
+            mVm.input(BookIntent.GetComicChapter(mPathword))
+        }
     }
 
     /** Lifecycle onDestoryView */
@@ -497,6 +508,8 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
         // 设置成false是因为 当View重新创建的时候 可以重新添加章节选择器
         mIsTabAlreadyAdded = false
         mIsMoreTabAlreadyAdded = false
+        mMoreTabSelected = 0
+        mChapterTabSelected = 0
 
         mBaseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED)
         super.onDestroyView()
