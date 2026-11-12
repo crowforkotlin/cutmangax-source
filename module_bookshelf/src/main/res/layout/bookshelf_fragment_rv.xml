@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!--
-    书架卡片改成 Compose 渲染：卡片本身在 BookshelfCard.kt 里，
-    这里只留一个宿主，RecyclerView 的分页与回收逻辑保持不变。
--->
-<androidx.compose.ui.platform.ComposeView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/bookshelf_card"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content" />
