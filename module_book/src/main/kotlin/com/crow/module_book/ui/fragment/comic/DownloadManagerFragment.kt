@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,10 +17,6 @@ import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.target
@@ -37,9 +32,7 @@ import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.extensions.navigateBack
 import com.crow.mangax.ui.compose.theme.MangaXTheme
-import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.module_book.R
-import com.crow.module_book.databinding.BookFragmentDownloadCardBinding
 import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.compose.DownloadManagerScreen
 import kotlinx.coroutines.CancellationException
@@ -51,6 +44,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.koin.android.ext.android.get
 import com.crow.base.R as baseR
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import com.crow.module_book.ui.compose.DownloadCard
+import com.crow.module_book.ui.compose.DownloadCardUiState
+import android.view.ViewGroup
 
 /**
  * 下载管理：磁盘上已经存了什么。
@@ -62,8 +64,8 @@ import com.crow.base.R as baseR
  * 目录扫描与删除在 IO 线程执行，界面仅提交结果给适配器。
  *
  * 没有继承 BaseMviFragment：那个基类要求 ViewBinding，而本页根视图是 ComposeView。
- * 顶栏、分栏与空状态由 [DownloadManagerScreen] 绘制；卡片网格仍是 RecyclerView +
- * ListAdapter，卡片条目本来就是 XML 布局，回收与 Diff 交给 RecyclerView。
+ * 顶栏、分栏与空状态由 [DownloadManagerScreen] 绘制，卡片网格也已经是 Compose：
+ * LazyVerticalGrid 直接渲染本地读取到的行数据。
  */
 class DownloadManagerFragment : Fragment() {
 
@@ -81,7 +83,8 @@ class DownloadManagerFragment : Fragment() {
      * 不放在 AndroidView 的 factory 里建：目录扫描可能在第一次布局之前就返回，
      * 那时还没有 RecyclerView 可以挂载；ListAdapter 会先存着列表，挂载后自己显示。
      */
-    private val mAdapter = Adapter()
+    /** 当前分栏的行数据，由 Compose 直接渲染 */
+    private var mRows by mutableStateOf<List<Row>>(emptyList())
 
     private enum class Tab { COMIC, NOVEL }
 
@@ -101,25 +104,28 @@ class DownloadManagerFragment : Fragment() {
         }
     }
 
-    /** 卡片网格宿主；列数由 [MangaXGrid.resolveColumns] 按窗口宽度决定。 */
+    /** 卡片网格：列数由 [MangaXGrid.resolveColumns] 按窗口宽度决定。 */
     @Composable
     private fun DownloadGrid() {
-        AndroidView(
+        val columns = MangaXGrid.resolveColumns(LocalContext.current)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                MangaXScrollingRecyclerView(ctx).apply {
-                    // 列数跟随窗口宽度：写死 3 列时，平板横屏会把卡片拉成巨幅
-                    layoutManager = GridLayoutManager(ctx, MangaXGrid.resolveColumns(ctx))
-                    adapter = mAdapter
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    isVerticalScrollBarEnabled = true
-                    val padding = ctx.resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-                    setPadding(padding, 0, padding, 0)
-                }
-            },
-        )
+            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+        ) {
+            items(mRows, key = { it.mKey }) { row ->
+                DownloadCard(
+                    state = DownloadCardUiState(
+                        title = row.mTitle,
+                        subtitle = row.mSubtitle,
+                        cover = row.mCover,
+                    ),
+                    onClick = { openDetail(row) },
+                    onLongClick = { delete(row) },
+                )
+            }
+        }
     }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         // 整页让出状态栏与导航栏：顶栏与网格都不该被系统栏盖住
@@ -161,7 +167,7 @@ class DownloadManagerFragment : Fragment() {
                 }
             }
             mIsEmpty = rows.isEmpty()
-            mAdapter.submitList(rows)
+            mRows = rows
             if (tab == Tab.NOVEL) {
                 // 先显示本地条目，再按作品补齐旧下载；失败保留本地结果。
                 val missing = withContext(Dispatchers.IO) {
@@ -179,7 +185,7 @@ class DownloadManagerFragment : Fragment() {
                             NovelDownloadStore.writeBookInfo(context, pathword, book.mName, book.mCover)
                         }
                         val updated = withContext(Dispatchers.IO) { novelRows(context) }
-                        mAdapter.submitList(updated)
+                        mRows = updated
                     } catch (cancelled: CancellationException) {
                         if (cancelled is kotlinx.coroutines.TimeoutCancellationException) continue
                         throw cancelled
@@ -305,51 +311,8 @@ class DownloadManagerFragment : Fragment() {
         val mSubtitle: String? = null,
     )
 
-    inner class Adapter : ListAdapter<Row, Adapter.VH>(DIFF) {
-
-        inner class VH(val binding: BookFragmentDownloadCardBinding) :
-            RecyclerView.ViewHolder(binding.root) {
-            init {
-                // 点击进入详情页，与首页/书架一致；删除改成长按，避免误删。
-                binding.root.setClickListener {
-                    val position = absoluteAdapterPosition
-                    if (position != RecyclerView.NO_POSITION) openDetail(currentList[position])
-                }
-                binding.root.setOnLongClickListener {
-                    val position = absoluteAdapterPosition
-                    if (position != RecyclerView.NO_POSITION) delete(currentList[position])
-                    true
-                }
-            }
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            VH(BookFragmentDownloadCardBinding.inflate(
-                LayoutInflater.from(parent.context), parent, false
-            ))
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val row = getItem(position)
-            val binding = holder.binding
-            binding.name.text = row.mTitle
-            binding.subtitle.text = row.mSubtitle
-            binding.subtitle.isVisible = !row.mSubtitle.isNullOrBlank()
-            app.imageLoader.enqueue(
-                ImageRequest.Builder(binding.image.context)
-                    .data(row.mCover?.let { getImageUrlByProxy(it) } ?: com.crow.mangax.R.drawable.base_icon_app)
-                    .target(binding.image)
-                    .build()
-            )
-        }
-    }
-
     private companion object {
-        /** 轻小说详情是独立 Activity，按类名启动可避免 module_book 反向依赖。 */
+        /** 小说详情是独立 Activity，按类名启动（本模块不依赖调用方模块）。 */
         const val NOVEL_ACTIVITY = "com.crow.module_book.ui.activity.NovelActivity"
-
-        val DIFF = object : DiffUtil.ItemCallback<Row>() {
-            override fun areItemsTheSame(old: Row, new: Row) = old.mKey == new.mKey
-            override fun areContentsTheSame(old: Row, new: Row) = old == new
-        }
     }
 }

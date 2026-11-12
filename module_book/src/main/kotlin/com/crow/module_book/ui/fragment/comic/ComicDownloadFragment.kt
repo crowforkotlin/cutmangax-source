@@ -49,6 +49,24 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.base.R as baseR
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import androidx.compose.ui.res.stringResource
 
 /**
  * Chapter download screen.
@@ -95,7 +113,8 @@ class ComicDownloadFragment : Fragment() {
      * 提前建好而不是放进 AndroidView 的 factory：请求可能在第一次布局前就返回，
      * 那时还没有 RecyclerView 可以挂载；ListAdapter 会先存着数据，挂载后自己显示。
      */
-    private val mAdapter = ChapterAdapter()
+    /** 当前分组的章节行，由 Compose 直接渲染 */
+    private var mItems by mutableStateOf<List<ChapterItem>>(emptyList())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,22 +142,70 @@ class ComicDownloadFragment : Fragment() {
         }
     }
 
-    /** 章节列表宿主：单列，条目左右各留 10dp，与旧布局的 margin 一致。 */
+    /** 章节列表：单列 LazyColumn，条目左右各留 10dp，与旧布局的 margin 一致。 */
     @Composable
     private fun ChapterList() {
-        AndroidView(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-            factory = { ctx ->
-                RecyclerView(ctx).apply {
-                    layoutManager = LinearLayoutManager(ctx)
-                    adapter = mAdapter
-                }
-            },
-        )
+        ) {
+            items(mItems) { item ->
+                ChapterRow(
+                    item = item,
+                    onToggle = { toggleItem(item) },
+                )
+            }
+        }
     }
 
+    /** 一行章节：书名 + 状态文字 + 勾选框；已下载的章节不可选。 */
+    @Composable
+    private fun ChapterRow(item: ChapterItem, onToggle: () -> Unit) {
+        var name by remember(item.mChapter.name) { mutableStateOf(item.mChapter.name) }
+        LaunchedEffect(item.mChapter.name) {
+            name = if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(item.mChapter.name)
+            } else {
+                item.mChapter.name
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = !item.mExisting) { onToggle() }
+                .padding(vertical = dimensionResource(baseR.dimen.base_dp10)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val progress = item.mProgress
+                Text(
+                    text = when {
+                        item.mExisting -> stringResource(R.string.book_download_ready)
+                        progress != null && progress.mTotalPages > 0 ->
+                            "${progress.mSavedPages}/${progress.mTotalPages}"
+                        else -> item.mChapter.datetimeCreated.orEmpty()
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Checkbox(
+                checked = item.mSelected,
+                onCheckedChange = { onToggle() },
+                enabled = !item.mExisting,
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         // 整页让出状态栏与导航栏：顶栏与列表都不该被系统栏盖住
@@ -201,7 +268,7 @@ class ComicDownloadFragment : Fragment() {
                     } else null
                 )
             }
-            mAdapter.submitList(items)
+            mItems = items
 
             // 页码范围只生成一次：切分组时章节总数不变，重复生成会把选中位置冲掉
             if (mChapterTabs.isEmpty()) {
@@ -214,12 +281,12 @@ class ComicDownloadFragment : Fragment() {
 
     private fun toggleSelectAll() {
         mSelectAll = !mSelectAll
-        mAdapter.selectAll(mSelectAll)
+        selectAll(mSelectAll)
     }
 
     /** Downloads every selected chapter, one after another. */
     private fun startDownload() {
-        val selected = mAdapter.selectedItems()
+        val selected = selectedItems()
         if (selected.isEmpty()) {
             toast(getString(R.string.book_download_none_selected))
             return
@@ -238,13 +305,13 @@ class ComicDownloadFragment : Fragment() {
             for (item in selected) {
                 val state = downloadChapter(item.mChapter)
                 if (state?.isComplete == true) done++
-                mAdapter.markState(item.mChapter.uuid.orEmpty(), state)
+                markState(item.mChapter.uuid.orEmpty(), state)
             }
             toast(
                 if (done == selected.size) getString(R.string.book_download_done)
                 else getString(R.string.book_download_partial, done, selected.size)
             )
-            mAdapter.selectAll(false)
+            selectAll(false)
             mSelectAll = false
         }
     }
@@ -289,7 +356,7 @@ class ComicDownloadFragment : Fragment() {
         return mDownloader?.download(
             ChapterDownloadTask(mBookUuid, mChapterPathWord, mBookName, uuid, chapter.name, urls)
         ) { state ->
-            mAdapter.markState(uuid, state)
+            markState(uuid, state)
         }
     }
 
@@ -301,89 +368,38 @@ class ComicDownloadFragment : Fragment() {
         val mProgress: ChapterDownloadState? = null
     )
 
-    inner class ChapterAdapter :
-        ListAdapter<ChapterItem, ChapterAdapter.VH>(DIFF) {
+    /** 当前选中且尚未下载过的章节 */
+    private fun selectedItems(): List<ChapterItem> =
+        mItems.filter { it.mSelected && !it.mExisting }
 
-        inner class VH(val binding: BookFragmentComicDownloadItemBinding) :
-            RecyclerView.ViewHolder(binding.root) {
-            init {
-                binding.root.setClickListener {
-                    val position = absoluteAdapterPosition
-                    if (position == RecyclerView.NO_POSITION) return@setClickListener
-                    val item = getItem(position)
-                    if (item.mExisting) return@setClickListener
-                    val updated = currentList.toMutableList()
-                    updated[position] = item.copy(mSelected = !item.mSelected)
-                    submitList(updated)
-                }
-                binding.checkbox.setOnClickListener {
-                    val position = absoluteAdapterPosition
-                    if (position == RecyclerView.NO_POSITION) return@setOnClickListener
-                    val item = getItem(position)
-                    if (item.mExisting) return@setOnClickListener
-                    val updated = currentList.toMutableList()
-                    updated[position] = item.copy(mSelected = binding.checkbox.isChecked)
-                    submitList(updated)
-                }
-            }
+    /** 全选 / 全不选：已下载的条目保持不可选 */
+    private fun selectAll(selected: Boolean) {
+        mItems = mItems.map { if (it.mExisting) it else it.copy(mSelected = selected) }
+    }
+
+    /** 更新某一章的下载进度；完成时同步标记为已下载并取消选中 */
+    private fun markState(uuid: String, state: ChapterDownloadState?) {
+        val complete = state?.isComplete == true
+        mItems = mItems.map { item ->
+            if (item.mChapter.uuid == uuid) {
+                item.copy(
+                    mProgress = state,
+                    mExisting = complete,
+                    mSelected = !complete && item.mSelected,
+                )
+            } else item
         }
+    }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            VH(BookFragmentComicDownloadItemBinding.inflate(
-                LayoutInflater.from(parent.context), parent, false
-            ))
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val item = getItem(position)
-            val binding = holder.binding
-            lifecycleScope.tryConvert(item.mChapter.name, binding.name::setText)
-            binding.checkbox.isEnabled = !item.mExisting
-            binding.checkbox.isChecked = item.mSelected
-
-            val progress = item.mProgress
-            binding.time.text = when {
-                item.mExisting -> getString(R.string.book_download_ready)
-                progress != null && progress.mTotalPages > 0 ->
-                    "${progress.mSavedPages}/${progress.mTotalPages}"
-
-                else -> item.mChapter.datetimeCreated.orEmpty()
-            }
-        }
-
-        fun selectedItems(): List<ChapterItem> =
-            currentList.filter { it.mSelected && !it.mExisting }
-
-        fun selectAll(selected: Boolean) {
-            submitList(currentList.map { item ->
-                if (item.mExisting) item else item.copy(mSelected = selected)
-            })
-        }
-
-        fun markState(chapterUuid: String, state: ChapterDownloadState?) {
-            if (state == null) return
-            val updated = currentList.map { item ->
-                if (item.mChapter.uuid == chapterUuid) {
-                    item.copy(
-                        mProgress = state,
-                        mExisting = state.isComplete,
-                        mSelected = !state.isComplete && item.mSelected
-                    )
-                } else item
-            }
-            submitList(updated)
-        }
+    /** 切换某一章的选中状态；已下载的不响应 */
+    private fun toggleItem(item: ChapterItem) {
+        if (item.mExisting) return
+        mItems = mItems.map { if (it == item) it.copy(mSelected = !it.mSelected) else it }
     }
 
     private companion object {
         const val KEY_BOOK_UUID = "book_uuid"
         const val KEY_BOOK_NAME = "book_name"
         const val KEY_PATH_WORD = "path_word"
-
-        val DIFF = object : DiffUtil.ItemCallback<ChapterItem>() {
-            override fun areItemsTheSame(old: ChapterItem, new: ChapterItem) =
-                old.mChapter.uuid == new.mChapter.uuid
-
-            override fun areContentsTheSame(old: ChapterItem, new: ChapterItem) = old == new
-        }
     }
 }
