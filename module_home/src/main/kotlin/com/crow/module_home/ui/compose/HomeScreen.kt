@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,10 +32,13 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -217,16 +221,33 @@ private fun HomeTopBar(
     )
 }
 
-/** 轮播：高度沿用旧布局的 1.875 宽高比 */
+/** 轮播图默认比例：站内轮播原图约 900×435 */
+private const val DEFAULT_BANNER_RATIO = 900f / 435f
+
+/**
+ * 轮播：高度按实际图片比例算。
+ *
+ * 旧布局写死 1.875，而站内轮播图是 900×435（约 2.07），比例不一致时
+ * [ContentScale.Crop] 会把左右两侧切掉。这里在图片加载完成后拿真实宽高换算比例，
+ * 让框和图一致 —— 刚好铺满，不裁边。
+ */
 @Composable
 private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (BannerModel) -> Unit) {
-    val width = LocalConfiguration.current.screenWidthDp.dp
+    var bannerRatio by remember { mutableStateOf(DEFAULT_BANNER_RATIO) }
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(width / 1.875f),
+            .aspectRatio(bannerRatio),
     ) {
-        Banner(_banners = banners, onClick = onClick)
+        Banner(
+            _banners = banners,
+            onClick = onClick,
+            onImageSize = { width, height ->
+                if (height > 0) {
+                    bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
+                }
+            },
+        )
     }
 }
 

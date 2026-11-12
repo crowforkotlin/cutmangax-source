@@ -70,6 +70,8 @@ fun Banner(
     duration: Long = 3000,
     _banners: State<List<Banner>>,
     onClick: (Banner) -> Unit,
+    /** 第一张图加载完成后回报真实像素宽高，让宿主按图片比例定高 */
+    onImageSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val banners by remember { _banners }
     val isBannerEmpty = banners.isEmpty()
@@ -94,7 +96,8 @@ fun Banner(
                     pageStart = pageStart,
                     pagerState = pageStateBanner,
                     banner = if (isBannerEmpty) null else banners[index],
-                    bannerClick = onClick
+                    bannerClick = onClick,
+                    onImageSize = onImageSize,
                 )
             }
         }
@@ -159,6 +162,7 @@ fun BannerItem(
     pagerState: PagerState,
     pageCount: Int,
     pageStart: Int,
+    onImageSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val colors = listOf(
         // 沉浸式轮播：上下边缘用页面底色淡出，与图片自然衔接。
@@ -218,6 +222,12 @@ fun BannerItem(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             placeholder = ColorPainter(MaterialTheme.colorScheme.surface),
+            // 图片真实宽高回报给 BannerHost：宿主按这个比例定高，
+            // 比例一致时 Crop 就是刚好铺满，不会再把左右两侧切掉
+            onSuccess = { state ->
+                val image = state.result.image
+                if (image.height > 0) onImageSize?.invoke(image.width, image.height)
+            },
             modifier = Modifier
                 .matchParentSize()
                 .drawWithContent {
