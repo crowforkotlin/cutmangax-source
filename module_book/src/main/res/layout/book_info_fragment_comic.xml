@@ -157,22 +157,13 @@
                     app:tabTextAppearance="@style/Book.Tablayout.TextAppearance"
                     tools:visibility="visible" />
 
-                <androidx.recyclerview.widget.RecyclerView
+                <androidx.compose.ui.platform.ComposeView
                     android:id="@+id/chapter_list"
-                    android:background="@android:color/transparent"
-                    android:overScrollMode="never"
-                    android:paddingStart="@dimen/base_dp1"
-                    android:paddingEnd="@dimen/base_dp1"
-                    android:scrollbarSize="@dimen/base_dp2_5"
-                    android:layout_marginTop="@dimen/base_dp10"
-                    android:layout_marginBottom="@dimen/base_dp10"
-                    android:scrollbarThumbVertical="@drawable/mangax_scrollbar_radius"
-                    android:scrollbars="vertical"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:layout_marginTop="@dimen/base_dp10"
+                    android:layout_marginBottom="@dimen/base_dp10"
                     android:visibility="invisible"
-                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                    tools:listitem="@layout/book_fragment_chapter_rv"
                     tools:visibility="visible" />
 
             </LinearLayout>

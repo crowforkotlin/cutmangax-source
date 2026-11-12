@@ -42,12 +42,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import com.crow.module_book.ui.activity.NovelReaderActivity
-import com.crow.module_book.ui.adapter.novel.NovelChapterRvAdapter
 import com.crow.module_book.ui.compose.BookCoverState
 import com.crow.module_book.ui.compose.BookDescState
 import com.crow.module_book.ui.fragment.BookInfoFragment
 import com.crow.module_book.ui.fragment.BookInfoViews
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_book.ui.compose.ChapterItemCard
+import com.crow.module_book.ui.compose.ChapterItemState
 
 class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
 
@@ -64,6 +74,7 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
         override val moreTabLayout get() = mBinding.moreTabLayout
         override val chapterTabLayout get() = mBinding.chapterTabLayout
         override val chapterList get() = mBinding.chapterList
+    override val chapterCount get() = mChapterItems.size
         override val baseChild get() = mBinding.baseChild
     }
 
@@ -89,7 +100,11 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
      *
      * 2023-06-15 22:57:42 周四 下午
      */
-    private var mAdapter: NovelChapterRvAdapter? = null
+    /** 章节（卷）列表数据：Compose 直接渲染 */
+    private var mChapterItems by mutableStateOf<List<NovelChapterResult>>(emptyList())
+
+    /** 最近读到的一章，用于列表高亮 */
+    private var mReadChapter by mutableStateOf<String?>(null)
 
     /** 章节目录（即卷列表）；每项自带卷 id，供点击阅读与下载使用。 */
     private var mVolumes: List<NovelChapterResult> = emptyList()
@@ -183,7 +198,7 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
 
         // 开启协程 数据交给适配器去做出调整
         viewLifecycleOwner.lifecycleScope.launch {
-            mAdapter?.doNotify(novelChapterResp.mList.toMutableList())
+            mChapterItems = novelChapterResp.mList
         }
     }
 
@@ -249,27 +264,47 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
      *
      * 2023-06-24 23:44:56 周六 下午
      */
+    /** 章节（卷）列表（Compose）：数据来自 mChapterItems，高亮最近读到的一章 */
+    @Composable
+    private fun ChapterListContent() {
+        val items = mChapterItems
+        val read = mReadChapter
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            itemsIndexed(items) { index, novelChapter ->
+                ChapterItemCard(
+                    state = ChapterItemState(
+                        name = novelChapter.name,
+                        // 卷没有发布时间，旧实现同样固定显示 "--"
+                        time = "--",
+                        isRead = read != null && novelChapter.name == read,
+                        showBottomDivider = index == items.lastIndex,
+                    ),
+                    onClick = {
+                        // 章节列表就是卷列表：每项自带卷 id，阅读器再用它去取本卷正文
+                        val volumeId = novelChapter.id.orEmpty()
+                        if (volumeId.isBlank()) {
+                            toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
+                        } else {
+                            openReader(novelChapter, novelChapter.index)
+                        }
+                    },
+                )
+            }
+        }
+    }
     override fun initView(savedInstanceState: Bundle?) {
 
         // 初始化父View
         super.initView(savedInstanceState)
 
 
-        // 设置适配器
-        mBinding.chapterList.adapter = mAdapter!!
+        // 章节列表：Compose 的 LazyColumn 直接渲染 mChapterItems
+        mBinding.chapterList.setContent {
+            MangaXTheme { ChapterListContent() }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mAdapter = NovelChapterRvAdapter { novelChapter ->
-            // 章节列表就是卷列表：每项自带卷 id，阅读器再用它去取本卷正文并按
-            // novelChapter.index 定位到该卷内的章节，所以这里不需要预取的目录。
-            val volumeId = novelChapter.id.orEmpty()
-            if (volumeId.isBlank()) {
-                toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
-                return@NovelChapterRvAdapter
-            }
-            openReader(novelChapter, novelChapter.index)
-        }
         super.onViewCreated(view, savedInstanceState)
     }
 
@@ -288,8 +323,7 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
             if (mBaseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) == null && chapter != null && mBaseEvent.getBoolean(
                     HIDDEN_CHANED
                 ) != true) {
-                mAdapter?.mChapterName = chapter.mChapterName
-                mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@onCollect)
+                mReadChapter = chapter.mChapterName
             }
         }
 
@@ -308,11 +342,8 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
                                 // 否则会出现"按钮写本地那一章、列表高亮服务端旧章节"的错位。
                                 if (mActionState.readChapter != null) return@doOnSuccess
                                 val chapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
-                                mAdapter?.apply {
-                                    mChapterName = chapterName
-                                    mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
-                                    notifyItemRangeChanged(0, itemCount)
-                                }
+                                mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+                                mReadChapter = chapterName
                                 mActionState = mActionState.copy(readChapter = chapterName)
                             }
                         }
@@ -507,6 +538,7 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
         super.onDestroyView()
 
         // 轻小说适配器置空
-        mAdapter = null
+        mChapterItems = emptyList()
+        mReadChapter = null
     }
 }

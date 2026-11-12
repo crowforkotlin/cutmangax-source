@@ -49,7 +49,10 @@ interface BookInfoViews {
     /** 章节分段选择器（0-100 话 / 101-200 话） */
     val chapterTabLayout: TabLayout
 
-    val chapterList: RecyclerView
+    val chapterList: View
+
+    /** 章节列表当前条数：列表已改成 Compose 的子类直接返回状态大小 */
+    val chapterCount: Int
 
     /**
      * 章节列表容器。

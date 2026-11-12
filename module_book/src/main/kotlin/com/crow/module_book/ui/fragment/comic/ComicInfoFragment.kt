@@ -42,13 +42,23 @@ import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.comic_info.Status
 import com.crow.module_book.ui.activity.ComicActivity
 import com.crow.module_book.model.entity.comic.download.Download
-import com.crow.module_book.ui.adapter.comic.ComicChapterRvAdapter
 import com.crow.module_book.ui.compose.BookCoverState
 import com.crow.module_book.ui.compose.BookDescState
 import com.crow.module_book.ui.fragment.BookInfoFragment
 import com.crow.module_book.ui.fragment.BookInfoViews
 import kotlinx.coroutines.launch
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.crow.module_book.ui.compose.ChapterItemCard
+import com.crow.module_book.ui.compose.ChapterItemState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 
 class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
 
@@ -65,6 +75,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         override val moreTabLayout get() = mBinding.moreTabLayout
         override val chapterTabLayout get() = mBinding.chapterTabLayout
         override val chapterList get() = mBinding.chapterList
+    override val chapterCount get() = mChapterItems.size
         override val baseChild get() = mBinding.baseChild
     }
 
@@ -94,7 +105,11 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
      *
      * 2023-06-15 23:00:16 周四 下午
      */
-    private var mAdapter: ComicChapterRvAdapter? = null
+    /** 章节列表数据：Compose 直接渲染，不再经过适配器 */
+    private var mChapterItems by mutableStateOf<List<ComicChapterResult>>(emptyList())
+
+    /** 最近读到的一话，用于列表高亮 */
+    private var mReadChapter by mutableStateOf<String?>(null)
 
     /**
      * 显示漫画信息页面
@@ -189,7 +204,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         addBookChapterSlector(comicChapterResp, null, isChangeGroup)
 
         // 开启协程 数据交给适配器去做出调整
-        mAdapter?.submitList(comicChapterResp.mList)
+        mChapterItems = comicChapterResp.mList
     }
 
     /**
@@ -210,8 +225,8 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
 
     override fun <T> showChapterPage(chapterResp: T?, invalidResp: String?, isChangeGroup: Boolean?) {
         trace("showChapterPage resp=${chapterResp?.let { it::class.java.simpleName }} " +
-            "invalid=${invalidResp?.take(40)} adapter=${mAdapter != null} " +
-            "adapterCount=${mAdapter?.itemCount}")
+            "invalid=${invalidResp?.take(40)} items=${mChapterItems.size} " +
+            "read=${mReadChapter}")
         if (chapterResp == null) {
             processChapterFailureResult(invalidResp)
             return
@@ -313,7 +328,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         }
         if (!mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeIn()
         if (!mBinding.chapterList.isVisible) mBinding.chapterList.animateFadeIn()
-        mAdapter?.submitList(downloaded)
+        mChapterItems = downloaded
         showComicInfoPage()
     }
 
@@ -328,6 +343,34 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
      *
      * 2023-06-15 23:03:06 周四 下午
      */
+    /** 章节列表（Compose）：数据来自 mChapterItems，高亮最近读到的一话 */
+    @Composable
+    private fun ChapterListContent() {
+        val items = mChapterItems
+        val read = mReadChapter
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            itemsIndexed(items) { index, comic ->
+                ChapterItemCard(
+                    state = ChapterItemState(
+                        name = comic.name,
+                        time = comic.datetimeCreated.orEmpty(),
+                        isRead = read != null && comic.name == read,
+                        showBottomDivider = index == items.lastIndex,
+                    ),
+                    onClick = {
+                        startComicActivity(
+                            comic.name.orEmpty(),
+                            comic.comicPathWord.orEmpty(),
+                            comic.comicId.orEmpty(),
+                            comic.uuid.orEmpty(),
+                            comic.prev,
+                            comic.next,
+                        )
+                    },
+                )
+            }
+        }
+    }
     override fun initView(savedInstanceState: Bundle?) {
         MangaXUiScale.apply(mBinding.root, MangaXPreferencesConfig.mFontScaleDetail)
 
@@ -335,14 +378,13 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         // 初始化父View
         super.initView(savedInstanceState)
 
-        // 设置适配器
-        mBinding.chapterList.adapter = mAdapter!!
+        // 章节列表：Compose 的 LazyColumn 直接渲染 mChapterItems
+        mBinding.chapterList.setContent {
+            MangaXTheme { ChapterListContent() }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mAdapter = ComicChapterRvAdapter { comic  ->
-            startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
-        }
         super.onViewCreated(view, savedInstanceState)
     }
 
@@ -366,8 +408,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
             // 不该被库里的旧记录顶掉（该标记由阅读器出错分支置位，服务端历史不再置位，
             // 因为本地进度优先，服务端回包已经不再决定高亮）。
             if (mBaseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) != null) return@onCollect
-            mAdapter?.mChapterName = readChapter
-            mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@onCollect)
+            mReadChapter = readChapter
         }
 
         mVm.onOutput { intent ->
@@ -386,10 +427,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
                                 // 但不能盖掉本地已经读出的真实进度。
                                 if (mActionState.readChapter != null) return@doOnSuccess
                                 val chapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
-                                mAdapter?.apply {
-                                    mChapterName = chapterName
-                                    notifyItemRangeChanged(0, itemCount)
-                                }
+                                mReadChapter = chapterName
                                 mActionState = mActionState.copy(readChapter = chapterName)
                             }
                          }
@@ -440,10 +478,10 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
 
     /** 立即阅读 */
     override fun onReadNowClick() {
-        if ((mAdapter ?: return).itemCount == 0 || mVm.mComicInfoPage == null) return
+        if (mChapterItems.isEmpty() || mVm.mComicInfoPage == null) return
         val chapter = mVm.mChapterEntity.value
         if (chapter == null) {
-            val comic = mAdapter!!.snapshot().get(0)
+            val comic = mChapterItems.first()
             val brwoser = mVm.mComicBrowser
             if (brwoser == null) {
                 startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
@@ -497,7 +535,7 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         } else {
             requireActivity().overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         }
-        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mAdapter?.mChapterName = chapterName
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mReadChapter = chapterName
     }
 
     /**
@@ -509,7 +547,8 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         super.onDestroyView()
 
         // 漫画适配器置空
-        mAdapter = null
+        mChapterItems = emptyList()
+        mReadChapter = null
     }
 
     /**

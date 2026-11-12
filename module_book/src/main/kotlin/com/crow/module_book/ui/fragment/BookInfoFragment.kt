@@ -250,7 +250,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
                 mViews.moreTabLayout.isEnabled = true
                 mViews.chapterTabLayout.isEnabled = true
                 if (mViews.bookInfoRefresh.isRefreshing) mViews.bookInfoRefresh.finishRefresh()
-                if (mViews.chapterList.adapter?.itemCount == 0) {
+                if (mViews.chapterCount == 0) {
                     if (mViews.baseChild.isVisible) mViews.baseChild.animateFadeOutInVisibility()
                 }
                 if (mViews.bookInfoRefresh.isRefreshing) processChapterErrorResult(intent.invalidRespOf())
