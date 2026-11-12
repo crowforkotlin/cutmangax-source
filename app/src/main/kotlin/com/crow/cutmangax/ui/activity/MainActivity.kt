@@ -63,11 +63,18 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     /**
      * 根视图就是 ComposeView。
      *
-     * Activity 的 contentView 直接是组合树根节点，没有 View 父容器按「未指定宽度」测量它 ——
-     * 之前把外壳 ComposeView 嵌在 View 容器里时，Compose 把 UNSPECIFIED 当成无限宽，
-     * Material3 顶栏拿 constraints.maxWidth 调 layout() 直接崩在 AppBar.kt:2206。
+     * 为什么不用 `ViewBinding { ComposeView(this) }` 这种 SAM 写法：lambda 每次调用都会
+     * new 一个新的 ComposeView，而 mBinding 缓存的只是 SAM 对象 —— 第一次 getRoot()
+     * 的实例被 setContentView 挂上窗口，initView 里再取 mBinding.root 就拿到第二个
+     * 没挂载的实例，setContent 设在了不可见的 View 上，表现就是白屏。
+     * 所以这里必须持有唯一实例，getRoot() 永远返回同一个 ComposeView。
      */
-    override fun getViewBinding() = ViewBinding { ComposeView(this@MainActivity) }
+    private val mComposeRoot by lazy { ComposeView(this@MainActivity) }
+
+    /** 包一层匿名 ViewBinding，让 getRoot() 恒定返回 [mComposeRoot] 这个唯一实例。 */
+    override fun getViewBinding(): ViewBinding = object : ViewBinding {
+        override fun getRoot(): View = mComposeRoot
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = if(savedInstanceState == null) installSplashScreen() else null
@@ -122,7 +129,7 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // 外壳整棵交给 Compose（抽屉 + 一级导航 + NavHost），页面内容原样复用
-        (mBinding.root as ComposeView).setContent {
+        mComposeRoot.setContent {
             MangaXTheme {
                 AppRoot()
             }
