@@ -7,24 +7,31 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.dp
 import com.crow.base.R as baseR
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 
 /**
  * 漫画详情页（Compose 版）。
  *
- * 版式对齐原 XML 布局：
- * 顶栏 → 封面（左）与元信息（右）并排 → 操作按钮行 → 主题标签与简介 → 分组/分段选择器 → 章节列表。
- * 整页随列表滚动（原实现用 CoordinatorLayout 折叠头部，这里改成头部随内容滚走，顺序与视觉层级保持一致）。
+ * 版式：顶栏固定 → 详情区固定（封面/元信息/按钮/简介）→ 选集标签固定 → 只有章节列表滚动。
+ *
+ * 详情区自身可以很高（简介长），所以给它加了"最大高度 + 内部可滚动"：
+ * 不超过屏幕高度的 45% 时正常铺开，超过就在详情区内部滚动，
+ * 保证章节列表始终留出可滑动区域，不会被长简介挤没。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,10 +63,90 @@ fun ComicInfoScreen(
     onChapterTabSelect: (Int) -> Unit,
     onChapterClick: (ComicChapterResult) -> Unit,
 ) {
+    // 详情区最多占屏幕高度的 45%：再长就在详情区内部滚，别把章节列表挤没
+    val maxHeaderHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        // ---- 固定详情区（超高时内部滚动）----
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeaderHeight)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            // 封面 + 元信息：左右并排
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = dimensionResource(baseR.dimen.base_dp10),
+                        end = dimensionResource(baseR.dimen.base_dp10),
+                        top = dimensionResource(baseR.dimen.base_dp5),
+                    ),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                verticalAlignment = Alignment.Top,
+            ) {
+                BookCoverCard(
+                    state = coverState,
+                    onClick = onCoverClick,
+                    fontScale = fontScale,
+                )
+                BookMetaBlock(state = metaState)
+            }
+
+            // 收藏 / 下载 / 评论 / 继续阅读
+            BookActionRow(
+                state = actionState,
+                onCollect = onCollect,
+                onDownload = onDownload,
+                onComment = onComment,
+                onReadNow = onReadNow,
+                fontScale = fontScale,
+                modifier = Modifier.padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
+            )
+
+            // 主题标签 + 简介
+            BookDescBlock(
+                state = descState,
+                fontScale = fontScale,
+                modifier = Modifier.padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
+            )
+        }
+
+        // ---- 固定选集标签 ----
+        if (moreTabLabels.isNotEmpty() || chapterTabLabels.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                if (moreTabLabels.isNotEmpty()) {
+                    BookTabRow(
+                        labels = moreTabLabels,
+                        selectedIndex = moreTabSelected,
+                        onSelect = onMoreTabSelect,
+                    )
+                }
+                if (chapterTabLabels.isNotEmpty()) {
+                    BookTabRow(
+                        labels = chapterTabLabels,
+                        selectedIndex = chapterTabSelected,
+                        onSelect = onChapterTabSelect,
+                    )
+                }
+            }
+        }
+
+        // ---- 只有章节列表滚动 ----
+        Box(modifier = Modifier.weight(1f)) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
@@ -69,83 +156,6 @@ fun ComicInfoScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
-                    // 封面 + 元信息：左右并排（原来就是这样，封面占左侧固定宽度）
-                    item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    start = dimensionResource(baseR.dimen.base_dp10),
-                                    end = dimensionResource(baseR.dimen.base_dp10),
-                                    top = dimensionResource(baseR.dimen.base_dp5),
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            BookCoverCard(
-                                state = coverState,
-                                onClick = onCoverClick,
-                                fontScale = fontScale,
-                            )
-                            BookMetaBlock(state = metaState)
-                        }
-                    }
-
-                    // 收藏 / 下载 / 评论 / 继续阅读
-                    item {
-                        BookActionRow(
-                            state = actionState,
-                            onCollect = onCollect,
-                            onDownload = onDownload,
-                            onComment = onComment,
-                            onReadNow = onReadNow,
-                            fontScale = fontScale,
-                            modifier = Modifier.padding(
-                                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                vertical = dimensionResource(baseR.dimen.base_dp5),
-                            ),
-                        )
-                    }
-
-                    // 主题标签 + 简介
-                    item {
-                        BookDescBlock(
-                            state = descState,
-                            fontScale = fontScale,
-                            modifier = Modifier.padding(
-                                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                vertical = dimensionResource(baseR.dimen.base_dp5),
-                            ),
-                        )
-                    }
-
-                    // 分组选择器 + 章节分段选择器（在原布局里位于简介下方、章节列表上方）
-                    if (moreTabLabels.isNotEmpty() || chapterTabLabels.isNotEmpty()) {
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
-                            ) {
-                                if (moreTabLabels.isNotEmpty()) {
-                                    BookTabRow(
-                                        labels = moreTabLabels,
-                                        selectedIndex = moreTabSelected,
-                                        onSelect = onMoreTabSelect,
-                                    )
-                                }
-                                if (chapterTabLabels.isNotEmpty()) {
-                                    BookTabRow(
-                                        labels = chapterTabLabels,
-                                        selectedIndex = chapterTabSelected,
-                                        onSelect = onChapterTabSelect,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 章节列表
                     itemsIndexed(chapters) { index, chapter ->
                         ChapterItemCard(
                             state = ChapterItemState(
@@ -160,7 +170,6 @@ fun ComicInfoScreen(
                 }
             }
 
-            // 整屏错误：章节一条都没有时才盖上来，点一下重试
             if (isError) {
                 BookInfoErrorTips(text = errorText)
             }
