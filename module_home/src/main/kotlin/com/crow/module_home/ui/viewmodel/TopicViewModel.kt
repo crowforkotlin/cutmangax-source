@@ -1,5 +1,7 @@
 package com.crow.module_home.ui.viewmodel
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.SavedStateHandle
@@ -35,7 +37,7 @@ import kotlinx.coroutines.flow.flowOn
  **************************/
 class TopicViewModel(private val repository: HomeRepository) : BaseMviViewModel<TopicIntent>() {
 
-    var mTopicFlowPage:Flow<PagingData<TopicResult>> ? = null
+    var mTopicFlowPage:Flow<PagingData<TopicResult>> ? by mutableStateOf(null)
 
     override fun dispatcher(intent: TopicIntent) {
         when (intent) {

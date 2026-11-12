@@ -35,12 +35,9 @@ import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.model.intent.TopicIntent
 import com.crow.module_home.model.resp.homepage.Topices
-import com.crow.module_home.ui.adapter.TopicListAdapter
 import com.crow.module_home.ui.compose.TopicScreen
 import com.crow.module_home.ui.compose.TopicUiState
 import com.crow.module_home.ui.viewmodel.TopicViewModel
-import com.scwang.smart.refresh.header.MaterialHeader
-import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,6 +47,28 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.card.ComicCardUiState
+import com.crow.mangax.ui.compose.card.ComicListCard
 
 /**
  * 专题页。
@@ -76,13 +95,16 @@ class TopicFragment : Fragment() {
 
     private var mState by mutableStateOf(TopicUiState())
 
-    private var mAdapter: TopicListAdapter? = null
+    /** 分页刷新入口（Compose 侧注册） */
+    private var mRefreshAction: (() -> Unit)? = null
+
+    /** 已加载条数 */
+    private var mItemCount = 0
 
     /** 刷新兜底计时器 */
     private var mRefreshTimeout: Job? = null
 
     /** 下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
-    private var mRefresh: SmartRefreshLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,9 +147,6 @@ class TopicFragment : Fragment() {
 
         // 本页挂在 Activity 级导航图上，系统栏内边距没有外层容器负责，只能自己加
         immersionPadding(view)
-
-        // 适配器要在 AndroidView 的 factory 之前建好：它需要视图生命周期作用域来做简繁转换
-        mAdapter = TopicListAdapter(viewLifecycleOwner.lifecycleScope) { name, pathword -> openComic(name, pathword) }
 
         // 首帧直接转圈，等第一条数据或错误回包再停
         mState = mState.copy(isRefreshing = true)
@@ -180,57 +199,88 @@ class TopicFragment : Fragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         finishRefresh()
-        mRefresh = null
+        mRefreshAction = null
+        mItemCount = 0
         // 刷新状态挂在 Fragment 上：离开时正在转的话，回来会一直转
         mState = mState.copy(isRefreshing = false)
-        mAdapter = null
     }
 
     /**
-     * 列表宿主。
+     * 列表宿主：Compose 的 LazyColumn + PullToRefreshBox。
      *
-     * 分页、页脚重试都依附于 RecyclerView，所以列表仍然用 AndroidView 承载，
-     * 只有外层框架换成了 Compose。
-     *
-     * 下拉刷新放在 View 层（SmartRefreshLayout 包住 RecyclerView）：RecyclerView 在 AndroidView
-     * 里发不出 Compose 侧的嵌套滚动，PullToRefreshBox 收不到手势。
+     * 迁移前是 AndroidView 包 RecyclerView + SmartRefreshLayout：卡片已经是 Compose 画的，
+     * 容器却是 View，下拉刷新只能靠 View 头部、配色与卡片不一致。
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun ListHost() {
-        val refreshing = mState.isRefreshing
-        // 成功 / 失败 / 超时都会把 isRefreshing 置回 false，这里负责把头部收回去
-        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val list = RecyclerView(ctx).apply {
-                    layoutManager = LinearLayoutManager(ctx)
-                    adapter = mAdapter
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    val padding = resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-                    setPadding(padding, 0, padding, 0)
-                    isVerticalScrollBarEnabled = true
-                }
-                SmartRefreshLayout(ctx).apply {
-                    setRefreshHeader(MaterialHeader(ctx))
-                    setEnableLoadMore(false)
-                    setDisableContentWhenRefresh(true)
-                    setOnRefreshListener { refresh() }
-                    addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    mRefresh = this
-                    // 首次进入的转圈：只播头部动画，不触发刷新监听
-                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
-                }
-            },
-        )
-    }
+        val pager = mVm.mTopicFlowPage
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
 
+        SideEffect {
+            mRefreshAction = { lazyItems.refresh() }
+            mItemCount = lazyItems.itemCount
+        }
+
+        PullToRefreshBox(
+            isRefreshing = mState.isRefreshing,
+            onRefresh = { refresh() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(count = lazyItems.itemCount) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) {
+                        ComicListCard(
+                            state = ComicCardUiState(
+                                name = item.mName,
+                                hot = formatHotValue(item.mPopular),
+                                time = item.mAuthor.joinToString { it.mName },
+                                cover = item.mCover,
+                            ),
+                            onClick = { openComic(item.mName, item.mPathWord) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                // 分页页脚：加载中 / 失败重试
+                val append = lazyItems.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading -> CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
+                                is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     private fun toLoadData() {
         val topic = mTopic ?: return
         mVm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
-        mVm.input(TopicIntent.GetTopic(topic.mPathWord)) {
-            mVm.mTopicFlowPage?.onCollect(this) { mAdapter?.submitData(it) }
-        }
+        // 分页流由 Compose 侧的 collectAsLazyPagingItems 收集
+        mVm.input(TopicIntent.GetTopic(topic.mPathWord))
     }
 
     private fun refresh() {
@@ -241,7 +291,7 @@ class TopicFragment : Fragment() {
             delay(REFRESH_TIMEOUT_MS)
             mState = mState.copy(isRefreshing = false)
         }
-        mAdapter?.refresh()
+        mRefreshAction?.invoke()
         mTopic?.let { mVm.input(TopicIntent.GetTopicInfo(it.mPathWord)) }
     }
 
