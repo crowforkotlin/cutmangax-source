@@ -21,6 +21,7 @@ import com.crow.base.application.GlobalEvent
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.globalViewModel
+import com.crow.base.tools.extensions.immerureCutoutCompat
 import com.crow.base.ui.activity.BaseMviActivity
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -28,6 +29,7 @@ import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.cutmangax.model.theme.MangaXThemeOverlay
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_main.databinding.MainNoticeLayoutBinding
 import com.crow.module_main.model.intent.AppIntent
@@ -63,19 +65,25 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 //    override fun getViewBinding() = AppActivityMainBinding.inflate(layoutInflater)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 只在 Android 12 以下调用：31/32 上 core-splashscreen 1.0.1 的 Impl31.install() 会
-        // 给 decorView 挂一个 OnHierarchyChangeListener（持有的 $activity 强引用），而清除它的
-        // 唯一路径是 exit animation 回调——本界面在 31+ 不注册该回调（系统启动图自己会退场），
-        // 监听器就一直挂在 decorView 上，LeakCanary 报的就是 SplashScreen$Impl31$hierarchyListener$1。
-        // 31+ 的系统启动图来自主题里的 windowSplashScreen*，不需要这个库介入。
-        val splash = if (savedInstanceState == null && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) installSplashScreen() else null
+        val splash = if(savedInstanceState == null) installSplashScreen() else null
 
         // 这里必须要设置Theme，不然下面设置splash中find content会导致theme异常
         setTheme(R.style.App_Theme_PasteMangaX)
+        // 上面那行是基础主题（含启动屏、窗口背景）；这一行只覆盖强调色。
+        // setTheme 是整体替换而不是合并，所以必须排在基础主题之后。
+        setTheme(MangaXThemeOverlay.resolveTheme(this))
+        // 高对比度用 Overlay 叠加在预设主题之上，而不是替换整套主题
+        if (MangaXThemeOverlay.shouldApplyBlackOverlay()) {
+            theme.applyStyle(R.style.App_Theme_Overlay_Black, true)
+        }
 
         super.onCreate(savedInstanceState)
 
         splash?.let { setSplashScreenExitAnimation(it) }
+
+        // 横屏时屏幕挖孔在左/右两侧。允许窗口画进挖孔区域，再让 MainFragment 用 displayCutout
+        // 内边距把内容让开；不允许的话系统会在挖孔那一侧留一条黑边，看起来就像"没铺满"。
+        immerureCutoutCompat(window)
 
         // 第一次启动初始化APP（清除数据后重新打开）则获取动态站点
         if (MangaXPreferencesConfig.mAppFirstInit) {
@@ -245,8 +253,7 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     }
 
     private fun setSplashScreenExitAnimation(splashScreen: SplashScreen?) {
-        // splashScreen 本身只在 31 以下才会创建（见 onCreate），这里不再重复判 SDK。
-        if (splashScreen != null) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && splashScreen != null) {
             val root = findViewById<View>(android.R.id.content)
 
             splashScreen.setOnExitAnimationListener { splashProvider ->

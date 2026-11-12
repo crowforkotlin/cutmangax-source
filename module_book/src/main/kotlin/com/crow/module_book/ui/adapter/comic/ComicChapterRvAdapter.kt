@@ -1,49 +1,29 @@
 package com.crow.module_book.ui.adapter.comic
 
-import android.content.Context
-import android.graphics.Typeface
-import android.text.TextUtils
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
-import androidx.core.content.ContextCompat
-import androidx.core.view.isInvisible
-import androidx.core.view.isVisible
-import androidx.core.view.setMargins
-import androidx.lifecycle.LifecycleCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.crow.base.application.app
-import com.crow.base.tools.extensions.setClickListener
-import com.crow.base.tools.extensions.px2sp
-import com.crow.mangax.tools.extensions.MangaXThemeExt
-import com.crow.mangax.tools.extensions.tryConvert
-import com.crow.module_book.R
-import com.crow.module_book.databinding.BookFragmentChapterRvBinding
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.shape.ShapeAppearanceModel
-import kotlin.properties.Delegates
-import com.crow.base.R as baseR
-import com.crow.mangax.R as mangaR
+import com.crow.module_book.ui.compose.ChapterItemCard
+import com.crow.module_book.ui.compose.ChapterItemState
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_comic/src/main/kotlin/com/crow/module_comic/ui/adapter
- * @Time: 2023/3/15 16:42
- * @Author: CrowForKotlin
- * @Description: ComicInfoChapterRvAdapter
- * @formatter:on
- **************************/
-
+/**
+ * 漫画章节列表适配器。
+ *
+ * 列表本身仍是 RecyclerView + ListAdapter（PagingData 风格的分页提交、DiffUtil 复用都还在），
+ * 只有条目布局换成了 Compose：条目的字号、颜色、分隔线都跟着主题走，
+ * 不必在 ViewHolder 里逐个 setTextColor，也不必再为"最后一项画底线"写 position 判断的视图操作。
+ */
 class ComicChapterRvAdapter(
-    private val mLifecycleScope: LifecycleCoroutineScope,
     private var mClick: (ComicChapterResult) -> Unit
-)  : ListAdapter<ComicChapterResult, ComicChapterRvAdapter.VH>(
+) : ListAdapter<ComicChapterResult, ComicChapterRvAdapter.VH>(
     object : DiffUtil.ItemCallback<ComicChapterResult>() {
         override fun areItemsTheSame(oldItem: ComicChapterResult, newItem: ComicChapterResult): Boolean {
             return oldItem.index == newItem.index
@@ -53,83 +33,53 @@ class ComicChapterRvAdapter(
         }
     }) {
 
+    /**
+     * 条目状态。
+     *
+     * 用 Compose 的 MutableState 而不是给 ComposeView 每次绑定都重设 setContent：
+     * 回收复用时只改状态即可触发重组，组合本身（主题、字体解析）可以留着。
+     */
+    inner class VH(val composeView: ComposeView) : RecyclerView.ViewHolder(composeView) {
 
-    inner class VH(val binding: BookFragmentChapterRvBinding) : RecyclerView.ViewHolder(binding.root) {
+        private var mState by mutableStateOf(ChapterItemState())
+
         init {
-            binding.root.setClickListener { mClick(getItem(absoluteAdapterPosition)) }
+            // 列表项被回收时要跟着 ViewTree 的生命周期销毁组合，否则条目滚出屏幕后
+            // 组合仍持有 ViewHolder 与图片/文本资源。
+            composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            composeView.setContent {
+                MangaXTheme {
+                    ChapterItemCard(
+                        state = mState,
+                        onClick = {
+                            val position = bindingAdapterPosition
+                            if (position != RecyclerView.NO_POSITION) mClick(getItem(position))
+                        },
+                    )
+                }
+            }
         }
 
         fun onBind(comic: ComicChapterResult, position: Int) {
-            mLifecycleScope.tryConvert(comic.name, binding.name::setText)
-            binding.time.text = comic.datetimeCreated
-            if (mChapterName != null && comic.name == mChapterName!!) {
-                binding.name.setTextColor(ContextCompat.getColor(itemView.context, R.color.book_blue))
-                binding.time.setTextColor(ContextCompat.getColor(itemView.context, R.color.book_blue))
-            } else {
-                binding.name.setTextColor(mBtTextColor)
-                binding.time.setTextColor(mBtTextColor)
-            }
-
-            when (position) {
-                0 -> {
-                    binding.diverTop.isVisible = true
-                    binding.diverBottom.isInvisible = true
-                }
-                itemCount - 1 -> {
-                    binding.diverTop.isVisible = true
-                    binding.diverBottom.isVisible = true
-                }
-                else -> {
-                    binding.diverTop.isVisible = true
-                    binding.diverBottom.isInvisible = true
-                }
-            }
+            mState = ChapterItemState(
+                name = comic.name,
+                time = comic.datetimeCreated.orEmpty(),
+                // 只有"最近读到的这一话"标强调色，语义与原实现一致
+                isRead = mChapterName != null && comic.name == mChapterName,
+                showBottomDivider = position == itemCount - 1,
+            )
         }
     }
 
     var mChapterName: String? = null
 
-    private var mBtSurfaceColor by Delegates.notNull<Int>()
-    private var mBtTextColor by Delegates.notNull<Int>()
-    private val mDimen10 by lazy { app.resources.getDimension(baseR.dimen.base_sp10) }
-    private val mDimen10TextSize by lazy { app.px2sp(mDimen10) }
-    private val mDimen0_5 by lazy { app.resources.getDimensionPixelSize(baseR.dimen.base_dp0_5) }
-    private var mShapeAppearanceModel: ShapeAppearanceModel? = null
-    private val mLayoutParams by lazy { FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.setMargins(app.resources.getDimensionPixelSize(baseR.dimen.base_dp4)) } }
-    init {
-        if (MangaXThemeExt.isDarkMode()) {
-            mBtSurfaceColor = ContextCompat.getColor(app, mangaR.color.mangax_black)
-            mBtTextColor = ContextCompat.getColor(app, android.R.color.white)
-        } else {
-            mBtSurfaceColor = ContextCompat.getColor(app, mangaR.color.mangax_white)
-            mBtTextColor = ContextCompat.getColor(app, android.R.color.black)
-        }
-    }
-
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        return VH(BookFragmentChapterRvBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        return VH(ComposeView(parent.context))
     }
 
     override fun getItemCount(): Int = currentList.size
 
     override fun onBindViewHolder(vh: VH, position: Int) { vh.onBind(getItem(position), position) }
-
-    private fun createMdButton(context: Context): MaterialButton {
-        val button = MaterialButton(context)
-        if (mShapeAppearanceModel == null) { mShapeAppearanceModel = button.shapeAppearanceModel.withCornerSize(app.resources.getDimension(baseR.dimen.base_dp7_5)) }
-//        button.id = R.id.button
-        button.layoutParams = mLayoutParams
-        button.ellipsize = TextUtils.TruncateAt.END
-        button.maxLines = 1
-        button.textAlignment = View.TEXT_ALIGNMENT_CENTER
-        button.textSize = mDimen10TextSize
-        button.elevation = mDimen10
-        button.shapeAppearanceModel = mShapeAppearanceModel!!
-        button.strokeWidth = mDimen0_5
-        button.setTypeface(null, Typeface.BOLD)
-        button.setStrokeColorResource(mangaR.color.mangax_grey_400_40)
-        return button
-    }
 
     fun snapshot() = currentList.toMutableList()
 }

@@ -45,6 +45,8 @@ import com.crow.mangax.model.MangaXPreferencesConfig.mCoverOriginal
 import com.crow.mangax.model.MangaXPreferencesConfig.mHotAccurateDisplay
 import com.crow.mangax.model.MangaXPreferencesConfig.mUpdatePrefix
 import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.extensions.navigateBack
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
@@ -54,6 +56,7 @@ import com.crow.module_main.databinding.MainSettingsProxyLayoutBinding
 import com.crow.module_main.databinding.MainSettingsResolutionLayoutBinding
 import com.crow.module_main.databinding.MainSettingsSiteLayoutBinding
 import com.crow.module_main.model.entity.SettingContentEntity
+import com.crow.module_main.model.entity.SettingSelectionEntity
 import com.crow.module_main.model.entity.SettingSwitchEntity
 import com.crow.module_main.model.entity.SettingTitleEntity
 import com.crow.module_main.model.intent.AppIntent
@@ -71,13 +74,27 @@ import com.crow.module_mine.R as mineR
 class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
 
     companion object {
-        private const val STYLE = 0
         private const val SITE = 1
         private const val PROXY = 2
         private const val RESOLUTION = 3
         private const val ABOUT = 11
         private const val UPDATE = 12
         private const val JOIN = 13
+
+        /** 两个二级页入口：不再是弹窗，改为独立页面 */
+        private const val INTERFACE_PAGE = 20
+        private const val THEME_PAGE = 21
+
+        /**
+         * 开关类设置。
+         *
+         * 单独号段：旧实现用列表下标（5/6/7/8）标识开关，新增或调整分区顺序后
+         * 会把"繁体转简体"的开关值写到"封面原图"上，且没有任何编译期提示。
+         * 繁简转换已移入"界面"页，高对比度已移入"主题与色彩"页，这里只剩三项。
+         */
+        private const val SWITCH_UPDATE_PREFIX = 31
+        private const val SWITCH_HOT_ACCURATE = 32
+        private const val SWITCH_COVER_ORIGINAL = 33
 
         /**
          * 远程没给出群链接时的兜底地址。
@@ -156,13 +173,14 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
     private fun onClickItem(id: Int) {
         viewLifecycleOwner.lifecycleScope.launch {
             when(id) {
-                STYLE -> navigate(mangaR.id.appStyleFragment)
                 ABOUT -> navigate(mangaR.id.appAboutFragment)
                 SITE -> initSiteView()
                 PROXY -> initProxyView()
                 RESOLUTION -> initResolutionView()
                 UPDATE -> initUpdateView()
                 JOIN -> initJoinView()
+                INTERFACE_PAGE -> navigate(mangaR.id.appInterfaceSettingsFragment)
+                THEME_PAGE -> navigate(mangaR.id.appThemeSettingsFragment)
             }
         }
     }
@@ -174,21 +192,20 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
             return
         }
         mGroupPending = true
-        mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join_tips))
+        mAdapter?.updateContentById(JOIN, getString(R.string.main_join_tips))
         launchDelay(100L) { mVm.input(AppIntent.GetGroup()) }
     }
 
     private fun initUpdateView() {
-        mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_updating))
+        mAdapter?.updateContentById(UPDATE, getString(R.string.main_check_updating))
         launchDelay(100L) { mVm.input(AppIntent.GetUpdate()) }
     }
 
-    private fun onCheckedItem(position: Int, switch: MaterialSwitch) {
-        when(position) {
-            5 -> MangaXPreferencesConfig.saveChineseConvert(switch.isChecked)
-            6 -> MangaXPreferencesConfig.saveHotAccurateDisplay(switch.isChecked)
-            7 -> MangaXPreferencesConfig.saveUpdatePrefix(switch.isChecked)
-            8 -> MangaXPreferencesConfig.saveCoverOriginal(switch.isChecked)
+    private fun onCheckedItem(id: Int, switch: MaterialSwitch) {
+        when(id) {
+            SWITCH_UPDATE_PREFIX -> MangaXPreferencesConfig.saveUpdatePrefix(switch.isChecked)
+            SWITCH_HOT_ACCURATE -> MangaXPreferencesConfig.saveHotAccurateDisplay(switch.isChecked)
+            SWITCH_COVER_ORIGINAL -> MangaXPreferencesConfig.saveCoverOriginal(switch.isChecked)
         }
         toast(getString(mangaR.string.mangax_restart_effect))
     }
@@ -408,11 +425,12 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
     }
 
     override fun getViewBinding(inflater: LayoutInflater) =  MainFragmentSettingsBinding.inflate(inflater)
-
     override fun initView(savedInstanceState: Bundle?) {
 
         // 设置 内边距属性 实现沉浸式效果
         immersionPadding(mBinding.root)
+
+        MangaXUiScale.apply(mBinding.root, MangaXPreferencesConfig.mFontScaleSettings)
 
         // 初始化Rv适配器
         mBinding.list.adapter = SettingsAdapter(
@@ -424,24 +442,70 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
     override fun initData(savedInstanceState: Bundle?) {
         mAdapter?.submitList(
             mutableListOf(
-                SettingTitleEntity(mID = 10,mTitle = getString(R.string.main_app)),
-                SettingContentEntity(mID = ABOUT, mResource = mineR.drawable.mine_ic_about_24dp, mContent = getString(R.string.main_about)),
-                SettingContentEntity(mID = JOIN, mResource = R.drawable.main_ic_join_24dp, mContent = getString(R.string.main_join)),
-                SettingContentEntity(mID = UPDATE, mResource = mineR.drawable.mine_ic_update_24dp, mContent = getString(R.string.main_check_update)),
-                SettingTitleEntity(mID = 9,mTitle = getString(R.string.main_settings_title_basic)),
-                SettingContentEntity(mID = STYLE, mResource = R.drawable.main_ic_personalise_24dp, mContent = getString(R.string.main_settings_style)),
-                SettingContentEntity(mID = SITE, mResource = R.drawable.main_ic_site_24dp, mContent = getString(R.string.main_settings_site)),
-                SettingContentEntity(mID = PROXY, mResource = R.drawable.main_ic_proxy_24dp, mContent = getString(R.string.main_settings_proxy)),
-                SettingContentEntity(mID = RESOLUTION, mResource = R.drawable.main_ic_resolution_24dp, mContent = getString(R.string.main_settings_resolution)),
-                SettingTitleEntity(mID = 4, mTitle = getString(R.string.main_settings_title_genric)),
-                SettingSwitchEntity(mID = 5, mContent = "> 繁体转简体", mEnable = mChineseConvert),
-                SettingSwitchEntity(mID = 7, mContent = "> 书架更新前置", mEnable = mUpdatePrefix),
-                SettingSwitchEntity(mID = 6, mContent = "> 热度精准显示", mEnable = mHotAccurateDisplay),
-                SettingSwitchEntity(mID = 8, mContent = "> 封面原图显示", mEnable = mCoverOriginal),
+                // ── 应用与界面：外观、界面相关的都在这里，点进去是二级页 ──
+                SettingTitleEntity(mID = 100, mTitle = getString(R.string.main_settings_group_app_ui)),
+                SettingContentEntity(
+                    mID = INTERFACE_PAGE,
+                    mResource = R.drawable.main_ic_personalise_24dp,
+                    mContent = getString(R.string.main_settings_interface)
+                ),
+                SettingContentEntity(
+                    mID = THEME_PAGE,
+                    mResource = R.drawable.main_ic_theme_24dp,
+                    mContent = getString(R.string.main_settings_theme_color_page)
+                ),
+
+                // ── 内容与阅读 ──
+                SettingTitleEntity(mID = 101, mTitle = getString(R.string.main_settings_title_content)),
+                SettingContentEntity(
+                    mID = RESOLUTION,
+                    mResource = R.drawable.main_ic_resolution_24dp,
+                    mContent = getString(R.string.main_settings_resolution)
+                ),
+                SettingSwitchEntity(mID = SWITCH_UPDATE_PREFIX, mContent = "书架更新前置", mEnable = mUpdatePrefix),
+                SettingSwitchEntity(mID = SWITCH_HOT_ACCURATE, mContent = "热度精准显示", mEnable = mHotAccurateDisplay),
+                SettingSwitchEntity(mID = SWITCH_COVER_ORIGINAL, mContent = "封面原图显示", mEnable = mCoverOriginal),
+
+                // ── 网络 ──
+                SettingTitleEntity(mID = 102, mTitle = getString(R.string.main_settings_group_network)),
+                SettingContentEntity(
+                    mID = SITE,
+                    mResource = R.drawable.main_ic_site_24dp,
+                    mContent = getString(R.string.main_settings_site)
+                ),
+                SettingContentEntity(
+                    mID = PROXY,
+                    mResource = R.drawable.main_ic_proxy_24dp,
+                    mContent = getString(R.string.main_settings_proxy)
+                ),
+
+                // ── 应用 ──
+                SettingTitleEntity(mID = 103, mTitle = getString(R.string.main_app)),
+                SettingContentEntity(
+                    mID = UPDATE,
+                    mResource = mineR.drawable.mine_ic_update_24dp,
+                    mContent = getString(R.string.main_check_update)
+                ),
+                SettingContentEntity(
+                    mID = JOIN,
+                    mResource = R.drawable.main_ic_join_24dp,
+                    mContent = getString(R.string.main_join)
+                ),
+                SettingContentEntity(
+                    mID = ABOUT,
+                    mResource = mineR.drawable.mine_ic_about_24dp,
+                    mContent = getString(R.string.main_about)
+                ),
             )
         )
     }
 
+    /**
+     * 从二级页返回时刷新右侧摘要。
+     *
+     * 两个二级页都只写 MMKV，不会回调本页；不在这里重读，用户改了设置返回后
+     * 会看到旧值，误以为没保存。
+     */
     override fun initListener() {
         mBinding.toolbar.navigateIconClickGap { navigateBack() }
     }
@@ -458,14 +522,14 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
                     if (!mGroupPending) return@onOutput
                     intent.mViewState
                         .doOnSuccess {
-                            mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join))
+                            mAdapter?.updateContentById(JOIN, getString(R.string.main_join))
                             if (!consumeGroupIntent()) return@doOnSuccess
                             mGroupUrl = intent.resp?.url
                             openLink(intent.resp?.url.orEmpty())
                         }
                         .doOnError { _, _ ->
                             // 远程没有给出可用的群链接时退回内置地址，保证入口始终可用
-                            mAdapter?.updateItem(2, getString(mangaR.string.mangax_loading_now), getString(R.string.main_join))
+                            mAdapter?.updateContentById(JOIN, getString(R.string.main_join))
                             if (!consumeGroupIntent()) return@doOnError
                             mGroupUrl = FALLBACK_GROUP_URL
                             openLink(FALLBACK_GROUP_URL)
@@ -474,10 +538,10 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
 
                 is AppIntent.GetUpdate -> intent.mViewState
                     .doOnError { _, _ ->
-                        mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
+                        mAdapter?.updateContentById(UPDATE, getString(R.string.main_check_update))
                     }
                     .doOnSuccess {
-                        mAdapter?.updateItem(3, getString(mangaR.string.mangax_loading_now), getString(R.string.main_check_update))
+                        mAdapter?.updateContentById(UPDATE, getString(R.string.main_check_update))
                         viewLifecycleScope { FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.UpdateDialog, intent.resp ?: return@viewLifecycleScope)) }
                     }
 

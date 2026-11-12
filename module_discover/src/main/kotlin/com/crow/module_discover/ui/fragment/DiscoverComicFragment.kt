@@ -1,243 +1,351 @@
 package com.crow.module_discover.ui.fragment
 
-import android.graphics.Typeface
+import android.content.Context
 import android.os.Bundle
-import android.text.Spanned
-import android.text.style.StyleSpan
 import android.view.LayoutInflater
 import android.view.View
-import android.widget.TextView
+import android.view.ViewGroup
 import androidx.activity.addCallback
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.os.bundleOf
-import androidx.core.text.buildSpannedString
-import androidx.core.view.get
-import androidx.core.view.isEmpty
+import androidx.core.view.doOnLayout
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.GridLayoutManager.SpanSizeLookup
 import com.crow.base.application.app
-import com.crow.base.tools.extensions.animateFadeIn
-import com.crow.base.tools.extensions.animateFadeOutInVisibility
-import com.crow.base.tools.extensions.asyncDecode
-import com.crow.base.tools.extensions.getColorStateListFromAttr
-import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.interval
-import com.crow.base.tools.extensions.newMaterialDialog
 import com.crow.base.tools.extensions.onCollect
-import com.crow.base.tools.extensions.px2sp
-import com.crow.base.tools.extensions.setClickListener
+import com.crow.base.tools.extensions.repeatOnLifecycle
 import com.crow.base.tools.extensions.toast
-import com.crow.base.ui.fragment.BaseMviFragment
-import com.crow.base.ui.view.BaseErrorViewStub
-import com.crow.base.ui.view.baseErrorViewStub
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.view.event.BaseEventEntity
 import com.crow.base.ui.view.event.click.BaseIEventIntervalExt
+import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.appEvent
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.extensions.tryConvert
 import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_discover.R
-import com.crow.module_discover.databinding.DiscoverComicMoreLayoutBinding
-import com.crow.module_discover.databinding.DiscoverFragmentComicBinding
 import com.crow.module_discover.model.intent.DiscoverIntent
-import com.crow.module_discover.model.resp.comic_tag.Theme
-import com.crow.module_discover.model.resp.comic_tag.Top
 import com.crow.module_discover.ui.adapter.DiscoverComicAdapter
+import com.crow.module_discover.ui.compose.DiscoverComicScreen
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
-import com.google.android.material.chip.Chip
+import com.scwang.smart.refresh.header.MaterialHeader
+import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.androidx.navigation.koinNavGraphViewModel
-import kotlin.properties.Delegates
+import org.koin.androidx.viewmodel.ext.android.getViewModel
 import kotlin.system.exitProcess
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
+/**
+ * 发现页（漫画）。
+ *
+ * 没有继承 BaseMviFragment：那个基类要求 ViewBinding，而本页根视图是 ComposeView；
+ * 它的 onOutput 等价于下面的 [repeatOnLifecycle] + [DiscoverViewModel.output]。
+ * 列表仍然是 RecyclerView + PagingDataAdapter（分页、回收交给 paging），
+ * 顶栏、筛选弹窗、刷新容器与错误提示由 [DiscoverComicScreen] 绘制。
+ */
+class DiscoverComicFragment : Fragment() {
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_discover/src/main/kotlin/com/crow/module_discover/ui/fragment
- * @Time: 2023/3/28 23:56
- * @Author: CrowForKotlin
- * @Description: DiscoverComicFragment
- * @formatter:on
- **************************/
-class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
-
-    /**
-     * Static Area
-     *
-     * 2023-10-29 21:00:58 周日 下午
-     * @author crowforkotlin
-     */
     companion object {
 
         const val COMIC = "Discover_Comic"
 
         /** Argument the drawer uses to ask for the novel side of this screen. */
         const val NOVEL_SECTION_ARG = "novel_section"
+
+        /**
+         * 刷新兜底时长。
+         *
+         * 分页回包可能永远不来（分页源被替换、协程异常退出、网络挂起），
+         * 那时没有任何回调会复位指示器，所以到点无条件收回。
+         */
+        private const val REFRESH_TIMEOUT_MS = 6000L
     }
 
     /** (Activity级别) 发现页VM */
     private val mVm by koinNavGraphViewModel<DiscoverViewModel>(mangaR.id.app_main_fragment_nav)
-    private val mMangaXVm by globalViewModel<MangaXViewModel>()
+
+    /** 全局VM：底栏双击事件、退出确认都挂在这里 */
+    private val mMangaXVm: MangaXViewModel by lazy {
+        getViewModel<MangaXViewModel>(
+            qualifier = null,
+            ownerProducer = { BaseViewModelStore },
+            parameters = null,
+        )
+    }
 
     /** 漫画适配器 */
-    private var mAdapter: DiscoverComicAdapter? = null
-
-    /**
-     * subtitle textview
-     *
-     * 2023-10-01 21:59:31 周日 下午
-     */
-    private var mToolbarSubtitle: TextView? = null
-
-    /**
-     * 前缀和后缀
-     *
-     * 2023-10-29 21:00:35 周日 下午
-     * @author crowforkotlin
-     */
-    private var  mSubtitlePrefix: String by Delegates.observable(app.applicationContext.getString(mangaR.string.mangax_all)) { _, _, new ->
-        mBinding.topbar.subtitle = buildSpannedString { append(getString(R.string.discover_subtitle, new, mSubtitleSuffix), StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-    }
-    private var  mSubtitleSuffix: String by Delegates.observable(app.applicationContext.getString(mangaR.string.mangax_all)) { _, _, new ->
-        mBinding.topbar.subtitle = buildSpannedString { append(getString(R.string.discover_subtitle, mSubtitlePrefix, new), StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+    private val mAdapter by lazy {
+        DiscoverComicAdapter { navigateComicInfo(it.mName.orEmpty(), it.mPathWord.orEmpty()) }
     }
 
-    /**
-     * BaseViewStub
-     *
-     * 2023-10-29 20:59:42 周日 下午
-     * @author crowforkotlin
-     */
-    private var mBaseErrorViewStub: BaseErrorViewStub? = null
+    /** 列表本体：底栏双击要滚回顶部，只能拿到 RecyclerView 实例 */
+    private var mList: MangaXScrollingRecyclerView? = null
 
-    /** 收集状态 */
-    private fun toCollectViewModelState() {
-        if (mVm.mTotals == 0 && mVm.mDiscoverComicHomeFlowPager == null) {
-            mBinding.refresh.autoRefreshAnimationOnly()
-            mVm.input(DiscoverIntent.GetComicTag()) // 获取标签
-            mVm.input(DiscoverIntent.GetComicHome())    // 获取发现主页
-        }
-        mVm.mDiscoverComicHomeFlowPager?.onCollect(this) {
-            mAdapter?.submitData(it)
-        }
-    }
+    /** 副标题两段：对应顶栏"类别 / 地区"，默认都是"全部" */
+    private var mSubtitlePrefix by mutableStateOf(app.applicationContext.getString(mangaR.string.mangax_all))
+    private var mSubtitleSuffix by mutableStateOf(app.applicationContext.getString(mangaR.string.mangax_all))
 
-    /** 获取ViewBinding */
-    override fun getViewBinding(inflater: LayoutInflater) = DiscoverFragmentComicBinding.inflate(inflater)
+    private var mRefreshing by mutableStateOf(false)
+    private var mError by mutableStateOf(false)
 
-    /** 初始化监听事件 */
-    override fun initListener() {
+    /** 刷新兜底计时器；每次开始刷新重建，正常收尾时取消 */
+    private var mRefreshTimeout: Job? = null
 
-        mBinding.list.setOnScrollChangeListener { _, _, _, _, _ ->
-            if (mBinding.topbar.isOverflowMenuShowing) { mBinding.list.stopScroll() }
-        }
+    /** 下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
+    private var mRefresh: SmartRefreshLayout? = null
 
-        viewLifecycleScope {
-            mMangaXVm.mEvent.collectLatest { event ->
-                if (event.first == MangaXEvent.BOTTOM_ITEM_DOUBLE_TAP && event.second is Int && event.second == mangaR.id.main_menu_discovery_comic) {
-                    mBinding.list.tryScrollToPosition()
+    /** 筛选弹窗：标题为空表示不显示 */
+    private var mDialogTitle by mutableStateOf<String?>(null)
+    private var mDialogType by mutableStateOf(0)
+    private var mDialogItems by mutableStateOf<List<String>>(emptyList())
+    private var mDialogPaths by mutableStateOf<List<String>>(emptyList())
+    private var mDialogSelected by mutableStateOf(0)
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return ComposeView(requireContext()).apply {
+            setContent {
+                MangaXTheme {
+                    DiscoverComicScreen(
+                        title = stringResource(R.string.discover_comic),
+                        subtitle = stringResource(R.string.discover_subtitle, mSubtitlePrefix, mSubtitleSuffix),
+                        isError = mError,
+                        onRetry = { refreshComic() },
+                        onSelectTag = { onSelectMenu(R.string.discover_tag) },
+                        onSelectRegion = { onSelectMenu(R.string.discover_location) },
+                        onSortByUpdate = { toggleOrder(isUpdate = true) },
+                        onSortByPopular = { toggleOrder(isUpdate = false) },
+                        list = { ResultList() },
+                        dialogTitle = mDialogTitle,
+                        dialogItems = mDialogItems,
+                        dialogSelected = mDialogSelected,
+                        onDialogPick = { onDialogPick(it) },
+                        onDialogDismiss = { mDialogTitle = null },
+                    )
                 }
             }
         }
+    }
 
-        // 刷新监听
-        mBinding.refresh.setOnRefreshListener { mAdapter?.refresh() }
+    /**
+     * 列表宿主。
+     *
+     * 用 AndroidView 而不是 Compose 列表：分页页脚（[MangaXLoadStateAdapter]）、
+     * GridLayoutManager 的 spanSize 规则和"双击底栏滚回顶部"都依附于 RecyclerView。
+     *
+     * 下拉刷新放在 View 层：SmartRefreshLayout 直接包住 RecyclerView，两者之间是原生嵌套滚动。
+     * 换成 Compose 的 PullToRefreshBox 时手势要跨 AndroidView → Compose 的嵌套滚动桥，
+     * 实测收不到 RecyclerView 的滚动余量，表现就是"下拉没反应"。
+     */
+    @Composable
+    private fun ResultList() {
+        val refreshing = mRefreshing
+        // 成功 / 失败 / 超时都会把 mRefreshing 置回 false，这里负责把头部收回去。
+        // LaunchedEffect 只在状态真的变化时执行，不会打断正在跟手的手势。
+        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                SmartRefreshLayout(ctx).apply {
+                    setRefreshHeader(MaterialHeader(ctx))
+                    setEnableLoadMore(false)
+                    // 刷新期间锁住列表：否则用户继续滑动会和头部的回弹动画打架
+                    setDisableContentWhenRefresh(true)
+                    setOnRefreshListener { refreshComic() }
+                    addView(
+                        createGridList(ctx),
+                        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+                    )
+                    mRefresh = this
+                    // 首次进入的转圈：只播头部动画，不触发刷新监听（否则会多拉一次）
+                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
+                }
+            },
+        )
+    }
 
-        // 漫画加载状态监听
-        mAdapter?.addLoadStateListener {
-            if(it.source.refresh is LoadState.NotLoading) {
-                val toolbar = mBinding.topbar
-                if (toolbar.menu.isEmpty()) {
-
-                    // 先清空
-                    toolbar.menu.clear()
-
-                    // 加载布局
-                    toolbar.inflateMenu(R.menu.discover_appbar_menu)
-
-                    // 类别
-                    toolbar.menu[0].setClickListener { onSelectMenu(R.string.discover_tag) }
-
-                    // 地区
-                    toolbar.menu[1].setClickListener { onSelectMenu(R.string.discover_location) }
-
-                    // 更新时间
-                    val instance = BaseEvent.getSIngleInstance()
-                    toolbar.menu[2].setClickListener {
-                        if (instance.getBoolean("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER") == true) {
-                            instance.setBoolean("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER", false)
-                            mVm.setOrder("datetime_updated")
-                        } else {
-                            instance.setBoolean("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER", true)
-                            mVm.setOrder("-datetime_updated")
-                        }
-                        updateComic()
-                    }
-
-                    // 热度
-                    toolbar.menu[3].setClickListener {
-                        if (instance.getBoolean("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER") == true) {
-                            instance.setBoolean("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER", false)
-                            mVm.setOrder("popular")
-                        } else {
-                            instance.setBoolean("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER", true)
-                            mVm.setOrder("-popular")
-                        }
-                        updateComic()
-                    }
-
-                    if (toolbar.subtitle.isNullOrEmpty()) {
-                        mSubtitlePrefix = getString(mangaR.string.mangax_all)
+    /** 漫画网格：列数、分页页脚与"双击滚回顶部"都挂在它上面 */
+    private fun createGridList(ctx: Context): MangaXScrollingRecyclerView {
+        val columns = MangaXGrid.resolveColumns(ctx)
+        return MangaXScrollingRecyclerView(ctx).apply {
+            layoutManager = GridLayoutManager(ctx, columns).apply {
+                // 加载页脚独占一整行，卡片每行 columns 个
+                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                    override fun getSpanSize(position: Int): Int {
+                        val itemCount = mAdapter.itemCount
+                        return if (position == itemCount && itemCount > 0) columns else 1
                     }
                 }
             }
+            adapter = mAdapter.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter.retry() })
+            overScrollMode = View.OVER_SCROLL_NEVER
+            val padding = resources.getDimensionPixelSize(baseR.dimen.base_dp1)
+            setPadding(padding, 0, padding, 0)
+            isVerticalScrollBarEnabled = true
+            mList = this
         }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mBaseErrorViewStub = baseErrorViewStub(mBinding.error, viewLifecycleOwner.lifecycle) { mBinding.refresh.autoRefresh() }
-        toCollectViewModelState()
         super.onViewCreated(view, savedInstanceState)
-    }
-    override fun onStart() {
-        super.onStart()
-        mBackDispatcher = requireActivity().onBackPressedDispatcher.addCallback(this) {
+
+        // 返回键：发现页是底栏第一层，连按两次才退出
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
             appEvent.interval(object : BaseIEventIntervalExt<BaseEvent> {
-                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) { toast(getString(baseR.string.base_exit_app)) }
+                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
+                    toast(getString(baseR.string.base_exit_app))
+                }
+
                 override fun onIntervalFailure(gapTime: Long) {
                     requireActivity().finish()
                     exitProcess(0)
                 }
             })
         }
-    }
-    override fun initData(savedInstanceState: Bundle?) {
-        // The drawer's novel entry arrives here with a flag. The discover screen has
-        // two halves and no visible switch, so this is what makes the novel side
-        // reachable at all.
-        if (arguments?.getBoolean(NOVEL_SECTION_ARG) == true) {
-            view?.post { showNovelSide() }
-            return
+
+        // 意图观察者
+        repeatOnLifecycle {
+            mVm.output { intent ->
+                when (intent) {
+                    is DiscoverIntent.GetComicHome -> {
+                        intent.mViewState
+                            .doOnError { _, _ ->
+                                finishRefresh()
+                                // 一条数据都没有时才整屏报错；已有内容就只提示，不盖掉列表
+                                if (mAdapter.itemCount == 0) {
+                                    mError = true
+                                } else {
+                                    toast(getString(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                            }
+                            .doOnSuccess {
+                                // 空结果同样走 Success：三条路径（成功 / 失败 / 空数据）
+                                // 都在这里或 doOnError 里收尾，指示器不会留在屏幕上。
+                                finishRefresh()
+                                mError = false
+                            }
+                    }
+
+                    is DiscoverIntent.GetComicTag -> {
+                        if (intent.showDialog) {
+                            intent.mViewState
+                                .doOnError { _, _ -> toast(getString(mangaR.string.mangax_loading_error)) }
+                                .doOnSuccess { onSelectMenu(intent.type) }
+                        }
+                    }
+
+                    else -> {}
+                }
+            }
         }
-        // 这里曾有一段"5 秒后检查 DataStore 键、不匹配就 quitSafely()"的逻辑，
-        // 是原作者的反调试手段，对重打包的客户端会直接杀掉进程，已移除。
+
+        // 双击底栏回到列表顶部
+        repeatOnLifecycle {
+            mMangaXVm.mEvent.collectLatest { event ->
+                if (event.first == MangaXEvent.BOTTOM_ITEM_DOUBLE_TAP &&
+                    event.second is Int &&
+                    event.second == mangaR.id.main_menu_discovery_comic
+                ) {
+                    mList?.tryScrollToPosition()
+                }
+            }
+        }
+
+        // 抽屉的"轻小说"入口：先切到本页，再由本页把轻小说那一半推上去
+        if (arguments?.getBoolean(NOVEL_SECTION_ARG) == true) {
+            view.post { showNovelSide() }
+        }
+
+        // 放在观察者注册之后：首次进入的请求与分页流的收集都要有人接住
+        toCollectViewModelState()
     }
 
+    /** 收集状态 */
+    private fun toCollectViewModelState() {
+        if (mVm.mTotals == 0 && mVm.mDiscoverComicHomeFlowPager == null) {
+            // 首次进入：直接转圈，等第一条数据或错误回包再停
+            startRefresh()
+            mVm.input(DiscoverIntent.GetComicTag()) // 获取标签
+            mVm.input(DiscoverIntent.GetComicHome()) // 获取发现主页
+        }
+        mVm.mDiscoverComicHomeFlowPager?.onCollect(this) {
+            mAdapter.submitData(it)
+        }
+    }
+
+    /**
+     * 下拉刷新 / 点击错误提示重试。
+     *
+     * 手势由 SmartRefreshLayout 接管，这里只负责把分页源重新拉一遍；
+     * 这次加载同样会走 [DiscoverIntent.GetComicHome] 的回包（成功 / 失败），
+     * 所以收尾（收起头部）只有 [finishRefresh] 一处。
+     */
+    private fun refreshComic() {
+        // 先撤掉错误提示：正在重试却还挂着"加载失败"会让人以为没点上；
+        // 如果这次也失败，doOnError 会把它重新置回来。
+        mError = false
+        startRefresh()
+        mAdapter.refresh()
+    }
+
+    /**
+     * 标记刷新开始并挂兜底计时器。
+     *
+     * 复位不能只依赖回包：分页请求可能被替换、协程可能异常退出、网络可能一直挂着，
+     * 那时三条路径一个都不会走。计时器到点无条件收尾，等价于 finally。
+     */
+    private fun startRefresh() {
+        mRefreshing = true
+        mRefreshTimeout?.cancel()
+        mRefreshTimeout = viewLifecycleOwner.lifecycleScope.launch {
+            delay(REFRESH_TIMEOUT_MS)
+            finishRefresh()
+        }
+    }
+
+    /** 收尾：成功 / 失败 / 超时三条路径共用；头部由列表宿主的 LaunchedEffect 收回 */
+    private fun finishRefresh() {
+        mRefreshTimeout?.cancel()
+        mRefreshTimeout = null
+        mRefreshing = false
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        // mRefreshing 挂在 Fragment 上而不是视图上：视图重建时它会原样留着。
+        // 这里顺手收尾，否则离开页面时正在转的头部会带到下一次进入。
+        finishRefresh()
+        mRefresh = null
+        mList = null
+        MangaXProgressFactory.clear()
+        BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER")
+        BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER")
+    }
 
     /**
      * Opens the novel half of the discover screen.
@@ -252,174 +360,94 @@ class DiscoverComicFragment : BaseMviFragment<DiscoverFragmentComicBinding>() {
         }
     }
 
-    /** 初始化视图 */
-    override fun initView(savedInstanceState: Bundle?) {
-
-        // 设置Title
-        mBinding.topbar.title = getString(R.string.discover_comic)
-
-        // 初始化viewstub
-        mBaseErrorViewStub = baseErrorViewStub(mBinding.error, viewLifecycleOwner.lifecycle) { mBinding.refresh.autoRefresh() }
-
-        // 设置适配器
-        mBinding.list.adapter = DiscoverComicAdapter(viewLifecycleOwner.lifecycleScope) { navigateComicInfo(it.mName.orEmpty(), it.mPathWord.orEmpty()) }
-            .also { mAdapter = it }
-            .withLoadStateFooter(MangaXLoadStateAdapter { mAdapter?.retry() })
-
-        // 设置加载动画独占1行，漫画卡片3行
-        (mBinding.list.layoutManager as GridLayoutManager).apply {
-            spanSizeLookup = object : SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int {
-                    val itemCount = mAdapter?.itemCount ?: 0
-                    return if (position ==  itemCount && itemCount > 0) 3
-                    else 1
-                }
-            }
-        }
-
-    }
-
-    /** 初始化观察者 */
-    override fun initObserver(saveInstanceState: Bundle?) {
-
-        // 意图观察者
-        mVm.onOutput { intent ->
-            when(intent) {
-                is DiscoverIntent.GetComicHome -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            if (mBinding.refresh.isRefreshing) mBinding.refresh.finishRefresh()
-                            if (mAdapter?.itemCount == 0) {
-
-                                // 错误提示淡入
-                                mBaseErrorViewStub?.loadLayout(visible = true, animation = true)
-
-                                // 发现页 “漫画” 淡出
-                                mBinding.list.animateFadeOutInVisibility()
-                            }
-
-                            if (mBaseErrorViewStub?.isGone() == true) toast(getString(mangaR.string.mangax_loading_error_need_refresh))
-                        }
-                        .doOnSuccess {
-                            if (mBinding.refresh.isRefreshing) mBinding.refresh.finishRefresh()
-                            if (mBaseErrorViewStub?.isVisible() == true) {
-                                mBaseErrorViewStub!!.loadLayout(false)
-                                mBinding.list.animateFadeIn()
-                            }
-                        }
-                }
-                is DiscoverIntent.GetComicTag -> {
-                    if (intent.showDialog) {
-                        intent.mViewState
-                            .doOnError { _, _ -> toast(getString(mangaR.string.mangax_loading_error)) }
-                            .doOnSuccess() { onSelectMenu(intent.type ?: return@doOnSuccess) }
-                    }
-                }
-            }
-        }
-    }
-
-    /** Lifecycle onDestroyView */
-    override fun onDestroyView() {
-        super.onDestroyView()
-        mAdapter = null
-        MangaXProgressFactory.clear()
-        BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER")
-        BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER")
-        mToolbarSubtitle = null
-    }
-
     /** 导航至漫画页 */
     private fun navigateComicInfo(name: String, pathword: String) {
+        if (name.isEmpty() || pathword.isEmpty()) return
         requireActivity().navigate(
             resId = mangaR.id.appComicInfoFragment,
-            args = bundleOf(MangaXStrings.PATH_WORD to pathword, MangaXStrings.NAME to name)
+            args = bundleOf(MangaXStrings.PATH_WORD to pathword, MangaXStrings.NAME to name),
         )
     }
 
+    /** 更新时间 / 热度两个排序在正序与倒序之间来回切，顺序状态记在全局事件里 */
+    private fun toggleOrder(isUpdate: Boolean) {
+        val instance = BaseEvent.getSIngleInstance()
+        if (isUpdate) {
+            val descending = instance.getBoolean("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER") == true
+            instance.setBoolean("DISCOVER_COMIC_FRAGMENT_UPDATE_ORDER", !descending)
+            mVm.setOrder(if (descending) "datetime_updated" else "-datetime_updated")
+        } else {
+            val descending = instance.getBoolean("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER") == true
+            instance.setBoolean("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER", !descending)
+            mVm.setOrder(if (descending) "popular" else "-popular")
+        }
+        updateComic()
+    }
 
     /**
      * 更新漫画
      *
-     * 2023-10-01 22:30:53 周日 下午
+     * 换筛选条件 / 换排序都要把旧分页清掉，否则新旧数据会在同一个列表里交替出现。
      */
     private fun updateComic() {
         viewLifecycleOwner.lifecycleScope.launch {
-            mAdapter?.submitData(PagingData.empty())
+            mAdapter.submitData(PagingData.empty())
             mVm.input(DiscoverIntent.GetComicHome())
             toCollectViewModelState()
         }
     }
 
+    /** 顶栏"类别 / 地区"：标签还没拿到就先请求，拿到后由意图回调再打开弹窗 */
     private fun onSelectMenu(type: Int) {
-
         if (mVm.mComicTagResp == null) {
             mVm.input(DiscoverIntent.GetComicTag(showDialog = true, type = type))
             return
         }
-        mBinding.list.stopScroll()
-
-        val binding = DiscoverComicMoreLayoutBinding.inflate(layoutInflater)
-        val chipTextSize = mContext.px2sp(resources.getDimension(baseR.dimen.base_sp12_5))
-        var job: Job? = null
-        val dialog = mContext.newMaterialDialog {
-            it.setView(binding.root)
-            it.setOnDismissListener { job?.cancel() }
-        }
-        binding.title.text = getString(type)
-        binding.close.setClickListener { dialog.dismiss() }
-        when(type) {
-            R.string.discover_tag -> {
-                job = viewLifecycleOwner.lifecycleScope.launch {
-                    var theme  = mVm.mComicTagResp!!.theme.toMutableList()
-                    if (theme.size > 25) { theme = theme.subList(0, 25) }
-                    theme.add(0, Theme(null, 0, 0, null, getString(mangaR.string.mangax_all), ""))
-                    val chipColor = mContext.getColorStateListFromAttr(com.google.android.material.R.attr.chipBackgroundColor)
-                    theme.forEach {
-                        val chip = Chip(mContext)
-                        chip.chipBackgroundColor = chipColor
-                        viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty(), chip::setText)
-                        chip.textSize = chipTextSize
-                        chip.setClickListener { _ ->
-                            dialog.cancel()
-                            viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty()) { text ->
-                                mSubtitlePrefix = text
-                            }
-                            mToolbarSubtitle?.animateFadeIn()
-                            mVm.setTheme(it.mPathWord.orEmpty())
-                            updateComic()
-                        }
-                        binding.moreChipGroup.addView(chip)
-                        delay(16L)
-                    }
-                }
-            }
-            R.string.discover_location ->{
-                job = viewLifecycleOwner.lifecycleScope.launch {
-                    var top = mVm.mComicTagResp!!.top.toMutableList()
-                    if (top.size > 25) { top = top.subList(0, 25) }
-                    top.add(0, Top(getString(mangaR.string.mangax_all), ""))
-                    val chipColor = mContext.getColorStateListFromAttr(com.google.android.material.R.attr.chipBackgroundColor)
-                    top.forEach {
-                        val chip = Chip(mContext)
-                        chip.chipBackgroundColor = chipColor
-                        chip.textSize = chipTextSize
-                        viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty(), chip::setText)
-                        chip.setClickListener { _ ->
-                            dialog.cancel()
-                            viewLifecycleOwner.lifecycleScope.tryConvert(it.mName.orEmpty()) { text ->
-                                mSubtitleSuffix = text
-                            }
-                            mToolbarSubtitle?.animateFadeIn()
-                            mVm.setRegion(it.mPathWord.orEmpty())
-                            updateComic()
-                        }
-                        binding.moreChipGroup.addView(chip)
-                    }
-                }
-            }
-            else -> error("Unknow menu type!")
-        }
+        mList?.stopScroll()
+        openFilterDialog(type)
     }
 
+    private fun openFilterDialog(type: Int) {
+        val resp = mVm.mComicTagResp ?: return
+        val all = getString(mangaR.string.mangax_all)
+        when (type) {
+            R.string.discover_tag -> {
+                val themes = resp.theme.take(25)
+                mDialogItems = listOf(all) + themes.map { it.mName }
+                mDialogPaths = listOf("") + themes.map { it.mPathWord.orEmpty() }
+            }
+
+            R.string.discover_location -> {
+                val tops = resp.top.take(25)
+                mDialogItems = listOf(all) + tops.map { it.mName }
+                mDialogPaths = listOf("") + tops.map { it.mPathWord.orEmpty() }
+            }
+
+            else -> error("Unknow menu type!")
+        }
+        mDialogType = type
+        mDialogSelected = 0
+        mDialogTitle = getString(type)
+    }
+
+    private fun onDialogPick(index: Int) {
+        val path = mDialogPaths.getOrNull(index) ?: return
+        val label = mDialogItems.getOrNull(index) ?: return
+        val type = mDialogType
+        mDialogTitle = null
+        when (type) {
+            R.string.discover_tag -> {
+                mVm.setTheme(path)
+                viewLifecycleOwner.lifecycleScope.tryConvert(label) { mSubtitlePrefix = it }
+            }
+
+            R.string.discover_location -> {
+                mVm.setRegion(path)
+                viewLifecycleOwner.lifecycleScope.tryConvert(label) { mSubtitleSuffix = it }
+            }
+
+            else -> return
+        }
+        updateComic()
+    }
 }

@@ -19,7 +19,12 @@ import com.crow.mangax.database.entity.MangaXMineAccountEntity
         MangaXChapterEntity::class,
         MangaXMineReaderComicEntity::class,
         MangaXComicChapterPageEntity::class,
-    ], version = 3
+    ],
+    // 4：copymanga_book_chapter_table 新增 update_at（历史页合并排序需要章级时间戳）。
+    // 本库没有 migration 列表：buildDatabase 用 fallbackToDestructiveMigration，
+    // 版本变化时重建表。代价是升级后本地阅读进度被清空，但进度可以重新产生，
+    // 而服务端历史仍然在，所以这里不做逐版本迁移。
+    version = 4
 )
 @TypeConverters(BaseRoomDateConverter::class)
 abstract class MangaXDatabase : RoomDatabase() {

@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.coroutine.launchDelay
 import com.crow.base.tools.extensions.BASE_ANIM_300L
+import com.crow.base.tools.extensions.BaseWindowSize
 import com.crow.base.tools.extensions.error
 import com.crow.base.tools.extensions.findCenterViewPosition
 import com.crow.base.tools.extensions.onCollect
@@ -140,6 +141,9 @@ class ComicPageHorizontalFragment : ComicReaderFragment<BookFragmentComicPageBin
 
         parentFragmentManager.setFragmentResultListener(ComicActivity.ROTATE, viewLifecycleOwner) { key, bundle ->
             if (mAdapter?.itemCount == 0) return@setFragmentResultListener
+            // 平板/折叠屏不响应旋转按钮：请求与设备方向相反的方向会让系统把窗口信箱化
+            // （窗口按请求的比例居中，两侧留黑边）。大屏用户直接转设备即可。
+            if (BaseWindowSize.isLargeScreen(requireContext())) return@setFragmentResultListener
             requireActivity().apply {
                 intent.putExtra(ComicActivity.ROTATE, true)
                 getPosItem { index, pagePos, pageId, _ ->

@@ -90,12 +90,12 @@ class ComicChapterLoader {
         val next = last()
         if (isNext == true) {
             mPageTotalSize -= prev.second.mPages.size
-            removeFirst()
+            removeAt(0)
             _mChapterPageMapper.remove(prev.first)
             mLoadPrevUuid = first().second.mChapterInfo.mPrevUUID
         } else {
             mPageTotalSize -= next.second.mPages.size
-            removeLast()
+            removeAt(size - 1)
             _mChapterPageMapper.remove(next.first)
             mLoadNextUuid = last().second.mChapterInfo.mNextUUID
         }

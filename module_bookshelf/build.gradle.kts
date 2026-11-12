@@ -1,5 +1,6 @@
 plugins {
     alias(app.plugins.android.library)
+    alias(app.plugins.kotlin.compose.compiler)
     alias(app.plugins.kotlin.serialization)
 }
 
@@ -53,4 +54,7 @@ dependencies {
 
     // 引入lib_mangax库
     implementation(project(":lib_mangax"))
+
+    // 书架卡片用 Compose 版 Coil 加载封面
+    implementation(compose.coil)
 }

@@ -1,35 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <!--亮色主题 - 白色 -->
+    <!--
+      亮色主题。
+
+      颜色一律指向 values/colors.xml 里的**语义色**（mangax_page_background / mangax_primary …），
+      不再指向 mangax_black / mangax_white 这类"原料色"。
+      原料色的名字描述长相而非用途，深浅两套里还要互换取值（values-night 的 mangax_white 实际是 #1C1B20），
+      改动时极易读错；语义色同名同义，只在 values-night 里换值。
+    -->
     <style name="MangaX.Theme.Material3" parent="Theme.Material3.Light.NoActionBar">
         <item name="android:textColorHint">@color/mangax_black_70</item>
         <item name="hintTextColor">@color/mangax_black_70</item>
-        <item name="android:textColor">@color/mangax_color_asc</item>
-        <item name="android:windowBackground">@color/mangax_white</item>
+        <item name="android:textColor">@color/mangax_on_surface</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+        <item name="android:windowBackground">@color/mangax_page_background</item>
+        <item name="android:colorBackground">@color/mangax_page_background</item>
 
-        <item name="colorPrimary">@color/mangax_black</item>
-        <item name="colorPrimaryContainer">@color/mangax_white</item>
-        <item name="colorContainer">@color/mangax_white</item>
-        <item name="colorOnPrimary">@color/mangax_white</item>
+        <item name="colorPrimary">@color/mangax_primary</item>
+        <item name="colorOnPrimary">@color/mangax_on_primary</item>
+        <item name="colorPrimaryContainer">@color/mangax_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/mangax_on_primary_container</item>
+        <item name="colorContainer">@color/mangax_surface_container</item>
 
-        <item name="colorSurfaceContainer">@color/mangax_white</item>
-        <item name="colorSurfaceContainerHigh">@color/mangax_white</item>
-        <item name="colorSurfaceContainerLow">@color/mangax_white</item>
-        <item name="colorSurfaceContainerHighest">@color/mangax_blue_0</item>
-        <item name="colorSecondaryContainer">@color/mangax_blue_10</item>
-        <item name="colorOnSurfaceVariant">@color/mangax_color_asc</item>
+        <item name="colorSurface">@color/mangax_surface</item>
+        <item name="colorOnSurface">@color/mangax_on_surface</item>
+        <item name="colorSurfaceContainer">@color/mangax_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/mangax_surface_container_high</item>
+        <item name="colorSurfaceContainerLow">@color/mangax_surface</item>
+        <item name="colorSurfaceContainerHighest">@color/mangax_surface_container_highest</item>
+        <item name="colorSecondaryContainer">@color/mangax_secondary_container</item>
+        <item name="colorOnSurfaceVariant">@color/mangax_on_surface_variant</item>
+        <item name="colorOutline">@color/mangax_outline</item>
 
         <item name="drawableTint">@color/mangax_color_asc</item>
         <item name="startIconTint">@color/mangax_color_asc</item>
 
-        <item name="chipBackgroundColor">@color/mangax_blue_0</item>
+        <item name="chipBackgroundColor">@color/mangax_surface_container</item>
         <item name="materialButtonStyle">@style/MangaX.Theme.Button</item>
         <item name="appBarLayoutStyle">@style/MangaX.Theme.AppBar</item>
         <item name="tabStyle">@style/MangaX.Theme.TabStyle</item>
         <!--        <item name="bottomSheetDialogTheme">@style/MangaX.ModalBottomSheetDialog</item>-->
 
-        <item name="drawerlayoutBackground">@color/mangax_white</item>
+        <item name="drawerlayoutBackground">@color/mangax_page_background</item>
         <item name="book_love_inside">#FF1744</item>
         <item name="book_love_stroke">@color/mangax_color_asc</item>
     </style>
@@ -41,6 +55,4 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
-    </style>
-
-</resources>
+    </style></resources>

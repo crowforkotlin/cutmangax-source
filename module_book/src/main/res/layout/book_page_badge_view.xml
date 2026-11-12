@@ -23,7 +23,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:textColor="@color/mangax_white"
+            android:textColor="@color/mangax_color_asc"
             android:minWidth="@dimen/base_dp28"
             android:textSize="@dimen/base_sp12"
             android:textStyle="bold"
@@ -32,7 +32,7 @@
         <TextView
             android:id="@+id/badge_split"
             android:gravity="center"
-            android:textColor="@color/mangax_white"
+            android:textColor="@color/mangax_color_asc"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="@dimen/base_sp12"
@@ -41,7 +41,7 @@
 
         <TextView
             android:id="@+id/badge_total"
-            android:textColor="@color/mangax_white"
+            android:textColor="@color/mangax_color_asc"
             android:layout_width="wrap_content"
             android:gravity="center"
             android:layout_height="wrap_content"
@@ -55,7 +55,7 @@
             android:gravity="center"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@color/mangax_white"
+            android:textColor="@color/mangax_color_asc"
             android:textSize="@dimen/base_sp12"
             android:textStyle="bold"
             tools:text="\t\t12:30" />

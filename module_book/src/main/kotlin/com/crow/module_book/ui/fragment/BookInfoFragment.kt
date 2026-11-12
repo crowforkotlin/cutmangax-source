@@ -4,11 +4,15 @@ package com.crow.module_book.ui.fragment
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.view.LayoutInflater
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.os.bundleOf
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import androidx.viewbinding.ViewBinding
 import com.crow.base.tools.coroutine.launchDelay
 import com.crow.base.tools.extensions.BASE_ANIM_300L
 import com.crow.base.tools.extensions.animateFadeIn
@@ -16,7 +20,6 @@ import com.crow.base.tools.extensions.animateFadeOutGone
 import com.crow.base.tools.extensions.animateFadeOutInVisibility
 import com.crow.base.tools.extensions.immersionPadding
 import com.crow.base.tools.extensions.interval
-import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.showSnackBar
 import com.crow.base.tools.extensions.toast
 import com.crow.base.tools.extensions.updatePadding
@@ -25,17 +28,24 @@ import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXStrings
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
-import com.crow.mangax.tools.extensions.appComicCardHeight
-import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.navigateBack
 import com.crow.mangax.tools.extensions.tryConvert
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
-import com.crow.module_book.databinding.BookFragmentBinding
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.comic_info.Group
+import com.crow.module_book.ui.compose.BookActionRow
+import com.crow.module_book.ui.compose.BookActionState
+import com.crow.module_book.ui.compose.BookCoverCard
+import com.crow.module_book.ui.compose.BookCoverState
+import com.crow.module_book.ui.compose.BookDescBlock
+import com.crow.module_book.ui.compose.BookDescState
+import com.crow.module_book.ui.compose.BookInfoErrorTips
+import com.crow.module_book.ui.compose.BookInfoTopBar
+import com.crow.module_book.ui.compose.BookMetaBlock
+import com.crow.module_book.ui.compose.BookMetaState
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.tabs.TabLayout
@@ -43,25 +53,60 @@ import com.google.android.material.tabs.TabLayout.OnTabSelectedListener
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_comic/src/main/kotlin/com/crow/module_comic
- * @Time: 2023/3/14 0:04
- * @Author: CrowForKotlin
- * @Description: ComicInfoFragment
- * @formatter:on
- **************************/
-
+/**
+ * 漫画 / 小说详情页的公共部分。
+ *
+ * 两页的主体结构相同（封面、元信息、操作按钮、章节列表），差异只在按钮与章节适配器。
+ * 这里把 binding 类型开放给子类，公共逻辑只通过 [BookInfoViews] 访问视图：
+ * 基类不必知道自己在哪份布局上，两份布局才能各自演化。
+ *
+ * 封面、元信息、操作按钮、简介四块已经是 Compose 渲染，页面侧只维护四个状态对象；
+ * 剩下的 TabLayout、下拉刷新、章节 RecyclerView 仍是 XML 控件（下一步再迁）。
+ */
 @SuppressLint("RestrictedApi")
-abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
+abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
 
     companion object {
         const val LOGIN_CHAPTER_HAS_BEEN_SETED = "LOGIN_CHAPTER_HAS_BEEN_SETED"
         const val HIDDEN_CHANED = "HIDDEN_CHANGED"
     }
 
-    /** AppProgressFactory 进度加载 */
-    protected var mProgressFactory: MangaXProgressFactory? = null
+    /** 基类要操作的视图，由子类按自己的布局提供；必须是 get()，不能缓存（binding 会随 View 重建失效）。 */
+    protected abstract val mViews: BookInfoViews
+
+    /**
+     * 元信息块的显示内容。
+     *
+     * 用 Compose 的 MutableState 而不是普通字段：子类改完这里，ComposeView 会自动重组，
+     * 不需要再持有 TextView 引用逐个 setText。
+     */
+    protected var mMetaState by mutableStateOf(BookMetaState())
+
+    /** 封面卡片的显示内容；加载进度与失败状态由 BookCoverCard 自己维护，这里只给 URL */
+    protected var mCoverState by mutableStateOf(BookCoverState())
+
+    /** 主题标签与简介的显示内容 */
+    protected var mDescState by mutableStateOf(BookDescState())
+
+    /** 操作按钮行的显示内容（是否已收藏、是否有评论入口） */
+    protected var mActionState by mutableStateOf(BookActionState())
+
+    /** 顶栏书名；简繁转换后由子类改写 */
+    protected var mTitle by mutableStateOf("")
+
+    /** 章节失败提示文案；可见性仍由 View 层的淡入淡出控制 */
+    protected var mErrorText by mutableStateOf("")
+
+    /**
+     * 详情页字号倍率。
+     *
+     * XML 控件的倍率由 `MangaXUiScale.apply` 遍历视图树结算，Compose 块不在那棵树里，
+     * 只能自己乘。小说页从未应用过这个倍率（旧布局同样没有），所以默认 1f，由漫画页覆盖。
+     */
+    protected open val mDetailFontScale: Float get() = 1f
+
+    /** 小说页没有评论入口：服务端已关闭该功能，旧布局靠运行时 isGone 隐藏 */
+    protected open val mShowCommentEntry: Boolean get() = false
 
     /** 书架VM */
     protected val mVm by viewModel<BookViewModel>()
@@ -104,21 +149,24 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
     /** BaseEvent 单例 */
     protected val mBaseEvent = BaseEvent.getSIngleInstance()
 
+    /** 是否已收藏；原实现存在按钮的 tag 上，现在以状态为准 */
+    protected val isCollected: Boolean get() = mActionState.isCollected
+
     /** 添加章节选择器 */
     protected fun addBookMoreSelector(groups: Map<String, Group>?) {
         if (groups == null) {
-            mBinding.moreTabLayout.isGone = true
+            mViews.moreTabLayout.isGone = true
         } else {
             // 没有添加选项卡则执行内部逻辑
             if (!mIsMoreTabAlreadyAdded) {
                 groups.entries.forEach { entry ->
-                    val tab = mBinding.moreTabLayout.newTab()
+                    val tab = mViews.moreTabLayout.newTab()
                     tab.tag = entry.value.mPathWord
                     lifecycleScope.tryConvert(entry.value.mName, tab::setText)
-                    mBinding.moreTabLayout.addTab(tab)
+                    mViews.moreTabLayout.addTab(tab)
                 }
                 mIsMoreTabAlreadyAdded = true
-                mBinding.moreTabLayout.animateFadeIn(BASE_ANIM_300L)
+                mViews.moreTabLayout.animateFadeIn(BASE_ANIM_300L)
             }
         }
     }
@@ -128,13 +176,13 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
 
         if (isChangeGroup == true) {
             mIsTabAlreadyAdded = false
-            mBinding.chapterTabLayout.removeAllTabs()
+            mViews.chapterTabLayout.removeAllTabs()
         }
 
         // 计算选项卡个数，使用向上取整的方式
         val tabItemCount = ((comicChapterResp?.mTotal?.plus(99) ?: novelChapterResp?.mTotal?.plus(99)) ?: return run {
-            if (mBinding.chapterTabLayout.isVisible) {
-                mBinding.chapterTabLayout.animateFadeOutGone()
+            if (mViews.chapterTabLayout.isVisible) {
+                mViews.chapterTabLayout.animateFadeOutGone()
             }
         }) / 100
 
@@ -148,21 +196,21 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
                 repeat(tabItemCount) {
 
                     // 创建tab
-                    val tab = mBinding.chapterTabLayout.newTab()
+                    val tab = mViews.chapterTabLayout.newTab()
 
                     // 获取并设置text
                     tab.text = if (it == 0) "1-100" else "${it * 100 + 1}-${it * 100 + 100}"
 
                     // 添加Tab
-                    mBinding.chapterTabLayout.addTab(tab)
+                    mViews.chapterTabLayout.addTab(tab)
                 }
 
                 // 章节选择器 淡入
-                mBinding.chapterTabLayout.animateFadeIn(BASE_ANIM_300L)
+                mViews.chapterTabLayout.animateFadeIn(BASE_ANIM_300L)
             }
             else {
-                if (mBinding.chapterTabLayout.isVisible) {
-                    mBinding.chapterTabLayout.animateFadeOutGone()
+                if (mViews.chapterTabLayout.isVisible) {
+                    mViews.chapterTabLayout.animateFadeOutGone()
                 }
             }
 
@@ -199,22 +247,22 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
     protected fun<T> doOnBookPageChapterIntent(intent: BookIntent) {
         intent.mViewState
             .doOnError { _, _ ->
-                mBinding.moreTabLayout.isEnabled = true
-                mBinding.chapterTabLayout.isEnabled = true
-                if (mBinding.bookInfoRefresh.isRefreshing) mBinding.bookInfoRefresh.finishRefresh()
-                if (mBinding.chapterList.adapter?.itemCount == 0) {
-                    if (mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeOutInVisibility()
+                mViews.moreTabLayout.isEnabled = true
+                mViews.chapterTabLayout.isEnabled = true
+                if (mViews.bookInfoRefresh.isRefreshing) mViews.bookInfoRefresh.finishRefresh()
+                if (mViews.chapterList.adapter?.itemCount == 0) {
+                    if (mViews.baseChild.isVisible) mViews.baseChild.animateFadeOutInVisibility()
                 }
-                if (mBinding.bookInfoRefresh.isRefreshing) processChapterErrorResult(intent.invalidRespOf())
-                mBinding.bookInfoRefresh.finishRefresh()
+                if (mViews.bookInfoRefresh.isRefreshing) processChapterErrorResult(intent.invalidRespOf())
+                mViews.bookInfoRefresh.finishRefresh()
                 launchDelay(300L) {
                     processChapterErrorResult(intent.invalidRespOf())
                 }
             }
             .doOnSuccess {
-                mBinding.moreTabLayout.isEnabled = true
-                mBinding.chapterTabLayout.isEnabled = true
-                if (mBinding.bookInfoRefresh.isRefreshing) mBinding.bookInfoRefresh.finishRefresh()
+                mViews.moreTabLayout.isEnabled = true
+                mViews.chapterTabLayout.isEnabled = true
+                if (mViews.bookInfoRefresh.isRefreshing) mViews.bookInfoRefresh.finishRefresh()
                 when(intent) {
                     is BookIntent.GetComicChapter -> showChapterPage(intent.comicChapter, intent.invalidResp, intent.isChangeGroup)
                     is BookIntent.GetNovelChapter -> showChapterPage(intent.novelChapter, intent.invalidResp, null)
@@ -224,25 +272,20 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
     }
 
     /**
-     * 处理章节错误响应
-     */
-    /**
-     * Shows why the chapter list is empty.
+     * 说明章节列表为什么是空的。
      *
-     * The placeholder used to be a fixed sentence, which hid the server's own
-     * explanation: code 210 covers both throttling and "this work was delisted or
-     * merged", and only the message tells them apart. When the caller knows the
-     * reason it is appended, so the screen never shows a generic failure for a
-     * condition the server already described.
+     * 提示语不能写死：code 210 同时覆盖"请求过于频繁"和"作品已下架/已合并"两种情况，
+     * 只有服务端返回的 msg 能区分。调用方拿到原因就把它显示出来，
+     * 否则用户看到的永远是一句和服务端解释对不上的通用失败。
      */
     private fun processChapterErrorResult(reason: String? = null) {
         if (!reason.isNullOrBlank()) {
-            mBinding.comicInfoErrorTips.text = reason
+            mErrorText = reason
         }
-        if (!mBinding.comicInfoErrorTips.isVisible) {
-            mBinding.comicInfoErrorTips.animateFadeIn()
-            mBinding.chapterList.animateFadeOutInVisibility()
-        } else mBinding.comicInfoErrorTips.animateFadeIn()
+        if (!mViews.comicInfoErrorTips.isVisible) {
+            mViews.comicInfoErrorTips.animateFadeIn()
+            mViews.chapterList.animateFadeOutInVisibility()
+        } else mViews.comicInfoErrorTips.animateFadeIn()
     }
 
     /**
@@ -250,10 +293,10 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
      * @param invalidResp 失败的结果
      */
     protected fun processChapterFailureResult(invalidResp: String?) {
-        if (mBinding.bookInfoRefresh.isRefreshing) mBinding.root.showSnackBar(invalidResp ?: getString(mangaR.string.mangax_unknow_error))
+        if (mViews.bookInfoRefresh.isRefreshing) mBinding.root.showSnackBar(invalidResp ?: getString(mangaR.string.mangax_unknow_error))
         else {
-            mBinding.bookInfoRefresh.finishRefresh()
-            mBinding.comicInfoErrorTips.animateFadeIn()
+            mViews.bookInfoRefresh.finishRefresh()
+            mViews.comicInfoErrorTips.animateFadeIn()
             mBinding.root.showSnackBar(invalidResp ?: getString(mangaR.string.mangax_unknow_error))
         }
     }
@@ -262,16 +305,14 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
      * 设置AddToBookshelf按钮
      */
     protected fun setButtonAddToBookshelf() {
-        mBinding.bookInfoAddToBookshelf.tag = null
-        mBinding.bookInfoAddToBookshelf.setIconResource(R.drawable.book_ic_love_24dp)
+        mActionState = mActionState.copy(isCollected = false)
     }
 
     /**
      * 设置RemoveFromBookshelf按钮
      */
     protected fun setButtonRemoveFromBookshelf() {
-        mBinding.bookInfoAddToBookshelf.tag = Unit
-        mBinding.bookInfoAddToBookshelf.setIconResource(R.drawable.book_ic_love_red_24dp)
+        mActionState = mActionState.copy(isCollected = true)
     }
 
     protected fun navigateComment() {
@@ -286,8 +327,25 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         }
     }
 
-    /** 获取ViewBinding */
-    override fun getViewBinding(inflater: LayoutInflater) = BookFragmentBinding.inflate(inflater)
+    /**
+     * 封面点击。
+     *
+     * 两页的跳转方式不同（漫画走导航图，小说所在 Activity 没有 NavController），
+     * 所以由子类实现；Compose 里不能直接调这些 Fragment 扩展。
+     */
+    protected open fun onCoverClick() {}
+
+    /** 收藏 / 取消收藏 */
+    protected open fun onCollectClick() {}
+
+    /** 下载 */
+    protected open fun onDownloadClick() {}
+
+    /** 评论 */
+    protected open fun onCommentClick() {}
+
+    /** 立即阅读 */
+    protected open fun onReadNowClick() {}
 
     /** 初始化视图 */
     override fun initView(savedInstanceState: Bundle?) {
@@ -295,25 +353,82 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         // 设置 内边距属性 实现沉浸式效果
         immersionPadding(mBinding.root) { view, insets, _ ->
             view.updatePadding(top = insets.top)
-            mBinding.chapterList.updatePadding(bottom = insets.bottom)
-//            mBinding.bottomAppbar.updatePadding(bottom = insets.bottom)
+            mViews.chapterList.updatePadding(bottom = insets.bottom)
         }
 
-        // 设置 漫画图的卡片 宽高
-        mBinding.bookInfoCardview.layoutParams.height = appComicCardHeight
-        mBinding.bookInfoCardview.layoutParams.width = appComicCardWidth
-
         // 设置刷新时不允许列表滚动
-        mBinding.bookInfoRefresh.setDisableContentWhenRefresh(true)
+        mViews.bookInfoRefresh.setDisableContentWhenRefresh(true)
 
         val more = ". . ."
-        mBinding.desc.text = more
-        mBinding.name.text = mName
-        mBinding.status.text = getString(R.string.BookComicStatus, more)
-        mBinding.author.text = getString(R.string.book_author, more)
-        mBinding.hot.text = getString(R.string.book_hot, more)
-        mBinding.update.text = getString(R.string.book_update, more)
-        mBinding.chapter.text = getString(R.string.book_new_chapter, more)
+        // 只填占位字段：readChapter（"继续阅读 xxx"）由本地数据库 / 服务端历史按优先级写入，
+        // 这里如果一起重置，二次进入或视图重建时会把已经读到的进度抹回"开始阅读"。
+        mActionState = mActionState.copy(showComment = mShowCommentEntry)
+        mDescState = BookDescState(desc = more)
+        mTitle = mName
+
+        // 顶栏与失败提示也是 Compose 渲染：书名 / 提示文案都只改状态，不再 findViewById + setText
+        mViews.bookInfoTopBar.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mViews.bookInfoTopBar.setContent {
+            MangaXTheme {
+                BookInfoTopBar(title = mTitle, onBack = { navigateBack() })
+            }
+        }
+
+        // 章节接口失败但没带原因时，显示这个默认文案
+        mErrorText = getString(mangaR.string.mangax_loading_error_need_refresh)
+        mViews.comicInfoErrorTips.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mViews.comicInfoErrorTips.setContent {
+            MangaXTheme {
+                BookInfoErrorTips(text = mErrorText)
+            }
+        }
+
+        // 四块内容都是 Compose 渲染：这里只挂渲染入口，子类拿到数据后改状态即可。
+        // 回调统一转调本类的 open 方法，Compose 函数本身不接触 Fragment 扩展
+        // （navigate / toast / navigateBack 都是 Fragment 的扩展，在 @Composable 里没有接收者）。
+        mViews.bookInfoCover.setContent {
+            MangaXTheme {
+                BookCoverCard(
+                    state = mCoverState,
+                    onClick = { onCoverClick() },
+                    fontScale = mDetailFontScale,
+                )
+            }
+        }
+
+        mViews.bookInfoMeta.setContent {
+            MangaXTheme {
+                BookMetaBlock(mMetaState)
+            }
+        }
+
+        mViews.bookInfoActions.setContent {
+            MangaXTheme {
+                BookActionRow(
+                    state = mActionState,
+                    onCollect = { onCollectClick() },
+                    onDownload = { onDownloadClick() },
+                    onComment = { onCommentClick() },
+                    onReadNow = { onReadNowClick() },
+                    fontScale = mDetailFontScale,
+                )
+            }
+        }
+
+        mViews.bookInfoDesc.setContent {
+            MangaXTheme {
+                BookDescBlock(state = mDescState, fontScale = mDetailFontScale)
+            }
+        }
+
+        // 元信息块先填占位文案：子类拿到详情后只改 mMetaState，不再逐个 TextView 赋值
+        mMetaState = BookMetaState(
+            status = getString(R.string.BookComicStatus, more),
+            author = getString(R.string.book_author, more),
+            hot = getString(R.string.book_hot, more),
+            update = getString(R.string.book_update, more),
+            chapter = getString(R.string.book_new_chapter, more),
+        )
     }
 
     /** 处理章节结果
@@ -339,18 +454,17 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
     /** 初始化监听器 */
     override fun initListener() {
 
-        // 返回事件
-        mBinding.bookInfoBack.setClickListener { navigateBack() }
+        // 返回按钮在 Compose 顶栏里，回调直接走 navigateBack()，不再需要在这里挂点击
 
-        mBinding.moreTabLayout.addOnTabSelectedListener(object : OnTabSelectedListener {
+        mViews.moreTabLayout.addOnTabSelectedListener(object : OnTabSelectedListener {
             override fun onTabUnselected(p0: TabLayout.Tab) { }
             override fun onTabReselected(tab: TabLayout.Tab) { }
             override fun onTabSelected(tab: TabLayout.Tab) {
                 mBaseEvent.interval {
                     // 当选项卡添加完成后就会触发该逻辑
                     if (!mIsMoreTabAlreadyAdded) return@interval
-                    mBinding.moreTabLayout.isEnabled = false
-                    mBinding.bookInfoRefresh.autoRefreshAnimationOnly()
+                    mViews.moreTabLayout.isEnabled = false
+                    mViews.bookInfoRefresh.autoRefreshAnimationOnly()
                     mVm.reCountPos(tab.position)
                     mVm.input(BookIntent.GetComicChapter(mPathword, tab.tag.toString(), 0, true))
                 }
@@ -358,15 +472,15 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         })
 
         // 章节选择器 Tab 点击事件 0-100话 101-200话
-        mBinding.chapterTabLayout.addOnTabSelectedListener(object : OnTabSelectedListener {
+        mViews.chapterTabLayout.addOnTabSelectedListener(object : OnTabSelectedListener {
             override fun onTabUnselected(tab: TabLayout.Tab) {}
             override fun onTabReselected(tab: TabLayout.Tab) {}
             override fun onTabSelected(tab: TabLayout.Tab) {
                 mBaseEvent.interval {
                     // 当选项卡添加完成后就会触发该逻辑
                     if (!mIsTabAlreadyAdded) return@interval
-                    mBinding.chapterTabLayout.isEnabled = false
-                    mBinding.bookInfoRefresh.autoRefreshAnimationOnly()
+                    mViews.chapterTabLayout.isEnabled = false
+                    mViews.bookInfoRefresh.autoRefreshAnimationOnly()
                     mVm.reCountPos(tab.position)
                     mVm.input(BookIntent.GetComicChapter(mPathword))
                 }
@@ -374,7 +488,7 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         })
 
         // 刷新
-        mBinding.bookInfoRefresh.setOnRefreshListener { mBaseEvent.interval { onRefresh() } ?: mBinding.bookInfoRefresh.finishRefresh() }
+        mViews.bookInfoRefresh.setOnRefreshListener { mBaseEvent.interval { onRefresh() } ?: mViews.bookInfoRefresh.finishRefresh() }
     }
 
     /** Lifecycle onDestoryView */
@@ -383,8 +497,6 @@ abstract class BookInfoFragment : BaseMviFragment<BookFragmentBinding>() {
         // 设置成false是因为 当View重新创建的时候 可以重新添加章节选择器
         mIsTabAlreadyAdded = false
         mIsMoreTabAlreadyAdded = false
-        mProgressFactory?.remove()?.removeProgressListener()
-        mProgressFactory = null
 
         mBaseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED)
         super.onDestroyView()

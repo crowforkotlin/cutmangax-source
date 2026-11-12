@@ -1,0 +1,359 @@
+package com.crow.module_anime.ui.compose
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import com.crow.base.application.app
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.appComicCardWidth
+import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
+import com.crow.module_anime.R
+import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
+import com.crow.mangax.R as mangaR
+
+/**
+ * 番剧详情页的显示内容。
+ *
+ * 信息与章节分成两块状态：详情接口和章节接口是两个独立请求，任一方失败都不该
+ * 把另一方已经拿到的内容清掉。旧实现用 visibility 组合表达这一点，很容易出现
+ * "列表可见但错误提示也可见"，这里改成布尔量由渲染端统一判断。
+ */
+data class AnimeInfoUiState(
+    val name: String = "",
+    /** 已经过图片代理改写的封面地址，仅用于显示；导航时用宿主保存的原始地址。 */
+    val cover: String = "",
+    val company: String = "",
+    val hot: String = "",
+    val showTime: String = "",
+    val updateTime: String = "",
+    val newChapter: String = "",
+    val brief: String = "",
+    val themes: List<String> = emptyList(),
+    val chapters: List<AnimeChapterResult> = emptyList(),
+    val isLoadingInfo: Boolean = true,
+    val isRefreshing: Boolean = false,
+    /** 章节列表请求失败；详情还在时仍然显示详情。 */
+    val isError: Boolean = false,
+)
+
+/**
+ * 番剧详情页。
+ *
+ * 与旧布局的差异：
+ * - 顶部的返回键与标题合成 [TopAppBar]，不再用悬浮按钮压在内容上；
+ * - 简介原来是可折叠 AppBarLayout 的一部分，这里直接放在头部、最多 10 行，
+ *   折叠交互在这个页面里没有额外信息量；
+ * - 章节网格与头部共用一个 [LazyVerticalGrid]，头部用跨列的 item 占满整行，
+ *   这样滚动与下拉刷新都只有一份滚动容器。
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun AnimeInfoScreen(
+    state: AnimeInfoUiState,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onCoverClick: () -> Unit,
+    onChapterClick: (Int) -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = state.name,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                colors = MangaXThemeDefaults.topAppBarColors(),
+            )
+        },
+    ) { padding ->
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            LazyVerticalGrid(
+                // 章节按钮按可用宽度自适应：手机上仍是 3 列，平板横屏能排下更多列
+                columns = GridCells.Adaptive(minSize = 96.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    InfoHeader(state = state, onCoverClick = onCoverClick)
+                }
+
+                if (state.isError) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 40.dp),
+                        )
+                    }
+                }
+
+                itemsIndexed(state.chapters) { index, chapter ->
+                    ChapterButton(
+                        name = chapter.mName,
+                        onClick = { onChapterClick(index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 头部：封面 + 五项信息 + 题材标签 + 简介 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun InfoHeader(
+    state: AnimeInfoUiState,
+    onCoverClick: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            CoverImage(
+                url = state.cover,
+                loading = state.isLoadingInfo,
+                onClick = onCoverClick,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                InfoLine(state.company)
+                InfoLine(state.hot)
+                InfoLine(state.showTime)
+                InfoLine(state.updateTime)
+                InfoLine(state.newChapter)
+            }
+        }
+
+        if (state.themes.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                state.themes.forEach { theme ->
+                    ThemeTag(theme)
+                }
+            }
+        }
+
+        if (state.brief.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = state.brief,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 10,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * 封面卡片。
+ *
+ * 宽度沿用 `appComicCardWidth`：这个值由屏幕宽高算出，直接写 dp 会在
+ * 平板上和漫画卡片对不齐；高度按 Animeko 的封面比例（849 / 1200）从宽度推出。
+ */
+@Composable
+private fun CoverImage(
+    url: String,
+    loading: Boolean,
+    onClick: () -> Unit,
+) {
+    val density = LocalDensity.current
+    val width = with(density) { appComicCardWidth.toDp() }
+
+    var isLoading by remember(url) { mutableStateOf(loading) }
+    var progress by remember(url) { mutableIntStateOf(0) }
+
+    // 进度监听按 url 注册在全局工厂里，离开页面必须摘掉
+    DisposableEffect(url) {
+        val factory = if (url.isNotEmpty()) {
+            MangaXProgressFactory.createProgressListener(url) { _, _, percentage, _, _ ->
+                progress = percentage
+            }
+        } else {
+            null
+        }
+        onDispose { factory?.removeProgressListener()?.remove() }
+    }
+
+    Card(
+        modifier = Modifier
+            .width(width)
+            .aspectRatio(849f / 1200f)
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current).data(url).allowHardware(false).build(),
+                imageLoader = app.imageLoader,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxSize(),
+                onLoading = { isLoading = true },
+                onSuccess = { isLoading = false },
+                onError = { isLoading = false },
+            )
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(36.dp),
+                    strokeWidth = 3.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = MangaXProgressFactory.formateProgress(progress),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+    }
+}
+
+/** 一行信息：公司 / 热度 / 上映时间 / 更新时间 / 最新一章 */
+@Composable
+private fun InfoLine(text: String) {
+    Text(
+        text = text,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(bottom = 10.dp),
+    )
+}
+
+/** 题材标签：不可点击，只用来看 */
+@Composable
+private fun ThemeTag(name: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(
+            text = name,
+            fontSize = 13.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 章节按钮：三列网格，单行省略 */
+@Composable
+private fun ChapterButton(
+    name: String,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(7.5.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
+        contentPadding = PaddingValues(horizontal = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp),
+    ) {
+        Text(
+            text = name,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}

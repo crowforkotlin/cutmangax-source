@@ -1,5 +1,6 @@
 plugins {
     alias(app.plugins.android.library)
+    alias(app.plugins.kotlin.compose.compiler)
     alias(app.plugins.kotlin.serialization)
 }
 
@@ -53,6 +54,9 @@ dependencies {
 
     // 引入lib_mangax库
     implementation(project(":lib_mangax"))
+
+    // 番剧详情页封面用 Compose 版 Coil 加载
+    implementation(compose.coil)
 
     implementation(app.androidx.media3.exoplayer)
     implementation(app.androidx.media3.exoplayer.hls)

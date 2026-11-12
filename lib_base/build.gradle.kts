@@ -102,10 +102,10 @@ dependencies {
     api(compose.accompanist.systemuicontroller)
 
 
-    // leakcanary高版本不支持在MinSdk 24以下的设备运行
-    debugApi(libs.leakcanary.android)
+    // 调试工具（LeakCanary 内存快照、Glance 数据库查看器）已移除：
+    // 它们会申请通知权限、常驻一条 "Leaks" 通知，并把调试入口暴露到桌面，
+    // 这与"给用户使用的版本"冲突。需要排查内存/数据库时再临时加回。
     debugApi(compose.androidx.ui.tooling)
-    debugApi(libs.glance)
     // AGP 9 移除了 testApi/androidTestApi，改用对应的实现配置
     testImplementation(app.junit.junit)
     androidTestImplementation(app.androidx.test.junit)

@@ -99,7 +99,7 @@
                 android:id="@+id/main_styleable_rv_text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/mangax_white"
+                android:textColor="@color/mangax_color_asc"
                 android:textSize="@dimen/base_sp24"
                 android:textStyle="bold"
                 app:layout_constraintBottom_toTopOf="@+id/main_styleable_rv_switch"

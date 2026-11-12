@@ -1,0 +1,192 @@
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:context="com.crow.module_book.ui.fragment.novel.NovelInfoFragment"
+    tools:visibility="visible">
+
+    <!-- 返回按钮 + 书名改由 Compose 渲染（BookInfoTopBar）：两页共用一份排版 -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/book_info_topbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!--
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/book_info_setting"
+            app:iconSize="@dimen/base_dp18"
+            style="@style/Widget.Material3.Button.IconButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/base_dp10"
+            android:layout_marginEnd="@dimen/base_dp10"
+            android:contentDescription="@string/BaseAppName"
+            app:icon="@drawable/base_ic_settings_24dp"
+            app:iconTint="@color/base_color_asc"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    -->
+
+    <!--
+        封面卡片与加载进度改由 Compose 渲染（BookCoverCard）：
+        进度百分比、失败文案、占位色都要跟着主题与加载状态走，留在 XML 里只能靠代码
+        逐个改 TextView / ImageView，两页各写一遍。
+    -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/book_info_cover"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/base_dp10"
+        android:layout_marginTop="@dimen/base_dp10"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/book_info_topbar" />
+
+    <!--
+        元信息块（状态 / 作者 / 热度 / 更新 / 最新章节）改由 Compose 渲染：
+        原先这 5 行是 5 个 TextView，颜色与字号要在代码里逐个设置，两页各维护一份。
+    -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/book_info_meta"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/base_dp10"
+        android:layout_marginEnd="@dimen/base_dp10"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@+id/book_info_cover"
+        app:layout_constraintTop_toTopOf="@+id/book_info_cover" />
+
+    <!--
+        收藏 / 下载 / 阅读三个按钮改由 Compose 渲染（BookActionRow）：
+        "是否已收藏"原本存在按钮的 tag 上，还要顺手换一次图标，状态散在视图里；
+        改成状态后只有一个来源，按钮行本身也只剩一份排版代码。
+        小说没有评论入口：服务端已关闭该功能，旧布局靠 isGone 隐藏，现在直接不生成这一项。
+    -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/book_info_actions"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/base_dp7_5"
+        android:layout_marginEnd="@dimen/base_dp10"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="@id/book_info_cover"
+        app:layout_constraintTop_toBottomOf="@id/book_info_cover" />
+
+
+    <com.scwang.smart.refresh.layout.SmartRefreshLayout
+        android:id="@+id/book_info_refresh"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/book_info_actions"
+        app:srlEnableOverScrollBounce="false">
+
+        <com.scwang.smart.refresh.header.MaterialHeader
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/base_dp40" />
+
+        <androidx.coordinatorlayout.widget.CoordinatorLayout
+            android:id="@+id/bookCoordinatorlayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <LinearLayout
+                android:id="@+id/base_header"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                app:layout_behavior="com.crow.mangax.ui.cordinator.MangaXNestedHeaderScrollBehavior">
+
+                <!--
+                    主题标签与简介改由 Compose 渲染（BookDescBlock）：
+                    标签数量不定，ChipGroup + addView 的写法要在代码里逐个构造 Chip，
+                    字号、描边、背景色都得手工设，两页各写一遍。
+                -->
+                <androidx.compose.ui.platform.ComposeView
+                    android:id="@+id/book_info_desc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/base_dp10"
+                    android:layout_marginTop="@dimen/base_dp5"
+                    android:layout_marginEnd="@dimen/base_dp10" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/base_child"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="invisible"
+                app:layout_behavior="com.crow.mangax.ui.cordinator.MangaXNestedContentScrollBehavior"
+                tools:visibility="visible">
+
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/more_tab_layout"
+                    style="@style/ShapeAppearance.Material3.Corner.None"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/base_dp5"
+                    android:layout_marginTop="@dimen/base_dp5"
+                    android:layout_marginEnd="@dimen/base_dp5"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/base_app_name"
+                    android:visibility="gone"
+                    app:tabIndicatorFullWidth="true"
+                    app:tabMode="scrollable"
+                    app:tabTextAppearance="@style/Book.Tablayout.TextAppearance"
+                    tools:visibility="visible" />
+
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/chapter_tab_layout"
+                    style="@style/ShapeAppearance.Material3.Corner.None"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/base_dp5"
+                    android:layout_marginTop="@dimen/base_dp5"
+                    android:layout_marginEnd="@dimen/base_dp5"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="@string/base_app_name"
+                    android:visibility="gone"
+                    app:tabIndicatorFullWidth="true"
+                    app:tabMode="scrollable"
+                    app:tabTextAppearance="@style/Book.Tablayout.TextAppearance"
+                    tools:visibility="visible" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/chapter_list"
+                    android:background="@android:color/transparent"
+                    android:overScrollMode="never"
+                    android:paddingStart="@dimen/base_dp1"
+                    android:paddingEnd="@dimen/base_dp1"
+                    android:scrollbarSize="@dimen/base_dp2_5"
+                    android:layout_marginTop="@dimen/base_dp10"
+                    android:layout_marginBottom="@dimen/base_dp10"
+                    android:scrollbarThumbVertical="@drawable/mangax_scrollbar_radius"
+                    android:scrollbars="vertical"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="invisible"
+                    app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                    tools:listitem="@layout/book_fragment_chapter_rv"
+                    tools:visibility="visible" />
+
+            </LinearLayout>
+
+            <!-- 章节失败提示改由 Compose 渲染（BookInfoErrorTips），文案来自服务端 -->
+            <androidx.compose.ui.platform.ComposeView
+                android:id="@+id/comic_info_error_tips"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
+        </androidx.coordinatorlayout.widget.CoordinatorLayout>
+
+    </com.scwang.smart.refresh.layout.SmartRefreshLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

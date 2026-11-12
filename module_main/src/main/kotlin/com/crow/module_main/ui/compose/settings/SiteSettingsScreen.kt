@@ -1,0 +1,118 @@
+package com.crow.module_main.ui.compose.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXStrings
+
+/**
+ * 站点设置（Compose 版）。
+ *
+ * 动态站点列表需要联网获取（远程配置下发镜像），本阶段先保留：
+ * - 动态 / 静态 切换
+ * - 两个已知的静态主机
+ * 远程镜像列表的加载仍走旧的 ViewModel 链路，下一阶段接进来。
+ */
+@Composable
+fun SiteSettingsScreen(
+    onBack: () -> Unit,
+    /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
+    embedded: Boolean = false,
+) {
+    var dynamicSite by remember { mutableStateOf(MangaXPreferencesConfig.mDynamicSite) }
+    var current by remember { mutableStateOf(MangaXStrings.URL.CopyManga) }
+
+    val statics = listOf(
+        MangaXStrings.URL.CopyManga01 to "节点一",
+        MangaXStrings.URL.CopyManga02 to "节点二",
+    )
+
+    SettingPageScaffold(title = "站点设置", onBack = onBack, embedded = embedded) {
+        SettingSectionTitle("节点来源")
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectable(selected = dynamicSite, onClick = {
+                    dynamicSite = true
+                    MangaXPreferencesConfig.saveDynamicSite(true)
+                })
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = dynamicSite, onClick = null)
+            Column(Modifier.padding(start = 8.dp)) {
+                Text(
+                    text = "自动分配（推荐）",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (dynamicSite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+                Text(
+                    text = "从远程配置获取可用节点",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        statics.forEach { (host, label) ->
+            val selected = !dynamicSite && current.contains(host)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = selected, onClick = {
+                        dynamicSite = false
+                        MangaXPreferencesConfig.saveDynamicSite(false)
+                        MangaXStrings.URL.setCopyMangaUrl(host)
+                        MangaXPreferencesConfig.saveCopyMangaSite(MangaXStrings.URL.CopyManga)
+                        current = MangaXStrings.URL.CopyManga
+                    })
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = host,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        SettingSectionTitle("当前站点")
+        Text(
+            text = current,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}

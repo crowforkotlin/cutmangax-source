@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:navigationIcon="@drawable/base_ic_back_24dp"
+        app:navigationIconTint="@color/mangax_color_asc"
+        app:title="@string/main_settings_theme_color_page"
+        app:titleTextAppearance="@style/MangaX.TextAppearance.Material3.ActionBar.Title.Bold" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="@dimen/base_dp5"
+            android:paddingBottom="@dimen/base_dp20">
+
+            <!-- 深色模式：点整行在行尾弹出选项，不在页面上平铺三个单选 -->
+            <include
+                android:id="@+id/row_dark_mode"
+                layout="@layout/main_item_setting_row" />
+
+            <com.google.android.material.divider.MaterialDivider
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/base_dp1"
+                android:layout_marginStart="@dimen/base_dp15"
+                android:layout_marginEnd="@dimen/base_dp15"
+                android:alpha="0.5" />
+
+            <!-- 动态色彩 -->
+            <LinearLayout
+                android:id="@+id/dynamic_color_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/base_dp15"
+                android:paddingTop="@dimen/base_dp10"
+                android:paddingEnd="@dimen/base_dp15"
+                android:paddingBottom="@dimen/base_dp10">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/main_settings_dynamic_color"
+                        android:textSize="@dimen/base_sp12"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/base_dp2"
+                        android:text="@string/main_settings_dynamic_color_tips"
+                        android:textSize="@dimen/base_sp10" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/dynamic_color_switch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <!-- 高对比度 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/base_dp15"
+                android:paddingTop="@dimen/base_dp10"
+                android:paddingEnd="@dimen/base_dp15"
+                android:paddingBottom="@dimen/base_dp10">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/main_settings_high_contrast"
+                        android:textSize="@dimen/base_sp12"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/base_dp2"
+                        android:text="@string/main_settings_high_contrast_tips"
+                        android:textSize="@dimen/base_sp10" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/high_contrast_switch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <!-- 调色板 -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/base_dp15"
+                android:paddingTop="@dimen/base_dp10"
+                android:paddingEnd="@dimen/base_dp15"
+                android:text="@string/main_settings_palette"
+                android:textSize="@dimen/base_sp12"
+                android:textStyle="bold" />
+
+            <com.crow.mangax.ui.view.MangaXFlowLayout
+        android:id="@+id/palette_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/base_dp10"
+        android:paddingTop="@dimen/base_dp6"
+        android:paddingEnd="@dimen/base_dp10"
+        android:paddingBottom="@dimen/base_dp10" />
+
+            <TextView
+                android:id="@+id/palette_disabled_tips"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="@dimen/base_dp15"
+                android:paddingEnd="@dimen/base_dp15"
+                android:text="@string/main_settings_palette_disabled_tips"
+                android:textSize="@dimen/base_sp10"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

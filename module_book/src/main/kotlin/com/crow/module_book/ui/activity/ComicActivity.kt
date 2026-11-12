@@ -38,6 +38,7 @@ import androidx.transition.ChangeBounds
 import com.crow.base.kotlin.BaseNotNullVar
 import com.crow.base.tools.coroutine.launchDelay
 import com.crow.base.tools.extensions.BASE_ANIM_300L
+import com.crow.base.tools.extensions.BaseWindowSize
 import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOut
 import com.crow.base.tools.extensions.animateFadeOutGone
@@ -560,7 +561,13 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         ReaderSetting.sync()
         ComicCategories.CURRENT_AREA = ReaderSetting.mReaderArea
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        if (savedInstanceState == null) {
+            // 只有手机（屏幕最短边 < 600dp）才把阅读器锁成竖屏。
+            // 平板/折叠屏上锁竖屏会被系统信箱化：窗口按竖屏比例居中，左右留黑边。
+            if (!BaseWindowSize.isLargeScreen(this)) {
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
         immersionFullView(window)
         immerureCutoutCompat(window)
     }

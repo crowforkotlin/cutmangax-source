@@ -1,6 +1,7 @@
 package com.crow.module_anime.ui.activity
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
@@ -11,6 +12,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.crow.base.tools.extensions.BaseWindowSize
 import com.crow.base.tools.extensions.immersionFullScreen
 import com.crow.base.tools.extensions.immersionFullView
 import com.crow.base.tools.extensions.immersionPadding
@@ -130,6 +132,12 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
 
         immersionFullView(window)
         immerureCutoutCompat(window)
+
+        // 手机进播放器默认横屏；平板/折叠屏不锁方向。
+        // 大屏上锁横屏会被系统信箱化：竖持时窗口按横屏比例居中，上下留黑边。
+        if (!BaseWindowSize.isLargeScreen(this)) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
     }
 
     override fun onDestroy() {
@@ -159,8 +167,9 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     @androidx.media3.common.util.UnstableApi
     override fun initView(savedInstanceState: Bundle?) {
 
-        // 横屏
-        if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+        // 竖屏铺满宽度、横屏铺满高度；用 Configuration 判断而不是 requestedOrientation：
+        // 大屏上不再主动请求方向，requestedOrientation 会一直是 UNSPECIFIED
+        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             mBinding.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
         } else {
             mBinding.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
@@ -213,6 +222,12 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
 
         // 设置全屏的按钮
         mBinding.playerView.setControllerOnFullScreenModeChangedListener { isProtranit ->
+
+            // 大屏上不主动请求方向：请求与屏幕方向相反的方向会让系统把窗口信箱化。
+            // 平板/折叠屏的播放页跟随设备方向即可。
+            if (BaseWindowSize.isLargeScreen(this)) {
+                return@setControllerOnFullScreenModeChangedListener
+            }
 
             requestedOrientation = if(isProtranit) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 

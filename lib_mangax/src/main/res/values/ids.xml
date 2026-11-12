@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="ResourceName">
 	<item name="base_header" type="id"/>
 	<item name="base_child" type="id"/>
@@ -15,6 +15,15 @@
 	<item name="appTopicFragment" type="id"/>
 	<item name="appAboutFragment" type="id"/>
 	<item name="appStyleFragment" type="id"/>
+	<item name="mangax_tag_font_scale" type="id"/>
+	<item name="appThemeSettingsFragment" type="id"/>
+	<item name="appInterfaceSettingsFragment" type="id"/>
+	<item name="appSiteSettingsFragment" type="id"/>
+	<item name="appProxySettingsFragment" type="id"/>
+	<item name="appStorageSettingsFragment" type="id"/>
+	<item name="appUpdateHistoryFragment" type="id"/>
+	<item name="appComicSettingsFragment" type="id"/>
+	<item name="appNovelSettingsFragment" type="id"/>
 	<item name="appImageFragment" type="id"/>
 	<item name="appAnimeInfoFragment" type="id"/>
 	<item name="appMineLoginFragment" type="id"/>

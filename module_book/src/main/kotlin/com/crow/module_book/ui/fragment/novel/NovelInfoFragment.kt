@@ -2,26 +2,17 @@
 package com.crow.module_book.ui.fragment.novel
 
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
-import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
-import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
-import androidx.core.view.isGone
 import android.content.Intent
 import androidx.lifecycle.lifecycleScope
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.target
-import com.crow.base.application.app
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOutInVisibility
 import com.crow.base.tools.extensions.onCollect
-import com.crow.base.tools.extensions.px2dp
-import com.crow.base.tools.extensions.px2sp
 import com.crow.base.tools.extensions.removeWhiteSpace
-import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
@@ -31,14 +22,12 @@ import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.model.MangaXStrings
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
-import com.crow.mangax.tools.extensions.getSpannableString
-import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_book.R
+import com.crow.module_book.databinding.BookInfoFragmentNovelBinding
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.NovelChapterResp
@@ -54,11 +43,29 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import com.crow.module_book.ui.activity.NovelReaderActivity
 import com.crow.module_book.ui.adapter.novel.NovelChapterRvAdapter
+import com.crow.module_book.ui.compose.BookCoverState
+import com.crow.module_book.ui.compose.BookDescState
 import com.crow.module_book.ui.fragment.BookInfoFragment
-import com.google.android.material.chip.Chip
+import com.crow.module_book.ui.fragment.BookInfoViews
 import kotlinx.coroutines.launch
 
-class NovelInfoFragment : BookInfoFragment() {
+class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
+
+    override fun getViewBinding(inflater: LayoutInflater) = BookInfoFragmentNovelBinding.inflate(inflater)
+
+    override val mViews: BookInfoViews get() = object : BookInfoViews {
+        override val bookInfoTopBar get() = mBinding.bookInfoTopbar
+        override val bookInfoCover get() = mBinding.bookInfoCover
+        override val bookInfoMeta get() = mBinding.bookInfoMeta
+        override val bookInfoActions get() = mBinding.bookInfoActions
+        override val bookInfoDesc get() = mBinding.bookInfoDesc
+        override val comicInfoErrorTips get() = mBinding.comicInfoErrorTips
+        override val bookInfoRefresh get() = mBinding.bookInfoRefresh
+        override val moreTabLayout get() = mBinding.moreTabLayout
+        override val chapterTabLayout get() = mBinding.chapterTabLayout
+        override val chapterList get() = mBinding.chapterList
+        override val baseChild get() = mBinding.baseChild
+    }
 
     /** 序列化卷信息写入缓存；忽略未知字段，避免服务端加字段时写失败。 */
     private val volumeJson = kotlinx.serialization.json.Json {
@@ -102,60 +109,43 @@ class NovelInfoFragment : BookInfoFragment() {
         }
         mVm.findReadedBookChapterOnDB(novelInfoPage.mUuid.orEmpty(), BookType.NOVEL)
         val cover = getImageUrlByProxy(novelInfoPage.mCover)
-        mProgressFactory = MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ -> mBinding.bookInfoProgressText.text = MangaXProgressFactory.formateProgress(percentage) }
-        app.imageLoader.enqueue(
-            ImageRequest.Builder(mContext)
-                .listener(
-                    onSuccess = { _, _ ->
-                        mBinding.bookInfoLoading.isInvisible = true
-                        mBinding.bookInfoProgressText.isInvisible = true
-                    },
-                    onError = { _, _ -> mBinding.bookInfoProgressText.text = "-1%" },
-                )
-                .data(cover)
-                .target(mBinding.bookInfoImage)
-                .build()
+        // 封面加载（进度 / 失败 / 占位）交给 BookCoverCard，页面只给 URL
+        mCoverState = BookCoverState(cover = cover)
+        // 元信息块改走 Compose 状态：作者 / 热度 / 更新一次写入，状态与最新章节按是否做简繁转换分两路
+        mMetaState = mMetaState.copy(
+            author = getString(R.string.book_author, novelInfoPage.mAuthor.joinToString { it.mName }),
+            hot = getString(R.string.book_hot, formatHotValue(novelInfoPage.mPopular)),
+            update = getString(R.string.book_update, novelInfoPage.mDatetimeUpdated),
         )
-        mBinding.author.text = getString(R.string.book_author, novelInfoPage.mAuthor.joinToString { it.mName })
-        mBinding.hot.text = getString(R.string.book_hot, formatHotValue(novelInfoPage.mPopular))
-        mBinding.update.text = getString(R.string.book_update, novelInfoPage.mDatetimeUpdated)
-
+        // 旧实现把状态文案包成 SpannableString 再 toString()，颜色在转换时就被丢掉了
         val status = when (novelInfoPage.mStatus.mValue) {
-            Status.LOADING -> getString(R.string.BookComicStatus, novelInfoPage.mStatus.mDisplay).getSpannableString(ContextCompat.getColor(mContext, R.color.book_green), 3)
-            Status.FINISH -> getString(R.string.BookComicStatus, novelInfoPage.mStatus.mDisplay).getSpannableString(ContextCompat.getColor(mContext, R.color.book_red), 3)
+            Status.LOADING, Status.FINISH -> getString(R.string.BookComicStatus, novelInfoPage.mStatus.mDisplay)
             else -> ". . ."
-        }.toString()
+        }
         if (mChineseConvert) {
             lifecycleScope.launch {
-                mBinding.chapter.text = MangaXChineseConverter.convert(getString(R.string.book_new_chapter, novelInfoPage.mLastChapter.mName))
-                mBinding.status.text = MangaXChineseConverter.convert(status)
-                mBinding.name.text = MangaXChineseConverter.convert(novelInfoPage.mName)
-                mBinding.desc.text = MangaXChineseConverter.convert(novelInfoPage.mBrief.removeWhiteSpace())
-                novelInfoPage.mTheme.forEach { theme ->
-                    mBinding.bookInfoThemeChip.addView(Chip(mContext).also {
-                        it.text = MangaXChineseConverter.convert(theme.mName)
-                        it.textSize = app.px2sp(resources.getDimension(com.crow.base.R.dimen.base_sp12_5))
-                        it.chipStrokeWidth = app.px2dp(resources.getDimension(com.crow.base.R.dimen.base_dp1))
-                        it.isClickable = false
-                    })
-                }
+                mMetaState = mMetaState.copy(
+                    chapter = MangaXChineseConverter.convert(getString(R.string.book_new_chapter, novelInfoPage.mLastChapter.mName)),
+                    status = MangaXChineseConverter.convert(status),
+                )
+                mTitle = MangaXChineseConverter.convert(novelInfoPage.mName)
+                // 简介与主题标签一起进状态：标签文字同样要转换，分开写会让两处转换结果不一致
+                mDescState = BookDescState(
+                    desc = MangaXChineseConverter.convert(novelInfoPage.mBrief.removeWhiteSpace()),
+                    themes = novelInfoPage.mTheme.map { MangaXChineseConverter.convert(it.mName) },
+                )
             }
         } else {
-            mBinding.chapter.text = getString(R.string.book_new_chapter, novelInfoPage.mLastChapter.mName)
-            mBinding.status.text = status
-                mBinding.name.text = novelInfoPage.mName
-        mBinding.desc.text = novelInfoPage.mBrief.removeWhiteSpace()
-        novelInfoPage.mTheme.forEach { theme ->
-            mBinding.bookInfoThemeChip.addView(Chip(mContext).also {
-                it.text = theme.mName
-                it.textSize = app.px2sp(resources.getDimension(com.crow.base.R.dimen.base_sp12_5))
-                it.chipStrokeWidth = app.px2dp(resources.getDimension(com.crow.base.R.dimen.base_dp1))
-                it.isClickable = false
-            })
+            mMetaState = mMetaState.copy(
+                chapter = getString(R.string.book_new_chapter, novelInfoPage.mLastChapter.mName),
+                status = status,
+            )
+            mTitle = novelInfoPage.mName
+            mDescState = BookDescState(
+                desc = novelInfoPage.mBrief.removeWhiteSpace(),
+                themes = novelInfoPage.mTheme.map { it.mName },
+            )
         }
-    }
-
-        mBinding.bookInfoCardview.animateFadeIn()
     }
 
     /**
@@ -270,7 +260,7 @@ class NovelInfoFragment : BookInfoFragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mAdapter = NovelChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { novelChapter ->
+        mAdapter = NovelChapterRvAdapter { novelChapter ->
             // 章节列表就是卷列表：每项自带卷 id，阅读器再用它去取本卷正文并按
             // novelChapter.index 定位到该卷内的章节，所以这里不需要预取的目录。
             val volumeId = novelChapter.id.orEmpty()
@@ -278,7 +268,7 @@ class NovelInfoFragment : BookInfoFragment() {
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
                 return@NovelChapterRvAdapter
             }
-            openReader(volumeId, novelChapter.index)
+            openReader(novelChapter, novelChapter.index)
         }
         super.onViewCreated(view, savedInstanceState)
     }
@@ -292,10 +282,12 @@ class NovelInfoFragment : BookInfoFragment() {
         super.initObserver(savedInstanceState)
 
         mVm.mChapterEntity.onCollect(this) { chapter ->
+            // 本地数据库才是真实阅读进度：服务端浏览历史会滞后。
+            // 小说没有阅读器写入来源，这里多数时候拿到 null（不做事），但只要有记录就优先。
+            chapter?.let { mActionState = mActionState.copy(readChapter = fixEncodingIfNeeded(it.mChapterName)) }
             if (mBaseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) == null && chapter != null && mBaseEvent.getBoolean(
                     HIDDEN_CHANED
                 ) != true) {
-                toast(getString(R.string.book_readed_chapter, fixEncodingIfNeeded(chapter.mChapterName)))
                 mAdapter?.mChapterName = chapter.mChapterName
                 mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@onCollect)
             }
@@ -312,10 +304,16 @@ class NovelInfoFragment : BookInfoFragment() {
                             intent.novelBrowser!!.apply {
                                 // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏。
                                 if (mCollect == null || mCollect <= 0) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
-                                mAdapter?.mChapterName = mBrowse?.chapterName ?: return@doOnSuccess
-                                mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
-                                mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@doOnSuccess)
-                                toast(getString(R.string.book_readed_chapter, mAdapter?.mChapterName?.run { fixEncodingIfNeeded(this) }))
+                                // 本地有真实进度时服务端历史整体让位：按钮与列表高亮都不写，
+                                // 否则会出现"按钮写本地那一章、列表高亮服务端旧章节"的错位。
+                                if (mActionState.readChapter != null) return@doOnSuccess
+                                val chapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
+                                mAdapter?.apply {
+                                    mChapterName = chapterName
+                                    mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+                                    notifyItemRangeChanged(0, itemCount)
+                                }
+                                mActionState = mActionState.copy(readChapter = chapterName)
                             }
                         }
                 }
@@ -331,49 +329,48 @@ class NovelInfoFragment : BookInfoFragment() {
      */
     override fun initListener() {
         super.initListener()
+    }
 
-        // 封面
-        // 本页由 NovelActivity 直接托管，那里没有 NavController（轻小说详情不走导航图，
-        // 见 NovelActivity 的类注释）。直接调 navigate() 会抛 "does not have a NavController set"，
-        // 所以这里先确认有控制器再跳，没有就提示。
-        mBinding.bookInfoCardview.setClickListener {
-            val nav = runCatching { androidx.navigation.fragment.NavHostFragment.findNavController(this) }.getOrNull()
-            if (nav == null) {
-                toast(getString(R.string.book_cover_preview_unavailable))
-                return@setClickListener
-            }
-            nav.navigate(
-                com.crow.mangax.R.id.appImageFragment,
-                bundleOf(
-                    MangaXStrings.IMAGE_URL to mVm.mNovelInfoPage?.mNovel?.mCover,
-                    MangaXStrings.NAME to mVm.mNovelInfoPage?.mNovel?.mName
-                )
+    /**
+     * 封面点击。
+     *
+     * 本页由 NovelActivity 直接托管，那里没有 NavController（轻小说详情不走导航图，
+     * 见 NovelActivity 的类注释）。直接调 navigate() 会抛 "does not have a NavController set"，
+     * 所以这里先确认有控制器再跳，没有就提示。
+     */
+    override fun onCoverClick() {
+        val nav = runCatching { androidx.navigation.fragment.NavHostFragment.findNavController(this) }.getOrNull()
+        if (nav == null) {
+            toast(getString(R.string.book_cover_preview_unavailable))
+            return
+        }
+        nav.navigate(
+            com.crow.mangax.R.id.appImageFragment,
+            bundleOf(
+                MangaXStrings.IMAGE_URL to mVm.mNovelInfoPage?.mNovel?.mCover,
+                MangaXStrings.NAME to mVm.mNovelInfoPage?.mNovel?.mName
             )
+        )
+    }
+
+    /** 收藏 / 取消收藏 */
+    override fun onCollectClick() {
+        if (mVm.mNovelInfoPage == null) return
+        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+            toast(getString(R.string.book_add_invalid))
+            return
         }
+        mVm.input(BookIntent.AddNovelToBookshelf(mVm.mUuid ?: return, if (isCollected) 0 else 1))
+    }
 
-        // 收藏
-        mBinding.bookInfoAddToBookshelf.setClickListener{
-            if (mVm.mNovelInfoPage == null) return@setClickListener
-            if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
-                toast(getString(R.string.book_add_invalid))
-                return@setClickListener
-            }
-            mVm.input(BookIntent.AddNovelToBookshelf(mVm.mUuid ?: return@setClickListener, if (mBinding.bookInfoAddToBookshelf.tag == null) 1 else 0))
-        }
+    /** 下载第一卷 */
+    override fun onDownloadClick() {
+        downloadCurrentVolume()
+    }
 
-        // 小说评论：服务端已关闭（/api/v3/comments?book_id= 返回 210「評論功能關閉」，
-        // /api/v3/bookcomments 返回 500），因此直接隐藏入口，不留一个点了没反应的按钮。
-        // book_fragment.xml 与漫画详情页共用，所以在页面内隐藏而不是删布局节点；
-        // diver_comment 是该按钮左侧的分隔线，一并隐藏，避免留下孤立竖线。
-        mBinding.comment.isGone = true
-        mBinding.diverComment.isGone = true
-
-        // 下载
-        mBinding.bookInfoDownload.setClickListener { downloadCurrentVolume() }
-
-        // 开始阅读
-        mBinding.bookInfoReadnow.setClickListener { startReading() }
-
+    /** 开始阅读 */
+    override fun onReadNowClick() {
+        startReading()
     }
 
     /**
@@ -439,22 +436,55 @@ class NovelInfoFragment : BookInfoFragment() {
      */
     private fun startReading() {
         val volume = mVolumes.firstOrNull()
-        if (volume?.id.isNullOrBlank()) {
+        if (volume == null || volume.id.isNullOrBlank()) {
             toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
             return
         }
-        openReader(volume!!.id.orEmpty(), 0)
+        openReader(volume, 0)
     }
 
-    /** 打开阅读器。 */
-    private fun openReader(volumeId: String, chapterIndex: Int) {
+    /**
+     * 打开阅读器。
+     *
+     * 打开前先把「读到哪一章」写进本机章表：小说阅读器不发 UPDATE_CHAPTER 事件
+     * （只有漫画阅读器发），而历史页的小说 Tab 读的正是这张表，不登记的话本地段永远是空的。
+     * 只写章级：页级进度要阅读器逐页上报，不在本次改动范围内。
+     */
+    private fun openReader(chapter: NovelChapterResult, chapterIndex: Int) {
+        recordReadingProgress(chapter)
         startActivity(
             Intent(mContext, NovelReaderActivity::class.java).apply {
                 putExtra(NovelReaderActivity.EXTRA_PATH_WORD, mPathword)
                 putExtra(NovelReaderActivity.EXTRA_BOOK_NAME, mVm.mNovelInfoPage?.mNovel?.mName.orEmpty())
-                putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, volumeId)
+                putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, chapter.id.orEmpty())
                 putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
             }
+        )
+    }
+
+    /**
+     * 登记本机阅读记录（章级）。
+     *
+     * 小说接口里一章就是一个卷：`/volumes` 的列表项既是目录行也是阅读器定位正文的单位，
+     * 卷内章节没有独立 uuid，所以 uuid 列记卷 id。
+     * 写入复用 `mVm.updateBookChapterOnDB` 的 viewModelScope，不另开线程池。
+     */
+    private fun recordReadingProgress(chapter: NovelChapterResult) {
+        val novel = mVm.mNovelInfoPage?.mNovel ?: return
+        val bookUuid = novel.mUuid.orEmpty()
+        // 没有作品 uuid 的行历史页没法跟服务端记录对齐（历史页按它去重），写进去只是脏数据
+        if (bookUuid.isBlank()) return
+        mVm.updateBookChapterOnDB(
+            MangaXChapterEntity(
+                mBookUuid = bookUuid,
+                mBookName = novel.mName,
+                mChapterType = BookType.NOVEL,
+                mChapterName = chapter.name,
+                mChapterCurrentUuid = chapter.id.orEmpty(),
+                // 卷列表里的 next/prev 是相邻卷 id；首卷/末卷是空串，落库按 null 存
+                mChapterNextUuid = chapter.next.takeIf { it.isNotBlank() },
+                mChapterPrevUuid = chapter.prev.takeIf { it.isNotBlank() },
+            )
         )
     }
 

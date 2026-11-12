@@ -1,29 +1,30 @@
-
 package com.crow.module_home.ui.adapter
 
-import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.lifecycle.LifecycleCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.DiffUtil
-import com.crow.base.tools.extensions.setClickListener
-import com.crow.mangax.tools.extensions.appComicCardHeight
-import com.crow.mangax.tools.extensions.appComicCardWidth
-import com.crow.mangax.tools.extensions.appDp10
-import com.crow.mangax.ui.adapter.MangaXColorAdapter
+import androidx.recyclerview.widget.RecyclerView
 import com.crow.mangax.tools.extensions.formatHotValue
-import com.crow.mangax.tools.extensions.tryConvert
-import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
-import com.crow.module_home.databinding.HomeFragmentSearchRvBinding
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
+import com.crow.module_home.ui.compose.SearchCardUiState
+import com.crow.module_home.ui.compose.SearchListItem
 
+/**
+ * 搜索结果（轻小说）列表。
+ *
+ * 与漫画列表共用同一份 Compose 卡片（[SearchListItem]），只是数据模型不同。
+ */
 class SearchAdapterNovelRvAdapter(
-    val mLifecycleScope: LifecycleCoroutineScope,
-    val onClick: (SearchNovelResult) -> Unit
-) : PagingDataAdapter<SearchNovelResult, SearchAdapterNovelRvAdapter.MangaXLoadingViewHolder>(DiffCallback()),
-    MangaXColorAdapter<SearchAdapterNovelRvAdapter.MangaXLoadingViewHolder> {
+    private val onClick: (SearchNovelResult) -> Unit
+) : PagingDataAdapter<SearchNovelResult, SearchAdapterNovelRvAdapter.MangaXLoadingViewHolder>(DiffCallback()) {
 
-    class DiffCallback: DiffUtil.ItemCallback<SearchNovelResult>() {
+    class DiffCallback : DiffUtil.ItemCallback<SearchNovelResult>() {
         override fun areItemsTheSame(oldItem: SearchNovelResult, newItem: SearchNovelResult): Boolean {
             return oldItem.mPathWord == newItem.mPathWord
         }
@@ -33,31 +34,49 @@ class SearchAdapterNovelRvAdapter(
         }
     }
 
-    inner class MangaXLoadingViewHolder(binding: HomeFragmentSearchRvBinding) : MangaXCoilViewHolder<HomeFragmentSearchRvBinding>(binding) {
+    inner class MangaXLoadingViewHolder(val composeView: ComposeView) : RecyclerView.ViewHolder(composeView) {
+
+        /** 当前条目：点击时用它，避免回收期间 absoluteAdapterPosition 失效 */
+        private var mItem: SearchNovelResult? = null
+
+        private var mState by mutableStateOf(SearchCardUiState())
 
         init {
-            initComponent(binding.loading, binding.loadingText, binding.image)
-            val layoutParams = binding.image.layoutParams
-            layoutParams.width = appComicCardWidth - appDp10
-            layoutParams.height = appComicCardHeight
-            binding.image.setClickListener { onClick(getItem(absoluteAdapterPosition) ?: return@setClickListener) }
+            // 条目会被 RecyclerView 回收再复用：默认策略在 detach 时销毁组合，
+            // 复用回来时 setContent 已经执行过，卡片就会变成空白。
+            composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            composeView.setContent {
+                MangaXTheme {
+                    SearchListItem(
+                        state = mState,
+                        onClick = { mItem?.let(onClick) },
+                    )
+                }
+            }
         }
 
         fun onBind(item: SearchNovelResult) {
-            mLifecycleScope.tryConvert(item.mName.orEmpty(), binding.name::setText)
-            binding.author.text = item.mAuthor.joinToString { it.mName.orEmpty() }
-            binding.hot.text = formatHotValue(item.mPopular ?: 0)
-            loadCoverImage(item.mImageUrl.orEmpty())
+            mItem = item
+            mState = SearchCardUiState(
+                name = item.mName,
+                author = item.mAuthor.joinToString { it.mName },
+                hot = formatHotValue(item.mPopular ?: 0),
+                cover = item.mImageUrl,
+            )
         }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MangaXLoadingViewHolder { return MangaXLoadingViewHolder(HomeFragmentSearchRvBinding.inflate(LayoutInflater.from(parent.context), parent,false)) }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MangaXLoadingViewHolder {
+        val composeView = ComposeView(parent.context).apply {
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        return MangaXLoadingViewHolder(composeView)
+    }
 
-    override fun onBindViewHolder(vh: MangaXLoadingViewHolder, position: Int) { vh.onBind(getItem(position) as SearchNovelResult) }
-
-    override fun setColor(vh: MangaXLoadingViewHolder, color: Int) {
-        vh.binding.name.setTextColor(color)
-        vh.binding.author.setTextColor(color)
-        vh.binding.hot.setTextColor(color)
+    override fun onBindViewHolder(vh: MangaXLoadingViewHolder, position: Int) {
+        vh.onBind(getItem(position) ?: return)
     }
 }

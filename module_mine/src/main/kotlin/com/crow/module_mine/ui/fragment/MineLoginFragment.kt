@@ -2,143 +2,107 @@ package com.crow.module_mine.ui.fragment
 
 import android.os.Bundle
 import android.view.LayoutInflater
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
-import androidx.transition.ChangeBounds
-import androidx.transition.Fade
-import androidx.transition.Transition
-import androidx.transition.TransitionManager
-import androidx.transition.TransitionSet
-import com.crow.base.tools.extensions.globalViewModel
-import com.crow.base.tools.extensions.getNavigationBarHeight
-import com.crow.base.tools.extensions.getStatusBarHeight
-import com.crow.base.tools.extensions.navigateIconClickGap
-import com.crow.base.tools.extensions.setClickListener
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.fragment.app.Fragment
+import com.crow.base.tools.extensions.immersionPadding
+import com.crow.base.tools.extensions.repeatOnLifecycle
 import com.crow.base.tools.extensions.toast
-import com.crow.base.ui.fragment.BaseMviFragment
+import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.tools.extensions.navigateBack
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_mine.R
-import com.crow.module_mine.databinding.MineFragmentLoginBinding
 import com.crow.module_mine.model.MineIntent
+import com.crow.module_mine.ui.compose.LoginScreen
+import com.crow.module_mine.ui.compose.LoginUiState
 import com.crow.module_mine.ui.viewmodel.MineViewModel
-import kotlinx.coroutines.delay
+import org.koin.androidx.viewmodel.ext.android.getViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
 
+/**
+ * 登录页（Compose 版）。
+ *
+ * 校验规则与登录请求仍在 ViewModel 里，这里只做三件事：把输入放进 [LoginUiState]、
+ * 把登录动作发出去、把成功/失败翻译成提示与返回。
+ *
+ * 没有继承 BaseMviFragment：那个基类要求 ViewBinding，而本页根视图是 ComposeView；
+ * 它的 onOutput 等价于下面的 [repeatOnLifecycle] + [MineViewModel.output]。
+ */
+class MineLoginFragment : Fragment() {
 
-class MineLoginFragment : BaseMviFragment<MineFragmentLoginBinding>(){
-
-
-    /** （Activity 级别） 用户VM */
     private val mVm by viewModel<MineViewModel>()
-    private val mMangaXVm by globalViewModel<MangaXViewModel>()
-    private var mCurrentTime: Long = 0
 
-    /** 获取ViewBinding */
-    override fun getViewBinding(inflater: LayoutInflater) = MineFragmentLoginBinding.inflate(inflater)
+    /** 全局账户 ViewModel：登录成功后写回内存，别的页面共用同一份。 */
+    private val mMangaXVm: MangaXViewModel by lazy {
+        getViewModel<MangaXViewModel>(
+            qualifier = null,
+            ownerProducer = { BaseViewModelStore },
+            parameters = null,
+        )
+    }
 
-    /** 初始化观察者 */
-    override fun initObserver(saveInstanceState: Bundle?) {
-        mVm.onOutput { intent ->
-            when (intent) {
+    private var mState by mutableStateOf(LoginUiState())
 
-                // loading(加载动画) -> error(失败) 或 result(成功) -> success(取消动画)
-                is MineIntent.Login -> {
-                    intent.mViewState
-                        .doOnError { _, msg ->
-                            postResult {
-                                finishTransition()
-                                toast(msg ?: getString(mangaR.string.mangax_unknow_error))
-                            }
-                        }
-                        .doOnSuccess {
-                            postResult {
-                                if (intent.mineResultOkResp != null) {
-                                    mMangaXVm.updateAccount(intent.mineResultOkResp)
-                                    toast(getString(R.string.mine_login_ok))
-                                    navigateBack()
-                                } else {
-                                    finishTransition()
-                                    runCatching { intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: ") }
-                                        .onFailure { toast(intent.mineResultErrorResp?.mDetail.orEmpty(), false) }
-                                        .onSuccess { toast(it, false) }
-                                }
-                            }
-                        }
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return ComposeView(requireContext()).apply {
+            setContent {
+                MangaXTheme {
+                    LoginScreen(
+                        state = mState,
+                        onBack = { navigateBack() },
+                        onUsernameChange = { mState = mState.copy(username = it) },
+                        onPasswordChange = { mState = mState.copy(password = it) },
+                        onLogin = { doLogin() },
+                    )
                 }
-
-                else -> { }
             }
         }
     }
 
-    /** 初始化视图 */
-    override fun initView(savedInstanceState: Bundle?) {
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        immersionPadding(view)
 
-        // 设置 内边距属性 实现沉浸式效果
-        mBinding.root.setPadding(0, mContext.getStatusBarHeight(), 0, mContext.getNavigationBarHeight())
-
-    }
-
-    /** 初始化监听器 */
-    override fun initListener() {
-
-        mBinding.topbar.navigateIconClickGap { navigateBack() }
-
-        mBinding.login.setClickListener {
-            if (mBinding.loading.isVisible) {
-                toast(getString(mangaR.string.mangax_loading_now))
-                return@setClickListener
-            }
-            val username = mVm.getUsername(mBinding.usrEditText.text.toString()) ?: return@setClickListener toast(getString(R.string.mine_usr_invalid))
-            val password = mVm.getPassword(mBinding.pwdEditText.text.toString()) ?: return@setClickListener toast(getString(R.string.mine_pwd_invalid))
-            TransitionManager.beginDelayedTransition(mBinding.root, TransitionSet()
-                .apply {
-                    setDuration(300L)
-                    addTransition(Fade().addTarget(mBinding.loading))
-                    addTransition(ChangeBounds())
-                    addListener(object  : Transition.TransitionListener {
-                        override fun onTransitionStart(transition: Transition) { }
-                        override fun onTransitionCancel(transition: Transition) { }
-                        override fun onTransitionPause(transition: Transition) { }
-                        override fun onTransitionResume(transition: Transition) { }
-                        override fun onTransitionEnd(transition: Transition) {
-                            mVm.input(MineIntent.Login(username = username, password = password))
+        repeatOnLifecycle {
+            mVm.output { intent ->
+                if (intent !is MineIntent.Login) return@output
+                intent.mViewState
+                    .doOnError { _, msg ->
+                        mState = mState.copy(isLoading = false)
+                        toast(msg ?: getString(mangaR.string.mangax_unknow_error))
+                    }
+                    .doOnSuccess {
+                        val account = intent.mineResultOkResp
+                        if (account != null) {
+                            mMangaXVm.updateAccount(account)
+                            toast(getString(R.string.mine_login_ok))
+                            navigateBack()
+                        } else {
+                            mState = mState.copy(isLoading = false)
+                            // 服务端把错误信息放在 detail 里，带 "Error: " 前缀，展示前去掉
+                            toast(intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: "), false)
                         }
-                    })
-                })
-            mBinding.loading.isVisible = true
-        }
-    }
-
-    private fun finishTransition() {
-        TransitionManager.beginDelayedTransition(mBinding.root, TransitionSet()
-            .apply {
-                setDuration(300L)
-                addTransition(Fade().addTarget(mBinding.loading))
-                addTransition(ChangeBounds())
-                addListener(object  : Transition.TransitionListener {
-                    override fun onTransitionStart(transition: Transition) { }
-                    override fun onTransitionCancel(transition: Transition) { }
-                    override fun onTransitionPause(transition: Transition) { }
-                    override fun onTransitionResume(transition: Transition) { }
-                    override fun onTransitionEnd(transition: Transition) { }
-                })
-            })
-        mBinding.loading.isGone = true
-    }
-    private inline fun postResult(crossinline result: () -> Unit) {
-        if (System.currentTimeMillis() - mCurrentTime < 1000) {
-            viewLifecycleScope {
-                delay(400)
-                result()
+                    }
             }
-        } else {
-            result()
         }
     }
 
+    private fun doLogin() {
+        if (mState.isLoading) {
+            toast(getString(mangaR.string.mangax_loading_now))
+            return
+        }
+        val username = mVm.getUsername(mState.username) ?: return toast(getString(R.string.mine_usr_invalid))
+        val password = mVm.getPassword(mState.password) ?: return toast(getString(R.string.mine_pwd_invalid))
+        mState = mState.copy(isLoading = true)
+        mVm.input(MineIntent.Login(username = username, password = password))
+    }
 }

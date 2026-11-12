@@ -14,4 +14,235 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/app_ic_launcher_new</item>
 <!--        <item name="android:windowBackground">@drawable/base_icon_app</item>-->
     </style>
+                        <style name="App.Theme.Preset.Green" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_green</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_green</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_green</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_green</item>
+        <item name="colorSecondary">@color/preset_primary_medium_green</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_green</item>
+        <item name="colorSurface">@color/preset_page_green</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_green</item>
+        <item name="colorSurfaceContainer">@color/preset_container_green</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_green</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_green</item>
+        <item name="android:windowBackground">@color/preset_page_green</item>
+        <item name="android:colorBackground">@color/preset_page_green</item>
+        <item name="drawerlayoutBackground">@color/preset_page_green</item>
+        <item name="chipBackgroundColor">@color/preset_container_green</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Teal" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_teal</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_teal</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_teal</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_teal</item>
+        <item name="colorSecondary">@color/preset_primary_medium_teal</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_teal</item>
+        <item name="colorSurface">@color/preset_page_teal</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_teal</item>
+        <item name="colorSurfaceContainer">@color/preset_container_teal</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_teal</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_teal</item>
+        <item name="android:windowBackground">@color/preset_page_teal</item>
+        <item name="android:colorBackground">@color/preset_page_teal</item>
+        <item name="drawerlayoutBackground">@color/preset_page_teal</item>
+        <item name="chipBackgroundColor">@color/preset_container_teal</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Blue" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_blue</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_blue</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_blue</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_blue</item>
+        <item name="colorSecondary">@color/preset_primary_medium_blue</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_blue</item>
+        <item name="colorSurface">@color/preset_page_blue</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_blue</item>
+        <item name="colorSurfaceContainer">@color/preset_container_blue</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_blue</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_blue</item>
+        <item name="android:windowBackground">@color/preset_page_blue</item>
+        <item name="android:colorBackground">@color/preset_page_blue</item>
+        <item name="drawerlayoutBackground">@color/preset_page_blue</item>
+        <item name="chipBackgroundColor">@color/preset_container_blue</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Indigo" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_indigo</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_indigo</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_indigo</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_indigo</item>
+        <item name="colorSecondary">@color/preset_primary_medium_indigo</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_indigo</item>
+        <item name="colorSurface">@color/preset_page_indigo</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_indigo</item>
+        <item name="colorSurfaceContainer">@color/preset_container_indigo</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_indigo</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_indigo</item>
+        <item name="android:windowBackground">@color/preset_page_indigo</item>
+        <item name="android:colorBackground">@color/preset_page_indigo</item>
+        <item name="drawerlayoutBackground">@color/preset_page_indigo</item>
+        <item name="chipBackgroundColor">@color/preset_container_indigo</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Purple" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_purple</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_purple</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_purple</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_purple</item>
+        <item name="colorSecondary">@color/preset_primary_medium_purple</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_purple</item>
+        <item name="colorSurface">@color/preset_page_purple</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_purple</item>
+        <item name="colorSurfaceContainer">@color/preset_container_purple</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_purple</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_purple</item>
+        <item name="android:windowBackground">@color/preset_page_purple</item>
+        <item name="android:colorBackground">@color/preset_page_purple</item>
+        <item name="drawerlayoutBackground">@color/preset_page_purple</item>
+        <item name="chipBackgroundColor">@color/preset_container_purple</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Brand" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_brand</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_brand</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_brand</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_brand</item>
+        <item name="colorSecondary">@color/preset_primary_medium_brand</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_brand</item>
+        <item name="colorSurface">@color/preset_page_brand</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_brand</item>
+        <item name="colorSurfaceContainer">@color/preset_container_brand</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_brand</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_brand</item>
+        <item name="android:windowBackground">@color/preset_page_brand</item>
+        <item name="android:colorBackground">@color/preset_page_brand</item>
+        <item name="drawerlayoutBackground">@color/preset_page_brand</item>
+        <item name="chipBackgroundColor">@color/preset_container_brand</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Magenta" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_magenta</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_magenta</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_magenta</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_magenta</item>
+        <item name="colorSecondary">@color/preset_primary_medium_magenta</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_magenta</item>
+        <item name="colorSurface">@color/preset_page_magenta</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_magenta</item>
+        <item name="colorSurfaceContainer">@color/preset_container_magenta</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_magenta</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_magenta</item>
+        <item name="android:windowBackground">@color/preset_page_magenta</item>
+        <item name="android:colorBackground">@color/preset_page_magenta</item>
+        <item name="drawerlayoutBackground">@color/preset_page_magenta</item>
+        <item name="chipBackgroundColor">@color/preset_container_magenta</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Rose" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_rose</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_rose</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_rose</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_rose</item>
+        <item name="colorSecondary">@color/preset_primary_medium_rose</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_rose</item>
+        <item name="colorSurface">@color/preset_page_rose</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_rose</item>
+        <item name="colorSurfaceContainer">@color/preset_container_rose</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_rose</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_rose</item>
+        <item name="android:windowBackground">@color/preset_page_rose</item>
+        <item name="android:colorBackground">@color/preset_page_rose</item>
+        <item name="drawerlayoutBackground">@color/preset_page_rose</item>
+        <item name="chipBackgroundColor">@color/preset_container_rose</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Orange" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_orange</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_orange</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_orange</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_orange</item>
+        <item name="colorSecondary">@color/preset_primary_medium_orange</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_orange</item>
+        <item name="colorSurface">@color/preset_page_orange</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_orange</item>
+        <item name="colorSurfaceContainer">@color/preset_container_orange</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_orange</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_orange</item>
+        <item name="android:windowBackground">@color/preset_page_orange</item>
+        <item name="android:colorBackground">@color/preset_page_orange</item>
+        <item name="drawerlayoutBackground">@color/preset_page_orange</item>
+        <item name="chipBackgroundColor">@color/preset_container_orange</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Lime" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_lime</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_lime</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_lime</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_lime</item>
+        <item name="colorSecondary">@color/preset_primary_medium_lime</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_lime</item>
+        <item name="colorSurface">@color/preset_page_lime</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_lime</item>
+        <item name="colorSurfaceContainer">@color/preset_container_lime</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_lime</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_lime</item>
+        <item name="android:windowBackground">@color/preset_page_lime</item>
+        <item name="android:colorBackground">@color/preset_page_lime</item>
+        <item name="drawerlayoutBackground">@color/preset_page_lime</item>
+        <item name="chipBackgroundColor">@color/preset_container_lime</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
+    <style name="App.Theme.Preset.Olive" parent="App.Theme.PasteMangaX">
+        <item name="colorPrimary">@color/preset_primary_olive</item>
+        <item name="colorOnPrimary">@color/preset_on_primary_olive</item>
+        <item name="colorPrimaryContainer">@color/preset_pcontainer_olive</item>
+        <item name="colorOnPrimaryContainer">@color/preset_on_pcontainer_olive</item>
+        <item name="colorSecondary">@color/preset_primary_medium_olive</item>
+        <item name="colorSecondaryContainer">@color/preset_pcontainer_olive</item>
+        <item name="colorSurface">@color/preset_page_olive</item>
+        <item name="colorSurfaceContainerLow">@color/preset_container_low_olive</item>
+        <item name="colorSurfaceContainer">@color/preset_container_olive</item>
+        <item name="colorSurfaceContainerHigh">@color/preset_container_high_olive</item>
+        <item name="colorSurfaceContainerHighest">@color/preset_container_highest_olive</item>
+        <item name="android:windowBackground">@color/preset_page_olive</item>
+        <item name="android:colorBackground">@color/preset_page_olive</item>
+        <item name="drawerlayoutBackground">@color/preset_page_olive</item>
+        <item name="chipBackgroundColor">@color/preset_container_olive</item>
+        <item name="android:textColor">@color/mangax_color_asc</item>
+        <item name="android:textColorPrimary">@color/mangax_color_asc</item>
+        <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
+    </style>
+
 </resources>

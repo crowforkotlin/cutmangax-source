@@ -161,11 +161,13 @@ fun BannerItem(
     pageStart: Int,
 ) {
     val colors = listOf(
-        MaterialTheme.colorScheme.primaryContainer,
+        // 沉浸式轮播：上下边缘用页面底色淡出，与图片自然衔接。
+        // 不能用 primaryContainer，否则 banner 会被染上主题色，破坏沉浸感。
+        MaterialTheme.colorScheme.surface,
         Color.Transparent,
         Color.Transparent,
         Color.Transparent,
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.surface
     )
     // 创建一个状态来保存转换后的文本
     val convertedText = remember { mutableStateOf(banner?.mBrief ?: "") }

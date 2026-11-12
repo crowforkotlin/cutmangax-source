@@ -310,3 +310,10 @@
 # The signer is plain Kotlin crypto and must survive R8 unchanged.
 -keep class com.crow.mangax.tools.digest.CopyMangaSigner { *; }
 -keepclassmembers class com.crow.mangax.tools.digest.CopyMangaSigner { *; }
+
+# ---------------- 反射实例化的类 ----------------
+# res/navigation/*.xml 只按"类名字符串"引用 Fragment，Kotlin 代码里没有对它们的引用，
+# R8 会把类名混淆甚至整类删除，表现为跳转时 ClassNotFoundException、页面白屏。
+# 这条规则是运行期正确性的前提，不要为了减小体积去掉。
+-keep public class * extends androidx.fragment.app.Fragment
+-keep public class * extends androidx.fragment.app.DialogFragment

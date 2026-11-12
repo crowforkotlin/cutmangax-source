@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:padding="@dimen/base_dp20">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/main_settings_custom_color"
+        android:textSize="@dimen/base_sp14"
+        android:textStyle="bold" />
+
+    <com.crow.mangax.ui.view.MangaXColorWheelView
+        android:id="@+id/wheel"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/base_dp16" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/base_dp12"
+        android:text="@string/main_settings_custom_saturation"
+        android:textSize="@dimen/base_sp10" />
+
+    <SeekBar
+        android:id="@+id/sat_seek"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:max="100" />
+
+    <!-- 预览：选中的颜色会成为最高强调色 -->
+    <View
+        android:id="@+id/preview"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/base_dp44"
+        android:layout_marginTop="@dimen/base_dp12" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/apply"
+        style="@style/Widget.Material3.Button"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/base_dp16"
+        android:text="@string/main_settings_apply" />
+
+</LinearLayout>

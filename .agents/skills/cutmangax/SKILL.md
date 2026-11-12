@@ -121,6 +121,7 @@ metadata:
 | [`references/config-pipeline.md`](references/config-pipeline.md) | 改配置 JSON、签名/验签、密钥轮换、站点来源，或排查「配置没生效 / 验签失败」 |
 | [`references/qq-trigger.md`](references/qq-trigger.md) | 改 QQ 机器人的指令、签名下发、与配置仓库的联动 |
 | [`docs/signing.md`](../docs/signing.md) | 换密钥库、配置发布签名、排查 `AppIntegrity` 自检失败或 PKCS#12 / JKS 格式问题 |
+| [`docs/large-screen.md`](../docs/large-screen.md) | 改横屏/平板/折叠屏适配：信箱化（两侧黑边）、导航栏形态、窗口宽度分档、横屏 insets、网格列数 |
 
 ## 硬性约束
 
@@ -150,3 +151,25 @@ metadata:
 `type` 取 `feat` / `fix` / `refactor` / `build` / `docs` / `chore`；`scope` 用模块名（`lib_mangax`、`module_main`）或 `config`。正文写动机与影响，不写"完成""迁移完毕"这类过程描述。
 
 本仓库只推 `origin`。配置仓库的推送在它自己的目录里做，见上文「仓库边界与提交身份」。
+
+## 交付 APK
+
+每更新一版都要给用户一个可安装的 release APK，交付目录 `D:\1`，命名：
+
+```
+cutmangax-<versionName>-user-<abi>-<yyyyMMddHHmmss>.apk   每次构建留档
+cutmangax-<versionName>-user-<abi>.apk                    最新一份的固定别名
+```
+
+一条命令完成（版本号默认从 `AppConfigs.kt` 的 `version_name_release` 读）：
+
+```bat
+powershell -ExecutionPolicy Bypass -File scripts\build-user-apk.ps1
+```
+
+- 版本号升级仍手改 `buildSrc/src/main/kotlin/AppConfigs.kt`（`version_code_release` 必须递增，否则装不上）。
+- 脚本默认在 `w/` 里构建：这台机器上 java 进程的令牌写不了主源码目录的 ACL，Gradle 会在
+  `buildSrc/.gradle/buildOutputCleanup` 报 AccessDenied；脚本先把源码镜像到 `w/` 再构建。
+  换机器或 ACL 修好后可用 `-InPlace`。
+- 只改文档/注释也要交付时同样跑这条命令；构建日志落在 `.toolchain/build-user-*.log`。
+

@@ -1,53 +1,49 @@
-@file:SuppressLint("RestrictedApi")
-
 package com.crow.module_anime.ui.fragment
 
-import android.annotation.SuppressLint
-import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Spanned
-import android.text.style.StyleSpan
 import android.util.Base64
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.os.bundleOf
-import androidx.core.text.buildSpannedString
-import androidx.core.view.get
-import androidx.core.view.isEmpty
+import androidx.core.view.doOnLayout
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.PagingData
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.crow.base.application.app
 import com.crow.base.tools.coroutine.launchDelay
 import com.crow.base.tools.extensions.BASE_ANIM_100L
-import com.crow.base.tools.extensions.BASE_ANIM_300L
 import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOut
 import com.crow.base.tools.extensions.animateFadeOutGone
-import com.crow.base.tools.extensions.animateFadeOutInVisibility
 import com.crow.base.tools.extensions.buildDefaultNavOption
-import com.crow.base.tools.extensions.error
-import com.crow.base.tools.extensions.getColorStateListFromAttr
-import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.interval
 import com.crow.base.tools.extensions.newMaterialDialog
 import com.crow.base.tools.extensions.onCollect
-import com.crow.base.tools.extensions.px2sp
+import com.crow.base.tools.extensions.repeatOnLifecycle
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toast
-import com.crow.base.ui.fragment.BaseMviFragment
-import com.crow.base.ui.view.BaseErrorViewStub
-import com.crow.base.ui.view.baseErrorViewStub
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.view.event.BaseEventEntity
 import com.crow.base.ui.view.event.click.BaseIEventIntervalExt
+import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -55,35 +51,48 @@ import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.MangaXStrings.URL.HotManga
+import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.appEvent
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_anime.R
-import com.crow.module_anime.databinding.AnimeDiscoverMoreLayoutBinding
-import com.crow.module_anime.databinding.AnimeFragmentBinding
-import com.crow.module_anime.databinding.AnimeFragmentSearchViewBinding
 import com.crow.module_anime.databinding.AnimeLayoutSiteBinding
 import com.crow.module_anime.databinding.AnimeTipsTokenLayoutBinding
 import com.crow.module_anime.model.intent.AnimeIntent
+import com.crow.module_anime.tools.AnimeDiag
 import com.crow.module_anime.ui.adapter.AnimeAdapterDiscoverPageAdapter
 import com.crow.module_anime.ui.adapter.AnimeAdapterSearchPageAdapter
-import com.crow.module_anime.tools.AnimeDiag
 import com.crow.module_anime.ui.adapter.AnimeSiteRvAdapter
+import com.crow.module_anime.ui.compose.AnimeDiscoverScreen
+import com.crow.module_anime.ui.compose.AnimeDiscoverUiState
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
-import com.google.android.material.chip.Chip
+import com.scwang.smart.refresh.header.MaterialHeader
+import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.navigation.koinNavGraphViewModel
-import java.util.Calendar
-import kotlin.properties.Delegates
+import org.koin.androidx.viewmodel.ext.android.getViewModel
 import kotlin.system.exitProcess
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
-class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
+/**
+ * 番剧发现页。
+ *
+ * 没有继承 BaseMviFragment：那个基类要求 ViewBinding，而本页根视图是 ComposeView；
+ * 它的 onOutput 等价于下面的 [repeatOnLifecycle] + [AnimeViewModel.output]。
+ *
+ * 顶栏（年份 / 搜索 / 排序 / 站点）、错误提示、下拉刷新、搜索层与年份弹窗由
+ * [AnimeDiscoverScreen] 绘制；列表仍是 RecyclerView + PagingDataAdapter ——
+ * 分页、加载页脚、双击底栏滚回顶部都依附于它。站点弹窗与番剧初始化弹窗仍是 XML：
+ * 它们各自是独立窗口，里面还有 RadioGroup / RecyclerView，迁到 Compose 只会多一层转接。
+ */
+class AnimeFragment : Fragment() {
 
     private companion object {
         /**
@@ -94,413 +103,506 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
          * 无限转圈，用户只能等或强杀进程。
          */
         const val MAX_TOKEN_RETRY = 6
+
+        /** 刷新兜底时长：回包一直不来时也要把头部收回去 */
+        const val REFRESH_TIMEOUT_MS = 6000L
     }
 
-    /**
-     * Anime ViewModel
-     *
-     * 2023-10-10 01:01:05 周二 上午
-     */
+    /** 番剧 ViewModel */
     private val mVm by koinNavGraphViewModel<AnimeViewModel>(mangaR.id.app_main_fragment_nav)
-    private val mMangaXVm by globalViewModel<MangaXViewModel>()
 
-    /**
-     * Discover Page Rv Adapter
-     *
-     * 2023-10-10 01:00:55 周二 上午
-     */
+    /** 全局VM：底栏双击事件挂在这里 */
+    private val mMangaXVm: MangaXViewModel by lazy {
+        getViewModel<MangaXViewModel>(
+            qualifier = null,
+            ownerProducer = { BaseViewModelStore },
+            parameters = null,
+        )
+    }
+
+    /** 发现页适配器 */
     private var mAdapter: AnimeAdapterDiscoverPageAdapter? = null
 
-    /**
-     * Search Page Rv Adapter
-     *
-     * 2023-12-06 21:15:18 周三 下午
-     * @author crowforkotlin
-     */
+    /** 搜索页适配器 */
     private var mSearchAdapter: AnimeAdapterSearchPageAdapter? = null
 
-    /**
-     * 子标题
-     *
-     * 2023-10-10 02:20:34 周二 上午
-     */
-    private var mSubtitle: String by Delegates.observable(app.applicationContext.getString(mangaR.string.mangax_all)) { _, _, new ->
-        mBinding.topbar.subtitle = buildSpannedString { append(new, StyleSpan(Typeface.BOLD), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+    /** 列表本体：底栏双击要滚回顶部，只能拿到 RecyclerView 实例 */
+    private var mList: MangaXScrollingRecyclerView? = null
+
+    /** 页面状态；副标题初值即"全部"，与旧实现一致 */
+    private var mState by mutableStateOf(
+        AnimeDiscoverUiState(subtitle = app.applicationContext.getString(mangaR.string.mangax_all))
+    )
+
+    /** 番剧初始化提示窗口 */
+    private var mTipDialog: AlertDialog? = null
+
+    /** 是否取消 token 提示窗口 */
+    private var mIsCancelTokenDialog: Boolean = false
+
+    /** 本轮番剧初始化已经自动重试的次数 */
+    private var mRetryCount: Int = 0
+
+    /** 站点弹窗的 VB */
+    private var mSiteBinding: AnimeLayoutSiteBinding? = null
+
+    /** 站点弹窗 */
+    private var mSiteDialog: AlertDialog? = null
+
+    /** 番剧站点列表加载任务 */
+    private var mAnimeSiteJob: Job? = null
+
+    /** 主列表下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
+    private var mRefresh: SmartRefreshLayout? = null
+
+    /** 搜索结果列表的下拉刷新容器 */
+    private var mSearchRefresh: SmartRefreshLayout? = null
+
+    /** 刷新兜底计时器 */
+    private var mRefreshTimeout: Job? = null
+
+    /** 搜索刷新兜底计时器 */
+    private var mSearchRefreshTimeout: Job? = null
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return ComposeView(requireContext()).apply {
+            setContent {
+                MangaXTheme {
+                    AnimeDiscoverScreen(
+                        state = mState,
+                        onRetry = { retryAnime() },
+                        onYearClick = { openYearDialog() },
+                        onSearchClick = { openSearch() },
+                        onSortByUpdate = { toggleOrder(isUpdate = true) },
+                        onSortByPopular = { toggleOrder(isUpdate = false) },
+                        onSiteClick = { openSiteDialog() },
+                        onSearchQueryChange = { mState = mState.copy(searchQuery = it) },
+                        onSearchSubmit = { submitSearch() },
+                        onSearchBack = { mState = mState.copy(searchOpen = false) },
+                        onYearPick = { index, label -> pickYear(index, label) },
+                        onYearDismiss = { mState = mState.copy(yearDialogVisible = false) },
+                        list = { DiscoverList() },
+                        searchList = { SearchList() },
+                    )
+                }
+            }
+        }
     }
 
     /**
-     * 提示窗口VB
+     * 发现页列表宿主。
      *
-     * 2023-10-15 02:22:36 周日 上午
+     * 用 AndroidView 而不是 Compose 列表：分页页脚（[MangaXLoadStateAdapter]）、
+     * GridLayoutManager 的 spanSize 规则和"双击底栏滚回顶部"都依附于 RecyclerView。
+     *
+     * 下拉刷新放在 View 层（SmartRefreshLayout 包住 RecyclerView）：RecyclerView 在 AndroidView
+     * 里发不出 Compose 侧的嵌套滚动，PullToRefreshBox 收不到手势。
      */
-    private var mTipDialog: AlertDialog? = null
+    @Composable
+    private fun DiscoverList() {
+        val refreshing = mState.isRefreshing
+        // 成功 / 失败 / 超时都会把 isRefreshing 置回 false，这里负责把头部收回去
+        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val list = MangaXScrollingRecyclerView(ctx).apply {
+                    // 列数跟随窗口宽度：写死 3 列时，平板横屏会把卡片拉成巨幅
+                    val columns = MangaXGrid.resolveColumns(ctx)
+                    layoutManager = GridLayoutManager(ctx, columns).apply {
+                        // 加载页脚独占一整行，卡片每行 columns 个
+                        spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                            override fun getSpanSize(position: Int): Int {
+                                val itemCount = mAdapter?.itemCount ?: 0
+                                return if (position == itemCount && itemCount > 0) columns else 1
+                            }
+                        }
+                    }
+                    adapter = mAdapter?.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter?.retry() })
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    isVerticalScrollBarEnabled = true
+                    val padding = ctx.resources.getDimensionPixelSize(baseR.dimen.base_dp1)
+                    setPadding(padding, 0, padding, 0)
+                    mList = this
+                }
+                SmartRefreshLayout(ctx).apply {
+                    setRefreshHeader(MaterialHeader(ctx))
+                    setEnableLoadMore(false)
+                    setDisableContentWhenRefresh(true)
+                    setOnRefreshListener { refreshAnime() }
+                    addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    mRefresh = this
+                    // 首次进入的转圈：只播头部动画，不触发刷新监听
+                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
+                }
+            },
+        )
+    }
 
     /**
-     * 是否取消token提示窗口
+     * 搜索结果列表宿主：单列，与旧布局一致。
      *
-     * 2023-10-15 02:48:32 周日 上午
+     * 下拉刷新同样放在 View 层，理由见 [DiscoverList]。
      */
-    private var mIsCancelTokenDialog: Boolean = false
+    @Composable
+    private fun SearchList() {
+        val refreshing = mState.searchRefreshing
+        LaunchedEffect(refreshing) { if (!refreshing) mSearchRefresh?.finishRefresh() }
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val list = RecyclerView(ctx).apply {
+                    layoutManager = LinearLayoutManager(ctx)
+                    adapter = mSearchAdapter
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    isVerticalScrollBarEnabled = true
+                    val padding = ctx.resources.getDimensionPixelSize(baseR.dimen.base_dp1)
+                    setPadding(padding, 0, padding, 0)
+                }
+                SmartRefreshLayout(ctx).apply {
+                    setRefreshHeader(MaterialHeader(ctx))
+                    setEnableLoadMore(false)
+                    setDisableContentWhenRefresh(true)
+                    setOnRefreshListener { refreshSearch() }
+                    addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    mSearchRefresh = this
+                }
+            },
+        )
+    }
 
-    /**
-     * 本轮番剧初始化已经自动重试的次数。
-     *
-     * 每轮都是一次注册或登录往返，没有上限时一次网络抖动会让弹窗无限转圈。
-     */
-    private var mRetryCount: Int = 0
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
 
-    /**
-     * BaseViewStub
-     *
-     * 2023-10-29 20:59:42 周日 下午
-     * @author crowforkotlin
-     */
-    private var mErrorViewStub: BaseErrorViewStub? = null
+        // 适配器在组合之前就位：AndroidView 的 factory 只执行一次，那时再建适配器
+        // 的话，之后拿到的分页数据就没有地方可以提交。视图重建时必须跟着重建：
+        // 适配器持有 viewLifecycleOwner 的作用域，复用旧实例会让繁简转换永远停在原文。
+        mAdapter = AnimeAdapterDiscoverPageAdapter(viewLifecycleOwner.lifecycleScope) { anime ->
+            navigateImageInfo(anime.mPathWord, anime.mName)
+        }
+        mSearchAdapter = AnimeAdapterSearchPageAdapter { anime ->
+            navigateImageInfo(anime.mPathWord, anime.mName)
+        }
 
-    /**
-     * 站点VB
-     *
-     * 2023-11-11 13:20:16 周六 下午
-     * @author crowforkotlin
-     */
-    private var mSiteBinding: AnimeLayoutSiteBinding? = null
-
-    /**
-     * 站点窗口
-     *
-     * 2023-11-11 13:20:23 周六 下午
-     * @author crowforkotlin
-     */
-    private var mSiteDialog: AlertDialog? =null
-
-    /**
-     * 番剧站点列表加载任务
-     *
-     * 2023-12-03 18:28:15 周日 下午
-     * @author crowforkotlin
-     */
-    private var mAnimeSiteJob: Job? = null
-
-    private var mSearchBinding: AnimeFragmentSearchViewBinding? = null
-
-    /**
-     * 获取VB
-     *
-     * 2023-10-10 01:01:31 周二 上午
-     */
-    override fun getViewBinding(inflater: LayoutInflater) = AnimeFragmentBinding.inflate(layoutInflater)
-    override fun onStart() {
-        super.onStart()
-        mBackDispatcher = requireActivity().onBackPressedDispatcher.addCallback(this) {
+        // 返回键：搜索层展开时先收起，否则连按两次退出应用
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
+            if (mState.searchOpen) {
+                mState = mState.copy(searchOpen = false)
+                return@addCallback
+            }
             appEvent.interval(object : BaseIEventIntervalExt<BaseEvent> {
-                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) { toast(getString(baseR.string.base_exit_app)) }
+                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
+                    toast(getString(baseR.string.base_exit_app))
+                }
+
                 override fun onIntervalFailure(gapTime: Long) {
                     requireActivity().finish()
                     exitProcess(0)
                 }
             })
         }
-    }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mAdapter = AnimeAdapterDiscoverPageAdapter(viewLifecycleOwner.lifecycleScope) { anime -> navigateImageInfo(anime.mPathWord, anime.mName) }
-        mSearchAdapter = AnimeAdapterSearchPageAdapter { anime -> navigateImageInfo(anime.mPathWord, anime.mName) }
-        mErrorViewStub = baseErrorViewStub(mBinding.error, viewLifecycleOwner.lifecycle) { mBinding.refresh.autoRefresh() }
-        toCollectAnimeState()
-        if (arguments?.getBoolean("initSearchView", false) == true) {
-            loadSearchView(true)
-            mVm.mSearchPageFlow?.onCollect(this@AnimeFragment) {
-                if (mSearchBinding?.tipSearch?.isVisible == true) mSearchBinding?.tipSearch?.animateFadeOutGone()
-                mSearchAdapter?.submitData(it)
+        // 意图观察者
+        repeatOnLifecycle {
+            mVm.output { intent ->
+                when (intent) {
+                    is AnimeIntent.DiscoverPageIntent -> {
+                        intent.mViewState
+                            .doOnError { _, _ ->
+                                finishRefresh()
+                                if (!mVm.mIsLogin) {
+                                    mVm.mAccount?.apply { mVm.input(AnimeIntent.LoginIntent(mUsername, mPassword)) }
+                                }
+                                // 一条数据都没有时才整屏报错；已有内容就只提示，不盖掉列表
+                                if (mAdapter?.itemCount == 0) {
+                                    mState = mState.copy(isRefreshing = false, isError = true)
+                                } else {
+                                    mState = mState.copy(isRefreshing = false)
+                                    toast(getString(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                            }
+                            .doOnSuccess {
+                                finishRefresh()
+                                if (!mVm.mIsLogin) {
+                                    mVm.mAccount?.apply { mVm.input(AnimeIntent.LoginIntent(mUsername, mPassword)) }
+                                }
+                                mState = mState.copy(isRefreshing = false, isError = false)
+                            }
+                    }
+
+                    is AnimeIntent.RegIntent -> {
+                        intent.mViewState
+                            .doOnError { _, _ ->
+                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                onRetryError()
+                            }
+                            .doOnSuccess {
+                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                // 注册成功才有 user，接着换登录；失败或响应解析不出来都走重试。
+                                // 原先只有 failureResp 非空才重试，解析失败会静默卡在弹窗上。
+                                if (intent.user != null) {
+                                    mVm.input(AnimeIntent.LoginIntent(intent.reg.mUsername, intent.reg.mPassword))
+                                } else {
+                                    onRetryError()
+                                }
+                            }
+                    }
+
+                    is AnimeIntent.LoginIntent -> {
+                        intent.mViewState
+                            .doOnError { _, _ ->
+                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                onRetryError()
+                            }
+                            .doOnSuccess {
+                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                if (MangaXPreferencesConfig.mHotToken.isNotEmpty()) {
+                                    AnimeDiag.log("init OK token len=${MangaXPreferencesConfig.mHotToken.length}")
+                                    mVm.finishHotInit()
+                                    mTipDialog?.let { dialog ->
+                                        dialog.cancel()
+                                        toast(getString(R.string.anime_token_ok))
+                                    }
+                                    mTipDialog = null
+                                } else {
+                                    // 登录拿到了 HTTP 200 但内容是业务错误（或 token 为空）：
+                                    // 原先这里什么都不做，弹窗会永远停在那，看起来就是"初始化卡住"。
+                                    onRetryError()
+                                }
+                            }
+                    }
+
+                    is AnimeIntent.AnimeSiteIntent -> {
+                        intent.mViewState
+                            .doOnLoading {
+                                mSiteBinding?.let { binding ->
+                                    if (binding.loading?.isGone == true) {
+                                        binding.loading.animateFadeIn()
+                                    }
+                                }
+                            }
+                            .doOnError { _, _ ->
+                                mSiteBinding?.let { binding ->
+                                    if (binding.loading?.isVisible == true) {
+                                        binding.loading.animateFadeOutGone()
+                                        binding.list.animateFadeOut()
+                                        binding.reload.animateFadeIn()
+                                    }
+                                }
+                            }
+                            .doOnSuccess {
+                                mSiteDialog?.let { dialog ->
+                                    mSiteBinding?.let { binding ->
+                                        val sites = (intent.siteResp?.mApi?.flatMap { it.map { site -> site } } ?: return@doOnSuccess).toMutableList()
+                                        if (binding.list.isInvisible) {
+                                            binding.list.animateFadeIn()
+                                        }
+                                        binding.list.adapter = AnimeSiteRvAdapter { _, site ->
+                                            MangaXStrings.URL.setHotMangaUrl(site)
+                                            dialog.cancel()
+                                        }
+                                            .also { adapter ->
+                                                mAnimeSiteJob = lifecycleScope.launch {
+                                                    binding.loading?.isGone = true
+                                                    adapter.doNotify(sites, BASE_ANIM_100L shl 1)
+                                                }
+                                            }
+                                    }
+                                }
+                            }
+                    }
+
+                    is AnimeIntent.AnimeSearchIntent -> {
+                        intent.mViewState
+                            .doOnLoading { mState = mState.copy(searchRefreshing = true) }
+                            .doOnError { _, _ ->
+                                finishSearchRefresh()
+                                mState = mState.copy(
+                                    searchRefreshing = false,
+                                    searchTip = (mSearchAdapter?.itemCount ?: 0) == 0,
+                                )
+                            }
+                            .doOnSuccess {
+                                finishSearchRefresh()
+                                mState = mState.copy(
+                                    searchRefreshing = false,
+                                    searchTip = (mSearchAdapter?.itemCount ?: 0) == 0,
+                                )
+                            }
+                    }
+
+                    else -> {}
+                }
             }
         }
-        super.onViewCreated(view, savedInstanceState)
+
+        // 双击底栏回到列表顶部
+        repeatOnLifecycle {
+            mMangaXVm.mEvent.collectLatest { event ->
+                if (event.first == MangaXEvent.BOTTOM_ITEM_DOUBLE_TAP &&
+                    event.second is Int &&
+                    event.second == mangaR.id.main_menu_anime
+                ) {
+                    mList?.tryScrollToPosition()
+                }
+            }
+        }
+
+        // 导航图带 initSearchView 参数进来时直接展开搜索层
+        if (arguments?.getBoolean("initSearchView", false) == true) {
+            mState = mState.copy(searchOpen = true)
+            mVm.mSearchPageFlow?.onCollect(this@AnimeFragment) { mSearchAdapter?.submitData(it) }
+        }
+
+        // 放在观察者注册之后：首次进入的请求与分页流的收集都要有人接住
+        toCollectAnimeState()
     }
 
-    /**
-     * Lifecycle onDestroyView
-     *
-     * 2023-12-09 17:41:07 周六 下午
-     * @author crowforkotlin
-     */
     override fun onDestroyView() {
         super.onDestroyView()
+        finishRefresh()
+        finishSearchRefresh()
+        mRefresh = null
+        mSearchRefresh = null
+        // 刷新状态挂在 Fragment 上：离开时正在转的话，回来会一直转
+        mState = mState.copy(isRefreshing = false, searchRefreshing = false)
         mAdapter = null
         mSearchAdapter = null
-        mSearchBinding = null
-        mErrorViewStub = null
-        mSiteBinding = null
+        mList = null
+        mAnimeSiteJob?.cancel()
+        mAnimeSiteJob = null
         mSiteBinding = null
         mSiteDialog = null
         mTipDialog = null
     }
 
     /**
-     * 初始化视图
+     * 下拉刷新：点亮头部并让分页源重拉第一页，不清空已展示的内容。
      *
-     * 2023-10-10 01:01:42 周二 上午
+     * 成功 / 失败 / 超时三条路径都会把 isRefreshing 置回 false，
+     * 列表宿主的 LaunchedEffect 据此收起头部。
      */
-    override fun initView(savedInstanceState: Bundle?) {
-
-        // 初始化RV适配器
-        mBinding.list.adapter = mAdapter
-
-        // 设置加载动画独占1行，漫画卡片3行
-        (mBinding.list.layoutManager as GridLayoutManager).apply {
-            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int {
-                    return if (position == mAdapter?.itemCount  && (mAdapter?.itemCount ?: 0) > 0) 3
-                    else 1
-                }
-            }
+    private fun refreshAnime() {
+        mState = mState.copy(isRefreshing = true, isError = false)
+        mRefreshTimeout?.cancel()
+        mRefreshTimeout = viewLifecycleOwner.lifecycleScope.launch {
+            delay(REFRESH_TIMEOUT_MS)
+            mState = mState.copy(isRefreshing = false)
         }
+        mAdapter?.refresh()
+    }
 
-        // 设置适配器
-        mBinding.list.adapter = mAdapter?.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter?.retry() })
+    /** 整屏错误时的重试：与下拉刷新同一条路径 */
+    private fun retryAnime() {
+        refreshAnime()
     }
 
     /**
-     * 初始化监听器
+     * 搜索结果下拉刷新。
      *
-     * 2023-10-10 01:01:55 周二 上午
+     * 头部在松手时已经进入刷新态，这里只负责重新发起搜索并挂兜底：
+     * 没有关键词时没有可刷新的内容，直接收起头部。
      */
-    override fun initListener() {
-
-        mBinding.searchView.editText.setOnEditorActionListener { textview, _, event->
-            if (event?.action == MotionEvent.ACTION_DOWN) if (!mBinding.refresh.isRefreshing) toCollectSearchState(textview.text.toString())
-            false
+    private fun refreshSearch() {
+        if (mState.searchQuery.trim().isEmpty()) {
+            mSearchRefresh?.finishRefresh()
+            mState = mState.copy(searchTip = true)
+            return
         }
-
-        mBinding.list.setOnScrollChangeListener { _, _, _, _, _ ->
-            if (mBinding.topbar.isOverflowMenuShowing) { mBinding.list.stopScroll() }
+        // 同步置位：不依赖 AnimeSearchIntent 的 Loading 回包，收尾时一定能观察到变化
+        mState = mState.copy(searchRefreshing = true, searchTip = false)
+        mSearchRefreshTimeout?.cancel()
+        mSearchRefreshTimeout = viewLifecycleOwner.lifecycleScope.launch {
+            delay(REFRESH_TIMEOUT_MS)
+            mState = mState.copy(searchRefreshing = false)
         }
+        submitSearch()
+    }
 
-        // 刷新监听
-        mBinding.refresh.setOnRefreshListener {
-            mAdapter?.refresh()
-        }
+    /** 主列表收尾：取消兜底计时器（状态由调用点置 false，列表宿主的 LaunchedEffect 收回头部） */
+    private fun finishRefresh() {
+        mRefreshTimeout?.cancel()
+        mRefreshTimeout = null
+    }
 
-        // Appbar
-        mBinding.topbar.apply {
+    /** 搜索列表收尾 */
+    private fun finishSearchRefresh() {
+        mSearchRefreshTimeout?.cancel()
+        mSearchRefreshTimeout = null
+    }
 
-            if (menu.isEmpty()) {
-
-                // 先清空
-                menu.clear()
-
-                // 加载布局
-                inflateMenu(R.menu.anime_menu)
-
-                // 年份
-                menu[0].setClickListener { onSelectMenu(R.string.anime_year) }
-
-                // 搜索
-                menu[1].setClickListener {
-                    loadSearchView()
-                    if (!mBinding.searchView.isShowing) {
-                        mBinding.searchView.show()
-                    }
-                }
-
-                BaseEvent.getSIngleInstance().apply {
-
-                    // 更新时间
-                    menu[2].setClickListener {
-                        if (getBoolean("ANIME_FRAGMENT_UPDATE_ORDER") == true) {
-                            setBoolean("ANIME_FRAGMENT_UPDATE_ORDER", false)
-                            mVm.setOrder("-datetime_updated")
-                        } else {
-                            setBoolean("ANIME_FRAGMENT_UPDATE_ORDER", true)
-                            mVm.setOrder("datetime_updated")
-                        }
-                        updateAnime()
-                    }
-
-                    // 热度
-                    menu[3].setClickListener {
-                        if (getBoolean("ANIME_FRAGMENT_POPULAR_ORDER") == true) {
-                            setBoolean("ANIME_FRAGMENT_POPULAR_ORDER", false)
-                            mVm.setOrder("-popular")
-                        } else {
-                            setBoolean("ANIME_FRAGMENT_POPULAR_ORDER", true)
-                            mVm.setOrder("popular")
-                        }
-                        updateAnime()
-                    }
-
-                    // 设置站点
-                    menu[4].setClickListener { onSiteClick() }
-                }
-
-                // 设置副标题
-                if (subtitle.isNullOrEmpty()) { mSubtitle = getString(mangaR.string.mangax_all) }
-            }
-        }
+    private fun openYearDialog() {
+        mList?.stopScroll()
+        mState = mState.copy(yearDialogVisible = true)
     }
 
     /**
-     * 初始化观察者
+     * 选中年份。
      *
-     * 2023-10-14 23:49:23 周六 下
+     * 副标题显示的就是年份本身，"全部"要把年份参数清空，否则接口会按字面值去过滤。
      */
-    override fun initObserver(saveInstanceState: Bundle?) {
+    private fun pickYear(index: Int, label: String) {
+        val all = getString(mangaR.string.mangax_all)
+        mState = mState.copy(yearDialogVisible = false, yearSelected = index, subtitle = label)
+        mVm.setYear(if (label == all) "" else label)
+        updateAnime()
+    }
 
-        viewLifecycleScope {
-            mMangaXVm.mEvent.collectLatest { event ->
-                if (event.first == MangaXEvent.BOTTOM_ITEM_DOUBLE_TAP && event.second is Int && event.second == mangaR.id.main_menu_anime) {
-                    fragmentScope {
-                        mBinding.list.tryScrollToPosition()
-                    }
-                }
-            }
-        }
-
-        // 这里不再发 DiscoverPageIntent：onViewCreated 里的 toCollectAnimeState()
-        // 已经在同一帧更早执行，并且会判断是否需要请求。原先两处都发，首次进入
-        // 番剧 Tab 会拉两次第 0 页（两个 Pager 都 cachedIn，互不复用），
-        // 每次切走再切回也重拉一次。请求入口只保留 toCollectAnimeState() 一处。
-        mVm.onOutput { intent ->
-            when(intent) {
-                is AnimeIntent.DiscoverPageIntent -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            mBinding.refresh.finishRefresh()
-                            if(!mVm.mIsLogin) {
-                                mVm.mAccount?.apply { mVm.input(AnimeIntent.LoginIntent(mUsername, mPassword)) }
-                            }
-                            if (mAdapter?.itemCount == 0) {
-
-                                // 错误提示淡入
-                                mErrorViewStub?.loadLayout(visible = true, animation = true)
-
-                                // 发现页 “漫画” 淡出
-                                mBinding.list.animateFadeOutInVisibility()
-                            }
-
-                            if (mErrorViewStub?.isGone() == true) toast(getString(mangaR.string.mangax_loading_error_need_refresh))
-                        }
-                        .doOnSuccess {
-                            mBinding.refresh.finishRefresh()
-                            if(!mVm.mIsLogin) {
-                                mVm.mAccount?.apply { mVm.input(AnimeIntent.LoginIntent(mUsername, mPassword)) }
-                            }
-                            if (mErrorViewStub?.isVisible() == true) {
-                                mErrorViewStub?.loadLayout(visible = false, animation = false)
-                                mBinding.list.animateFadeIn()
-                            }
-                        }
-                }
-                is AnimeIntent.RegIntent -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
-                            onRetryError()
-                        }
-                        .doOnSuccess {
-                            if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
-                            // 注册成功才有 user，接着换登录；失败或响应解析不出来都走重试。
-                            // 原先只有 failureResp 非空才重试，解析失败会静默卡在弹窗上。
-                            if (intent.user != null) {
-                                mVm.input(AnimeIntent.LoginIntent(intent.reg.mUsername, intent.reg.mPassword))
-                            } else {
-                                onRetryError()
-                            }
-                        }
-                }
-                is AnimeIntent.LoginIntent -> {
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
-                            onRetryError()
-                        }
-                        .doOnSuccess {
-                            if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
-                            if (MangaXPreferencesConfig.mHotToken.isNotEmpty()) {
-                                AnimeDiag.log("init OK token len=${MangaXPreferencesConfig.mHotToken.length}")
-                                mVm.finishHotInit()
-                                mTipDialog?.let{  dialog ->
-                                    dialog.cancel()
-                                    toast(getString(R.string.anime_token_ok))
-                                }
-                                mTipDialog = null
-                            } else {
-                                // 登录拿到了 HTTP 200 但内容是业务错误（或 token 为空）：
-                                // 原先这里什么都不做，弹窗会永远停在那，看起来就是"初始化卡住"。
-                                onRetryError()
-                            }
-                        }
-                }
-                is AnimeIntent.AnimeSiteIntent -> {
-                    intent.mViewState
-                        .doOnLoading {
-                            mSiteBinding?.let { binding ->
-                                if (binding.loading?.isGone == true) {
-                                    binding.loading.animateFadeIn()
-                                }
-                            }
-                        }
-                        .doOnError { _, _ ->
-                           mSiteBinding?.let { binding ->
-                               if (binding.loading?.isVisible == true) {
-                                   binding.loading.animateFadeOutGone()
-                                   binding.list.animateFadeOut()
-                                   binding.reload.animateFadeIn()
-                               }
-                           }
-                        }
-                        .doOnSuccess {
-                            mSiteDialog?.let {  dialog ->
-                                mSiteBinding?.let { binding ->
-                                    val sites = (intent.siteResp?.mApi?.flatMap { it.map {  site -> site } } ?: return@doOnSuccess).toMutableList()
-                                    if (binding.list.isInvisible) {
-                                        binding.list.animateFadeIn()
-                                    }
-                                    binding.list.adapter = AnimeSiteRvAdapter { _, site ->
-                                        MangaXStrings.URL.setHotMangaUrl(site)
-                                        dialog.cancel()
-                                    }
-                                        .also { adapter ->
-                                            mAnimeSiteJob = lifecycleScope.launch {
-                                                binding.loading?.isGone = true
-                                                adapter.doNotify(sites, BASE_ANIM_100L shl 1)
-                                            }
-                                        }
-                                }
-                            }
-                        }
-                }
-                is AnimeIntent.AnimeSearchIntent -> {
-                    mSearchBinding?.apply {
-                        intent.mViewState
-                            .doOnLoading { root.autoRefresh() }
-                            .doOnError { _, _ ->
-                                lifecycleScope.launch {
-                                    delay(BASE_ANIM_300L shl 1)
-                                    root.finishRefresh()
-                                }
-                            }
-                            .doOnSuccess {
-                                lifecycleScope.launch {
-                                    delay(BASE_ANIM_300L shl 1)
-                                    root.finishRefresh()
-                                }
-                                if (mSearchAdapter?.itemCount == 0) tipSearch.animateFadeIn() else if (tipSearch.isVisible) tipSearch.animateFadeOutGone()
-                                if (tipSearch.isVisible) tipSearch.animateFadeOutGone()
-                                if (listSearch.isInvisible) listSearch.animateFadeIn()
-                            }
-                    }
-                }
-            }
-        }
+    private fun openSearch() {
+        mState = mState.copy(searchOpen = true)
     }
 
     /**
-     * 点击站点
+     * 搜索。
      *
-     * 2023-11-11 13:06:59 周六 下午
-     * @author crowforkotlin
+     * 关键词为空时只回到引导文案，不发请求：空查询在接口侧等于按空串搜索，
+     * 会返回一大串无关结果。
      */
-    private fun onSiteClick() {
+    private fun submitSearch() {
+        val query = mState.searchQuery.trim()
+        if (query.isEmpty()) {
+            mState = mState.copy(searchTip = true)
+            return
+        }
+        mState = mState.copy(searchTip = false)
+        mVm.input(AnimeIntent.AnimeSearchIntent(query))
+        mVm.mSearchPageFlow?.onCollect(this@AnimeFragment) { mSearchAdapter?.submitData(it) }
+    }
+
+    /**
+     * 更新时间 / 热度两个排序在正序与倒序之间来回切，顺序状态记在全局事件里。
+     *
+     * 放在 BaseEvent 而不是 Fragment 字段：切到别的 Tab 再回来时排序要能接上。
+     */
+    private fun toggleOrder(isUpdate: Boolean) {
+        val instance = BaseEvent.getSIngleInstance()
+        if (isUpdate) {
+            if (instance.getBoolean("ANIME_FRAGMENT_UPDATE_ORDER") == true) {
+                instance.setBoolean("ANIME_FRAGMENT_UPDATE_ORDER", false)
+                mVm.setOrder("-datetime_updated")
+            } else {
+                instance.setBoolean("ANIME_FRAGMENT_UPDATE_ORDER", true)
+                mVm.setOrder("datetime_updated")
+            }
+        } else {
+            if (instance.getBoolean("ANIME_FRAGMENT_POPULAR_ORDER") == true) {
+                instance.setBoolean("ANIME_FRAGMENT_POPULAR_ORDER", false)
+                mVm.setOrder("-popular")
+            } else {
+                instance.setBoolean("ANIME_FRAGMENT_POPULAR_ORDER", true)
+                mVm.setOrder("popular")
+            }
+        }
+        updateAnime()
+    }
+
+    /**
+     * 点击站点。
+     *
+     * 弹窗仍是 XML：里面是 RadioGroup + RecyclerView，静态站点与接口返回的动态站点
+     * 各占一块，用 Compose 重画只会多一层状态同步。
+     */
+    private fun openSiteDialog() {
         lifecycleScope.launch {
             mSiteBinding = AnimeLayoutSiteBinding.inflate(layoutInflater)
             mSiteBinding?.apply {
@@ -508,7 +610,7 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                 val currentSite: String = Base64.encodeToString(HotManga.substring(8, HotManga.length).toByteArray(), Base64.NO_WRAP)
                 siteList.onEachIndexed { index, site ->
                     if (currentSite.contentEquals(site)) {
-                        when(index) {
+                        when (index) {
                             0 -> siteMain.isChecked = true
                             1 -> siteOne.isChecked = true
                             2 -> siteTwo.isChecked = true
@@ -527,7 +629,7 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                     reload.animateFadeOut()
                     mVm.input(AnimeIntent.AnimeSiteIntent())
                 }
-                mSiteDialog = mContext.newMaterialDialog {
+                mSiteDialog = requireContext().newMaterialDialog {
                     it.setView(root)
                     it.setOnCancelListener {
                         mAnimeSiteJob?.cancel()
@@ -538,27 +640,23 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                 }
 
                 staticGroup.setOnCheckedChangeListener { _, checkedId ->
-                        when(checkedId) {
-                            R.id.site_main -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(0) ?: return@setOnCheckedChangeListener) }
-                            R.id.site_one -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(1) ?: return@setOnCheckedChangeListener) }
-                            R.id.site_two -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(2) ?: return@setOnCheckedChangeListener) }
-                            R.id.site_three -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(3) ?: return@setOnCheckedChangeListener) }
-                            R.id.site_four -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(4) ?: return@setOnCheckedChangeListener) }
-                            R.id.site_five -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(5) ?: return@setOnCheckedChangeListener) }
-                            R.id.site_six -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(6) ?: return@setOnCheckedChangeListener) }
-                        }
-                        MangaXPreferencesConfig.saveHotMangaSite(HotManga)
-                        mSiteDialog?.cancel()
+                    when (checkedId) {
+                        R.id.site_main -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(0) ?: return@setOnCheckedChangeListener) }
+                        R.id.site_one -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(1) ?: return@setOnCheckedChangeListener) }
+                        R.id.site_two -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(2) ?: return@setOnCheckedChangeListener) }
+                        R.id.site_three -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(3) ?: return@setOnCheckedChangeListener) }
+                        R.id.site_four -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(4) ?: return@setOnCheckedChangeListener) }
+                        R.id.site_five -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(5) ?: return@setOnCheckedChangeListener) }
+                        R.id.site_six -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(6) ?: return@setOnCheckedChangeListener) }
                     }
+                    MangaXPreferencesConfig.saveHotMangaSite(HotManga)
+                    mSiteDialog?.cancel()
+                }
             }
         }
     }
 
-    /**
-     * 请求失败重试
-     *
-     * 2023-10-15 02:55:35 周日 上午
-     */
+    /** 请求失败重试 */
     private fun onRetryError() {
         // 弹窗已经不在了（用户关掉或 view 重建）：结束本轮，别让进行中标记一直挂着。
         if (mTipDialog?.isShowing != true) {
@@ -599,23 +697,19 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
         }
     }
 
-    /**
-     * Flow 收集状态
-     *
-     * 2023-10-10 01:32:20 周二 上午
-     */
+    /** Flow 收集状态 */
     private fun toCollectAnimeState() {
         if (mVm.mAnimePagerFlow == null || mVm.mAnimeTotalCount == 0) {
             mVm.input(AnimeIntent.DiscoverPageIntent())
-            mBinding.refresh.autoRefreshAnimationOnly()
+            mState = mState.copy(isRefreshing = true)
         }
-        mVm .mAnimePagerFlow?.onCollect(this) { mAdapter?.submitData(it) }
+        mVm.mAnimePagerFlow?.onCollect(this) { mAdapter?.submitData(it) }
     }
 
     /**
-     * 更新漫画
+     * 更新番剧列表。
      *
-     * 2023-10-10 01:32:34 周二 上午
+     * 换筛选条件 / 换排序都要把旧分页清掉，否则新旧数据会在同一个列表里交替出现。
      */
     private fun updateAnime() {
         viewLifecycleOwner.lifecycleScope.launch {
@@ -625,81 +719,9 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
         }
     }
 
-    /**
-     * 选择菜单
-     *
-     * 2023-10-11 23:10:54 周三 下午
-     */
-    private fun onSelectMenu(type: Int) {
-
-        mBinding.list.stopScroll()
-
-        AnimeDiscoverMoreLayoutBinding.inflate(layoutInflater).apply {
-
-            var job: Job? = null
-            val chipTextSize = mContext.px2sp(resources.getDimension(baseR.dimen.base_sp12_5))
-            val dialog = mContext.newMaterialDialog {
-                it.setTitle(getString(type))
-                it.setView(root)
-                it.setOnDismissListener { job?.cancel() }
-            }
-            when(type) {
-                R.string.anime_year -> {
-                    job = viewLifecycleOwner.lifecycleScope.launch {
-                        val year = Calendar.getInstance().get(Calendar.YEAR)
-                        val chipColor = mContext.getColorStateListFromAttr(com.google.android.material.R.attr.chipBackgroundColor)
-                        repeat(22) {
-                            val newYear = when (it) {
-                                0 -> getString(mangaR.string.mangax_all)
-                                1 -> year
-                                else -> year - (it - 1)
-                            }
-                            val chip = Chip(mContext)
-                            chip.chipBackgroundColor  = chipColor
-                            chip.text = newYear.toString()
-                            chip.textSize = chipTextSize
-                            chip.setClickListener { _ ->
-                                dialog.cancel()
-                                mSubtitle = newYear.toString()
-                                mBinding.topbar[1].animateFadeIn()
-                                mVm.setYear(if (newYear.toString() == getString(mangaR.string.mangax_all)) "" else newYear.toString())
-                                updateAnime()
-                            }
-                            moreChipGroup.addView(chip)
-                            delay(16L)
-                        }
-                    }
-                }
-                R.string.anime_search ->{
-                    job = viewLifecycleOwner.lifecycleScope.launch {
-                        if (mBinding.searchView.isShowing) {
-                            mSearchBinding?.apply {
-                                val content = mBinding.searchView.text.toString().ifEmpty {
-                                    tipSearch.text = getString(R.string.anime_search_tips)
-                                    if (listSearch.isVisible) listSearch.animateFadeOutInVisibility()
-                                    tipSearch.animateFadeIn()
-                                    return@launch
-                                }
-                                toCollectSearchState(content)
-                            }
-                        } else {
-                            mBinding.searchView.show()
-                        }
-                    }
-                }
-                else -> error("Unknown menu type!")
-            }
-        }
-
-    }
-
-    /**
-     * 导航至动漫信息页面
-     *
-     * 2023-10-11 23:13:38 周三 下午
-     */
+    /** 导航至动漫信息页面 */
     private fun navigateImageInfo(pathword: String, name: String) {
-        if(!checkAccountState())  {
+        if (!checkAccountState()) {
             requireActivity().navigate(
                 resId = mangaR.id.appAnimeInfoFragment,
                 args = bundleOf(MangaXStrings.PATH_WORD to pathword, MangaXStrings.NAME to name),
@@ -709,16 +731,16 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
     }
 
     /**
-     * 检查番剧账户状态
+     * 检查番剧账户状态。
      *
-     * 2023-10-14 23:50:46 周六 下午
+     * 提示弹窗仍是 XML：里面有进度条与一段说明文案，迁到 Compose 只会多一层转接。
      */
     private fun checkAccountState(): Boolean {
         val tokenEmpty = MangaXPreferencesConfig.mHotToken.isEmpty()
         if (tokenEmpty) {
             if (mTipDialog == null) {
-                val binding= AnimeTipsTokenLayoutBinding.inflate(layoutInflater)
-                mTipDialog = mContext.newMaterialDialog { dialog ->
+                val binding = AnimeTipsTokenLayoutBinding.inflate(layoutInflater)
+                mTipDialog = requireContext().newMaterialDialog { dialog ->
                     dialog.setView(binding.root)
                     dialog.setCancelable(false)
                 }
@@ -729,8 +751,7 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
                     mVm.finishHotInit()
                     mTipDialog?.cancel()
                 }
-            }
-            else {
+            } else {
                 // 用户又点进来了：允许重新尝试一轮，否则关过一次就再也不弹初始化。
                 mIsCancelTokenDialog = false
                 mTipDialog?.show()
@@ -748,44 +769,4 @@ class AnimeFragment : BaseMviFragment<AnimeFragmentBinding>() {
         }
         return tokenEmpty
     }
-
-    /**
-     * 处理搜索页面收集的结果
-     *
-     * 2023-12-12 00:36:35 周二 上午
-     * @author crowforkotlin
-     */
-    private fun toCollectSearchState(content: String) {
-        mVm.input(AnimeIntent.AnimeSearchIntent(content))
-        mVm.mSearchPageFlow?.onCollect(this@AnimeFragment) {
-            mSearchAdapter?.submitData(it)
-        }
-    }
-
-    /**
-     * 加载搜索视图
-     *
-     * 2023-12-11 22:11:28 周一 下午
-     * @author crowforkotlin
-     */
-    @SuppressLint("RestrictedApi", "PrivateResource")
-    private fun loadSearchView(forceLoad: Boolean = false) {
-        if (!forceLoad) {
-            if (arguments == null) { arguments = Bundle() }
-            val argument = requireArguments()
-            if (argument.getBoolean("initSearchView", false)) { return }
-            argument.putBoolean("initSearchView", true)
-        }
-        val binding = AnimeFragmentSearchViewBinding.inflate(layoutInflater).also { mSearchBinding = it }
-        binding.listSearch.adapter = mSearchAdapter
-        mBinding.searchView.apply {
-            binding.root.setOnRefreshListener { toCollectSearchState(editText.text.toString()) }
-
-            toolbar.setNavigationIcon(mangaR.drawable.base_ic_back_24dp)
-            toolbar.navigationIcon?.setTint(ContextCompat.getColor(mContext, mangaR.color.mangax_color_asc))
-            setStatusBarSpacerEnabled(false)
-            addView(binding.root)
-        }
-    }
-
 }

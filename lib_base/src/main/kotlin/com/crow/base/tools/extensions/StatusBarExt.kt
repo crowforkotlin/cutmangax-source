@@ -135,6 +135,21 @@ inline fun immersionPadding(root: View, crossinline update: (v: View, insets: an
 }
 
 /**
+ * 沉浸式内边距（含屏幕挖孔）。
+ *
+ * 与 [immersionPadding] 的区别：这里把 displayCutout 一起算进来。
+ * 横屏时挖孔在屏幕左/右两侧，只取 systemBars 会让内容压到挖孔下面，
+ * 或者为了躲开挖孔而让窗口在两侧留出黑边。调用方据此给内容补上左/右内边距即可。
+ */
+inline fun immersionSafePadding(root: View, crossinline update: (v: View, insets: androidx.core.graphics.Insets) -> Unit) {
+    ViewCompat.setOnApplyWindowInsetsListener(root) { view: View, windowInsetsCompat: WindowInsetsCompat ->
+        val types = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        update(view, windowInsetsCompat.getInsets(types))
+        WindowInsetsCompat.CONSUMED
+    }
+}
+
+/**
  * 全屏沉浸式
  *
  * 2023-06-27 00:51:18 周二 上午

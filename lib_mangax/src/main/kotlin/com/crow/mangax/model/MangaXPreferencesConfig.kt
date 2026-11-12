@@ -15,6 +15,15 @@ import java.util.Locale
 /* @formatter:off */
 
 private const val APP_THEME = "A-THEME"
+private const val APP_START_PAGE = "A-START-PAGE"
+private const val APP_THEME_SEED = "A-THEME-SEED"
+private const val APP_CUSTOM_SEED = "A-CUSTOM-SEED"
+private const val APP_BLACK_BACKGROUND = "A-BLACK-BG"
+private const val APP_DYNAMIC_COLOR = "A-DYNAMIC-COLOR"
+private const val APP_FONT_SETTINGS = "A-FONT-SETTINGS"
+private const val APP_FONT_COMIC = "A-FONT-COMIC"
+private const val APP_FONT_DETAIL = "A-FONT-DETAIL"
+private const val APP_GRID_COLUMNS = "A-GRID-COLUMNS"
 private const val APP_UPDATE_PREFIX = "A-UP"
 private const val APP_CHINESE_CONVERT = "A-CC"
 private const val APP_COVER_ORIGINAL = "A-CO"
@@ -43,6 +52,10 @@ private const val APP_HOT_HEADER  = "A-HOT-HEADER"
 
 object MangaXPreferencesConfig {
 
+    /** 默认主题种子色，须与 Compose 侧 MangaXSeedColor(0xFF2F5BD6) 一致 */
+    val DEFAULT_THEME_SEED: Int = 0xFF2F5BD6.toInt()
+
+
     /**
      * 把 token 写进请求头表。
      *
@@ -58,6 +71,92 @@ object MangaXPreferencesConfig {
     /** 黑夜模式 0 follow system 1 light  2 dark */
     val mTheme: Int get() = baseMMKV.getInt(APP_THEME, 0)
     fun saveTheme(value: Int) { baseMMKV.putInt(APP_THEME, value) }
+
+    /**
+     * 启动页：底部导航的下标，0 首页 / 1 漫画 / 2 书架 / 3 番剧。
+     *
+     * 只存下标而不是路由 id：路由 id 是编译期生成的常量，重命名或增删页面后
+     * 旧值会静默指向错误页面；下标在页面顺序稳定时更可靠，越界时回退到首页。
+     */
+    val mStartPage: Int get() = baseMMKV.getInt(APP_START_PAGE, 0)
+    fun saveStartPage(value: Int) { baseMMKV.putInt(APP_START_PAGE, value) }
+
+    /**
+     * 主题种子色（ARGB）。
+     *
+     * 存的是色值而不是"第几个预设"：预设增删或调序后，旧的下标会指向另一个颜色。
+     */
+    val mThemeSeed: Int get() = baseMMKV.getInt(APP_THEME_SEED, DEFAULT_THEME_SEED)
+    fun saveThemeSeed(value: Int) {
+        baseMMKV.putInt(APP_THEME_SEED, value)
+        // 选了预设色系就清掉自定义色，避免两套种子互相覆盖
+        saveCustomSeed(0)
+    }
+
+    /**
+     * 自定义主题色（ARGB，0 表示未设置）。
+     *
+     * 与 [mThemeSeed] 分开存：预设色系是"从 11 档里选一个"，
+     * 自定义是"任意色值"。Compose 页面可以直接用任意色值生成配色，
+     * XML 页面只能在编译期资源里挑最接近的一档（由 MangaXThemeOverlay 吸附）。
+     */
+    val mCustomSeed: Int get() = baseMMKV.getInt(APP_CUSTOM_SEED, 0)
+    fun saveCustomSeed(value: Int) { baseMMKV.putInt(APP_CUSTOM_SEED, value) }
+
+    /** 当前实际生效的种子色：自定义优先，否则用预设 */
+    val mEffectiveSeed: Int get() = mCustomSeed.takeIf { it != 0 } ?: mThemeSeed
+
+    /** 是否正在使用自定义主题色 */
+    val mUsingCustomSeed: Boolean get() = mCustomSeed != 0
+
+    /**
+     * 纯黑背景（OLED）。
+     *
+     * 默认关闭：纯黑在非 OLED 屏上滚动会看到拖影，省电收益也只在 OLED 上成立。
+     */
+    val mBlackBackground: Boolean get() = baseMMKV.getBoolean(APP_BLACK_BACKGROUND, false)
+    fun saveBlackBackground(value: Boolean) { baseMMKV.putBoolean(APP_BLACK_BACKGROUND, value) }
+
+    /**
+     * 动态色彩：取系统壁纸的配色（Android 12+）。
+     *
+     * 与"调色板"互斥：打开后调色板选择被忽略，关掉后回到用户手选的种子色。
+     */
+    val mDynamicColor: Boolean get() = baseMMKV.getBoolean(APP_DYNAMIC_COLOR, false)
+    fun saveDynamicColor(value: Boolean) { baseMMKV.putBoolean(APP_DYNAMIC_COLOR, value) }
+
+    /**
+     * 字号倍率，按页面分别设置。
+     *
+     * 拆成三项而不是一个全局值：设置页需要放大才看得清，而阅读器和详情页放大后会挤掉封面与按钮，
+     * 用户的实际诉求是"能分别调"。
+     */
+    var mFontScaleSettings: Float = 1.15f
+        private set
+    fun saveFontScaleSettings(value: Float) {
+        baseMMKV.putFloat(APP_FONT_SETTINGS, value)
+        mFontScaleSettings = value
+    }
+
+    var mFontScaleComic: Float = 1f
+        private set
+    fun saveFontScaleComic(value: Float) {
+        baseMMKV.putFloat(APP_FONT_COMIC, value)
+        mFontScaleComic = value
+    }
+
+    var mFontScaleDetail: Float = 1f
+        private set
+    fun saveFontScaleDetail(value: Float) {
+        baseMMKV.putFloat(APP_FONT_DETAIL, value)
+        mFontScaleDetail = value
+    }
+
+    /**
+     * 漫画列表每行列数：0 表示按屏幕宽度自适应，其余为固定列数。
+     */
+    val mGridColumns: Int get() = baseMMKV.getInt(APP_GRID_COLUMNS, 0)
+    fun saveGridColumns(value: Int) { baseMMKV.putInt(APP_GRID_COLUMNS, value) }
 
     /** 书架更新前置 */
     val mUpdatePrefix: Boolean get() = baseMMKV.getBoolean(APP_UPDATE_PREFIX, true)
@@ -251,6 +350,9 @@ object MangaXPreferencesConfig {
         mHotToken = baseMMKV.getString(APP_HOT_TOKEN, "") ?: ""
         mCopyName = baseMMKV.getString(APP_COPY_NAME, "") ?: ""
         mDeveloperModeEnable = baseMMKV.getBoolean(APP_DEVELOPER_MODE, false)
+        mFontScaleSettings = baseMMKV.getFloat(APP_FONT_SETTINGS, 1.15f)
+        mFontScaleComic = baseMMKV.getFloat(APP_FONT_COMIC, 1f)
+        mFontScaleDetail = baseMMKV.getFloat(APP_FONT_DETAIL, 1f)
         // 默认头表可能已创建，这里把已恢复的 token 写回去；
         // token 为空时不放该头，避免发出 "Token " 被服务端判为非法凭证。
         applyAuthorizationHeader(_mCopyHeader, mCopyToken)

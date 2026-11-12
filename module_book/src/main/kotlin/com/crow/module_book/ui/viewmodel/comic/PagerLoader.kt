@@ -60,7 +60,7 @@ object PagerLoader {
                     _prevCopy = prevLoading!!.copy(mChapterID = key, mNextMessage = nextChapter)
                     ReaderPageLoading(key, loadingStartPos, prevChapter, _next, prev.orEmpty(), next.orEmpty(), current)
                 }
-                pages.removeLast()
+                pages.removeAt(pages.size - 1)
                 pages.add(_prevCopy)
                 pages.addAll(page)
                 pages.add(pageLoading)
@@ -76,13 +76,13 @@ object PagerLoader {
         if (isNext == true) {
             val last = pages.last()
             if (last is ReaderPageLoading) {
-                pages.removeLast()
+                pages.removeAt(pages.size - 1)
                 pages.add(if(isReverse) last.copy(mPrevMessage = "", mLoadNext = false) else last.copy(mNextMessage = "", mLoadNext = true))
             }
         } else {
             val first = pages.first()
             if (first is ReaderPageLoading) {
-                pages.removeFirst()
+                pages.removeAt(0)
                 pages.add(0, if(isReverse) first.copy(mNextMessage = "", mLoadNext = true) else first.copy(mPrevMessage = "", mLoadNext = false))
             }
         }

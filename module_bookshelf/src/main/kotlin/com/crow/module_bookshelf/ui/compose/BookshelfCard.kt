@@ -1,0 +1,205 @@
+package com.crow.module_bookshelf.ui.compose
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import com.crow.base.application.app
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
+import com.crow.module_bookshelf.R
+import com.crow.base.R as baseR
+
+/**
+ * 书架卡片的显示内容。
+ */
+data class BookshelfCardUiState(
+    val name: String = "",
+    val time: String = "",
+    val cover: String = "",
+    /** 有未读更新时在封面右上角打角标；未登录时调用方直接传 false */
+    val showNew: Boolean = false,
+)
+
+/**
+ * 书架卡片（Compose 版）。
+ *
+ * 对应原来的 `bookshelf_fragment_rv.xml`：封面卡片 + 未读角标 + 书名 + 更新时间。
+ * 封面比例对齐 Animeko 的 `COVER_WIDTH_TO_HEIGHT_RATIO`（849 / 1200）；
+ * 颜色取 [MaterialTheme]，换主题色不需要 recreate；字号按 screenMatch 的 dimens 反算。
+ */
+@Composable
+fun BookshelfCard(
+    state: BookshelfCardUiState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
+    var name by remember(state.name) { mutableStateOf(state.name) }
+    LaunchedEffect(state.name) {
+        name = if (MangaXPreferencesConfig.mChineseConvert) {
+            MangaXChineseConverter.convert(state.name)
+        } else {
+            state.name
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(849f / 1200f)) {
+            Card(
+                onClick = onClick,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+                border = BorderStroke(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
+            ) {
+                CoverImage(url = state.cover, modifier = Modifier.fillMaxSize())
+            }
+            if (state.showNew) {
+                Image(
+                    painter = painterResource(R.drawable.bookshelf_icon_new_24dp),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(32.dp),
+                )
+            }
+        }
+        Text(
+            text = name,
+            fontSize = screenMatchedSp(baseR.dimen.base_sp12),
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth().padding(2.5.dp),
+        )
+        Text(
+            text = state.time,
+            fontSize = screenMatchedSp(baseR.dimen.base_sp12),
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 封面。
+ *
+ * 加载中沿用旧的百分比提示：图片加载器的 OkHttp 上挂着按 URL 索引的进度监听，
+ * 卡片回收时必须注销，否则 URL 会一直留在全局表里。
+ */
+@Composable
+private fun CoverImage(url: String, modifier: Modifier = Modifier) {
+    var loading by remember(url) { mutableStateOf(true) }
+    var progress by remember(url) { mutableIntStateOf(0) }
+    val cover = remember(url) {
+        if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+    }
+
+    DisposableEffect(cover) {
+        val factory = if (cover.isNotEmpty()) {
+            MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
+                progress = percentage
+            }
+        } else {
+            null
+        }
+        onDispose { factory?.removeProgressListener()?.remove() }
+    }
+
+    Box(modifier) {
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current).data(cover).allowHardware(false).build(),
+            imageLoader = app.imageLoader,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.fillMaxSize(),
+            onLoading = { loading = true },
+            onSuccess = { loading = false },
+            onError = { loading = false },
+        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.Center).size(36.dp),
+                strokeWidth = 3.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = MangaXProgressFactory.formateProgress(progress),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
+}
+
+/**
+ * 把 XML 侧 screenMatch 生成的 sp 尺寸换算成 Compose 的 sp。
+ *
+ * screenMatch 会按屏幕宽度生成 `values-swXXXdp`，同一份 `base_sp12` 在不同屏宽下并不相同；
+ * 直接写死 sp 会和旁边仍是 XML 的控件差一截。
+ */
+@Composable
+private fun screenMatchedSp(@androidx.annotation.DimenRes id: Int): TextUnit {
+    val px = LocalContext.current.resources.getDimension(id)
+    val density = LocalDensity.current
+    return with(density) { px.toSp() }
+}

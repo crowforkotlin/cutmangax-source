@@ -1,28 +1,18 @@
 package com.crow.module_book.ui.fragment.comic
 
-import android.content.res.ColorStateList
 import android.os.Build
 import android.os.Bundle
-import android.util.TypedValue
+import android.view.LayoutInflater
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
-import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.target
-import com.crow.base.application.app
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOutInVisibility
 import com.crow.base.tools.extensions.onCollect
-import com.crow.base.tools.extensions.px2dp
-import com.crow.base.tools.extensions.px2sp
 import com.crow.base.tools.extensions.removeWhiteSpace
-import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toast
@@ -34,17 +24,17 @@ import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.model.MangaXStrings
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
-import com.crow.mangax.tools.extensions.getSpannableString
+import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_book.R
+import com.crow.module_book.databinding.BookInfoFragmentComicBinding
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.intent.BookIntent
@@ -53,13 +43,37 @@ import com.crow.module_book.model.resp.comic_info.Status
 import com.crow.module_book.ui.activity.ComicActivity
 import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.ui.adapter.comic.ComicChapterRvAdapter
+import com.crow.module_book.ui.compose.BookCoverState
+import com.crow.module_book.ui.compose.BookDescState
 import com.crow.module_book.ui.fragment.BookInfoFragment
-import com.google.android.material.chip.Chip
+import com.crow.module_book.ui.fragment.BookInfoViews
 import kotlinx.coroutines.launch
-import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
-class ComicInfoFragment : BookInfoFragment() {
+class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
+
+    override fun getViewBinding(inflater: LayoutInflater) = BookInfoFragmentComicBinding.inflate(inflater)
+
+    override val mViews: BookInfoViews get() = object : BookInfoViews {
+        override val bookInfoTopBar get() = mBinding.bookInfoTopbar
+        override val bookInfoCover get() = mBinding.bookInfoCover
+        override val bookInfoMeta get() = mBinding.bookInfoMeta
+        override val bookInfoActions get() = mBinding.bookInfoActions
+        override val bookInfoDesc get() = mBinding.bookInfoDesc
+        override val comicInfoErrorTips get() = mBinding.comicInfoErrorTips
+        override val bookInfoRefresh get() = mBinding.bookInfoRefresh
+        override val moreTabLayout get() = mBinding.moreTabLayout
+        override val chapterTabLayout get() = mBinding.chapterTabLayout
+        override val chapterList get() = mBinding.chapterList
+        override val baseChild get() = mBinding.baseChild
+    }
+
+    /** 漫画页有评论入口 */
+    override val mShowCommentEntry: Boolean get() = true
+
+    /** 漫画页会给整棵视图树套字号倍率（见 initView），Compose 块要乘同一个值 */
+    override val mDetailFontScale: Float
+        get() = MangaXPreferencesConfig.mFontScaleDetail.coerceIn(MangaXUiScale.MIN, MangaXUiScale.MAX)
 
     /** 缓存详情反序列化用；与写入端保持一致的宽松策略。 */
     private val bookInfoJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -98,62 +112,45 @@ class ComicInfoFragment : BookInfoFragment() {
 
         val cover = getImageUrlByProxy(comic.mCover)
 
-        mProgressFactory = MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ -> mBinding.bookInfoProgressText.text = MangaXProgressFactory.formateProgress(percentage) }
+        // 封面加载（进度 / 失败 / 占位）整体交给 BookCoverCard：它在组合里自己注册进度监听，
+        // 条目销毁时随 DisposableEffect 注销，页面这边只负责给出 URL
+        mCoverState = BookCoverState(cover = cover)
 
-        app.imageLoader.enqueue(
-            ImageRequest.Builder(mContext)
-                .listener(
-                    onSuccess = { _, _ ->
-                        mBinding.bookInfoLoading.isInvisible = true
-                        mBinding.bookInfoProgressText.isInvisible = true
-                    },
-                    onError = { _, _ -> mBinding.bookInfoProgressText.text = "-1%" },
-                )
-                .data(cover)
-                .target(mBinding.bookInfoImage)
-                .build()
+        // 元信息块改走 Compose 状态：作者 / 热度 / 更新一次写入，状态与最新章节按是否做简繁转换分两路
+        mMetaState = mMetaState.copy(
+            author = getString(R.string.book_author, comic.mAuthor.joinToString { it.mName }),
+            hot = getString(R.string.book_hot, formatHotValue(comic.mPopular)),
+            update = getString(R.string.book_update, comic.mDatetimeUpdated),
         )
-
-        mBinding.author.text = getString(R.string.book_author, comic.mAuthor.joinToString { it.mName })
-        mBinding.hot.text = getString(R.string.book_hot, formatHotValue(comic.mPopular))
-        mBinding.update.text = getString(R.string.book_update, comic.mDatetimeUpdated)
+        // 旧实现把状态文案包成 SpannableString 再 toString()，颜色在转换时就被丢掉了，
+        // 这里直接用纯文本，颜色交给 Compose 主题统一决定
         val status = when (comic.mStatus.mValue) {
-            Status.LOADING -> getString(R.string.BookComicStatus, comic.mStatus.mDisplay).getSpannableString(ContextCompat.getColor(mContext, R.color.book_green), 3)
-            Status.FINISH -> getString(R.string.BookComicStatus, comic.mStatus.mDisplay).getSpannableString(ContextCompat.getColor(mContext, R.color.book_red), 3)
+            Status.LOADING, Status.FINISH -> getString(R.string.BookComicStatus, comic.mStatus.mDisplay)
             else -> ". . ."
-        }.toString()
+        }
         if (mChineseConvert) {
             lifecycleScope.launch {
-                mBinding.chapter.text = MangaXChineseConverter.convert(getString(R.string.book_new_chapter, comic.mLastChapter.mName))
-                mBinding.status.text = MangaXChineseConverter.convert(status)
-                mBinding.name.text = MangaXChineseConverter.convert(comic.mName)
-                mBinding.desc.text = MangaXChineseConverter.convert(comic.mBrief.removeWhiteSpace())
-                val typedValue = TypedValue()
-                mContext.theme.resolveAttribute(com.google.android.material.R.attr.chipBackgroundColor, typedValue, true)
-                val colorStateList = ColorStateList.valueOf(typedValue.data)
-                comic.mTheme.forEach { theme ->
-                    mBinding.bookInfoThemeChip.addView(Chip(mContext).also {
-                        it.chipBackgroundColor = colorStateList
-                        it.text = MangaXChineseConverter.convert(theme.mName)
-                        it.textSize = app.px2sp(resources.getDimension(baseR.dimen.base_sp12_5))
-                        it.chipStrokeWidth = app.px2dp(resources.getDimension(baseR.dimen.base_dp1))
-                        it.isClickable = false
-                    })
-                }
+                mMetaState = mMetaState.copy(
+                    chapter = MangaXChineseConverter.convert(getString(R.string.book_new_chapter, comic.mLastChapter.mName)),
+                    status = MangaXChineseConverter.convert(status),
+                )
+                mTitle = MangaXChineseConverter.convert(comic.mName)
+                // 简介与主题标签一起进状态：标签文字同样要转换，分开写会让两处转换结果不一致
+                mDescState = BookDescState(
+                    desc = MangaXChineseConverter.convert(comic.mBrief.removeWhiteSpace()),
+                    themes = comic.mTheme.map { MangaXChineseConverter.convert(it.mName) },
+                )
             }
         } else {
-            mBinding.chapter.text = getString(R.string.book_new_chapter, comic.mLastChapter.mName)
-            mBinding.status.text = status
-            mBinding.name.text = comic.mName
-            mBinding.desc.text = comic.mBrief.removeWhiteSpace()
-            comic.mTheme.forEach { theme ->
-                mBinding.bookInfoThemeChip.addView(Chip(mContext).also {
-                    it.text = theme.mName
-                    it.textSize = app.px2sp(resources.getDimension(baseR.dimen.base_sp12_5))
-                    it.chipStrokeWidth = app.px2dp(resources.getDimension(baseR.dimen.base_dp1))
-                    it.isClickable = false
-                })
-            }
+            mMetaState = mMetaState.copy(
+                chapter = getString(R.string.book_new_chapter, comic.mLastChapter.mName),
+                status = status,
+            )
+            mTitle = comic.mName
+            mDescState = BookDescState(
+                desc = comic.mBrief.removeWhiteSpace(),
+                themes = comic.mTheme.map { it.mName },
+            )
         }
     }
 
@@ -200,6 +197,17 @@ class ComicInfoFragment : BookInfoFragment() {
      *
      * 2023-06-15 23:01:51 周四 下午
      */
+    /**
+     * 详情页的文字层级。
+     *
+     * 两级就够：标题与可点元素用最高级强调色（colorPrimary），
+     * 作者/热度/更新时间/简介这类"读一眼即可"的信息用中级（colorSecondary，中等鲜艳）。
+     * 全部用同一种前景色会让页面没有主次，全部用强调色又会糊成一片。
+     *
+     * 书名现在也在 Compose 顶栏里，颜色由 BookInfoTopBar 直接取配色方案的主色，
+     * 不再需要在 Fragment 里 resolveAttribute + setTextColor。
+     */
+
     override fun <T> showChapterPage(chapterResp: T?, invalidResp: String?, isChangeGroup: Boolean?) {
         trace("showChapterPage resp=${chapterResp?.let { it::class.java.simpleName }} " +
             "invalid=${invalidResp?.take(40)} adapter=${mAdapter != null} " +
@@ -321,6 +329,8 @@ class ComicInfoFragment : BookInfoFragment() {
      * 2023-06-15 23:03:06 周四 下午
      */
     override fun initView(savedInstanceState: Bundle?) {
+        MangaXUiScale.apply(mBinding.root, MangaXPreferencesConfig.mFontScaleDetail)
+
 
         // 初始化父View
         super.initView(savedInstanceState)
@@ -330,7 +340,7 @@ class ComicInfoFragment : BookInfoFragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        mAdapter = ComicChapterRvAdapter(viewLifecycleOwner.lifecycleScope) { comic  ->
+        mAdapter = ComicChapterRvAdapter { comic  ->
             startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
         }
         super.onViewCreated(view, savedInstanceState)
@@ -344,12 +354,20 @@ class ComicInfoFragment : BookInfoFragment() {
     override fun initObserver(saveInstanceState: Bundle?) {
 
         mVm.mChapterEntity.onCollect(this) { chapter ->
-            if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) return@onCollect
-            if (mBaseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) == null && chapter != null) {
-                mAdapter?.mChapterName = fixEncodingIfNeeded(chapter.mChapterName)
-                mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@onCollect)
-                toast(getString(R.string.book_readed_chapter_offline, fixEncodingIfNeeded(chapter.mChapterName)))
-            }
+            // 本地库才是真实阅读进度：阅读器每翻到新的一话就整行 upsert（经 UPDATE_CHAPTER），
+            // 服务端浏览历史是异步写的，常停在上一次读的那一话。
+            // 这里必须无条件覆盖，不能因为"登录了"就跳过：否则按钮写着服务端旧章节，
+            // 而「继续阅读」实际按 mVm.mChapterEntity 从本地那一话开始，两处对不上。
+            // 本地没有记录（chapter == null）时才什么都不做，让服务端历史兜底。
+            if (chapter == null) return@onCollect
+            val readChapter = fixEncodingIfNeeded(chapter.mChapterName)
+            mActionState = mActionState.copy(readChapter = readChapter)
+            // 列表高亮仍尊重"已经设置过"的标记：阅读器加载失败返回时，用户看到的是刚点的那一话，
+            // 不该被库里的旧记录顶掉（该标记由阅读器出错分支置位，服务端历史不再置位，
+            // 因为本地进度优先，服务端回包已经不再决定高亮）。
+            if (mBaseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) != null) return@onCollect
+            mAdapter?.mChapterName = readChapter
+            mAdapter?.notifyItemRangeChanged(0, mAdapter?.itemCount ?: return@onCollect)
         }
 
         mVm.onOutput { intent ->
@@ -363,12 +381,16 @@ class ComicInfoFragment : BookInfoFragment() {
                             intent.comicBrowser?.apply {
                                 // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏。
                                 if (mCollectId == null || mCollectId <= 0) setButtonAddToBookshelf() else setButtonRemoveFromBookshelf()
+                                // 服务端历史只补"本地没有记录"的情况。它通常在 onResume 就发出，
+                                // 而本地查询要等详情回包之后才发，所以它常常先到——先到可以，
+                                // 但不能盖掉本地已经读出的真实进度。
+                                if (mActionState.readChapter != null) return@doOnSuccess
+                                val chapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
                                 mAdapter?.apply {
-                                    mChapterName = fixEncodingIfNeeded(mBrowse?.chapterName ?: return@doOnSuccess)
-                                    mBaseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+                                    mChapterName = chapterName
                                     notifyItemRangeChanged(0, itemCount)
-                                    toast(getString(R.string.book_readed_chapter, mAdapter?.mChapterName?.run { fixEncodingIfNeeded(this) }))
                                 }
+                                mActionState = mActionState.copy(readChapter = chapterName)
                             }
                          }
                 }
@@ -383,71 +405,79 @@ class ComicInfoFragment : BookInfoFragment() {
      */
     override fun initListener() {
         super.initListener()
+    }
 
-        // 卡片
-        mBinding.bookInfoCardview.setClickListener {
-            navigate(
-                resId =  mangaR.id.appImageFragment,
-                args = bundleOf(
-                    MangaXStrings.IMAGE_URL to mVm.mComicInfoPage?.mComic?.mCover,
-                    MangaXStrings.NAME to mVm.mComicInfoPage?.mComic?.mName
-                )
+    /**
+     * 封面点击：跳转大图。
+     *
+     * 按钮行的四个点击都写成重写方法而不是 setClickListener：
+     * 按钮由 Compose 渲染，回调里没有 Fragment 接收者，navigate / toast 只能在 Fragment 侧调用。
+     */
+    override fun onCoverClick() {
+        navigate(
+            resId =  mangaR.id.appImageFragment,
+            args = bundleOf(
+                MangaXStrings.IMAGE_URL to mVm.mComicInfoPage?.mComic?.mCover,
+                MangaXStrings.NAME to mVm.mComicInfoPage?.mComic?.mName
             )
+        )
+    }
+
+    /** 添加到书架 / 取消收藏 */
+    override fun onCollectClick() {
+        if (mVm.mComicInfoPage == null) return
+        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+            toast(getString(R.string.book_add_invalid))
+            return
         }
+        mVm.input(BookIntent.AddComicToBookshelf(mVm.mUuid ?: return, if (isCollected) 0 else 1))
+    }
 
-        // 添加到书架
-        mBinding.bookInfoAddToBookshelf.setClickListener {
-            if (mVm.mComicInfoPage == null) return@setClickListener
-            if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
-                toast(getString(R.string.book_add_invalid))
-                return@setClickListener
-            }
-            mVm.input(BookIntent.AddComicToBookshelf(mVm.mUuid ?: return@setClickListener, if (mBinding.bookInfoAddToBookshelf.tag == null) 1 else 0))
-        }
+    /** 评论 */
+    override fun onCommentClick() {
+        navigateComment()
+    }
 
-        // 评论
-        mBinding.comment.setClickListener { navigateComment() }
-
-        // 阅读
-        mBinding.bookInfoReadnow.setClickListener {
-            if ((mAdapter ?: return@setClickListener).itemCount == 0 || mVm.mComicInfoPage == null) return@setClickListener
-            val chapter = mVm.mChapterEntity.value
-            if (chapter == null) {
-                val comic = mAdapter!!.snapshot().get(0)
-                val brwoser = mVm.mComicBrowser
-                if (brwoser == null) {
-                    startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
-                } else {
-                    startComicActivity(brwoser.chapterName.orEmpty(), brwoser.pathWord.orEmpty(), brwoser.comicId.orEmpty(), brwoser.chapterId.orEmpty(), null, null)
-                }
+    /** 立即阅读 */
+    override fun onReadNowClick() {
+        if ((mAdapter ?: return).itemCount == 0 || mVm.mComicInfoPage == null) return
+        val chapter = mVm.mChapterEntity.value
+        if (chapter == null) {
+            val comic = mAdapter!!.snapshot().get(0)
+            val brwoser = mVm.mComicBrowser
+            if (brwoser == null) {
+                startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
             } else {
-                val pathword = mVm.mComicInfoPage?.mComic?.mPathWord ?: return@setClickListener
-                startComicActivity(chapter.mChapterName, pathword, chapter.mBookUuid, chapter.mChapterCurrentUuid, chapter.mChapterPrevUuid, chapter.mChapterNextUuid)
+                startComicActivity(brwoser.chapterName.orEmpty(), brwoser.pathWord.orEmpty(), brwoser.comicId.orEmpty(), brwoser.chapterId.orEmpty(), null, null)
             }
+        } else {
+            val pathword = mVm.mComicInfoPage?.mComic?.mPathWord ?: return
+            startComicActivity(chapter.mChapterName, pathword, chapter.mBookUuid, chapter.mChapterCurrentUuid, chapter.mChapterPrevUuid, chapter.mChapterNextUuid)
         }
+    }
 
-        mBinding.bookInfoDownload.setClickListener {
-            // The download screen fetches and stores pages itself, so it only needs the
-            // comic's identity plus the group list from the detail payload. Passing the
-            // id as well keeps the stored folder per comic rather than per chapter.
-            val groups = mVm.mComicInfoPage?.mGroups
-            val comic = mVm.mComicInfoPage?.mComic
-            if (groups.isNullOrEmpty() || comic == null) {
-                toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
-                return@setClickListener
-            }
-            navigate(
-                resId = mangaR.id.appComicDownloadFragment,
-                args = bundleOf(
-                    MangaXStrings.VALUE to toJson(
-                        Download(groups, mBinding.chapterTabLayout.tabCount)
-                    ),
-                    "book_uuid" to comic.mUuid.orEmpty(),
-                    "book_name" to comic.mName.orEmpty(),
-                    "path_word" to comic.mPathWord.orEmpty()
-                )
-            )
+    /** 下载 */
+    override fun onDownloadClick() {
+        // The download screen fetches and stores pages itself, so it only needs the
+        // comic's identity plus the group list from the detail payload. Passing the
+        // id as well keeps the stored folder per comic rather than per chapter.
+        val groups = mVm.mComicInfoPage?.mGroups
+        val comic = mVm.mComicInfoPage?.mComic
+        if (groups.isNullOrEmpty() || comic == null) {
+            toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
+            return
         }
+        navigate(
+            resId = mangaR.id.appComicDownloadFragment,
+            args = bundleOf(
+                MangaXStrings.VALUE to toJson(
+                    Download(groups, mBinding.chapterTabLayout.tabCount)
+                ),
+                "book_uuid" to comic.mUuid.orEmpty(),
+                "book_name" to comic.mName.orEmpty(),
+                "path_word" to comic.mPathWord.orEmpty()
+            )
+        )
     }
 
     private fun startComicActivity(chapterName: String, pathword: String, comicUuid: String, uuid: String, prev: String?, next: String?) {

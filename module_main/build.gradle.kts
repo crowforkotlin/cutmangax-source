@@ -55,11 +55,11 @@ dependencies {
     // 引入lib_mangax库
     implementation(project(":lib_mangax"))
 
-    // 更新包下载：进程被杀后由系统重新拉起，替代原先自建的前台服务
-    implementation(app.androidx.work.runtime)
-
     implementation(compose.about.libraries)
     implementation(compose.about.libraries.core)
+
+    // 历史页卡片用 Compose 版 Coil 加载封面
+    implementation(compose.coil)
 
     api(project(":module_home"))
     api(project(":module_discover"))

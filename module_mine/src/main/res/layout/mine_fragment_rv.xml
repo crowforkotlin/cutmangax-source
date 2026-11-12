@@ -16,4 +16,3 @@
     app:iconSize="@dimen/base_dp24"
     tools:icon="@drawable/mine_ic_about_24dp"
     tools:text="关于作者" />
-

@@ -31,7 +31,7 @@
         tools:layout="@layout/main_fragment_history" />
     <fragment
         android:id="@+id/appSettingsFragment"
-        android:name="com.crow.module_main.ui.fragment.SettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.SettingsComposeFragment"
         android:label="main_fragment_settings"
         tools:layout="@layout/main_fragment_settings" />
     <fragment
@@ -49,7 +49,7 @@
         android:id="@id/appComicInfoFragment"
         android:name="com.crow.module_book.ui.fragment.comic.ComicInfoFragment"
         android:label="ComicInfoFragment"
-        tools:layout="@layout/book_fragment" />
+        tools:layout="@layout/book_info_fragment_comic" />
     <fragment
         android:id="@id/appTopicFragment"
         android:name="com.crow.module_home.ui.fragment.TopicFragment"
@@ -110,12 +110,45 @@
     <fragment
         android:id="@id/appNovelInfoFragment"
         android:name="com.crow.module_book.ui.fragment.novel.NovelInfoFragment"
-        tools:layout="@layout/book_fragment"
+        tools:layout="@layout/book_info_fragment_novel"
         android:label="NovelInfoFragment" />
     <fragment
         android:id="@id/appSearchFragment"
         tools:layout="@layout/app_fragment_search"
         android:name="com.crow.cutmangax.ui.fragment.SearchFragment"
         android:label="SearchFragment" />
+    <fragment
+        android:id="@id/appThemeSettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.ThemeSettingsComposeFragment"
+        android:label="ThemeSettingsFragment"
+        tools:layout="@layout/main_fragment_theme_settings" />
+    <fragment
+        android:id="@id/appInterfaceSettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.InterfaceSettingsComposeFragment"
+        android:label="InterfaceSettingsFragment"
+        tools:layout="@layout/main_fragment_interface_settings" />
+    <fragment
+        android:id="@id/appSiteSettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.SiteSettingsComposeFragment"
+        android:label="SiteSettingsComposeFragment" />
+    <fragment
+        android:id="@id/appProxySettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.ProxySettingsComposeFragment"
+        android:label="ProxySettingsComposeFragment" />
+    <fragment
+        android:id="@id/appStorageSettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.StorageSettingsComposeFragment"
+        android:label="StorageSettingsComposeFragment" />
+    <fragment
+        android:id="@id/appComicSettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.ComicSettingsComposeFragment"
+        android:label="ComicSettingsComposeFragment" />
+    <fragment
+        android:id="@id/appNovelSettingsFragment"
+        android:name="com.crow.module_main.ui.fragment.NovelSettingsComposeFragment"
+        android:label="NovelSettingsComposeFragment" />    <fragment
+        android:id="@id/appUpdateHistoryFragment"
+        android:name="com.crow.module_main.ui.fragment.UpdateHistoryComposeFragment"
+        android:label="UpdateHistoryComposeFragment" />
 
 </navigation>

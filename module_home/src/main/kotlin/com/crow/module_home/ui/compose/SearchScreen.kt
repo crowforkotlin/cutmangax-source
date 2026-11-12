@@ -1,0 +1,309 @@
+package com.crow.module_home.ui.compose
+
+import androidx.annotation.DimenRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import com.crow.base.application.app
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.appComicCardWidth
+import com.crow.mangax.tools.extensions.appDp10
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
+import com.crow.base.R as baseR
+
+/**
+ * 搜索页的筛选条件。
+ *
+ * [value] 直接就是接口的 `type` 参数：空串表示不限字段，芯片文案与它一一对应，
+ * 这样芯片选中项和请求参数之间不需要再维护一张映射表。
+ */
+data class SearchFilter(val value: String, @StringRes val labelRes: Int)
+
+/** 搜索结果条目的显示内容。漫画与轻小说两个列表字段不同，卡片内容却是同一份。 */
+data class SearchCardUiState(
+    val name: String = "",
+    val author: String = "",
+    val hot: String = "",
+    val cover: String = "",
+)
+
+/**
+ * 搜索页（漫画 / 轻小说共用）。
+ *
+ * 布局对应原来的 `home_fragment_search_comic.xml` / `_novel.xml`：顶部筛选芯片、分隔线、
+ * 列表与居中提示文案。列表仍是 RecyclerView（分页与回收由 PagingDataAdapter 负责），
+ * 由调用方通过 [list] 传入宿主，这里只负责它周围那层壳。
+ *
+ * [tips] 不为空时覆盖显示在列表中央：初始是"输入关键词"的引导，查无结果时换成"没有匹配结果"。
+ * 旧实现靠动画切换两个控件的可见性，这里用"有文案就盖住列表"表达同一件事，
+ * 文案为空时列表自然露出，不需要再同步两处状态。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SearchScreen(
+    filters: List<SearchFilter>,
+    selected: SearchFilter,
+    onSelect: (SearchFilter) -> Unit,
+    tips: String?,
+    list: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+            horizontalArrangement = Arrangement.spacedBy(
+                dimensionResource(baseR.dimen.base_dp10),
+                Alignment.CenterHorizontally,
+            ),
+        ) {
+            filters.forEach { filter ->
+                // 配色参照 Animeko 搜索页的筛选 chip：默认 M3 InputChip —— 未选中透明底 + outline 描边，
+                // 选中时描边消失并出现勾选标记，文字从 onSurfaceVariant 变成 onSurface
+                InputChip(
+                    selected = filter == selected,
+                    onClick = { onSelect(filter) },
+                    label = {
+                        Text(
+                            text = stringResource(filter.labelRes),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    },
+                )
+            }
+        }
+
+        HorizontalDivider(
+            modifier = Modifier.padding(
+                start = dimensionResource(baseR.dimen.base_dp10),
+                top = dimensionResource(baseR.dimen.base_dp5),
+                end = dimensionResource(baseR.dimen.base_dp10),
+                bottom = dimensionResource(baseR.dimen.base_dp1),
+            ),
+            thickness = dimensionResource(baseR.dimen.base_dp1),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+        )
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            list()
+            if (tips != null) {
+                Text(
+                    text = tips,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 搜索结果卡片。
+ *
+ * 对应原来的 `home_fragment_search_rv.xml`：封面卡片 + 书名 + 作者 + 热度。
+ * 封面比例对齐 Animeko 的 `COVER_WIDTH_TO_HEIGHT_RATIO`（849 / 1200），
+ * 字号走 dimens 反算而不是写死 sp，否则 screenMatch 生成的各屏宽字号会对不上。
+ */
+@Composable
+fun SearchListItem(
+    state: SearchCardUiState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val cardWidth = with(density) { (appComicCardWidth - appDp10).toDp() }
+
+    // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
+    var name by remember(state.name) { mutableStateOf(state.name) }
+    LaunchedEffect(state.name) {
+        name = if (MangaXPreferencesConfig.mChineseConvert) {
+            MangaXChineseConverter.convert(state.name)
+        } else {
+            state.name
+        }
+    }
+
+    Column(
+        modifier = modifier.padding(
+            horizontal = dimensionResource(baseR.dimen.base_dp5),
+            vertical = dimensionResource(baseR.dimen.base_dp12_5),
+        ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Card(
+            onClick = onClick,
+            modifier = Modifier.width(cardWidth),
+            shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+            border = BorderStroke(
+                width = dimensionResource(baseR.dimen.base_dp1),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
+        ) {
+            SearchCover(
+                url = state.cover,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(849f / 1200f),
+            )
+        }
+        SearchCardText(
+            text = name,
+            fontSize = dimensionSp(baseR.dimen.base_sp12),
+            maxLines = 2,
+            minLines = 2,
+            modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
+        )
+        SearchCardText(
+            text = state.author,
+            fontSize = dimensionSp(baseR.dimen.base_sp10),
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+        )
+        SearchCardText(
+            text = state.hot,
+            fontSize = dimensionSp(baseR.dimen.base_sp10),
+            maxLines = 1,
+        )
+    }
+}
+
+/** 卡片下方的一行居中文字 */
+@Composable
+private fun SearchCardText(
+    text: String,
+    fontSize: TextUnit,
+    maxLines: Int,
+    minLines: Int = 1,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        minLines = minLines,
+        overflow = TextOverflow.Ellipsis,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/**
+ * 封面。
+ *
+ * 加载中沿用旧的百分比提示：图片加载器的 OkHttp 上挂着按 URL 索引的进度监听，
+ * 卡片回收时必须注销，否则 URL 会一直留在全局表里。
+ */
+@Composable
+private fun SearchCover(url: String, modifier: Modifier = Modifier) {
+    var loading by remember(url) { mutableStateOf(true) }
+    var progress by remember(url) { mutableIntStateOf(0) }
+    val cover = remember(url) {
+        if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+    }
+
+    DisposableEffect(cover) {
+        val factory = if (cover.isNotEmpty()) {
+            MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
+                progress = percentage
+            }
+        } else {
+            null
+        }
+        onDispose { factory?.removeProgressListener()?.remove() }
+    }
+
+    Box(modifier) {
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current).data(cover).allowHardware(false).build(),
+            imageLoader = app.imageLoader,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
+            modifier = Modifier.fillMaxSize(),
+            onLoading = { loading = true },
+            onSuccess = { loading = false },
+            onError = { loading = false },
+        )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(dimensionResource(baseR.dimen.base_dp36)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = MangaXProgressFactory.formateProgress(progress),
+                fontSize = dimensionSp(baseR.dimen.base_sp10),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
+}
+
+/**
+ * 把 XML 侧 screenMatch 生成的 sp 尺寸换算成 Compose 的 sp。
+ *
+ * 同一份 `base_sp10` 在不同屏宽下并不相同（values-swXXXdp 各有一份），
+ * 直接写死 sp 会和旁边仍是 XML 的控件差一截。
+ */
+@Composable
+internal fun dimensionSp(@DimenRes id: Int): TextUnit {
+    val px = LocalContext.current.resources.getDimension(id)
+    val density = LocalDensity.current
+    return with(density) { px.toSp() }
+}

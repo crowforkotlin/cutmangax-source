@@ -32,3 +32,11 @@ local.properties
 
 # Node tooling for the config signer.
 **/node_modules/
+
+# 本地构建工具链（JDK/SDK/NDK/Gradle 缓存），不属于源码
+.toolchain/
+# 构建副本目录，仅用于绕开解压目录的权限问题
+w/
+
+# 实机验证时的崩溃日志（本地诊断用，不入库）
+/PasteMangaX_Crash_Logs*.txt

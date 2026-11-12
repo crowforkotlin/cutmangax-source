@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
@@ -67,10 +69,8 @@ import coil3.request.allowHardware
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.tools.extensions.px2sp
-import com.crow.base.tools.extensions.pxToDp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
-import com.crow.mangax.tools.extensions.appComicCardHeight
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
@@ -117,7 +117,8 @@ fun Body(
             textStyle = TextStyle(
                 fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
                 fontWeight = FontWeight.Bold,
-                color = LocalContentColor.current
+                // 分区标题用主题强调色，跟随调色板变化（与 Animeko 的分区标题一致）
+                color = MaterialTheme.colorScheme.primary
             )
         )
         Recommend(_recommend, dimen10, dimen5, onClickRecomend)
@@ -151,7 +152,8 @@ fun Body(
             textStyle = TextStyle(
                 fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
                 fontWeight = FontWeight.Bold,
-                color = LocalContentColor.current
+                // 分区标题用主题强调色，跟随调色板变化（与 Animeko 的分区标题一致）
+                color = MaterialTheme.colorScheme.primary
             )
         )
         Topic(_topics, dimen10, onClickTopic)
@@ -166,10 +168,14 @@ fun Recommend(
     onClick: (name: String, pathword: String) -> Unit
 ) {
     val recommend by remember { _recommend }
+    // 一行放几张按窗口宽度算：手机 3 张，平板/横屏最多 6 张。
+    // 不复用 MangaXGrid.resolveColumns：那个会读用户的网格列数偏好，而首页推荐卡比列表卡大得多，
+    // 不该跟着列表列数一起变。
+    val columns = (LocalConfiguration.current.screenWidthDp / 120).coerceIn(3, 6)
     Crossfade(targetState = recommend, label = "") { rec ->
         Row(modifier = Modifier.padding(start = dimen10, end = dimen10)) {
-            repeat(3) {
-                val recommendValue = if (it < rec.size) rec[it].mComic else null
+            repeat(columns) { index ->
+                val recommendValue = if (index < rec.size) rec[index].mComic else null
                 val pathword = recommendValue?.mPathWord ?: ""
                 val name = recommendValue?.mName ?: ""
                 val model = getImageUrlByProxy(getImageUrlByResolution(recommendValue?.mImageUrl ?: ""))
@@ -177,12 +183,13 @@ fun Recommend(
                     model = model,
                     _name = name,
                     text = if (recommendValue == null) "" else formatHotValue(recommendValue.mPopular),
-                    modifier = when (it) {
-                        0 -> Modifier.padding(end = dimen5).weight(1f)
-                        1 -> Modifier.padding(start = dimen5, end = dimen5).weight(1f)
-                        2 -> Modifier.padding(start = dimen5).weight(1f)
-                        else -> Modifier.weight(1f)
-                    },
+                    // 卡片之间的间距只加在内侧，首尾贴住 Row 的左右内边距
+                    modifier = Modifier
+                        .padding(
+                            start = if (index == 0) 0.dp else dimen5,
+                            end = if (index == columns - 1) 0.dp else dimen5,
+                        )
+                        .weight(1f),
                     onClick = {
                         onClick(name, pathword)
                     }
@@ -289,7 +296,8 @@ fun InfoCard(
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                 modifier = Modifier
-                    .height(appComicCardHeight.pxToDp.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(849f / 1200f)
                     .clip(RoundedCornerShape(dimen10))
                     .border(
                         width = dimensionResource(baseR.dimen.base_dp1),
@@ -359,9 +367,11 @@ fun HomeHeader(
     textStyle: TextStyle = TextStyle.Default
 ) {
     val dimen10 = dimensionResource(baseR.dimen.base_dp10).value
-    val gradientBlue10 = colorResource(mangaR.color.mangax_blue_10)
-    val gradientBlue80 = colorResource(mangaR.color.mangax_blue_80)
-    val gradientBlue90 = colorResource(mangaR.color.mangax_blue_90)
+    // 渐变色由主题派生，而不是写死蓝色：换色系后标题前的圆角标记一起变
+    val scheme = MaterialTheme.colorScheme
+    val gradientBlue10 = scheme.primaryContainer
+    val gradientBlue80 = scheme.primary
+    val gradientBlue90 = scheme.primary.copy(alpha = 0.85f)
     Canvas(modifier = modifier) {
         drawRoundRect(
             cornerRadius = CornerRadius(99f, 99f),

@@ -2,44 +2,53 @@ package com.crow.module_book.ui.fragment.comic
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.immersionPadding
-import com.crow.base.tools.extensions.navigateIconClickGap
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.tools.extensions.toast
-import com.crow.base.tools.extensions.updatePadding
-import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
 import com.crow.mangax.tools.download.ChapterDownloadState
 import com.crow.mangax.tools.download.ChapterDownloadTask
-import com.crow.module_book.model.resp.ComicInfoResp
-import kotlinx.serialization.encodeToString
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.extensions.navigateBack
 import com.crow.mangax.tools.extensions.tryConvert
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
-import com.crow.module_book.databinding.BookFragmentComicDownloadBinding
 import com.crow.module_book.databinding.BookFragmentComicDownloadItemBinding
 import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.model.resp.ComicChapterResp
+import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.ComicPageResp
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import com.crow.module_book.model.resp.comic_info.Group
-import com.crow.module_book.model.resp.comic_page.Chapter
+import com.crow.module_book.ui.compose.ComicDownloadScreen
+import com.crow.module_book.ui.compose.ComicGroupTab
 import com.crow.module_book.ui.viewmodel.BookViewModel
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 import org.koin.androidx.viewmodel.ext.android.viewModel
+import com.crow.base.R as baseR
 
 /**
  * Chapter download screen.
@@ -51,14 +60,18 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
  * The page list is requested through [com.crow.module_book.network.ComicService]
  * directly rather than through the view model: this screen is not part of the MVI
  * graph, and the chapter/page reads are one-shot.
+ *
+ * 没有继承 BaseMviFragment：那个基类要求 ViewBinding，而本页根视图是 ComposeView。
+ * 顶栏（返回 / 全选 / 下载）、分组 Tab、页码范围 Tab 由 [ComicDownloadScreen] 绘制；
+ * 章节列表仍是 RecyclerView + ListAdapter —— 选择态与下载进度都挂在条目上，
+ * 由适配器直接更新，不经过 Compose 状态。
  */
-class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>() {
+class ComicDownloadFragment : Fragment() {
 
     /** The MVI graph's view model already holds an injected [ComicService]; reuse it. */
     private val mBookVm by viewModel<BookViewModel>()
 
     private var mDownload: Download? = null
-    private var mAdapter: ChapterAdapter? = null
     private var mDownloader: ComicDownloader? = null
     private var mBookUuid: String = ""
     private var mBookName: String = ""
@@ -66,10 +79,23 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
     /** 详情序列化用的 Json；忽略未知字段，服务端加字段时不至于写失败。 */
     private val bookInfoJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private var mChapterPathWord: String = ""
-    private var mSelectAll = false
 
-    override fun getViewBinding(inflater: LayoutInflater) =
-        BookFragmentComicDownloadBinding.inflate(inflater)
+    /** 分组 Tab；由详情页传进来的 [Download.mGroups] 决定 */
+    private var mGroups by mutableStateOf<List<ComicGroupTab>>(emptyList())
+    private var mGroupIndex by mutableStateOf(0)
+
+    /** 页码范围 Tab 的文案；只有第一次拿到章节时生成一次 */
+    private var mChapterTabs by mutableStateOf<List<String>>(emptyList())
+
+    private var mSelectAll by mutableStateOf(false)
+
+    /**
+     * 章节适配器。
+     *
+     * 提前建好而不是放进 AndroidView 的 factory：请求可能在第一次布局前就返回，
+     * 那时还没有 RecyclerView 可以挂载；ListAdapter 会先存着数据，挂载后自己显示。
+     */
+    private val mAdapter = ChapterAdapter()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,14 +103,48 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
             .onFailure { navigateBack() }
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
-        immersionPadding(mBinding.root) { view, insets, _ ->
-            view.updatePadding(top = insets.top, bottom = insets.bottom)
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return ComposeView(requireContext()).apply {
+            setContent {
+                MangaXTheme {
+                    ComicDownloadScreen(
+                        groups = mGroups,
+                        groupIndex = mGroupIndex,
+                        chapterTabs = mChapterTabs,
+                        selectAll = mSelectAll,
+                        onBack = { back() },
+                        onGroupSelect = { selectGroup(it) },
+                        onToggleSelectAll = { toggleSelectAll() },
+                        onDownload = { startDownload() },
+                        list = { ChapterList() },
+                    )
+                }
+            }
         }
+    }
+
+    /** 章节列表宿主：单列，条目左右各留 10dp，与旧布局的 margin 一致。 */
+    @Composable
+    private fun ChapterList() {
+        AndroidView(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+            factory = { ctx ->
+                RecyclerView(ctx).apply {
+                    layoutManager = LinearLayoutManager(ctx)
+                    adapter = mAdapter
+                }
+            },
+        )
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // 整页让出状态栏与导航栏：顶栏与列表都不该被系统栏盖住
+        immersionPadding(view)
 
         mDownloader = ComicDownloader(requireContext())
-        mAdapter = ChapterAdapter().also { mBinding.list.adapter = it }
-        mBinding.list.layoutManager = LinearLayoutManager(requireContext())
 
         val download = mDownload ?: return
         mBookUuid = arguments?.getString(KEY_BOOK_UUID).orEmpty()
@@ -95,53 +155,26 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
         loadGroup("default")
     }
 
-    override fun initListener() {
-        mBinding.toolbar.navigateIconClickGap { navigateBack() }
-        mBinding.toolbar.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.action_bookmark -> {
-                    toggleSelectAll()
-                    true
-                }
-
-                R.id.action_download -> {
-                    startDownload()
-                    true
-                }
-
-                else -> false
-            }
-        }
+    private fun back() {
+        navigateBack()
     }
 
     private fun initGroups(groups: Map<String, Group>) {
-        mBinding.groups.apply {
-            if (tabCount != 0) removeAllTabs()
-            groups.entries.forEach { entry ->
-                addTab(
-                    newTab().apply {
-                        tag = entry.value.mPathWord
-                        lifecycleScope.tryConvert(entry.value.mName, ::setText)
-                    }
-                )
-            }
-            if (tabCount > 0) animateFadeIn()
-            addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab) {
-                    loadGroup(tab.tag?.toString() ?: "default")
-                }
-
-                override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-                override fun onTabReselected(tab: TabLayout.Tab) = Unit
-            })
+        mGroups = groups.entries.map { entry ->
+            ComicGroupTab(pathWord = entry.value.mPathWord, name = entry.value.mName)
         }
+    }
+
+    /** 选中分组：切分组要把全选状态一起复位，否则新分组会被当成已全选。 */
+    private fun selectGroup(index: Int) {
+        val group = mGroups.getOrNull(index) ?: return
+        mGroupIndex = index
+        loadGroup(group.pathWord.ifEmpty { "default" })
     }
 
     /** Fetches one group's chapters and fills the list. */
     private fun loadGroup(group: String) {
         mSelectAll = false
-        mBinding.toolbar.menu.findItem(R.id.action_bookmark)?.title =
-            getString(R.string.book_select_all_bold)
 
         viewLifecycleOwner.lifecycleScope.launch {
             val chapters = runCatching {
@@ -168,16 +201,12 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
                     } else null
                 )
             }
-            mAdapter?.submitList(items)
+            mAdapter.submitList(items)
 
-            mBinding.chapters.apply {
-                if (tabCount == 0) {
-                    repeat((chapters.mTotal + 99) / 100) {
-                        addTab(newTab().apply {
-                            text = if (it == 0) "1-100" else "${it * 100 + 1}-${it * 100 + 100}"
-                        })
-                    }
-                    if (tabCount > 0) animateFadeIn()
+            // 页码范围只生成一次：切分组时章节总数不变，重复生成会把选中位置冲掉
+            if (mChapterTabs.isEmpty()) {
+                mChapterTabs = List((chapters.mTotal + 99) / 100) { index ->
+                    if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
                 }
             }
         }
@@ -185,18 +214,12 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
 
     private fun toggleSelectAll() {
         mSelectAll = !mSelectAll
-        mBinding.toolbar.menu.findItem(R.id.action_bookmark)?.title = if (mSelectAll) {
-            getString(R.string.book_select_none_bold)
-        } else {
-            getString(R.string.book_select_all_bold)
-        }
-        mAdapter?.selectAll(mSelectAll)
+        mAdapter.selectAll(mSelectAll)
     }
 
     /** Downloads every selected chapter, one after another. */
     private fun startDownload() {
-        val adapter = mAdapter ?: return
-        val selected = adapter.selectedItems()
+        val selected = mAdapter.selectedItems()
         if (selected.isEmpty()) {
             toast(getString(R.string.book_download_none_selected))
             return
@@ -215,16 +238,14 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
             for (item in selected) {
                 val state = downloadChapter(item.mChapter)
                 if (state?.isComplete == true) done++
-                adapter.markState(item.mChapter.uuid.orEmpty(), state)
+                mAdapter.markState(item.mChapter.uuid.orEmpty(), state)
             }
             toast(
                 if (done == selected.size) getString(R.string.book_download_done)
                 else getString(R.string.book_download_partial, done, selected.size)
             )
-            adapter.selectAll(false)
+            mAdapter.selectAll(false)
             mSelectAll = false
-            mBinding.toolbar.menu.findItem(R.id.action_bookmark)?.title =
-                getString(R.string.book_select_all_bold)
         }
     }
 
@@ -268,7 +289,7 @@ class ComicDownloadFragment : BaseMviFragment<BookFragmentComicDownloadBinding>(
         return mDownloader?.download(
             ChapterDownloadTask(mBookUuid, mChapterPathWord, mBookName, uuid, chapter.name, urls)
         ) { state ->
-            mAdapter?.markState(uuid, state)
+            mAdapter.markState(uuid, state)
         }
     }
 

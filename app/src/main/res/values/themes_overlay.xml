@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+      高对比度（纯黑）覆盖层。
+
+      单独放一个文件，不与 themes.xml 里的预设样式混在一起：
+      预设样式由 .toolchain/gen-palette.js 生成，每次重跑都会重写那一整块，
+      放在同一个文件里会被一起抹掉。
+
+      覆盖范围严格对齐 Animeko 的 modifyColorSchemeForBlackBackground：
+      只改背景/表面到纯黑、前景到纯白，强调色与卡片层次一律不动。
+      多改一项就多一份和 Material 组件打架的风险。
+
+      由 MainActivity 用 theme.applyStyle(..., true) 叠加在预设主题之上。
+    -->
+    <style name="App.Theme.Overlay.Black" parent="">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:colorBackground">#FF000000</item>
+        <item name="colorSurface">#FF000000</item>
+        <item name="colorSurfaceContainerLowest">#FF000000</item>
+        <item name="colorOnSurface">#FFFFFFFF</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+    </style>
+
+</resources>

@@ -59,13 +59,13 @@ object StripPageLoader {
         if (isNext == true) {
             val last = pages.last()
             if (last is ReaderLoading) {
-                pages.removeLast()
+                pages.removeAt(pages.size - 1)
                 pages.add(last.copy(mMessage = "", mLoadNext = true, mStateComplete = !last.mStateComplete))
             }
         } else {
             val first = pages.first()
             if (first is ReaderLoading) {
-                pages.removeFirst()
+                pages.removeAt(0)
                 pages.add(0, first.copy(mMessage = "", mLoadNext = false, mStateComplete = !first.mStateComplete))
             }
         }

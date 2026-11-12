@@ -3,6 +3,7 @@ package com.crow.mangax.database.entity
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.util.Date
 
 @Entity(tableName = "copymanga_book_chapter_table")
 data class MangaXChapterEntity(
@@ -14,4 +15,8 @@ data class MangaXChapterEntity(
     @ColumnInfo(name = "chapter_uuid") val mChapterCurrentUuid: String,
     @ColumnInfo(name = "chapter_next_uuid") val mChapterNextUuid: String?,
     @ColumnInfo(name = "chapter_prev_uuid") val mChapterPrevUuid: String?,
+    // 历史页要把本机记录和服务端记录放在一起按时间倒序排，这张表原来没有时间列就没法比较。
+    // 写入方（阅读器换章、详情页登记）都是整行 upsert，所以默认取构造时刻即等于
+    // "最后一次读这本书"的时间，调用点不需要逐个传值（阅读器不在本次改动范围内）。
+    @ColumnInfo(name = "update_at") val mUpdatedAt: Date = Date(),
 )

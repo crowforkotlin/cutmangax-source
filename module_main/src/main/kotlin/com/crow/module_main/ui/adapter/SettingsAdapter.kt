@@ -24,7 +24,9 @@ import com.crow.base.application.app
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.setOnCheckedInterval
 import com.crow.base.tools.extensions.toast
+import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.module_main.model.entity.SettingContentEntity
+import com.crow.module_main.model.entity.SettingSelectionEntity
 import com.crow.module_main.model.entity.SettingSwitchEntity
 import com.crow.module_main.model.entity.SettingTitleEntity
 import com.google.android.material.divider.MaterialDivider
@@ -32,6 +34,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_home.R as homeR
+import com.crow.module_main.R as mainR
 
 class SettingsAdapter(
     private val onClick: (pos: Int) -> Unit,
@@ -42,6 +45,7 @@ class SettingsAdapter(
         private const val TITLE = 0
         private const val CONTENT = 1
         private const val BUTTON = 2
+        private const val SELECTION = 3
     }
 
     data class TitleLayout(
@@ -61,6 +65,14 @@ class SettingsAdapter(
         val mImage: ImageView,
         val mText: TextView,
         val mSwitch: MaterialSwitch
+    )
+
+    data class SelectionLayout(
+        val mView: View,
+        val mImage: ImageView,
+        val mText: TextView,
+        val mValue: TextView,
+        val mArrow: ImageView
     )
 
     inner class TitleVH(val mLayout: TitleLayout) : ViewHolder(mLayout.mView) {
@@ -89,6 +101,34 @@ class SettingsAdapter(
             // could never fire and getDrawable(0) crashed the whole settings screen:
             //   Resources$NotFoundException: Resource ID #0x0
             // An entry without an icon is 0, not null.
+            val icon = item.mResource
+            if (icon == 0) {
+                mLayout.mImage.isGone = true
+            } else {
+                mLayout.mImage.isGone = false
+                mLayout.mImage.setImageDrawable(
+                    runCatching { ContextCompat.getDrawable(itemView.context, icon) }.getOrNull()
+                )
+            }
+        }
+    }
+
+    inner class SelectionVH(val mLayout: SelectionLayout) : ViewHolder(mLayout.mView) {
+
+        init {
+            itemView.setClickListener {
+                runCatching {
+                    val position = absoluteAdapterPosition
+                    if (position < getCurrentList().size && position >= 0) {
+                        onClick((getItem(position) as SettingSelectionEntity).mID)
+                    }
+                }
+            }
+        }
+
+        fun onBind(item: SettingSelectionEntity) {
+            mLayout.mText.text = item.mContent
+            mLayout.mValue.text = item.mValue
             val icon = item.mResource
             if (icon == 0) {
                 mLayout.mImage.isGone = true
@@ -139,6 +179,7 @@ class SettingsAdapter(
                 oldItem is SettingTitleEntity && newItem is SettingTitleEntity -> oldItem.mID == newItem.mID
                 oldItem is SettingContentEntity && newItem is SettingContentEntity -> (oldItem.mID == newItem.mID) && (oldItem.mContent == newItem.mContent)
                 oldItem is SettingSwitchEntity && newItem is SettingSwitchEntity -> oldItem.mID == newItem.mID
+                oldItem is SettingSelectionEntity && newItem is SettingSelectionEntity -> (oldItem.mID == newItem.mID) && (oldItem.mValue == newItem.mValue)
                 else -> false
             }
         }
@@ -154,8 +195,9 @@ class SettingsAdapter(
     private val mDp10 = app.resources.getDimensionPixelOffset(baseR.dimen.base_dp10)
     private val mDp15 = app.resources.getDimensionPixelOffset(baseR.dimen.base_dp15)
     private val mDp20 = app.resources.getDimensionPixelOffset(baseR.dimen.base_dp20)
-    private val mSp12_5 = app.resources.getDimension(baseR.dimen.base_sp12_5)
-    private val mSp14 = app.resources.getDimension(baseR.dimen.base_sp14)
+    private val mFontScale = com.crow.mangax.model.MangaXPreferencesConfig.mFontScaleSettings
+    private val mSp12_5 = app.resources.getDimension(baseR.dimen.base_sp12_5) * mFontScale
+    private val mSp14 = app.resources.getDimension(baseR.dimen.base_sp14) * mFontScale
     private val mGrey400 = ContextCompat.getColor(app, homeR.color.home_grey_400)
 
 
@@ -166,6 +208,7 @@ class SettingsAdapter(
             is SettingTitleEntity -> TITLE
             is SettingContentEntity -> CONTENT
             is SettingSwitchEntity -> BUTTON
+            is SettingSelectionEntity -> SELECTION
             else -> error("parse unknow item type!")
         }
     }
@@ -175,6 +218,7 @@ class SettingsAdapter(
             TITLE -> TitleVH(createTitle(parent.context))
             CONTENT -> ContentVH(createContent(parent.context))
             BUTTON -> SwitchVH(createSwitch(parent.context))
+            SELECTION -> SelectionVH(createSelection(parent.context))
             else -> error("parse unknow item type!")
         }
     }
@@ -184,6 +228,7 @@ class SettingsAdapter(
             is TitleVH -> vh.onBind(getItem(position) as SettingTitleEntity)
             is ContentVH -> vh.onBind(getItem(position) as SettingContentEntity)
             is SwitchVH -> vh.onBind(getItem(position) as SettingSwitchEntity)
+            is SelectionVH -> vh.onBind(getItem(position) as SettingSelectionEntity)
         }
     }
 
@@ -203,7 +248,7 @@ class SettingsAdapter(
         textView.maxLines = 2
         textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
         textView.setPadding(mDp5, mDp10, 0, 0)
-        textView.setTextColor(mGrey400)
+        textView.setTextColor(MangaXThemeExt.themeColor(context, com.google.android.material.R.attr.colorPrimary, ContextCompat.getColor(context, mangaR.color.mangax_primary)))
 
         diver.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.topMargin = mDp10 }
         diver.alpha = 0.5f
@@ -301,29 +346,103 @@ class SettingsAdapter(
             mSwitch = switch
         )
     }
+    /**
+     * 选择型行：图标 + 标题 + 当前值 + 箭头。
+     *
+     * 与内容行（[createContent]）的区别是有右侧值：用户不进二级页也能看到当前选的是什么，
+     * 这与 Material 设置页的惯例一致，也减少"点进去才知道自己设过什么"的来回。
+     */
+    private fun createSelection(context: Context): SelectionLayout {
+        val layoutParams: LayoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        val linearLayout = LinearLayout(context)
+        val imageView = ImageView(context)
+        val textView = TextView(context)
+        val valueView = TextView(context)
+        val arrowView = ImageView(context)
+
+        linearLayout.layoutParams = layoutParams
+        linearLayout.orientation = LinearLayout.HORIZONTAL
+        linearLayout.gravity = Gravity.CENTER_VERTICAL
+        linearLayout.setBackgroundResource(TypedValue().apply { app.theme.resolveAttribute(android.R.attr.selectableItemBackground, this, true) }.resourceId)
+        linearLayout.setPadding(mDp15, mDp15, mDp15, mDp15)
+
+        imageView.layoutParams = LinearLayout.LayoutParams(mDp20, mDp20).also {
+            it.marginEnd = mDp10
+            it.gravity = Gravity.CENTER
+        }
+        imageView.imageTintList = ContextCompat.getColorStateList(context, mangaR.color.mangax_color_asc)
+        imageView.visibility = View.GONE
+
+        textView.layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).also {
+            it.marginEnd = mDp10
+            it.gravity = Gravity.CENTER
+        }
+        textView.gravity = Gravity.CENTER_VERTICAL
+        textView.typeface = Typeface.DEFAULT_BOLD
+        textView.maxLines = 1
+        textView.ellipsize = TextUtils.TruncateAt.END
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
+        textView.setTextColor(ContextCompat.getColor(context, mangaR.color.mangax_color_asc))
+
+        valueView.layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also {
+            it.marginEnd = mDp5
+            it.gravity = Gravity.CENTER
+        }
+        valueView.gravity = Gravity.CENTER_VERTICAL
+        valueView.maxLines = 1
+        valueView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
+        // 行尾当前值（如"初始页面 → 首页"）用最高强调色，与分区标题同级
+        valueView.setTextColor(MangaXThemeExt.themeColor(context, com.google.android.material.R.attr.colorPrimary, ContextCompat.getColor(context, mangaR.color.mangax_primary)))
+
+        arrowView.layoutParams = LinearLayout.LayoutParams(mDp15, mDp15).also { it.gravity = Gravity.CENTER }
+        arrowView.setImageResource(mainR.drawable.main_ic_arrow_right_24dp)
+        arrowView.imageTintList = ContextCompat.getColorStateList(context, mangaR.color.mangax_color_asc)
+        arrowView.alpha = 0.55f
+
+        linearLayout.addView(imageView)
+        linearLayout.addView(textView)
+        linearLayout.addView(valueView)
+        linearLayout.addView(arrowView)
+
+        return SelectionLayout(
+            mView = linearLayout,
+            mImage = imageView,
+            mText = textView,
+            mValue = valueView,
+            mArrow = arrowView
+        )
+    }
+
     private fun getItem(@IntRange(from = 0) position: Int) = mDiffer.currentList[position]
 
     fun getCurrentList() = mDiffer.currentList
 
     fun submitList(contents: MutableList<Any>) = mDiffer.submitList(contents)
 
-    fun updateItem(index: Int, tipsContent: String, newContent: String): Boolean {
-        var result = false
-        apply {
-            submitList(
-                with(getCurrentList().toMutableList()) {
-                    get(index).let { item ->
-                        if (item is SettingContentEntity) {
-                            if (item.mContent == newContent) return@apply
-                            removeAt(index)
-                            add(index, item.copy(mContent = newContent))
-                            result = true
-                        }
-                    }
-                    this
-                }
-            )
-        }
-        return result
+    /**
+     * 按 ID 更新内容行。
+     *
+     * 旧实现按列表下标定位，插入或调整分区后会把"加入群组"的加载态画到别的行上，
+     * 而且不会有任何编译期提示；改成按 ID 查，纯逻辑错误变成"找不到就不更新"。
+     */
+    fun updateContentById(id: Int, newContent: String): Boolean {
+        val list = getCurrentList()
+        val index = list.indexOfFirst { it is SettingContentEntity && it.mID == id }
+        if (index < 0) return false
+        val item = list[index] as SettingContentEntity
+        if (item.mContent == newContent) return false
+        submitList(list.toMutableList().also { it[index] = item.copy(mContent = newContent) })
+        return true
+    }
+
+    /** 按 ID 更新选择行右侧的当前值。 */
+    fun updateSelectionById(id: Int, newValue: String): Boolean {
+        val list = getCurrentList()
+        val index = list.indexOfFirst { it is SettingSelectionEntity && it.mID == id }
+        if (index < 0) return false
+        val item = list[index] as SettingSelectionEntity
+        if (item.mValue == newValue) return false
+        submitList(list.toMutableList().also { it[index] = item.copy(mValue = newValue) })
+        return true
     }
 }

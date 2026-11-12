@@ -1,6 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 语义色：按"用途"命名，不按"颜色长相"命名。换配色只改值，不用改 90 个布局。 -->
+    <color name="mangax_page_background">#FDFBFF</color>
+    <color name="mangax_surface">#FFFFFF</color>
+    <color name="mangax_surface_container">#F1ECF4</color>
+    <color name="mangax_surface_container_high">#EBE6EE</color>
+    <color name="mangax_surface_container_highest">#E5E1E9</color>
+    <color name="mangax_on_surface">#1B1B1F</color>
+    <color name="mangax_on_surface_variant">#44474F</color>
+    <color name="mangax_outline">#75777F</color>
+    <color name="mangax_primary">#2F5BD6</color>
+    <color name="mangax_on_primary">#FFFFFF</color>
+    <color name="mangax_primary_container">#DAE2FF</color>
+    <color name="mangax_on_primary_container">#00174B</color>
+    <color name="mangax_secondary_container">#DAE2F9</color>
+    <color name="mangax_on_secondary_container">#131C2B</color>
+
     <color name="mangax_red_A400">#d50000</color>
+
+    <!-- 主题色预设：XML 页面用的强调色（Compose 走 MangaXPalette 生成整套） -->
     <color name="mangax_202020">#202020</color>
     <color name="mangax_green_A400">#00c853</color>
     <color name="mangax_background_panda">#D1D1D1</color>

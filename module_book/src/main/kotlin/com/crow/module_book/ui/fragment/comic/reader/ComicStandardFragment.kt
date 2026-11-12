@@ -12,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.crow.base.tools.coroutine.FlowBus
+import com.crow.base.tools.extensions.BaseWindowSize
 import com.crow.base.tools.extensions.findCenterViewPosition
 import com.crow.base.tools.extensions.findFisrtVisibleViewPosition
 import com.crow.base.tools.extensions.onCollect
@@ -157,6 +158,9 @@ class ComicStandardFragment : ComicReaderFragment<BookFragmentComicBinding>() {
                 toast(getString(R.string.book_prev_val))
                 return@setFragmentResultListener
             }
+            // 平板/折叠屏不响应旋转按钮：请求与设备方向相反的方向会让系统把窗口信箱化
+            // （窗口按请求的比例居中，两侧留黑边）。大屏用户直接转设备即可。
+            if (BaseWindowSize.isLargeScreen(requireContext())) return@setFragmentResultListener
             requireActivity().apply {
                 intent.putExtra(ComicActivity.ROTATE, true)
                 when (requestedOrientation) {

@@ -1,0 +1,108 @@
+package com.crow.module_book.ui.compose
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.crow.base.R as baseR
+import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
+import com.crow.module_book.R
+
+/**
+ * 下载管理的显示内容。
+ *
+ * 对应原来的 `book_fragment_download_manager.xml`：顶栏、两个分栏 Tab、空状态与卡片网格。
+ * 卡片网格仍是 RecyclerView + ListAdapter（条目是 XML 布局，回收与 Diff 交给它），
+ * 由调用方通过 [list] 传入宿主；这里只负责版式与空状态。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DownloadManagerScreen(
+    /** 当前分栏：0 = 漫画，1 = 小说，与旧 TabLayout 的 position 一致 */
+    tab: Int,
+    /** 当前分栏没有任何缓存条目 */
+    isEmpty: Boolean,
+    onBack: () -> Unit,
+    onTabChange: (Int) -> Unit,
+    list: @Composable () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(
+                    text = stringResource(R.string.book_download_manager),
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge,
+                )
+            },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                }
+            },
+            colors = MangaXThemeDefaults.topAppBarColors(),
+            // 状态栏内边距由宿主 Fragment 统一给根视图，这里再吃一次会把顶栏顶下去一整条状态栏
+            windowInsets = WindowInsets(0, 0, 0, 0),
+        )
+
+        TabRow(selectedTabIndex = tab) {
+            Tab(
+                selected = tab == 0,
+                onClick = { onTabChange(0) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.book_download_tab_comic),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+            )
+            Tab(
+                selected = tab == 1,
+                onClick = { onTabChange(1) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.book_download_tab_novel),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+            )
+        }
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            list()
+            // 空状态叠在网格上方而不是替换它：列表本身要保持可滚动，否则分栏切换后
+            // 再出现内容时 RecyclerView 已经不在组合树里，要重建一次才能显示。
+            if (isEmpty) {
+                Text(
+                    text = stringResource(R.string.book_download_empty),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .padding(top = dimensionResource(baseR.dimen.base_dp40)),
+                )
+            }
+        }
+    }
+}

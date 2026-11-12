@@ -1,0 +1,138 @@
+package com.crow.module_main.ui.compose.settings
+
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.R as mangaR
+
+/**
+ * 设置页的一级条目，同时也是宽屏双栏时右栏的渲染目标。
+ *
+ * 只包含真正的"设置子页"。检查更新 / 版本历史 / 加入群组 / 关于不在这里：
+ * 它们要么是动作、要么是独立页面（关于页是 ViewBinding 写的 Fragment），
+ * 在两种布局下都保持原来的行为，不参与左右分栏。
+ */
+enum class SettingsTab(val mTitle: String) {
+    INTERFACE("界面"),
+    THEME("主题与色彩"),
+    COMIC("漫画"),
+    NOVEL("小说"),
+    SITE("站点设置（节点）"),
+    PROXY("代理设置（线路）"),
+    STORAGE("本地阅读缓存"),
+}
+
+/**
+ * 二级页需要宿主（Fragment）提供的能力。
+ *
+ * 这些动作要么要重建 Activity、要么要弹 toast、要么要读数据库，
+ * Compose 里都不能直接做，所以由宿主实现后注入。
+ * 单栏（独立导航目的地）与双栏（右栏内嵌）用同一份实现，
+ * 避免"同一个开关在两种布局下行为不同"。
+ */
+interface SettingsDetailActions {
+
+    /** 主题色 / 动态色彩 / 纯黑背景改动后重建 Activity，让 XML 页面一起刷新 */
+    fun restartApp() {}
+
+    /** 短提示 */
+    fun notify(message: String) {}
+
+    /** 清空本机漫画阅读缓存（页级表 + 漫画类型章表） */
+    fun clearComicCache() {}
+
+    /** 清空本机小说阅读缓存（小说类型章表） */
+    fun clearNovelCache() {}
+}
+
+/**
+ * 渲染一个二级设置页。
+ *
+ * [embedded] 为 false 时是独立页面：页面自己画顶栏与返回箭头，[onBack] 生效；
+ * 为 true 时内嵌在双栏右栏：顶栏由外层统一画，[onBack] 不参与。
+ *
+ * 所有保存/重建/提示都在这里实现一次，各二级页只负责画控件。
+ */
+@Composable
+fun SettingsDetailContent(
+    tab: SettingsTab,
+    actions: SettingsDetailActions,
+    embedded: Boolean = false,
+    onBack: () -> Unit = {},
+    isClearing: Boolean = false,
+) {
+    // 文案先取出来：下面的回调不是 @Composable，取不到 stringResource
+    val restartMessage = stringResource(mangaR.string.mangax_restart_effect)
+
+    when (tab) {
+        SettingsTab.INTERFACE -> InterfaceSettingsScreen(
+            embedded = embedded,
+            onBack = onBack,
+            onChineseConvertChange = { enabled ->
+                MangaXPreferencesConfig.saveChineseConvert(enabled)
+                actions.notify(restartMessage)
+            },
+            onStartPageChange = { index ->
+                MangaXPreferencesConfig.saveStartPage(index)
+            },
+            onFontScaleChange = { settings, comic, detail ->
+                MangaXPreferencesConfig.saveFontScaleSettings(settings)
+                MangaXPreferencesConfig.saveFontScaleComic(comic)
+                MangaXPreferencesConfig.saveFontScaleDetail(detail)
+            },
+            onGridColumnsChange = { columns ->
+                MangaXPreferencesConfig.saveGridColumns(columns)
+            },
+        )
+
+        SettingsTab.THEME -> ThemeSettingsScreen(
+            embedded = embedded,
+            onBack = onBack,
+            onDarkModeChange = { mode ->
+                MangaXPreferencesConfig.saveTheme(mode)
+                // 深色模式走 AppCompat 的全局开关：只改 Compose 配色的话，
+                // 退出设置页看到的 XML 页面还是旧模式
+                AppCompatDelegate.setDefaultNightMode(
+                    when (mode) {
+                        MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+                        MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+                        else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                    }
+                )
+            },
+            onDynamicColorChange = { enabled ->
+                MangaXPreferencesConfig.saveDynamicColor(enabled)
+                actions.restartApp()
+            },
+            onHighContrastChange = { enabled ->
+                MangaXPreferencesConfig.saveBlackBackground(enabled)
+                actions.restartApp()
+            },
+            onPresetPick = { seed ->
+                MangaXPreferencesConfig.saveThemeSeed(seed)
+                actions.restartApp()
+            },
+            onCustomPick = { argb ->
+                // 自定义色是任意色值：Compose 页面立即按它生成配色，
+                // XML 页面由 MangaXThemeOverlay 吸附到最近一档
+                MangaXPreferencesConfig.saveCustomSeed(argb)
+                actions.restartApp()
+            },
+        )
+
+        SettingsTab.COMIC -> ComicSettingsScreen(embedded = embedded, onBack = onBack)
+        SettingsTab.NOVEL -> NovelSettingsScreen(embedded = embedded, onBack = onBack)
+        SettingsTab.SITE -> SiteSettingsScreen(embedded = embedded, onBack = onBack)
+        SettingsTab.PROXY -> ProxySettingsScreen(embedded = embedded, onBack = onBack)
+
+        SettingsTab.STORAGE -> StorageSettingsScreen(
+            isClearing = isClearing,
+            embedded = embedded,
+            onBack = onBack,
+            onClearComic = { actions.clearComicCache() },
+            onClearNovel = { actions.clearNovelCache() },
+        )
+    }
+}

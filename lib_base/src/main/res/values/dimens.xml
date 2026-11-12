@@ -906,14 +906,6 @@
 	<dimen name="base_sp8">8sp</dimen>
 	<dimen name="base_sp9_5">9.5sp</dimen>
 	<dimen name="base_sp9">9sp</dimen>
-	<dimen name="base_sp10_5">10.5sp</dimen>
-	<dimen name="base_sp10">10sp</dimen>
-	<dimen name="base_sp11_5">11.5sp</dimen>
-	<dimen name="base_sp11">11sp</dimen>
-	<dimen name="base_sp12_5">12.5sp</dimen>
-	<dimen name="base_sp12">12sp</dimen>
-	<dimen name="base_sp13_5">13.5sp</dimen>
-	<dimen name="base_sp13">13sp</dimen>
 	<dimen name="base_sp14_5">14.5sp</dimen>
 	<dimen name="base_sp14">14sp</dimen>
 	<dimen name="base_sp15_5">15.5sp</dimen>
@@ -989,4 +981,9 @@
 	<dimen name="base_sp50_5">50.5sp</dimen>
 	<dimen name="base_sp50">50sp</dimen>
 	<dimen name="base_sp51_5">51.5sp</dimen>
+	<dimen name="base_sp10">11sp</dimen>
+	<dimen name="base_sp11">12sp</dimen>
+	<dimen name="base_sp12">13sp</dimen>
+	<dimen name="base_sp12_5">13.5sp</dimen>
+	<dimen name="base_sp13">14sp</dimen>
 </resources>

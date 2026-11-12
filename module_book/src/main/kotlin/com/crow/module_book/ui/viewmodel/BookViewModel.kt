@@ -185,6 +185,11 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      * 查找数据库中德章节
      *
      * 2023-06-28 22:26:51 周三 下午
+     *
+     * [bookUuid] 必须是作品的 uuid（漫画详情里的 `comic.uuid`），不能传 pathword：
+     * 阅读器写这张表时用的是页接口回包里的 `comic.uuid`（见 ComicStandardFragment 等处的
+     * `MangaXChapterEntity.mBookUuid`），主键对不上就查不到本地进度。
+     * 登录态与未登录态都查，本地记录不随登录状态变化。
      */
     fun findReadedBookChapterOnDB(bookUuid: String, bookType: Int) {
         viewModelScope.launch(Dispatchers.IO) {

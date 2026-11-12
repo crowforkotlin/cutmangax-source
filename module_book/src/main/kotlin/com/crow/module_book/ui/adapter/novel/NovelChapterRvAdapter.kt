@@ -1,94 +1,74 @@
 package com.crow.module_book.ui.adapter.novel
 
-import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
-import androidx.core.view.isInvisible
-import androidx.core.view.isVisible
-import androidx.lifecycle.LifecycleCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.recyclerview.widget.RecyclerView
-import com.crow.base.application.app
 import com.crow.base.tools.extensions.BASE_ANIM_200L
-import com.crow.base.tools.extensions.setClickListener
-import com.crow.mangax.tools.extensions.MangaXThemeExt
-import com.crow.mangax.tools.extensions.tryConvert
-import com.crow.module_book.R
-import com.crow.module_book.databinding.BookFragmentChapterRvBinding
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
+import com.crow.module_book.ui.compose.ChapterItemCard
+import com.crow.module_book.ui.compose.ChapterItemState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.properties.Delegates
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_comic/src/main/kotlin/com/crow/module_comic/ui/adapter
- * @Time: 2023/3/15 16:42
- * @Author: CrowForKotlin
- * @Description: ComicInfoChapterRvAdapter
- * @formatter:on
- **************************/
-
+/**
+ * 轻小说卷（章节）列表适配器。
+ *
+ * 仍然是 RecyclerView.Adapter：卷列表用"逐项插入"的动画替换整表（[doNotify]），
+ * 这一点和 PagingData 不同，换成 Compose 列表会丢掉这个渐进动画。
+ * 只有条目内容搬进了 Compose（[ChapterItemCard]）。
+ */
 class NovelChapterRvAdapter(
-    private val mLifecycleScope: LifecycleCoroutineScope,
     private var mComic: MutableList<NovelChapterResult> = mutableListOf(),
     private var mDoOnTapChapter: (NovelChapterResult) -> Unit
 ) : RecyclerView.Adapter<NovelChapterRvAdapter.ViewHolder>() {
 
     var mChapterName: String? = null
 
-    private var mBtSurfaceColor by Delegates.notNull<Int>()
-
-    private var mBtTextColor by Delegates.notNull<Int>()
-
     private val mMutex = Mutex()
 
-    init {
-        if (MangaXThemeExt.isDarkMode()) {
-            mBtSurfaceColor = ContextCompat.getColor(app, com.crow.mangax.R.color.mangax_black)
-            mBtTextColor = ContextCompat.getColor(app, android.R.color.white)
-        } else {
-            mBtSurfaceColor = ContextCompat.getColor(app, com.crow.mangax.R.color.mangax_white)
-            mBtTextColor = ContextCompat.getColor(app, android.R.color.black)
-        }
-    }
+    inner class ViewHolder(val composeView: ComposeView) : RecyclerView.ViewHolder(composeView) {
 
-    inner class ViewHolder(val binding: BookFragmentChapterRvBinding) : RecyclerView.ViewHolder(binding.root) {
+        private var mState by mutableStateOf(ChapterItemState())
+
+        init {
+            // 回收时随 ViewTree 销毁组合；条目里没有图片，但章节名要做简繁转换，
+            // 留着组合会继续持有协程与转换结果。
+            composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            composeView.setContent {
+                MangaXTheme {
+                    ChapterItemCard(
+                        state = mState,
+                        onClick = {
+                            val position = bindingAdapterPosition
+                            if (position != RecyclerView.NO_POSITION) mDoOnTapChapter(mComic[position])
+                        },
+                    )
+                }
+            }
+        }
+
         fun onBind(novel: NovelChapterResult, position: Int) {
-            mLifecycleScope.tryConvert(novel.name, binding.name::setText)
-            binding.time.text = "--"
-            if (mChapterName != null && novel.name == mChapterName!!) {
-                binding.name.setTextColor(ContextCompat.getColor(itemView.context, R.color.book_blue))
-                binding.time.setTextColor(ContextCompat.getColor(itemView.context, R.color.book_blue))
-            } else {
-                binding.name.setTextColor(mBtTextColor)
-                binding.time.setTextColor(mBtTextColor)
-            }
-            when (position) {
-                0 -> {
-                    binding.diverTop.isVisible = true
-                    binding.diverBottom.isInvisible = true
-                }
-                itemCount - 1 -> {
-                    binding.diverTop.isVisible = true
-                    binding.diverBottom.isVisible = true
-                }
-                else -> {
-                    binding.diverTop.isVisible = true
-                    binding.diverBottom.isInvisible = true
-                }
-            }
+            mState = ChapterItemState(
+                name = novel.name,
+                // 卷没有发布时间，旧实现同样固定显示 "--"
+                time = "--",
+                isRead = mChapterName != null && novel.name == mChapterName,
+                showBottomDivider = position == itemCount - 1,
+            )
         }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        return ViewHolder(BookFragmentChapterRvBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also { vh ->
-            vh.itemView.setClickListener { mDoOnTapChapter(mComic[vh.absoluteAdapterPosition]) }
-        }
+        return ViewHolder(ComposeView(parent.context))
     }
 
     override fun getItemCount(): Int = mComic.size
-
 
     override fun onBindViewHolder(vh: ViewHolder, position: Int) {
         vh.onBind(mComic[position], position)

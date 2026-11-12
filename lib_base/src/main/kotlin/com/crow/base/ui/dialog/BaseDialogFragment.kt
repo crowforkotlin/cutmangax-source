@@ -15,9 +15,6 @@ abstract class BaseDialogFragment<out VB: ViewBinding>: AppCompatDialogFragment(
     private var _mBinding: VB? = null
     protected val mBinding get() = _mBinding!!
 
-    /** 视图可能已经销毁时的安全入口，供异步回调（如进度流）使用。 */
-    protected val mBindingOrNull: VB? get() = _mBinding
-
     private var _mContext: Context? =  null
     protected val mContext: Context get() = _mContext!!
     open fun isApplyDefaultStyle() = true

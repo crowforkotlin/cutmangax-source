@@ -55,6 +55,9 @@ dependencies {
     // 引入lib_mangax库
     implementation(project(":lib_mangax"))
 
+    // 详情页封面与章节条目用 Compose 版 Coil 加载/占位（AsyncImage）
+    implementation(compose.coil)
+
     // test: EntitySerializationTest checks Bundle-argument entities stay serializable
     testImplementation(app.junit.junit)
 }

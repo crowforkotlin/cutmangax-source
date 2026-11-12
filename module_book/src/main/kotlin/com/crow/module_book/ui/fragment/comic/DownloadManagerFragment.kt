@@ -1,21 +1,23 @@
 package com.crow.module_book.ui.fragment.comic
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
-import com.crow.module_book.network.BookRepository
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeout
-import org.koin.android.ext.android.get
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ListAdapter
@@ -25,20 +27,30 @@ import coil3.request.ImageRequest
 import coil3.request.target
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.immersionPadding
-import com.crow.base.tools.extensions.navigateIconClickGap
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toast
-import com.crow.base.tools.extensions.updatePadding
-import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.mangax.model.MangaXStrings
-import com.crow.mangax.tools.extensions.getImageUrlByProxy
-import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.NovelDownloadStore
+import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.getImageUrlByProxy
+import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.extensions.navigateBack
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.module_book.R
 import com.crow.module_book.databinding.BookFragmentDownloadCardBinding
-import com.crow.module_book.databinding.BookFragmentDownloadManagerBinding
+import com.crow.module_book.network.BookRepository
+import com.crow.module_book.ui.compose.DownloadManagerScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.koin.android.ext.android.get
+import com.crow.base.R as baseR
 
 /**
  * 下载管理：磁盘上已经存了什么。
@@ -48,44 +60,70 @@ import com.crow.module_book.databinding.BookFragmentDownloadManagerBinding
  * - 小说：一卷一张卡片，显示作品封面、作品名和卷名。
  *
  * 目录扫描与删除在 IO 线程执行，界面仅提交结果给适配器。
+ *
+ * 没有继承 BaseMviFragment：那个基类要求 ViewBinding，而本页根视图是 ComposeView。
+ * 顶栏、分栏与空状态由 [DownloadManagerScreen] 绘制；卡片网格仍是 RecyclerView +
+ * ListAdapter，卡片条目本来就是 XML 布局，回收与 Diff 交给 RecyclerView。
  */
-class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBinding>() {
+class DownloadManagerFragment : Fragment() {
 
-    private var mAdapter: Adapter? = null
     private var mRefreshJob: Job? = null
     private val mDeletingKeys = mutableSetOf<String>()
 
-    /** 当前分栏；与 TabLayout 的 position 对应。 */
-    private var mTab: Tab = Tab.COMIC
+    /** 当前分栏；与分栏 Tab 的 position 对应。 */
+    private var mTab by mutableStateOf(Tab.COMIC)
+
+    private var mIsEmpty by mutableStateOf(false)
+
+    /**
+     * 卡片适配器。
+     *
+     * 不放在 AndroidView 的 factory 里建：目录扫描可能在第一次布局之前就返回，
+     * 那时还没有 RecyclerView 可以挂载；ListAdapter 会先存着列表，挂载后自己显示。
+     */
+    private val mAdapter = Adapter()
 
     private enum class Tab { COMIC, NOVEL }
 
-    override fun getViewBinding(inflater: LayoutInflater) =
-        BookFragmentDownloadManagerBinding.inflate(inflater)
-
-    override fun initView(savedInstanceState: Bundle?) {
-        immersionPadding(mBinding.root) { view, insets, _ ->
-            view.updatePadding(top = insets.top, bottom = insets.bottom)
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        return ComposeView(requireContext()).apply {
+            setContent {
+                MangaXTheme {
+                    DownloadManagerScreen(
+                        tab = if (mTab == Tab.COMIC) 0 else 1,
+                        isEmpty = mIsEmpty,
+                        onBack = { back() },
+                        onTabChange = { selectTab(it) },
+                        list = { DownloadGrid() },
+                    )
+                }
+            }
         }
-        mAdapter = Adapter().also { mBinding.list.adapter = it }
-        mBinding.list.layoutManager = GridLayoutManager(requireContext(), 3)
-
-        mBinding.tabs.addTab(mBinding.tabs.newTab().setText(R.string.book_download_tab_comic))
-        mBinding.tabs.addTab(mBinding.tabs.newTab().setText(R.string.book_download_tab_novel))
     }
 
-    override fun initListener() {
-        mBinding.toolbar.navigateIconClickGap { navigateBack() }
-        mBinding.tabs.addOnTabSelectedListener(object :
-            com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) {
-                mTab = if (tab.position == 0) Tab.COMIC else Tab.NOVEL
-                refresh()
-            }
+    /** 卡片网格宿主；列数由 [MangaXGrid.resolveColumns] 按窗口宽度决定。 */
+    @Composable
+    private fun DownloadGrid() {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                MangaXScrollingRecyclerView(ctx).apply {
+                    // 列数跟随窗口宽度：写死 3 列时，平板横屏会把卡片拉成巨幅
+                    layoutManager = GridLayoutManager(ctx, MangaXGrid.resolveColumns(ctx))
+                    adapter = mAdapter
+                    overScrollMode = View.OVER_SCROLL_NEVER
+                    isVerticalScrollBarEnabled = true
+                    val padding = ctx.resources.getDimensionPixelSize(baseR.dimen.base_dp1)
+                    setPadding(padding, 0, padding, 0)
+                }
+            },
+        )
+    }
 
-            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) = Unit
-            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) = Unit
-        })
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        // 整页让出状态栏与导航栏：顶栏与网格都不该被系统栏盖住
+        immersionPadding(view)
     }
 
     override fun onResume() {
@@ -96,9 +134,18 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
     override fun onDestroyView() {
         mRefreshJob?.cancel()
         mRefreshJob = null
-        mBinding.list.adapter = null
-        mAdapter = null
         super.onDestroyView()
+    }
+
+    private fun back() {
+        navigateBack()
+    }
+
+    private fun selectTab(position: Int) {
+        val tab = if (position == 0) Tab.COMIC else Tab.NOVEL
+        if (tab == mTab) return
+        mTab = tab
+        refresh()
     }
 
     /** 新刷新取消旧任务，避免快速切换分栏后显示上一个分栏的数据。 */
@@ -113,8 +160,8 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
                     Tab.NOVEL -> novelRows(context)
                 }
             }
-            mBinding.empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
-            mAdapter?.submitList(rows)
+            mIsEmpty = rows.isEmpty()
+            mAdapter.submitList(rows)
             if (tab == Tab.NOVEL) {
                 // 先显示本地条目，再按作品补齐旧下载；失败保留本地结果。
                 val missing = withContext(Dispatchers.IO) {
@@ -132,7 +179,7 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
                             NovelDownloadStore.writeBookInfo(context, pathword, book.mName, book.mCover)
                         }
                         val updated = withContext(Dispatchers.IO) { novelRows(context) }
-                        mAdapter?.submitList(updated)
+                        mAdapter.submitList(updated)
                     } catch (cancelled: CancellationException) {
                         if (cancelled is kotlinx.coroutines.TimeoutCancellationException) continue
                         throw cancelled
@@ -187,7 +234,7 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
         when {
             row.mIsComic -> requireActivity().navigate(
                 resId = com.crow.mangax.R.id.appComicInfoFragment,
-                args = androidx.core.os.bundleOf(
+                args = bundleOf(
                     MangaXStrings.PATH_WORD to row.mPathWord,
                     MangaXStrings.NAME to row.mTitle,
                     // 让详情页跳过详情、章节、阅读历史三次请求，只展示本地已有内容。
@@ -196,7 +243,7 @@ class DownloadManagerFragment : BaseMviFragment<BookFragmentDownloadManagerBindi
             )
 
             else -> startActivity(
-                android.content.Intent().apply {
+                Intent().apply {
                     setClassName(requireContext(), NOVEL_ACTIVITY)
                     putExtra(MangaXStrings.PATH_WORD, row.mPathWord)
                     putExtra(MangaXStrings.NAME, row.mTitle)

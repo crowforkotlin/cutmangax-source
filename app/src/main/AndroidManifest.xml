@@ -4,6 +4,7 @@
 
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -30,11 +31,7 @@
             tools:targetApi="q" />
 
         <service android:name=".services.MainService"/>
-
-        <!-- 下载任务的「取消」按钮走显式广播，只在应用内可达 -->
-        <receiver
-            android:name="com.crow.module_main.update.UpdateCancelReceiver"
-            android:exported="false" />
+        <service android:name="com.crow.module_main.ui.view.UpdateForegroundService"/>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -48,19 +45,25 @@
 
         <activity
             android:theme="@style/MangaX.Theme.Material3"
-            android:name=".ui.activity.MainCrashActivity" />
+            android:name=".ui.activity.MainCrashActivity"
+            android:resizeableActivity="true" />
 
 
         <activity
             android:name="com.crow.module_book.ui.activity.ComicActivity"
             android:exported="true"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustPan"
             android:theme="@style/Book.Theme.PasteMangaX" />
 
+        <!--
+            不在这里锁 landscape：平板上竖持时，被锁成横屏的 Activity 会被系统信箱化
+            （窗口按横屏比例居中，上下留黑边）。手机端仍由 AnimeActivity.onCreate 主动请求横屏。
+        -->
         <activity
             android:name="com.crow.module_anime.ui.activity.AnimeActivity"
-            android:screenOrientation="landscape"
             android:exported="true"
+            android:resizeableActivity="true"
             android:theme="@style/Anime.Theme.HotManga" />
 
         <!--
@@ -76,10 +79,17 @@
         </activity>
         -->
 
+        <!--
+            主界面不再锁竖屏。
+            原因：Android 12L 起，窗口宽度 ≥ 600dp 的设备（平板、折叠屏展开）会把「锁定方向」的
+            应用信箱化 —— 应用只占屏幕中间一条，左右两侧留黑边，这正是横屏下「填不满」的根因。
+            解锁后系统按窗口真实宽高铺满，布局形态由 MainFragment 按窗口宽度自行切换
+            （宽窗口用侧边导航栏，窄窗口用底部导航栏）。
+        -->
         <activity
             android:name=".ui.activity.MainActivity"
             android:exported="true"
-            android:screenOrientation="portrait"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
