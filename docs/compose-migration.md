@@ -1,15 +1,16 @@
 # 外壳迁移到 Compose（Navigation Compose）施工说明
 
 > 这份文档写给"接手的人或下一个会话"：不需要翻聊天记录，只看仓库就能继续。
-> 最后更新：2026-11-13（第 1 步完成后）
+> 最后更新：2026-11-13（第 3 步完成后）
 
 ## 一、当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 所有页面的 **UI** | 已经是 Compose（`*Screen.kt`），可原样保留 |
-| 页面宿主 | 首页已是 Compose 目的地（`HomeRoute`）；其余仍是 Fragment（`*Fragment.kt`）+ 导航图 XML |
-| 应用外壳 | 已是 Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }`；其余目的地暂为占位 Composable |
+| 一级页面宿主 | 全部是 Compose 目的地：`HomeRoute`、`DiscoverComicRoute`、`DiscoverNovelRoute`、`BookshelfRoute`、`AnimeRoute` |
+| 二级页面宿主 | 仍是 Fragment（详情 / 下载 / 历史 / 设置 / 我的 / 搜索），`NavHost` 里是占位 Composable |
+| 应用外壳 | 已是 Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }` |
 | 阅读器 / 播放器 | 独立 Activity（`ComicActivity`、`NovelReaderActivity`、`AnimeActivity`），**本次不迁** |
 
 目标：外壳换成 `MainActivity.setContent { AppRoot() }`，导航换成 Navigation Compose 的 `NavHost`，
@@ -37,7 +38,16 @@ View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没�
      否则和 `MainActivity.mMangaXVm` 不是同一个实例，公告 / 更新事件收不到
 2. **首页**（已完成）：`HomeFragment` 的逻辑搬进 `HomeRoute`，`NavHost("home")` 调 `HomeScreen`；
    页面状态（刷新 / 错误标记）留在 Composable 的 `remember`，`HomeViewModel` 只负责数据与意图
-3. **发现 / 书架 / 番剧**：同上
+3. **发现 / 书架 / 番剧**（已完成）：`DiscoverComicRoute`、`DiscoverNovelRoute`、`BookshelfRoute`、
+   `AnimeRoute`。要点：
+   - 分页流在 Route 层 `collectAsLazyPagingItems()`，列表宿主只负责渲染。不要沿用 Fragment 那套
+     「列表宿主把刷新入口 / 条目数写回宿主对象」的写法：回调写进 Compose 状态会在每次重组后
+     生成新 lambda 再触发重组；条目数用 `var itemCount by remember { mutableStateOf(0) }` +
+     `SideEffect` 同步，观察者在回包里读的是当前值（直接捕获局部 val 会永远读到进入时的 0）。
+   - 抽屉「轻小说」入口不再走「先切漫画 Tab 再翻面」：新增目的地 `discover/novel`，底栏选中态
+     用路由前缀匹配（`discover/` 共享 `discover` 项）。
+   - `DiscoverNovelScreen` 的顶栏改为 `WindowInsets(0,0,0,0)`：状态栏内边距由外壳 Scaffold 统一给，
+     原来它作为独立页面自己吃内边距。
 4. **搜索**：改成独立目的地（`search/comic`、`search/novel`），删掉 `searchOpen` 页内状态
 5. **详情 / 下载 / 历史 / 设置 / 我的**：逐个搬
 6. **返回键**：`BackHandler`（抽屉打开先关抽屉、搜索页返回关搜索）

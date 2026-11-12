@@ -65,6 +65,10 @@ import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
+import com.crow.module_anime.ui.compose.AnimeRoute
+import com.crow.module_bookshelf.ui.compose.BookshelfRoute
+import com.crow.module_discover.ui.compose.DiscoverComicRoute
+import com.crow.module_discover.ui.compose.DiscoverNovelRoute
 import com.crow.module_home.ui.compose.HomeRoute
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -83,6 +87,9 @@ private object AppRoute {
     const val DISCOVER = "discover"
     const val BOOKSHELF = "bookshelf"
     const val ANIME = "anime"
+
+    /** 发现页的轻小说那一半：抽屉入口直接推这一页，不再像旧实现那样先切 Tab 再翻面 */
+    const val DISCOVER_NOVEL = "discover/novel"
 
     // 抽屉里的目的地
     const val MINE = "mine"
@@ -121,7 +128,7 @@ private class DrawerDestination(
 private fun drawerDestinations(loggedIn: Boolean): List<DrawerDestination> {
     val common = listOf(
         DrawerDestination(AppRoute.DOWNLOAD, mineR.string.mine_download, mangaR.drawable.base_ic_download_24dp),
-        DrawerDestination(AppRoute.DISCOVER, bookR.string.book_novel_section, mangaR.drawable.mangax_ic_user_24dp),
+        DrawerDestination(AppRoute.DISCOVER_NOVEL, bookR.string.book_novel_section, mangaR.drawable.mangax_ic_user_24dp),
         DrawerDestination(AppRoute.HISTORY, mainR.string.main_history, mineR.drawable.mine_ic_history_24dp),
         DrawerDestination(AppRoute.SETTINGS, homeR.string.home_settings, mangaR.drawable.mangax_ic_setting_24dp),
     )
@@ -179,6 +186,10 @@ fun AppRoot() {
 
     val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
 
+    // 发现页的轻小说那一半挂在 discover/ 下，底栏「漫画」项要跟着保持选中
+    fun isTopLevelSelected(route: String): Boolean =
+        currentRoute == route || currentRoute?.startsWith("$route/") == true
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -206,7 +217,7 @@ fun AppRoot() {
                     NavigationBar(containerColor = MangaXThemeDefaults.navigationContainer) {
                         topLevelDestinations.forEach { destination ->
                             NavigationBarItem(
-                                selected = currentRoute == destination.route,
+                                selected = isTopLevelSelected(destination.route),
                                 onClick = { navController.navigateTopLevel(destination.route) },
                                 icon = {
                                     Icon(
@@ -226,7 +237,7 @@ fun AppRoot() {
                     NavigationRail(containerColor = MangaXThemeDefaults.navigationContainer) {
                         topLevelDestinations.forEach { destination ->
                             NavigationRailItem(
-                                selected = currentRoute == destination.route,
+                                selected = isTopLevelSelected(destination.route),
                                 onClick = { navController.navigateTopLevel(destination.route) },
                                 icon = {
                                     Icon(
@@ -255,9 +266,28 @@ fun AppRoot() {
                             onTopic = { navController.navigate(AppRoute.DETAIL) },
                         )
                     }
-                    placeholder(AppRoute.DISCOVER, homeR.string.home_recovery)
-                    placeholder(AppRoute.BOOKSHELF, bookshelfR.string.bookshelf_name)
-                    placeholder(AppRoute.ANIME, animeR.string.anime_name)
+                    composable(AppRoute.DISCOVER) {
+                        DiscoverComicRoute(
+                            // 漫画详情属于施工说明第 5 步，先落到占位页
+                            onComicInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                        )
+                    }
+                    composable(AppRoute.DISCOVER_NOVEL) {
+                        DiscoverNovelRoute(
+                            onNovelInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                        )
+                    }
+                    composable(AppRoute.BOOKSHELF) {
+                        BookshelfRoute(
+                            onComicInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                            onNovelInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                        )
+                    }
+                    composable(AppRoute.ANIME) {
+                        AnimeRoute(
+                            onAnimeInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                        )
+                    }
                     placeholder(AppRoute.MINE, mineR.string.mine_info)
                     placeholder(AppRoute.HISTORY, mainR.string.main_history)
                     placeholder(AppRoute.SETTINGS, homeR.string.home_settings)

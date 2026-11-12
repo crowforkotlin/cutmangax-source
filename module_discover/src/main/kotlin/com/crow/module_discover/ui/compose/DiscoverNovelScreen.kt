@@ -3,6 +3,7 @@ package com.crow.module_discover.ui.compose
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,11 +25,8 @@ import com.crow.mangax.R as mangaR
  * 发现页（轻小说）的显示内容。
  *
  * 对应原来的 `discover_fragment_novel.xml`：顶栏 + 列表 + 错误提示。
- * 这一页是 Activity 导航图里的独立页面（没有底部导航），所以顶栏保留系统状态栏内边距；
- * 列表仍由调用方传入的 RecyclerView 宿主负责。
- *
- * 下拉刷新不在这一层：RecyclerView 在 AndroidView 里发不出 Compose 侧的嵌套滚动，
- * 由列表宿主用 SmartRefreshLayout（View 层）自己接管，见 DiscoverNovelFragment。
+ * 现在是外壳 NavHost 里的目的地，状态栏内边距由外壳统一处理，顶栏不再自己吃系统栏内边距；
+ * 列表仍由调用方传入的 Compose 宿主负责。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +46,8 @@ fun DiscoverNovelScreen(
                 )
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
+            // 外壳的 Scaffold 已经按状态栏加过内边距，这里再吃一次会把标题顶下去一整条状态栏
+            windowInsets = WindowInsets(0, 0, 0, 0),
         )
 
         Box(modifier = Modifier.fillMaxSize()) {
