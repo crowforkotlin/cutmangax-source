@@ -1,0 +1,78 @@
+# 外壳迁移到 Compose（Navigation Compose）施工说明
+
+> 这份文档写给"接手的人或下一个会话"：不需要翻聊天记录，只看仓库就能继续。
+> 最后更新：2026-11-13（对应提交 `6ac9439` 之后）
+
+## 一、当前状态
+
+| 项 | 状态 |
+| --- | --- |
+| 所有页面的 **UI** | 已经是 Compose（`*Screen.kt`），可原样保留 |
+| 页面宿主 | 仍是 Fragment（`*Fragment.kt`）+ 导航图 XML |
+| 应用外壳 | 仍是 View（`MainActivity` + `MainFragment` + `app_fragment_main.xml`） |
+| 阅读器 / 播放器 | 独立 Activity（`ComicActivity`、`NovelReaderActivity`、`AnimeActivity`），**本次不迁** |
+
+目标：外壳换成 `MainActivity.setContent { AppRoot() }`，导航换成 Navigation Compose 的 `NavHost`，
+页面宿主逻辑从 Fragment 搬进 ViewModel + Composable。
+
+## 二、为什么现在不能"只换外壳"
+
+`NavHost`（Compose 版）不能承载 Fragment 目的地。换外壳必须同时把页面搬成 Composable，
+否则页面全部失去宿主。所以这是一次**不可分**的整体迁移，中间态 App 不可用。
+
+历史教训：之前把外壳换成 ComposeView 崩溃 `Size(2147483647 x 224)`，原因是 ComposeView 被
+View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没有 View 父容器**，
+这个崩溃不会发生——这是本次方案成立的前提。
+
+## 三、施工顺序（每步都要能编译）
+
+1. **依赖与骨架**
+   - 加 `androidx.navigation:navigation-compose`（版本对齐现有 `androidx-navigation = 2.8.1`）
+   - `MainActivity.setContent { AppRoot() }`
+   - `AppRoot`：`ModalNavigationDrawer` + `NavigationBar` + `NavigationRail`（宽屏）+ `NavHost`
+   - 先只挂首页，其余目的地用占位 Composable
+2. **首页**：`HomeFragment` 的逻辑搬进 `HomeViewModel`，`NavHost("home")` 调 `HomeScreen`
+3. **发现 / 书架 / 番剧**：同上
+4. **搜索**：改成独立目的地（`search/comic`、`search/novel`），删掉 `searchOpen` 页内状态
+5. **详情 / 下载 / 历史 / 设置 / 我的**：逐个搬
+6. **返回键**：`BackHandler`（抽屉打开先关抽屉、搜索页返回关搜索）
+7. **清理**：删 Fragment 类、`BookInfoFragment`、`BookInfoViews`、导航图 XML、遗留布局与适配器
+
+## 四、每步的验收
+
+- `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-user-apk.ps1` 编译通过
+- 出包到 `D:\1`，装到实机验：能启动、能切 Tab、抽屉能开、宽屏有侧栏、返回正常
+- 每步一个中文提交（`feat(workspace): …`）
+
+## 五、构建环境（本机）
+
+- 构建脚本：`scripts/build-user-apk.ps1`（内部 robocopy 到 `w/` 再构建，**不要**在仓库根直接跑 Gradle）
+- 工具链：`.toolchain/jdk`、`.toolchain/gradle-home`、`.toolchain/sdk`；`TMP/TEMP` 必须指向 `.toolchain/tmp`
+- 版本号：构建用 `1.0.1 (2)`，**出验证包不改 versionName/versionCode**
+- 产物：`D:\1\cutmangax-1.0.1-user-arm64-v8a-<时间戳>.apk` + 无时间戳别名
+- 联网拉依赖需走代理：`127.0.0.1:7890`（Gradle 代理已写进 `GRADLE_USER_HOME/gradle.properties`）
+- git 走代理：`git -c http.proxy=http://127.0.0.1:7890 pull/push origin main`
+- 提交身份：`OomikuoO <52987193+OomikuoO@users.noreply.github.com>`
+
+## 六、已经踩过的坑（别重犯）
+
+| 坑 | 现象 | 结论 |
+| --- | --- | --- |
+| 外壳用 ComposeView 嵌在 View 容器里 | `Size(2147483647 x 224)` 崩溃 | 必须在 Activity 层 `setContent` |
+| `stickyHeader` 编译不过 | `Unresolved reference` | 需要 `@OptIn(ExperimentalFoundationApi::class)` |
+| 意图只实现带 lambda 的重载 | `IllegalStateException: Please use an overloaded function with a lambda`（专题详情崩过） | `input(intent) { }` 不能省 lambda |
+| 独立 Activity 里调用 `findNavController()` | `View ... does not have a NavController set`（小说详情从下载页进入时崩） | 已给 `navigate/navigateBack` 加回退 |
+| 详情页整页滚动导致误触发下拉刷新 | 下滑变刷新 | Compose 列表不参与 View 嵌套滚动，需按状态开关刷新 |
+| 行尾被 PowerShell 改成 CRLF | 整文件假 diff | 改文件时保留原行尾（仓库是 LF） |
+
+## 七、许可证注意
+
+`D:\animeko-main` 是 **GPL-3.0**。可以参考它的**结构与写法思路**，**不要复制代码**，
+否则本项目需要按 GPL-3.0 分发。
+
+## 八、可复用资产
+
+- 共享卡片：`lib_mangax/.../ui/compose/card/ComicListCard.kt`
+- 详情页组件：`module_book/.../ui/compose/`（`BookCoverCard`、`BookMetaBlock`、`BookActionRow`、`BookDescBlock`、`BookTabRow`、`ChapterItemCard`、`CommentSheet`）
+- 窗口分档：`lib_base/.../tools/extensions/WindowSizeClasses.kt`、`lib_mangax/.../MangaXAdaptive.kt`
+- 构建脚本：`scripts/build-user-apk.ps1`
