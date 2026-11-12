@@ -271,7 +271,8 @@ class DiscoverComicFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_discovery_comic
                 ) {
-                    mList?.tryScrollToPosition()
+                    mList?.scrollToTop()
+                    refreshComic()
                 }
             }
         }

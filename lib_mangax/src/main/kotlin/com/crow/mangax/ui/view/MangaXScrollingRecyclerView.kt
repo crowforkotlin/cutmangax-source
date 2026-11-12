@@ -45,4 +45,17 @@ class MangaXScrollingRecyclerView : RecyclerView {
            onInterceptScrollRv()
         }
     }
+
+    /**
+     * 滚回列表顶部（双击底栏用）。
+     *
+     * 注意不要复用 [onInterceptScrollRv]：那个是"顶部 ↔ 往下 60 项"的切换，
+     * 当前可见位置在切换点之前时会**往下滚**，双击看起来就像"下滑"。
+     * 这里固定回到位置 0。
+     */
+    fun scrollToTop() {
+        post {
+            scrollToPosition(0)
+        }
+    }
 }

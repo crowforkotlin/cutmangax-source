@@ -443,7 +443,8 @@ class AnimeFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_anime
                 ) {
-                    mList?.tryScrollToPosition()
+                    mList?.scrollToTop()
+                    refreshAnime()
                 }
             }
         }

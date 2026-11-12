@@ -4,6 +4,9 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
+        <!-- SmartRefreshLayout 的刷新动画：默认是 holo 蓝，深浅色主题都不搭，改成跟随主题色 -->
+        <item name="srlPrimaryColor">?attr/colorPrimary</item>
+        <item name="srlAccentColor">?attr/colorPrimary</item>
     </style>
 
     <style name="App.Theme.PasteMangaX.Splash" parent="Theme.SplashScreen">

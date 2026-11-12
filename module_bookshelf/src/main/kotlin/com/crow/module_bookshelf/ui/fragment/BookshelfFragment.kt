@@ -189,7 +189,8 @@ open class BookshelfFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_bookshelf
                 ) {
-                    activeList()?.tryScrollToPosition()
+                    activeList()?.scrollToTop()
+                    refresh()
                 }
             }
         }

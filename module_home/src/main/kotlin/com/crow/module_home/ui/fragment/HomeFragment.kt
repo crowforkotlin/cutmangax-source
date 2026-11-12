@@ -211,6 +211,20 @@ class HomeFragment : Fragment() {
             }
         }
 
+        // 双击底栏"主页"：滚回顶部并刷新，与其它一级页面保持一致
+        repeatOnLifecycle {
+            mMangaXVm.mEvent.collectLatest { event ->
+                if (event.first == MangaXEvent.BOTTOM_ITEM_DOUBLE_TAP &&
+                    event.second is Int &&
+                    event.second == mangaR.id.main_menu_homepage
+                ) {
+                    // 回到顶部是挂起操作，交给视图生命周期作用域，避免离开页面后还在滚
+                    viewLifecycleOwner.lifecycleScope.launch { mScrollState.scrollTo(0) }
+                    refreshHome()
+                }
+            }
+        }
+
         // 搜索子页面回传：切换筛选条件、刷新完成
         childFragmentManager.setFragmentResultListener("HOME_SEARCH_VALUE", viewLifecycleOwner) { _, bundle ->
             submitSearch(code = bundle.getInt("args"))

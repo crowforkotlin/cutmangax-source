@@ -236,16 +236,27 @@ class MainFragment : BaseMviFragment<AppFragmentMainBinding>() {
     }
 
     override fun initListener() {
-        // 双击导航项滚回顶部：底栏与侧边栏都要挂，两者共用同一份 menu
+        // 双击导航项：滚回顶部并刷新。底栏与侧边栏都要挂，两者共用同一份 menu。
+        //
+        // 监听器返回 false（不消费事件）：NavigationBarView 还要靠这次触摸完成自己的
+        // 单击选中/涟漪。早先返回 onTouchEvent 的结果会把 DOWN 吞掉，单击响应和双击判定
+        // 都不稳定。
         listOf(mBinding.bottomNavigation, mBinding.navigationRail).forEach { navigation ->
+            navigation.setItemOnTouchListener(mangaR.id.main_menu_homepage) { _, event ->
+                mGestureDetector.onTouchEvent(event)
+                false
+            }
             navigation.setItemOnTouchListener(mangaR.id.main_menu_discovery_comic) { _, event ->
                 mGestureDetector.onTouchEvent(event)
+                false
             }
             navigation.setItemOnTouchListener(mangaR.id.main_menu_bookshelf) { _, event ->
                 mGestureDetector.onTouchEvent(event)
+                false
             }
             navigation.setItemOnTouchListener(mangaR.id.main_menu_anime) { _, event ->
                 mGestureDetector.onTouchEvent(event)
+                false
             }
         }
         mBinding.root.addDrawerListener(object : DrawerListener {
