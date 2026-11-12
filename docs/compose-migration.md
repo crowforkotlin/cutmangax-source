@@ -80,6 +80,7 @@ View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没�
 | 详情页整页滚动导致误触发下拉刷新 | 下滑变刷新 | Compose 列表不参与 View 嵌套滚动，需按状态开关刷新 |
 | 行尾被 PowerShell 改成 CRLF | 整文件假 diff | 改文件时保留原行尾（仓库是 LF） |
 | `w/` 是增量镜像，不删除源里已删的文件 | 仓库删掉的旧布局仍留在 `w/` 继续生成 binding，把死 import 掩盖成"能编译"；清理后 HEAD 直接报 `Unresolved reference` | 怀疑编译问题时先删 `w/` 里对应模块的目录再构建 |
+| `ViewBinding { ComposeView(this) }` 的 SAM 写法 | 编译过、运行不崩，但整屏纯白 | SAM lambda 每次调用都 new 新实例：`setContentView` 挂上第一个，`initView` 里 `mBinding.root` 拿到第二个没挂载的实例，`setContent` 设在了不可见的 View 上。用 `lazy` 持有唯一 ComposeView，`getRoot()` 恒定返回它（提交 2a9f5cd） |
 
 ## 七、许可证注意
 
