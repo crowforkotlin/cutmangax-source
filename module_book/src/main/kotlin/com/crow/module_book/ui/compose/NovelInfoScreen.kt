@@ -3,6 +3,8 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,6 +13,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import com.crow.base.R as baseR
@@ -19,10 +22,9 @@ import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 /**
  * 轻小说详情页（Compose 版）。
  *
- * 结构与漫画详情页一致，差异：
- * - 没有评论入口（服务端已关闭该功能，操作按钮里不显示）；
- * - 没有分组选择器（小说只有卷），只有章节分段选择器；
- * - 章节列表就是卷列表，时间固定显示 "--"。
+ * 版式与漫画详情页一致：
+ * 顶栏 → 封面（左）与元信息（右）并排 → 操作按钮行 → 主题标签与简介 → 章节分段选择器 → 卷列表。
+ * 差异：小说没有评论入口、没有分组选择器，卷时间固定显示 "--"。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,37 +56,28 @@ fun NovelInfoScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
 
-        // 章节分段选择器固定在顶栏下方（小说没有分组选择器）
-        if (chapterTabLabels.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
-            ) {
-                BookTabRow(
-                    labels = chapterTabLabels,
-                    selectedIndex = chapterTabSelected,
-                    onSelect = onChapterTabSelect,
-                )
-            }
-        }
-
         Box(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
+                ) {
+                    // 封面 + 元信息：左右并排
                     item {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                                    start = dimensionResource(baseR.dimen.base_dp10),
+                                    end = dimensionResource(baseR.dimen.base_dp10),
+                                    top = dimensionResource(baseR.dimen.base_dp5),
                                 ),
-                            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                            verticalAlignment = Alignment.Top,
                         ) {
                             BookCoverCard(
                                 state = coverState,
@@ -92,18 +85,55 @@ fun NovelInfoScreen(
                                 fontScale = fontScale,
                             )
                             BookMetaBlock(state = metaState)
-                            BookActionRow(
-                                state = actionState,
-                                onCollect = onCollect,
-                                onDownload = onDownload,
-                                onComment = onComment,
-                                onReadNow = onReadNow,
-                                fontScale = fontScale,
-                            )
-                            BookDescBlock(state = descState, fontScale = fontScale)
                         }
                     }
 
+                    // 收藏 / 下载 / 继续阅读（小说没有评论入口）
+                    item {
+                        BookActionRow(
+                            state = actionState,
+                            onCollect = onCollect,
+                            onDownload = onDownload,
+                            onComment = onComment,
+                            onReadNow = onReadNow,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                vertical = dimensionResource(baseR.dimen.base_dp5),
+                            ),
+                        )
+                    }
+
+                    // 主题标签 + 简介
+                    item {
+                        BookDescBlock(
+                            state = descState,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                vertical = dimensionResource(baseR.dimen.base_dp5),
+                            ),
+                        )
+                    }
+
+                    // 章节分段选择器
+                    if (chapterTabLabels.isNotEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+                            ) {
+                                BookTabRow(
+                                    labels = chapterTabLabels,
+                                    selectedIndex = chapterTabSelected,
+                                    onSelect = onChapterTabSelect,
+                                )
+                            }
+                        }
+                    }
+
+                    // 卷列表
                     itemsIndexed(volumes) { index, volume ->
                         ChapterItemCard(
                             state = ChapterItemState(

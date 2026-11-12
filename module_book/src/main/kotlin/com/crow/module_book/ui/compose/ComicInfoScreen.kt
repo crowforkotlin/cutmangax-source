@@ -3,15 +3,17 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import com.crow.base.R as baseR
@@ -20,15 +22,9 @@ import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 /**
  * 漫画详情页（Compose 版）。
  *
- * 结构对应原来的 `book_info_fragment_comic.xml`：
- * 顶栏 → 下拉刷新容器 → 头部信息（封面 / 元信息 / 操作按钮 / 简介）→ 两个分段选择器 → 章节列表。
- *
- * 与原 XML 的差异：原来靠 CoordinatorLayout + 两个自定义 Behavior 做折叠，这里改成
- * "头部作为一个 item 随列表滚走、分段选择器用 stickyHeader 吸顶"，行为更可预期，
- * 也不再需要 CoordinatorLayout 的测量协议。
- *
- * @param isRefreshing 下拉刷新状态（由调用方的业务状态驱动）
- * @param isError 整屏错误：章节一条都没有时盖在列表上
+ * 版式对齐原 XML 布局：
+ * 顶栏 → 封面（左）与元信息（右）并排 → 操作按钮行 → 主题标签与简介 → 分组/分段选择器 → 章节列表。
+ * 整页随列表滚动（原实现用 CoordinatorLayout 折叠头部，这里改成头部随内容滚走，顺序与视觉层级保持一致）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,47 +59,28 @@ fun ComicInfoScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
 
-        // 两个分段选择器固定在顶栏下方（原 XML 里它们在折叠头里，这里改为常驻，行为更简单）
-        if (moreTabLabels.isNotEmpty() || chapterTabLabels.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
-            ) {
-                if (moreTabLabels.isNotEmpty()) {
-                    BookTabRow(
-                        labels = moreTabLabels,
-                        selectedIndex = moreTabSelected,
-                        onSelect = onMoreTabSelect,
-                    )
-                }
-                if (chapterTabLabels.isNotEmpty()) {
-                    BookTabRow(
-                        labels = chapterTabLabels,
-                        selectedIndex = chapterTabSelected,
-                        onSelect = onChapterTabSelect,
-                    )
-                }
-            }
-        }
-
         Box(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    // 头部：封面 + 元信息 + 操作按钮 + 简介，随列表一起滚走
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
+                ) {
+                    // 封面 + 元信息：左右并排（原来就是这样，封面占左侧固定宽度）
                     item {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                                    start = dimensionResource(baseR.dimen.base_dp10),
+                                    end = dimensionResource(baseR.dimen.base_dp10),
+                                    top = dimensionResource(baseR.dimen.base_dp5),
                                 ),
-                            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                            verticalAlignment = Alignment.Top,
                         ) {
                             BookCoverCard(
                                 state = coverState,
@@ -111,18 +88,62 @@ fun ComicInfoScreen(
                                 fontScale = fontScale,
                             )
                             BookMetaBlock(state = metaState)
-                            BookActionRow(
-                                state = actionState,
-                                onCollect = onCollect,
-                                onDownload = onDownload,
-                                onComment = onComment,
-                                onReadNow = onReadNow,
-                                fontScale = fontScale,
-                            )
-                            BookDescBlock(state = descState, fontScale = fontScale)
                         }
                     }
 
+                    // 收藏 / 下载 / 评论 / 继续阅读
+                    item {
+                        BookActionRow(
+                            state = actionState,
+                            onCollect = onCollect,
+                            onDownload = onDownload,
+                            onComment = onComment,
+                            onReadNow = onReadNow,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                vertical = dimensionResource(baseR.dimen.base_dp5),
+                            ),
+                        )
+                    }
+
+                    // 主题标签 + 简介
+                    item {
+                        BookDescBlock(
+                            state = descState,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                vertical = dimensionResource(baseR.dimen.base_dp5),
+                            ),
+                        )
+                    }
+
+                    // 分组选择器 + 章节分段选择器（在原布局里位于简介下方、章节列表上方）
+                    if (moreTabLabels.isNotEmpty() || chapterTabLabels.isNotEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+                            ) {
+                                if (moreTabLabels.isNotEmpty()) {
+                                    BookTabRow(
+                                        labels = moreTabLabels,
+                                        selectedIndex = moreTabSelected,
+                                        onSelect = onMoreTabSelect,
+                                    )
+                                }
+                                if (chapterTabLabels.isNotEmpty()) {
+                                    BookTabRow(
+                                        labels = chapterTabLabels,
+                                        selectedIndex = chapterTabSelected,
+                                        onSelect = onChapterTabSelect,
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     // 章节列表
                     itemsIndexed(chapters) { index, chapter ->
@@ -142,11 +163,6 @@ fun ComicInfoScreen(
             // 整屏错误：章节一条都没有时才盖上来，点一下重试
             if (isError) {
                 BookInfoErrorTips(text = errorText)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(dimensionResource(baseR.dimen.base_dp20)),
-                )
             }
         }
     }
