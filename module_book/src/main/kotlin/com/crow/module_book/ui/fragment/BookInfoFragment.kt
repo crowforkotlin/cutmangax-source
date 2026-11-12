@@ -361,60 +361,8 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
         mDescState = BookDescState(desc = more)
         mTitle = mName
 
-        // 顶栏与失败提示也是 Compose 渲染：书名 / 提示文案都只改状态，不再 findViewById + setText
-        mViews.bookInfoTopBar.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        mViews.bookInfoTopBar.setContent {
-            MangaXTheme {
-                BookInfoTopBar(title = mTitle, onBack = { navigateBack() })
-            }
-        }
 
-        // 章节接口失败但没带原因时，显示这个默认文案
-        mErrorText = getString(mangaR.string.mangax_loading_error_need_refresh)
-        mViews.comicInfoErrorTips.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        mViews.comicInfoErrorTips.setContent {
-            MangaXTheme {
-                BookInfoErrorTips(text = mErrorText)
-            }
-        }
 
-        // 四块内容都是 Compose 渲染：这里只挂渲染入口，子类拿到数据后改状态即可。
-        // 回调统一转调本类的 open 方法，Compose 函数本身不接触 Fragment 扩展
-        // （navigate / toast / navigateBack 都是 Fragment 的扩展，在 @Composable 里没有接收者）。
-        mViews.bookInfoCover.setContent {
-            MangaXTheme {
-                BookCoverCard(
-                    state = mCoverState,
-                    onClick = { onCoverClick() },
-                    fontScale = mDetailFontScale,
-                )
-            }
-        }
-
-        mViews.bookInfoMeta.setContent {
-            MangaXTheme {
-                BookMetaBlock(mMetaState)
-            }
-        }
-
-        mViews.bookInfoActions.setContent {
-            MangaXTheme {
-                BookActionRow(
-                    state = mActionState,
-                    onCollect = { onCollectClick() },
-                    onDownload = { onDownloadClick() },
-                    onComment = { onCommentClick() },
-                    onReadNow = { onReadNowClick() },
-                    fontScale = mDetailFontScale,
-                )
-            }
-        }
-
-        mViews.bookInfoDesc.setContent {
-            MangaXTheme {
-                BookDescBlock(state = mDescState, fontScale = mDetailFontScale)
-            }
-        }
 
         // 元信息块先填占位文案：子类拿到详情后只改 mMetaState，不再逐个 TextView 赋值
         mMetaState = BookMetaState(
@@ -451,27 +399,6 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
 
         // 返回按钮在 Compose 顶栏里，回调直接走 navigateBack()，不再需要在这里挂点击
 
-        // 两个选择器都改成 Compose：这里挂渲染入口，点击回调走下面的方法
-        mViews.moreTabLayout.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        mViews.moreTabLayout.setContent {
-            MangaXTheme {
-                BookTabRow(
-                    labels = mMoreTabLabels,
-                    selectedIndex = mMoreTabSelected,
-                    onSelect = { onMoreTabSelected(it) },
-                )
-            }
-        }
-        mViews.chapterTabLayout.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        mViews.chapterTabLayout.setContent {
-            MangaXTheme {
-                BookTabRow(
-                    labels = mChapterTabLabels,
-                    selectedIndex = mChapterTabSelected,
-                    onSelect = { onChapterTabSelected(it) },
-                )
-            }
-        }
 
         // 刷新
         mViews.bookInfoRefresh.setOnRefreshListener { mBaseEvent.interval { onRefresh() } ?: mViews.bookInfoRefresh.finishRefresh() }

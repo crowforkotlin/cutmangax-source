@@ -351,58 +351,12 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
         if (!mOfflineOnly && MangaXPreferencesConfig.mCopyToken.isNotEmpty()) mVm.input(BookIntent.GetComicBrowserHistory(mPathword))
     }
 
-    /**
-     * 初始化视图
-     *
-     * 2023-06-15 23:03:06 周四 下午
-     */
-    /** 章节列表（Compose）：数据来自 mChapterItems，高亮最近读到的一话 */
-    @Composable
-    private fun ChapterListContent() {
-        val items = mChapterItems
-        val read = mReadChapter
-        val listState = rememberLazyListState()
-        // 列表不在顶部时关掉下拉刷新：否则向下的手势会被 SmartRefreshLayout 抢去当刷新，
-        // Compose 列表不参与 View 的嵌套滚动，它不知道内容还能不能上滑。
-        LaunchedEffect(listState) {
-            snapshotFlow { listState.canScrollBackward }.collect { canScrollBackward ->
-                mBinding.bookInfoRefresh.setEnableRefresh(!canScrollBackward)
-            }
-        }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(items) { index, comic ->
-                ChapterItemCard(
-                    state = ChapterItemState(
-                        name = comic.name,
-                        time = comic.datetimeCreated.orEmpty(),
-                        isRead = read != null && comic.name == read,
-                        showBottomDivider = index == items.lastIndex,
-                    ),
-                    onClick = {
-                        startComicActivity(
-                            comic.name.orEmpty(),
-                            comic.comicPathWord.orEmpty(),
-                            comic.comicId.orEmpty(),
-                            comic.uuid.orEmpty(),
-                            comic.prev,
-                            comic.next,
-                        )
-                    },
-                )
-            }
-        }
-    }
     override fun initView(savedInstanceState: Bundle?) {
         MangaXUiScale.apply(mBinding.root, MangaXPreferencesConfig.mFontScaleDetail)
 
 
         // 初始化父View
         super.initView(savedInstanceState)
-
-        // 章节列表：Compose 的 LazyColumn 直接渲染 mChapterItems
-        mBinding.chapterList.setContent {
-            MangaXTheme { ChapterListContent() }
-        }
 
         // 新骨架：整页由 ComicInfoScreen 渲染（旧的 XML 骨架保留并隐藏，等验证通过再删）
         mBinding.comicComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)

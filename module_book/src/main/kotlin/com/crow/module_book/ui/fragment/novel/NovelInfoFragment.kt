@@ -272,57 +272,11 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
         mVm.input(BookIntent.GetNovelChapter(mPathword))
     }
 
-    /**
-     * 初始化视图
-     *
-     * 2023-06-24 23:44:56 周六 下午
-     */
-    /** 章节（卷）列表（Compose）：数据来自 mChapterItems，高亮最近读到的一章 */
-    @Composable
-    private fun ChapterListContent() {
-        val items = mChapterItems
-        val read = mReadChapter
-        val listState = rememberLazyListState()
-        // 列表不在顶部时关掉下拉刷新：否则向下的手势会被 SmartRefreshLayout 抢去当刷新，
-        // Compose 列表不参与 View 的嵌套滚动，它不知道内容还能不能上滑。
-        LaunchedEffect(listState) {
-            snapshotFlow { listState.canScrollBackward }.collect { canScrollBackward ->
-                mBinding.bookInfoRefresh.setEnableRefresh(!canScrollBackward)
-            }
-        }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(items) { index, novelChapter ->
-                ChapterItemCard(
-                    state = ChapterItemState(
-                        name = novelChapter.name,
-                        // 卷没有发布时间，旧实现同样固定显示 "--"
-                        time = "--",
-                        isRead = read != null && novelChapter.name == read,
-                        showBottomDivider = index == items.lastIndex,
-                    ),
-                    onClick = {
-                        // 章节列表就是卷列表：每项自带卷 id，阅读器再用它去取本卷正文
-                        val volumeId = novelChapter.id.orEmpty()
-                        if (volumeId.isBlank()) {
-                            toast(getString(com.crow.mangax.R.string.mangax_loading_error_need_refresh))
-                        } else {
-                            openReader(novelChapter, novelChapter.index)
-                        }
-                    },
-                )
-            }
-        }
-    }
     override fun initView(savedInstanceState: Bundle?) {
 
         // 初始化父View
         super.initView(savedInstanceState)
 
-
-        // 章节列表：Compose 的 LazyColumn 直接渲染 mChapterItems
-        mBinding.chapterList.setContent {
-            MangaXTheme { ChapterListContent() }
-        }
 
         // 新骨架：整页由 NovelInfoScreen 渲染（旧 XML 骨架保留并隐藏）
         mBinding.novelComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
