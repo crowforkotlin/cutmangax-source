@@ -1,10 +1,16 @@
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    tools:context="com.crow.module_book.ui.fragment.novel.NovelInfoFragment"
-    tools:visibility="visible">
+    android:layout_height="match_parent">
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        xmlns:app="http://schemas.android.com/apk/res-auto"
+        xmlns:tools="http://schemas.android.com/tools"
+        android:id="@+id/book_legacy_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
 
     <!-- 返回按钮 + 书名改由 Compose 渲染（BookInfoTopBar）：两页共用一份排版 -->
     <androidx.compose.ui.platform.ComposeView
@@ -170,4 +176,12 @@
 
     </com.scwang.smart.refresh.layout.SmartRefreshLayout>
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- 小说详情新骨架：Compose 渲染；旧 XML 骨架保留并隐藏 -->
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/novel_compose_root"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+</FrameLayout>

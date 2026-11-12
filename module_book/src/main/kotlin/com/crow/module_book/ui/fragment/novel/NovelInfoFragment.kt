@@ -61,6 +61,9 @@ import com.crow.module_book.ui.compose.ChapterItemState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
+import com.crow.module_book.ui.compose.NovelInfoScreen
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import com.crow.mangax.tools.extensions.navigateBack
 
 class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
 
@@ -106,6 +109,12 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
      */
     /** 章节（卷）列表数据：Compose 直接渲染 */
     private var mChapterItems by mutableStateOf<List<NovelChapterResult>>(emptyList())
+
+    /** 下拉刷新状态：由 Compose 的 PullToRefreshBox 驱动 */
+    private var mIsRefreshing by mutableStateOf(false)
+
+    /** 整屏错误：章节一条都没有时才盖提示 */
+    private var mIsError by mutableStateOf(false)
 
     /** 最近读到的一章，用于列表高亮 */
     private var mReadChapter by mutableStateOf<String?>(null)
@@ -174,13 +183,13 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
      */
     private fun processAddNovelIntent(intent: BookIntent.AddNovelToBookshelf) {
         intent.mViewState
-            .doOnLoading { mBinding.bookInfoRefresh.autoRefreshAnimationOnly() }
+            .doOnLoading { mIsRefreshing = true }
             .doOnError { _, _ ->
-                mBinding.bookInfoRefresh.finishRefresh(500)
+                mIsRefreshing = false
                 toast(getString(com.crow.mangax.R.string.mangax_unknow_error))
             }
             .doOnSuccess {
-                mBinding.bookInfoRefresh.finishRefresh(500)
+                mIsRefreshing = false
                 if (intent.isCollect == 1) {
                     toast(getString(R.string.book_add_success))
                     setButtonRemoveFromBookshelf()
@@ -235,9 +244,9 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
 
         if (chapterResp is NovelChapterResp) {
 
-            mBinding.bookInfoRefresh.finishRefresh(500)
+            mIsRefreshing = false
 
-            if (mBinding.comicInfoErrorTips.isVisible) mBinding.comicInfoErrorTips.animateFadeOutInVisibility()
+            mIsError = false
 
             if (!mBinding.baseChild.isVisible)  mBinding.baseChild.animateFadeIn()
 
@@ -313,6 +322,38 @@ class NovelInfoFragment : BookInfoFragment<BookInfoFragmentNovelBinding>() {
         // 章节列表：Compose 的 LazyColumn 直接渲染 mChapterItems
         mBinding.chapterList.setContent {
             MangaXTheme { ChapterListContent() }
+        }
+
+        // 新骨架：整页由 NovelInfoScreen 渲染（旧 XML 骨架保留并隐藏）
+        mBinding.novelComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mBinding.novelComposeRoot.setContent {
+            MangaXTheme {
+                NovelInfoScreen(
+                    title = mTitle,
+                    isRefreshing = mIsRefreshing,
+                    isError = mIsError,
+                    errorText = mErrorText,
+                    coverState = mCoverState,
+                    metaState = mMetaState,
+                    actionState = mActionState,
+                    descState = mDescState,
+                    fontScale = mDetailFontScale,
+                    chapterTabLabels = mChapterTabLabels,
+                    chapterTabSelected = mChapterTabSelected,
+                    volumes = mChapterItems,
+                    readChapter = mReadChapter,
+                    onBack = { navigateBack() },
+                    onRefresh = { mIsRefreshing = true; onRefresh() },
+                    onRetry = { mIsError = false; mIsRefreshing = true; onRefresh() },
+                    onCoverClick = { onCoverClick() },
+                    onCollect = { onCollectClick() },
+                    onDownload = { onDownloadClick() },
+                    onComment = { onCommentClick() },
+                    onReadNow = { onReadNowClick() },
+                    onChapterTabSelect = { onChapterTabSelected(it) },
+                    onVolumeClick = { volume -> openReader(volume, volume.index) },
+                )
+            }
         }
     }
 
