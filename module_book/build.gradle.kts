@@ -60,4 +60,7 @@ dependencies {
 
     // test: EntitySerializationTest checks Bundle-argument entities stay serializable
     testImplementation(app.junit.junit)
+
+    // Compose 版分页：collectAsLazyPagingItems
+    implementation(app.androidx.paging.compose)
 }

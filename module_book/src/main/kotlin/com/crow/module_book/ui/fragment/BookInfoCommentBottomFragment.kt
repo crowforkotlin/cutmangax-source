@@ -30,7 +30,19 @@ import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.extensions.tryConvert
 import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
 import com.crow.module_book.R
-import com.crow.module_book.databinding.BookFragmentInfoCommentBinding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.viewbinding.ViewBinding
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_book.ui.compose.CommentSheet
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.ui.adapter.comic.ComicTotalCommentRvAdapter
 import com.crow.module_book.ui.viewmodel.BookViewModel
@@ -40,15 +52,32 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
 
-class BookInfoCommentBottomFragment : BaseMviBottomSheetDialogFragment<BookFragmentInfoCommentBinding>() {
+class BookInfoCommentBottomFragment : BaseMviBottomSheetDialogFragment<ViewBinding>() {
 
     private val mVm by viewModel<BookViewModel>()
 
-    private var mAdapter: ComicTotalCommentRvAdapter? = null
-
     private var mUuid: String? = null
 
-    override fun getViewBinding(inflater: LayoutInflater) = BookFragmentInfoCommentBinding.inflate(layoutInflater)
+    /** 标题 / 副标题（书名） */
+    private var mTitle by mutableStateOf("")
+    private var mSubtitle by mutableStateOf<String?>(null)
+
+    /** 下拉刷新状态 */
+    private var mIsRefreshing by mutableStateOf(true)
+
+    /** 输入框内容与发送按钮可用性 */
+    private var mInput by mutableStateOf("")
+    private var mSubmitEnabled by mutableStateOf(true)
+
+    /** 根视图是 ComposeView：评论列表与输入框都由 Compose 渲染 */
+    private lateinit var mComposeRoot: ComposeView
+
+    override fun getViewBinding(inflater: LayoutInflater): ViewBinding {
+        mComposeRoot = ComposeView(inflater.context)
+        return object : ViewBinding {
+            override fun getRoot(): View = mComposeRoot
+        }
+    }
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,29 +127,29 @@ class BookInfoCommentBottomFragment : BaseMviBottomSheetDialogFragment<BookFragm
             when(intent) {
                 is BookIntent.GetComicTotalComment -> {
                     intent.mViewState
-                        .doOnError { _, _ -> if (mBinding.refresh.isRefreshing) { launchDelay(500L) { mBinding.refresh.isRefreshing = false } } }
+                        .doOnError { _, _ -> mIsRefreshing = false }
                         .doOnSuccess {
-                            if (mBinding.refresh.isRefreshing) { launchDelay(500L) { mBinding.refresh.isRefreshing = false } }
+                            mIsRefreshing = false
                             intent.resp?.let {
                                 val total = it.mTotal ?: 0
                                 if (arguments == null) { arguments = bundleOf("total" to total) }
                                 else requireArguments().putInt("total", total)
-                                mBinding.commentTopbar.title = getString(R.string.book_comment_comic_title_count, total)
+                                mTitle = getString(R.string.book_comment_comic_title_count, total)
                             }
                         }
                 }
                 is BookIntent.SubmitComicTotalComment -> {
                     intent.mViewState
-                        .doOnLoading { mBinding.commentSubmit.isEnabled = false }
+                        .doOnLoading { mSubmitEnabled = false }
                         .doOnError { _, _ ->
-                            launchDelay(BASE_ANIM_300L) { mBinding.refresh.isRefreshing = false }
-                            mBinding.commentSubmit.isEnabled = true
+                            mIsRefreshing = false
+                            mSubmitEnabled = true
                             toast(getString(mangaR.string.mangax_loading_error))
                         }
                         .doOnSuccess {
-                            launchDelay(BASE_ANIM_300L) { mBinding.refresh.isRefreshing = false }
-                            mBinding.commentSubmit.isEnabled = true
-                            mBinding.commentInputEdit.text = null
+                            mIsRefreshing = false
+                            mSubmitEnabled = true
+                            mInput = ""
                             if(intent.resp?.mCode == 200) toast(getString(R.string.book_comment_success))
                             else  {
                                 viewLifecycleOwner.lifecycleScope.tryConvert(intent.resp?.mMessage ?: return@doOnSuccess run { toast(getString(mangaR.string.mangax_loading_error)) }) { toast(it) }
@@ -132,74 +161,90 @@ class BookInfoCommentBottomFragment : BaseMviBottomSheetDialogFragment<BookFragm
     }
 
     override fun initListener() {
-        mBinding.refresh.setOnRefreshListener {
-            launchDelay(BASE_ANIM_300L shl 1) { mBinding.refresh.isRefreshing = false }
-            toCollectCommentState(true)
-        }
+        // 输入、刷新、关闭都由 Compose 侧回调进来
+    }
 
-        mBinding.commentTopbar.navigateIconClickGap {
-            (requireActivity().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).apply {
-                if(isAcceptingText) {
-                    hideSoftInputFromWindow(mBinding.root.windowToken, 0)
-                }
-            }
-            dismiss()
+    /** 关闭：先收键盘再 dismiss */
+    private fun closeSheet() {
+        (requireActivity().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).apply {
+            if (isAcceptingText) hideSoftInputFromWindow(mComposeRoot.windowToken, 0)
         }
+        dismiss()
+    }
 
-        mBinding.commentSubmit.setClickListener {
-            val text = (mBinding.commentInputEdit.text ?: "").toString()
-            when {
-                MangaXPreferencesConfig.mCopyToken.isEmpty() -> {
-                    toast(getString(com.crow.mangax.R.string.mangax_token_error_relogin))
-                }
-                text.isEmpty() || text.isAllWhiteSpace() -> {
-                    toast(getString(R.string.book_comment_edit_not_empty))
-                }
-                text.length > 200 -> {
-                    toast(getString(R.string.book_comment_edit_length_invalid))
-                }
-                else -> {
-                    mVm.input(BookIntent.SubmitComicTotalComment(mUuid ?: return@setClickListener, text))
-                }
-            }
+    /** 下拉刷新：重建分页源 */
+    private fun refreshComments() {
+        mIsRefreshing = true
+        toCollectCommentState(true)
+    }
+
+    /** 发送评论：校验与原实现一致 */
+    private fun submitComment() {
+        val text = mInput
+        when {
+            MangaXPreferencesConfig.mCopyToken.isEmpty() ->
+                toast(getString(com.crow.mangax.R.string.mangax_token_error_relogin))
+            text.isEmpty() || text.isAllWhiteSpace() ->
+                toast(getString(R.string.book_comment_edit_not_empty))
+            text.length > 200 ->
+                toast(getString(R.string.book_comment_edit_length_invalid))
+            else -> mVm.input(BookIntent.SubmitComicTotalComment(mUuid.orEmpty(), text))
         }
     }
 
     override fun initView(bundle: Bundle?) {
-        mBinding.refresh.isRefreshing = true
+        mIsRefreshing = true
 
         arguments?.let {
-            mBinding.commentTopbar.title = getString(R.string.book_comment_comic_title_count, it.getInt("total", 0))
-            it.getString(MangaXStrings.NAME)?.let { title -> lifecycleScope.tryConvert(title, mBinding.commentTopbar::setSubtitle) }
+            mTitle = getString(R.string.book_comment_comic_title_count, it.getInt("total", 0))
+            it.getString(MangaXStrings.NAME)?.let { title ->
+                lifecycleScope.tryConvert(title) { converted -> mSubtitle = converted }
+            }
         }
 
-        // 初始化适配器
-        mBinding.commentList.adapter = ComicTotalCommentRvAdapter(viewLifecycleOwner.lifecycleScope) { }.run {
-            mAdapter = this
-            withLoadStateFooter(MangaXLoadStateAdapter { retry() })
+        mComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mComposeRoot.setContent {
+            MangaXTheme {
+                CommentSheetHost()
+            }
         }
+    }
+
+    /** 评论列表宿主：分页数据在这里收集，输入与刷新状态交给 CommentSheet */
+    @Composable
+    private fun CommentSheetHost() {
+        val pager = mVm.mComicCommentFlowPage
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val comments = pager.collectAsLazyPagingItems()
+        CommentSheet(
+            title = mTitle,
+            subtitle = mSubtitle,
+            isRefreshing = mIsRefreshing,
+            comments = comments,
+            input = mInput,
+            submitEnabled = mSubmitEnabled,
+            onInputChange = { mInput = it },
+            onSubmit = { submitComment() },
+            onClose = { closeSheet() },
+            onRefresh = { refreshComments() },
+        )
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
-        mAdapter = null
     }
 
     private fun toCollectCommentState(reset: Boolean = false) {
         arguments?.let {
-            it.getString(MangaXStrings.ID)?.let { id  ->
+            it.getString(MangaXStrings.ID)?.let { id ->
                 viewLifecycleOwner.lifecycleScope.launch {
-                    if (reset) {
-                        mVm.mComicCommentFlowPage = null
-                        mAdapter?.submitData(PagingData.empty())
-                    }
+                    if (reset) mVm.mComicCommentFlowPage = null
                     withCreated {
-                        if (mVm.mComicCommentFlowPage == null) { mVm.input(BookIntent.GetComicTotalComment(id)) }
-                        repeatOnLifecycle {
-                            mVm.mComicCommentFlowPage?.collect { data ->
-                                mAdapter?.submitData(data)
-                            }
-                        }
+                        // 分页流由 Compose 侧的 collectAsLazyPagingItems 收集
+                        if (mVm.mComicCommentFlowPage == null) mVm.input(BookIntent.GetComicTotalComment(id))
                     }
                 }
             }
