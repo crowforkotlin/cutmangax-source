@@ -40,7 +40,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         private set
 
     // 暴露的 发现轻小说主页流
-    var mDiscoverNovelHomeFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? = null
+    var mDiscoverNovelHomeFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? by mutableStateOf(null)
         private set
 
     // 漫画标签数据

@@ -28,20 +28,43 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.MangaXGrid
-import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.ui.adapter.DiscoverNovelAdapterAdapter
 import com.crow.module_discover.ui.compose.DiscoverNovelScreen
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
-import com.scwang.smart.refresh.header.MaterialHeader
-import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.card.ComicCardUiState
+import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.base.R as baseR
 
 /**
  * 发现页（轻小说）。
@@ -67,19 +90,17 @@ class DiscoverNovelFragment : Fragment() {
     // 共享 发现VM
     private val mDiscoverVM by viewModel<DiscoverViewModel>()
 
-    // 轻小说适配器
-    private val mAdapter by lazy {
-        DiscoverNovelAdapterAdapter { navigateBookNovelInfo(it.mPathWord.orEmpty(), it.mName.orEmpty()) }
-    }
-
     private var mRefreshing by mutableStateOf(false)
     private var mError by mutableStateOf(false)
 
     /** 刷新兜底计时器 */
     private var mRefreshTimeout: Job? = null
 
-    /** 下拉刷新容器：手势与指示器都在 View 层 */
-    private var mRefresh: SmartRefreshLayout? = null
+    /** 分页刷新入口（Compose 侧注册） */
+    private var mRefreshAction: (() -> Unit)? = null
+
+    /** 已加载条数：整屏错误判断用 */
+    private var mItemCount = 0
 
     private fun navigateBookNovelInfo(pathword: String, name: String) {
         // The detail is opened as its own screen. Navigating to it through the graph
@@ -125,51 +146,81 @@ class DiscoverNovelFragment : Fragment() {
     }
 
     /**
-     * 列表宿主：分页页脚与 GridLayoutManager 的 spanSize 规则都依附于 RecyclerView。
+     * 列表宿主：Compose 的 LazyVerticalGrid + PullToRefreshBox。
      *
-     * 下拉刷新放在 View 层（SmartRefreshLayout 包 RecyclerView），与漫画发现页一致：
-     * Compose 的 PullToRefreshBox 收不到 AndroidView 里 RecyclerView 的嵌套滚动。
+     * 迁移前是 AndroidView 包 RecyclerView + SmartRefreshLayout：卡片读 XML 固定色、
+     * 下拉刷新走 View 头部，颜色与 Compose 主题脱节。现在与漫画/番剧页同一套写法。
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun ResultList() {
-        val refreshing = mRefreshing
-        // 成功 / 失败 / 超时都会把 mRefreshing 置回 false，这里负责把头部收回去
-        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                SmartRefreshLayout(ctx).apply {
-                    setRefreshHeader(MaterialHeader(ctx))
-                    setEnableLoadMore(false)
-                    setDisableContentWhenRefresh(true)
-                    setOnRefreshListener { refreshNovel() }
-                    addView(
-                        createGridList(ctx),
-                        ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
-                    )
-                    mRefresh = this
-                    // 首次进入的转圈：只播头部动画，不触发刷新监听
-                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
-                }
-            },
-        )
-    }
+        val pager = mDiscoverVM.mDiscoverNovelHomeFlowPager
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
+        val gridState = rememberLazyGridState()
+        val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
-    /** 小说网格 */
-    private fun createGridList(ctx: Context): RecyclerView {
-        return RecyclerView(ctx).apply {
-            // 列数跟随窗口宽度：写死 3 列时，平板横屏会把卡片拉成巨幅
-            val columns = MangaXGrid.resolveColumns(ctx)
-            layoutManager = GridLayoutManager(ctx, columns).apply {
-                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int {
-                        val itemCount = mAdapter.itemCount
-                        return if (position == itemCount && itemCount > 0) columns else 1
+        SideEffect {
+            mRefreshAction = { lazyItems.refresh() }
+            mItemCount = lazyItems.itemCount
+        }
+
+        PullToRefreshBox(
+            isRefreshing = mRefreshing,
+            onRefresh = { refreshNovel() },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(count = lazyItems.itemCount) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) {
+                        ComicListCard(
+                            state = ComicCardUiState(
+                                name = item.mName.orEmpty(),
+                                hot = formatHotValue(item.mPopular),
+                                time = item.mDatetimeUpdated.orEmpty(),
+                                cover = item.mImageUrl.orEmpty(),
+                            ),
+                            onClick = {
+                                navigateBookNovelInfo(item.mPathWord.orEmpty(), item.mName.orEmpty())
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                // 分页页脚：加载中 / 失败重试，独占一整行
+                val append = lazyItems.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading -> CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
+                                is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                                else -> Unit
+                            }
+                        }
                     }
                 }
             }
-            adapter = mAdapter.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter.retry() })
-            overScrollMode = View.OVER_SCROLL_NEVER
         }
     }
 
@@ -182,14 +233,15 @@ class DiscoverNovelFragment : Fragment() {
             delay(REFRESH_TIMEOUT_MS)
             mRefreshing = false
         }
-        mAdapter.refresh()
+        mRefreshAction?.invoke()
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         mRefreshTimeout?.cancel()
         mRefreshTimeout = null
-        mRefresh = null
+        mRefreshAction = null
+        mItemCount = 0
         // 刷新状态挂在 Fragment 上：离开时正在转的话，回来会一直转
         mRefreshing = false
     }
@@ -211,7 +263,7 @@ class DiscoverNovelFragment : Fragment() {
                             view.showSnackBar(msg ?: getString(mangaR.string.mangax_loading_error))
                         }
                         // 一条数据都没有时才整屏报错；已有内容就保留列表
-                        if (mAdapter.itemCount == 0) mError = true
+                        if (mItemCount == 0) mError = true
                     }
                     .doOnSuccess {
                         mRefreshTimeout?.cancel()
@@ -222,14 +274,7 @@ class DiscoverNovelFragment : Fragment() {
             }
         }
 
-        // 收集状态 通知适配器
-        repeatOnLifecycle {
-            mDiscoverVM.mDiscoverNovelHomeFlowPager?.collect {
-                // A pager created on an earlier visit still emits before this view has
-                // built its adapter, so the collect waits for the view instead of
-                // touching a lateinit that is not ready yet.
-                mAdapter.submitData(it)
-            }
-        }
+        // 分页流由 Compose 侧的 collectAsLazyPagingItems 收集，这里不再手动 submitData
+
     }
 }
