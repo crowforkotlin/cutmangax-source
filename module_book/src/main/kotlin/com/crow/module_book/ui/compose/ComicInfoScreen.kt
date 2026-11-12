@@ -28,6 +28,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import com.crow.base.R as baseR
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 
 /**
  * 漫画详情页（Compose 版）。
@@ -118,8 +123,12 @@ fun ComicInfoScreen(
             }
 
             Column(modifier = Modifier.fillMaxSize()) {
-                if (showActions) {
-                    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = dimensionResource(baseR.dimen.base_dp3)) {
+                AnimatedVisibility(
+                    visible = showActions,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Surface(color = MaterialTheme.colorScheme.background) {
                         Column {
                             ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
                             if (showTabs) {
