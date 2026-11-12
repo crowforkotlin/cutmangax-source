@@ -81,6 +81,7 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.module_discover.ui.compose.ComicCardUiState
 import com.crow.module_discover.ui.compose.ComicListCard
+import androidx.compose.runtime.rememberCoroutineScope
 
 /**
  * 发现页（漫画）。
@@ -128,6 +129,9 @@ class DiscoverComicFragment : Fragment() {
 
     /** 当前已加载条数：整屏错误提示只在该为 0 时显示 */
     private var mItemCount = 0
+
+    /** 回到顶部（Compose 侧注册，必须用带帧时钟的作用域执行动画） */
+    private var mScrollToTop: (() -> Unit)? = null
 
     /** 副标题两段：对应顶栏"类别 / 地区"，默认都是"全部" */
     private var mSubtitlePrefix by mutableStateOf(app.applicationContext.getString(mangaR.string.mangax_all))
@@ -190,11 +194,15 @@ class DiscoverComicFragment : Fragment() {
         val gridState = rememberLazyGridState()
         val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
-        // 把滚动状态与刷新入口交给 Fragment 侧使用（底栏双击、错误重试）
+        // 把滚动状态与刷新入口交给 Fragment 侧使用（底栏双击、错误重试）。
+        // 滚动动画必须在带 MonotonicFrameClock 的作用域里跑，用组合内的 rememberCoroutineScope；
+        // 用 viewLifecycleOwner.lifecycleScope 会抛「A MonotonicFrameClock is not available」。
+        val scope = rememberCoroutineScope()
         SideEffect {
             mGridState = gridState
             mRefreshAction = { lazyItems.refresh() }
             mItemCount = lazyItems.itemCount
+            mScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } }
         }
 
         PullToRefreshBox(
@@ -311,9 +319,7 @@ class DiscoverComicFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_discovery_comic
                 ) {
-                    mGridState?.let { state ->
-                        viewLifecycleOwner.lifecycleScope.launch { state.animateScrollToItem(0) }
-                    }
+                    mScrollToTop?.invoke()
                     refreshComic()
                 }
             }
@@ -383,6 +389,7 @@ class DiscoverComicFragment : Fragment() {
         finishRefresh()
         mGridState = null
         mRefreshAction = null
+        mScrollToTop = null
         mItemCount = 0
         MangaXProgressFactory.clear()
         BaseEvent.getSIngleInstance().remove("DISCOVER_COMIC_FRAGMENT_POPULAR_ORDER")
