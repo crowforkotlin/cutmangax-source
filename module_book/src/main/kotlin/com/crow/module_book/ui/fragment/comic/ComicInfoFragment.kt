@@ -68,6 +68,7 @@ import com.crow.mangax.tools.extensions.navigateBack
 import androidx.viewbinding.ViewBinding
 import androidx.compose.ui.platform.ComposeView
 import com.scwang.smart.refresh.layout.SmartRefreshLayout
+import androidx.compose.foundation.lazy.LazyListState
 
 class ComicInfoFragment : BookInfoFragment<ViewBinding>() {
 
@@ -137,6 +138,9 @@ class ComicInfoFragment : BookInfoFragment<ViewBinding>() {
 
     /** 下拉刷新状态：由 Compose 的 PullToRefreshBox 驱动 */
     private var mIsRefreshing by mutableStateOf(false)
+
+    /** 章节列表滚动状态：放在 Fragment 上，从阅读器返回时位置不丢 */
+    private val mListState = LazyListState()
 
     /** 整屏错误：章节一条都没有时才盖提示 */
     private var mIsError by mutableStateOf(false)
@@ -398,6 +402,7 @@ class ComicInfoFragment : BookInfoFragment<ViewBinding>() {
                     chapterTabSelected = mChapterTabSelected,
                     chapters = mChapterItems,
                     readChapter = mReadChapter,
+                    listState = mListState,
                     onBack = { navigateBack() },
                     onRefresh = { mIsRefreshing = true; onRefresh() },
                     onRetry = { mIsError = false; mIsRefreshing = true; onRefresh() },
