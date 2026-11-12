@@ -1,4 +1,7 @@
 <resources>
     <string name="apptest">asdasd</string>
     <string name="app_search">搜索</string>
+    <!-- 外壳迁移到 Compose 期间，尚未迁移的页面显示这段说明，避免被当成点击无响应 -->
+    <string name="app_compose_migration_desc">此页面尚未迁移到 Compose，会在后续步骤逐个接上。</string>
+    <string name="app_compose_migration_detail">详情</string>
 </resources>

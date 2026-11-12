@@ -73,6 +73,8 @@ dependencies {
 
     api(app.androidx.navigation.ui.ktx)
     api(app.androidx.navigation.fragment.ktx)
+    // 外壳换成 Compose 后 NavHost 需要 navigation-compose；所有模块统一从 lib_base 拿到
+    api(app.androidx.navigation.compose)
 
     api(libs.kotlin.coroutines.core)
     api(libs.kotlin.stdlib)
@@ -84,6 +86,8 @@ dependencies {
     api(libs.retrofit.converter.kotlinx.serialization)
     api(libs.koin.android)
     api(libs.koin.androidx.navigation)
+    // Compose 目的地里用 koinViewModel() 取 ViewModel；Fragment 那套 by viewModel() 在 Compose 不可用
+    api(libs.koin.androidx.compose)
     api(libs.logger)
     api(libs.lottie)
     api(libs.luksiege.picture.selector)

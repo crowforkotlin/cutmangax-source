@@ -98,6 +98,8 @@ reactivex-rxjava3-rxandroid = { group = "io.reactivex.rxjava3", name = "rxandroi
 koin-android = { group = "io.insert-koin", name = "koin-android", version.ref = "koin-android" }
 koin-androidx-navigation = { group = "io.insert-koin", name = "koin-androidx-navigation", version.ref = "koin-android" }
 koin-androidx-workmanager = { group = "io.insert-koin", name = "koin-androidx-workmanager", version.ref = "koin-android" }
+# Compose 里取 Koin 托管的 ViewModel（koinViewModel），等价于 Fragment 的 by viewModel()
+koin-androidx-compose = { group = "io.insert-koin", name = "koin-androidx-compose", version.ref = "koin-android" }
 koin-android-test = { group = "io.insert-koin", name = "koin-android-test", version.ref = "koin-android" }
 
 lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }

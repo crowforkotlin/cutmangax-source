@@ -1,15 +1,15 @@
 # 外壳迁移到 Compose（Navigation Compose）施工说明
 
 > 这份文档写给"接手的人或下一个会话"：不需要翻聊天记录，只看仓库就能继续。
-> 最后更新：2026-11-13（对应提交 `6ac9439` 之后）
+> 最后更新：2026-11-13（第 1 步完成后）
 
 ## 一、当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 所有页面的 **UI** | 已经是 Compose（`*Screen.kt`），可原样保留 |
-| 页面宿主 | 仍是 Fragment（`*Fragment.kt`）+ 导航图 XML |
-| 应用外壳 | 仍是 View（`MainActivity` + `MainFragment` + `app_fragment_main.xml`） |
+| 页面宿主 | 首页已是 Compose 目的地（`HomeRoute`）；其余仍是 Fragment（`*Fragment.kt`）+ 导航图 XML |
+| 应用外壳 | 已是 Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }`；其余目的地暂为占位 Composable |
 | 阅读器 / 播放器 | 独立 Activity（`ComicActivity`、`NovelReaderActivity`、`AnimeActivity`），**本次不迁** |
 
 目标：外壳换成 `MainActivity.setContent { AppRoot() }`，导航换成 Navigation Compose 的 `NavHost`，
@@ -26,12 +26,17 @@ View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没�
 
 ## 三、施工顺序（每步都要能编译）
 
-1. **依赖与骨架**
+1. **依赖与骨架**（已完成）
    - 加 `androidx.navigation:navigation-compose`（版本对齐现有 `androidx-navigation = 2.8.1`）
    - `MainActivity.setContent { AppRoot() }`
    - `AppRoot`：`ModalNavigationDrawer` + `NavigationBar` + `NavigationRail`（宽屏）+ `NavHost`
-   - 先只挂首页，其余目的地用占位 Composable
-2. **首页**：`HomeFragment` 的逻辑搬进 `HomeViewModel`，`NavHost("home")` 调 `HomeScreen`
+   - 首页已接入（`HomeRoute` → `HomeScreen`），其余目的地是占位 Composable
+   - 新增 `koin-androidx-compose`：Compose 目的地里用 `koinViewModel()` 取 ViewModel，
+     Fragment 那套 `by viewModel()` 在 Compose 里不可用
+   - 全局面板 VM（`MangaXViewModel`）必须用 `viewModelStoreOwner = BaseViewModelStore` 取，
+     否则和 `MainActivity.mMangaXVm` 不是同一个实例，公告 / 更新事件收不到
+2. **首页**（已完成）：`HomeFragment` 的逻辑搬进 `HomeRoute`，`NavHost("home")` 调 `HomeScreen`；
+   页面状态（刷新 / 错误标记）留在 Composable 的 `remember`，`HomeViewModel` 只负责数据与意图
 3. **发现 / 书架 / 番剧**：同上
 4. **搜索**：改成独立目的地（`search/comic`、`search/novel`），删掉 `searchOpen` 页内状态
 5. **详情 / 下载 / 历史 / 设置 / 我的**：逐个搬
@@ -64,6 +69,7 @@ View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没�
 | 独立 Activity 里调用 `findNavController()` | `View ... does not have a NavController set`（小说详情从下载页进入时崩） | 已给 `navigate/navigateBack` 加回退 |
 | 详情页整页滚动导致误触发下拉刷新 | 下滑变刷新 | Compose 列表不参与 View 嵌套滚动，需按状态开关刷新 |
 | 行尾被 PowerShell 改成 CRLF | 整文件假 diff | 改文件时保留原行尾（仓库是 LF） |
+| `w/` 是增量镜像，不删除源里已删的文件 | 仓库删掉的旧布局仍留在 `w/` 继续生成 binding，把死 import 掩盖成"能编译"；清理后 HEAD 直接报 `Unresolved reference` | 怀疑编译问题时先删 `w/` 里对应模块的目录再构建 |
 
 ## 七、许可证注意
 

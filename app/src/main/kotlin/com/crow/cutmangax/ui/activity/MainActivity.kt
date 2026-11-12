@@ -6,15 +6,14 @@ import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
+import androidx.compose.ui.platform.ComposeView
 import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
-import androidx.fragment.app.FragmentContainerView
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.fragment.NavHostFragment
 import androidx.viewbinding.ViewBinding
 import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.application.GlobalEvent
@@ -29,7 +28,9 @@ import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.cutmangax.model.theme.MangaXThemeOverlay
+import com.crow.cutmangax.ui.compose.AppRoot
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_main.databinding.MainNoticeLayoutBinding
 import com.crow.module_main.model.intent.AppIntent
@@ -42,7 +43,6 @@ import com.crow.cutmangax.R
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
-import com.crow.mangax.R as mangaR
 
 class MainActivity : BaseMviActivity<ViewBinding>()  {
 
@@ -60,9 +60,14 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     private val mVm by viewModel<MainViewModel>()
     private val mMangaXVm by globalViewModel<MangaXViewModel>()
 
-    /** 获取ViewBinding */
-    override fun getViewBinding() = ViewBinding { FragmentContainerView(this).also { view -> view.id = mangaR.id.app_main_activity_fcv } }
-//    override fun getViewBinding() = AppActivityMainBinding.inflate(layoutInflater)
+    /**
+     * 根视图就是 ComposeView。
+     *
+     * Activity 的 contentView 直接是组合树根节点，没有 View 父容器按「未指定宽度」测量它 ——
+     * 之前把外壳 ComposeView 嵌在 View 容器里时，Compose 把 UNSPECIFIED 当成无限宽，
+     * Material3 顶栏拿 constraints.maxWidth 调 layout() 直接崩在 AppBar.kt:2206。
+     */
+    override fun getViewBinding() = ViewBinding { ComposeView(this@MainActivity) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = if(savedInstanceState == null) installSplashScreen() else null
@@ -116,12 +121,11 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         // 沉浸式Edge To Edge
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        if (savedInstanceState == null) {
-            val navHostFragment = NavHostFragment.create(R.navigation.app_nav_main_activity)
-            supportFragmentManager.beginTransaction()
-                .replace(mangaR.id.app_main_activity_fcv, navHostFragment)
-                .setPrimaryNavigationFragment(navHostFragment)
-                .commit()
+        // 外壳整棵交给 Compose（抽屉 + 一级导航 + NavHost），页面内容原样复用
+        (mBinding.root as ComposeView).setContent {
+            MangaXTheme {
+                AppRoot()
+            }
         }
     }
 
