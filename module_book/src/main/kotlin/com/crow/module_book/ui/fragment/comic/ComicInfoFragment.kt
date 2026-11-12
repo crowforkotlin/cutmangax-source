@@ -65,26 +65,46 @@ import androidx.compose.runtime.snapshotFlow
 import com.crow.module_book.ui.compose.ComicInfoScreen
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.crow.mangax.tools.extensions.navigateBack
+import androidx.viewbinding.ViewBinding
+import androidx.compose.ui.platform.ComposeView
+import com.scwang.smart.refresh.layout.SmartRefreshLayout
 
-class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
+class ComicInfoFragment : BookInfoFragment<ViewBinding>() {
 
-    override fun getViewBinding(inflater: LayoutInflater) = BookInfoFragmentComicBinding.inflate(inflater)
+    /** 根视图是 ComposeView；旧 XML 骨架已删除，绑定的其余属性不再使用 */
+    private lateinit var mComposeRoot: ComposeView
 
-    override val mViews: BookInfoViews get() = object : BookInfoViews {
-        override val bookInfoTopBar get() = mBinding.bookInfoTopbar
-        override val bookInfoCover get() = mBinding.bookInfoCover
-        override val bookInfoMeta get() = mBinding.bookInfoMeta
-        override val bookInfoActions get() = mBinding.bookInfoActions
-        override val bookInfoDesc get() = mBinding.bookInfoDesc
-        override val comicInfoErrorTips get() = mBinding.comicInfoErrorTips
-        override val bookInfoRefresh get() = mBinding.bookInfoRefresh
-        override val moreTabLayout get() = mBinding.moreTabLayout
-        override val chapterTabLayout get() = mBinding.chapterTabLayout
-        override val chapterList get() = mBinding.chapterList
-    override val chapterCount get() = mChapterItems.size
-
-        override val baseChild get() = mBinding.baseChild
+    override fun getViewBinding(inflater: LayoutInflater): ViewBinding {
+        mComposeRoot = ComposeView(inflater.context)
+        return object : ViewBinding {
+            override fun getRoot(): View = mComposeRoot
+        }
     }
+
+    /** 脱离视图树的占位视图：基类的可见性动画 / 刷新调用落在它们身上是无害的空操作 */
+    private val mPlaceholder by lazy {
+        val ctx = requireContext()
+        object : BookInfoViews {
+            private val mRoot = ComposeView(ctx)
+            private val mRefresh = SmartRefreshLayout(ctx)
+            override val bookInfoTopBar get() = mRoot
+            override val bookInfoCover get() = mRoot
+            override val bookInfoMeta get() = mRoot
+            override val bookInfoActions get() = mRoot
+            override val bookInfoDesc get() = mRoot
+            override val comicInfoErrorTips get() = mRoot
+            override val bookInfoRefresh get() = mRefresh
+            override val moreTabLayout get() = mRoot
+            override val chapterTabLayout get() = mRoot
+            override val chapterList get() = mRoot
+            override val chapterCount get() = mChapterItems.size
+            override val baseChild get() = mRoot
+        }
+    }
+
+    override val mViews: BookInfoViews get() = mPlaceholder
+    override fun finishRefreshAnimation() { mIsRefreshing = false }
+    override fun startRefreshAnimation() { mIsRefreshing = true }
 
     /** 漫画页有评论入口 */
     override val mShowCommentEntry: Boolean get() = true
@@ -251,9 +271,9 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
 
             mIsError = false
 
-            if (!mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeIn()
+            if (!mViews.baseChild.isVisible) mViews.baseChild.animateFadeIn()
 
-            if (!mBinding.chapterList.isVisible) { mBinding.chapterList.animateFadeIn() }
+            if (!mViews.chapterList.isVisible) { mViews.chapterList.animateFadeIn() }
 
             notifyChapterPageShowNow(chapterResp, isChangeGroup)
         }
@@ -339,8 +359,8 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
             processChapterFailureResult(getString(R.string.book_download_local_chapters_empty))
             return
         }
-        if (!mBinding.baseChild.isVisible) mBinding.baseChild.animateFadeIn()
-        if (!mBinding.chapterList.isVisible) mBinding.chapterList.animateFadeIn()
+        if (!mViews.baseChild.isVisible) mViews.baseChild.animateFadeIn()
+        if (!mViews.chapterList.isVisible) mViews.chapterList.animateFadeIn()
         mChapterItems = downloaded
         showComicInfoPage()
     }
@@ -352,15 +372,15 @@ class ComicInfoFragment : BookInfoFragment<BookInfoFragmentComicBinding>() {
     }
 
     override fun initView(savedInstanceState: Bundle?) {
-        MangaXUiScale.apply(mBinding.root, MangaXPreferencesConfig.mFontScaleDetail)
+        MangaXUiScale.apply(mComposeRoot, MangaXPreferencesConfig.mFontScaleDetail)
 
 
         // 初始化父View
         super.initView(savedInstanceState)
 
         // 新骨架：整页由 ComicInfoScreen 渲染（旧的 XML 骨架保留并隐藏，等验证通过再删）
-        mBinding.comicComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        mBinding.comicComposeRoot.setContent {
+        mComposeRoot.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        mComposeRoot.setContent {
             MangaXTheme {
                 ComicInfoScreen(
                     title = mTitle,

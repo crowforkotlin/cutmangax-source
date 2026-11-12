@@ -161,6 +161,12 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
     protected val chapterTabCount: Int get() = mChapterTabLabels.size
     protected val mBaseEvent = BaseEvent.getSIngleInstance()
 
+    /** 刷新收尾：Compose 页面重写它来收起自己的刷新状态（View 页仍操作 SmartRefreshLayout） */
+    protected open fun finishRefreshAnimation() { mViews.bookInfoRefresh.finishRefresh() }
+
+    /** 刷新开始：Compose 页面重写它来点亮自己的刷新状态 */
+    protected open fun startRefreshAnimation() { startRefreshAnimation() }
+
     /** 是否已收藏；原实现存在按钮的 tag 上，现在以状态为准 */
     protected val isCollected: Boolean get() = mActionState.isCollected
 
@@ -244,12 +250,12 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
             .doOnError { _, _ ->
                 mViews.moreTabLayout.isEnabled = true
                 mViews.chapterTabLayout.isEnabled = true
-                if (mViews.bookInfoRefresh.isRefreshing) mViews.bookInfoRefresh.finishRefresh()
+                finishRefreshAnimation()
                 if (mViews.chapterCount == 0) {
                     if (mViews.baseChild.isVisible) mViews.baseChild.animateFadeOutInVisibility()
                 }
                 if (mViews.bookInfoRefresh.isRefreshing) processChapterErrorResult(intent.invalidRespOf())
-                mViews.bookInfoRefresh.finishRefresh()
+                finishRefreshAnimation()
                 launchDelay(300L) {
                     processChapterErrorResult(intent.invalidRespOf())
                 }
@@ -257,7 +263,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
             .doOnSuccess {
                 mViews.moreTabLayout.isEnabled = true
                 mViews.chapterTabLayout.isEnabled = true
-                if (mViews.bookInfoRefresh.isRefreshing) mViews.bookInfoRefresh.finishRefresh()
+                finishRefreshAnimation()
                 when(intent) {
                     is BookIntent.GetComicChapter -> showChapterPage(intent.comicChapter, intent.invalidResp, intent.isChangeGroup)
                     is BookIntent.GetNovelChapter -> showChapterPage(intent.novelChapter, intent.invalidResp, null)
@@ -290,7 +296,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
     protected fun processChapterFailureResult(invalidResp: String?) {
         if (mViews.bookInfoRefresh.isRefreshing) mBinding.root.showSnackBar(invalidResp ?: getString(mangaR.string.mangax_unknow_error))
         else {
-            mViews.bookInfoRefresh.finishRefresh()
+            finishRefreshAnimation()
             mViews.comicInfoErrorTips.animateFadeIn()
             mBinding.root.showSnackBar(invalidResp ?: getString(mangaR.string.mangax_unknow_error))
         }
@@ -411,7 +417,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
             val pathWord = mMoreTabPathWords.getOrNull(index) ?: return@interval
             mMoreTabSelected = index
             mViews.moreTabLayout.isEnabled = false
-            mViews.bookInfoRefresh.autoRefreshAnimationOnly()
+            startRefreshAnimation()
             mVm.reCountPos(index)
             mVm.input(BookIntent.GetComicChapter(mPathword, pathWord, 0, true))
         }
@@ -423,7 +429,7 @@ abstract class BookInfoFragment<VB : ViewBinding> : BaseMviFragment<VB>() {
             if (!mIsTabAlreadyAdded) return@interval
             mChapterTabSelected = index
             mViews.chapterTabLayout.isEnabled = false
-            mViews.bookInfoRefresh.autoRefreshAnimationOnly()
+            startRefreshAnimation()
             mVm.reCountPos(index)
             mVm.input(BookIntent.GetComicChapter(mPathword))
         }
