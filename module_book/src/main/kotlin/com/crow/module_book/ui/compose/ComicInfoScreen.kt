@@ -1,5 +1,6 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,33 +8,29 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.unit.dp
 import com.crow.base.R as baseR
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 
 /**
  * 漫画详情页（Compose 版）。
  *
- * 版式：顶栏固定 → 详情区固定（封面/元信息/按钮/简介）→ 选集标签固定 → 只有章节列表滚动。
- *
- * 详情区自身可以很高（简介长），所以给它加了"最大高度 + 内部可滚动"：
- * 不超过屏幕高度的 45% 时正常铺开，超过就在详情区内部滚动，
- * 保证章节列表始终留出可滑动区域，不会被长简介挤没。
+ * 版式：
+ * - 顶栏 + 封面/元信息/操作按钮：**固定在页面上**，不随滚动消失；
+ * - 简介与章节列表在下方一起滚动；
+ * - 选集标签在简介之后，滚到顶部时**吸顶**（stickyHeader），
+ *   这样简介滚走后顶部就是选集标签，简介不再占用空间。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ComicInfoScreen(
     title: String,
@@ -63,89 +60,45 @@ fun ComicInfoScreen(
     onChapterTabSelect: (Int) -> Unit,
     onChapterClick: (ComicChapterResult) -> Unit,
 ) {
-    // 详情区最多占屏幕高度的 45%：再长就在详情区内部滚，别把章节列表挤没
-    val maxHeaderHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+    val listState = rememberLazyListState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
 
-        // ---- 固定详情区（超高时内部滚动）----
-        Column(
+        // ---- 固定区：封面/元信息/操作按钮（不随滚动）----
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxHeaderHeight)
-                .verticalScroll(rememberScrollState()),
+                .padding(
+                    start = dimensionResource(baseR.dimen.base_dp10),
+                    end = dimensionResource(baseR.dimen.base_dp10),
+                    top = dimensionResource(baseR.dimen.base_dp5),
+                ),
+            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+            verticalAlignment = Alignment.Top,
         ) {
-            // 封面 + 元信息：左右并排
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = dimensionResource(baseR.dimen.base_dp10),
-                        end = dimensionResource(baseR.dimen.base_dp10),
-                        top = dimensionResource(baseR.dimen.base_dp5),
-                    ),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
-                verticalAlignment = Alignment.Top,
-            ) {
-                BookCoverCard(
-                    state = coverState,
-                    onClick = onCoverClick,
-                    fontScale = fontScale,
-                )
-                BookMetaBlock(state = metaState)
-            }
-
-            // 收藏 / 下载 / 评论 / 继续阅读
-            BookActionRow(
-                state = actionState,
-                onCollect = onCollect,
-                onDownload = onDownload,
-                onComment = onComment,
-                onReadNow = onReadNow,
+            BookCoverCard(
+                state = coverState,
+                onClick = onCoverClick,
                 fontScale = fontScale,
-                modifier = Modifier.padding(
-                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                    vertical = dimensionResource(baseR.dimen.base_dp5),
-                ),
             )
-
-            // 主题标签 + 简介
-            BookDescBlock(
-                state = descState,
-                fontScale = fontScale,
-                modifier = Modifier.padding(
-                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                    vertical = dimensionResource(baseR.dimen.base_dp5),
-                ),
-            )
+            BookMetaBlock(state = metaState)
         }
 
-        // ---- 固定选集标签 ----
-        if (moreTabLabels.isNotEmpty() || chapterTabLabels.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
-            ) {
-                if (moreTabLabels.isNotEmpty()) {
-                    BookTabRow(
-                        labels = moreTabLabels,
-                        selectedIndex = moreTabSelected,
-                        onSelect = onMoreTabSelect,
-                    )
-                }
-                if (chapterTabLabels.isNotEmpty()) {
-                    BookTabRow(
-                        labels = chapterTabLabels,
-                        selectedIndex = chapterTabSelected,
-                        onSelect = onChapterTabSelect,
-                    )
-                }
-            }
-        }
+        BookActionRow(
+            state = actionState,
+            onCollect = onCollect,
+            onDownload = onDownload,
+            onComment = onComment,
+            onReadNow = onReadNow,
+            fontScale = fontScale,
+            modifier = Modifier.padding(
+                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                vertical = dimensionResource(baseR.dimen.base_dp5),
+            ),
+        )
 
-        // ---- 只有章节列表滚动 ----
+        // ---- 可滚区：简介 + 吸顶选集 + 章节列表 ----
         Box(modifier = Modifier.weight(1f)) {
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -153,9 +106,46 @@ fun ComicInfoScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
+                    // 简介：随列表一起滚走
+                    item {
+                        BookDescBlock(
+                            state = descState,
+                            fontScale = fontScale,
+                            modifier = Modifier.padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                vertical = dimensionResource(baseR.dimen.base_dp5),
+                            ),
+                        )
+                    }
+
+                    // 选集标签：滚到顶部后吸顶
+                    stickyHeader {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+                        ) {
+                            if (moreTabLabels.isNotEmpty()) {
+                                BookTabRow(
+                                    labels = moreTabLabels,
+                                    selectedIndex = moreTabSelected,
+                                    onSelect = onMoreTabSelect,
+                                )
+                            }
+                            if (chapterTabLabels.isNotEmpty()) {
+                                BookTabRow(
+                                    labels = chapterTabLabels,
+                                    selectedIndex = chapterTabSelected,
+                                    onSelect = onChapterTabSelect,
+                                )
+                            }
+                        }
+                    }
+
                     itemsIndexed(chapters) { index, chapter ->
                         ChapterItemCard(
                             state = ChapterItemState(
