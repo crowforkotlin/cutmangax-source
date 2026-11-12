@@ -6,6 +6,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
+import coil3.compose.rememberAsyncImagePainter
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -220,7 +223,7 @@ fun Topic(
             val lastIndex = topicSize - 1
             repeat(topicSize) {
                 val topic = if (it < topicSize) topics[it] else null
-                InfoCard(
+                TopicBannerCard(
                     model = getImageUrlByProxy(getImageUrlByResolution(topic?.mImageUrl ?: "")),
                     _name = topic?.mTitle ?: "",
                     text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
@@ -243,7 +246,7 @@ fun Topic(
             val lastIndex = topicSize - 1
             repeat(4) {
                 val topic = if (it < topicSize) topics[it] else null
-                InfoCard(
+                TopicBannerCard(
                     model = getImageUrlByProxy(getImageUrlByResolution(topic?.mImageUrl ?: "")),
                     _name = topic?.mTitle ?: "",
                     onClick = { topic?.let(onClickTopic) },
@@ -262,6 +265,90 @@ fun Topic(
                 )
             }
         }
+    }
+}
+
+/** 专题横幅的默认宽高比：图片还没加载完时先用它占位 */
+private const val DEFAULT_TOPIC_RATIO = 2.5f
+
+/**
+ * 专题横幅卡片。
+ *
+ * 专题图是横向 banner，不是 849×1200 的漫画封面。之前复用 [InfoCard]，
+ * 会按封面比例排版：竖屏下一张图占满整屏、图还被裁成中间一条。
+ * 这里按图片自身的宽高比排版 —— 加载完成前用 [DEFAULT_TOPIC_RATIO] 占位，
+ * 加载后按真实比例校正；比例夹在 1.2~4 之间，异常图片不会把页面撑坏。
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TopicBannerCard(
+    model: String,
+    _name: String,
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    var name by remember { mutableStateOf(_name) }
+    val context = LocalContext.current
+    val dimen10 = dimensionResource(baseR.dimen.base_dp10)
+    if (MangaXPreferencesConfig.mChineseConvert) {
+        LaunchedEffect(_name) {
+            name = MangaXChineseConverter.convert(_name)
+        }
+    }
+    val painter = rememberAsyncImagePainter(
+        model = ImageRequest.Builder(context).data(model).allowHardware(false).build(),
+        imageLoader = app.imageLoader,
+    )
+    val intrinsic = painter.intrinsicSize
+    val ratio = if (intrinsic.isSpecified && intrinsic.height > 0f) {
+        (intrinsic.width / intrinsic.height).coerceIn(1.2f, 4f)
+    } else {
+        DEFAULT_TOPIC_RATIO
+    }
+    Column(modifier = modifier) {
+        Image(
+            painter = painter,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .clip(RoundedCornerShape(dimen10))
+                .border(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
+                    shape = RoundedCornerShape(dimen10),
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = null,
+                ),
+        )
+        AndroidView(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
+            factory = { ctx ->
+                TextView(ctx).apply {
+                    maxLines = 2
+                    minLines = 2
+                    gravity = Gravity.CENTER
+                    textSize = ctx.px2sp(ctx.resources.getDimension(baseR.dimen.base_sp12))
+                }
+            },
+            update = { it.text = name },
+        )
+        Text(
+            text = text,
+            fontSize = dimen10.value.sp,
+            style = TextStyle(fontWeight = FontWeight.Bold),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+            maxLines = 1,
+            minLines = 1,
+        )
     }
 }
 

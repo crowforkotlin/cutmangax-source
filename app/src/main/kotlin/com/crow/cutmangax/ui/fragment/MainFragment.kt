@@ -25,12 +25,12 @@ import coil3.request.transformations
 import coil3.size.Scale
 import coil3.transform.CircleCropTransformation
 import com.crow.base.application.app
-import com.crow.base.tools.extensions.BaseWindowSize
 import com.crow.base.tools.extensions.buildDefaultNavOption
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.immersionSafePadding
 import com.crow.base.tools.extensions.toast
 import com.crow.base.tools.extensions.updatePadding
+import com.crow.base.tools.extensions.windowSizeClass
 import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -163,15 +163,17 @@ class MainFragment : BaseMviFragment<AppFragmentMainBinding>() {
     }
 
     /**
-     * 按窗口宽度选择导航形态。
+     * 按窗口尺寸分档选择导航形态。
      *
-     * 宽窗口（≥600dp：平板、折叠屏展开态、手机横屏）用侧边 NavigationRail：
-     * 横屏时高度本来就紧张，再压一条底栏会让列表只剩几行。
+     * 判断依据是 [WindowSizeClass]（断点同 Material 3），不是只看宽度：
+     * - 手机横屏：宽中等 + 高紧凑，高度本来就紧张，再压一条底栏列表只剩几行 → 侧栏；
+     * - 平板/折叠屏展开：宽中等以上 + 高度充足 → 侧栏；
+     * - 手机竖屏：宽紧凑 → 底栏。
      * 只给当前可见的那个导航栏接 NavController，两套导航栏同时接线会各自响应点击。
      */
     private fun applyAdaptiveNavigation() {
         val navController = mNavController ?: return
-        val useRail = BaseWindowSize.isWide(requireContext())
+        val useRail = requireContext().windowSizeClass().isWidthAtLeastMedium
         mBinding.navigationRail.isVisible = useRail
         mBinding.bottomNavigation.isVisible = !useRail
         if (useRail) {

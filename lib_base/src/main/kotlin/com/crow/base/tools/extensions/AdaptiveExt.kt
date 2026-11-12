@@ -1,38 +1,35 @@
 package com.crow.base.tools.extensions
 
 import android.content.Context
-import android.content.res.Configuration
 
 /**
- * 窗口尺寸分档。
+ * 窗口尺寸相关的便捷判断。
  *
- * 判断「宽窗口」用窗口宽度，而不是 [Configuration.orientation]：
- * 分屏、自由窗口、折叠屏展开后，方向与真实可用宽高会脱钩，
- * 只有宽度能反映这一屏实际能摆下多少内容。
- *
- * 断点取 Material 3 的 medium（600dp）：平板、折叠屏展开态、手机横屏都落在这里。
+ * 分档只在 [WindowSizeClass] 里定义一处，这里全部委托过去：
+ * 以前 `isWide` 自己写 600dp、`isCompactHeight` 自己写 600dp，
+ * 两处阈值容易改漏，也不方便表达「宽中等 + 高紧凑」这类组合条件。
  */
 object BaseWindowSize {
 
-    /** Material 3 的 medium 断点，达到即视为宽窗口 */
-    const val MEDIUM_WIDTH_DP = 600
+    /** Material 3 的 medium 断点（600dp），保留常量方便旧代码引用 */
+    const val MEDIUM_WIDTH_DP = WindowSizeClass.WIDTH_MEDIUM
 
     /** 当前窗口宽度（dp） */
-    fun widthDp(context: Context): Int = context.resources.configuration.screenWidthDp
+    fun widthDp(context: Context): Int = context.windowSizeClass().widthDp
 
     /** 当前窗口高度（dp） */
-    fun heightDp(context: Context): Int = context.resources.configuration.screenHeightDp
+    fun heightDp(context: Context): Int = context.windowSizeClass().heightDp
 
     /** 屏幕最短边（dp）：不随当前方向变化，用来区分「手机」和「平板/折叠屏」 */
     fun smallestWidthDp(context: Context): Int = context.resources.configuration.smallestScreenWidthDp
 
     /**
-     * 是否为宽窗口。
+     * 是否为宽窗口（宽度 ≥ medium）。
      *
      * 宽窗口下底部导航栏会换成侧边导航栏：横屏时屏幕高度本来就紧张，
      * 再占一条底栏会把列表压成一条缝。
      */
-    fun isWide(context: Context): Boolean = widthDp(context) >= MEDIUM_WIDTH_DP
+    fun isWide(context: Context): Boolean = context.windowSizeClass().isWidthAtLeastMedium
 
     /**
      * 是否为大屏设备（平板、折叠屏展开态）。
@@ -43,6 +40,6 @@ object BaseWindowSize {
      */
     fun isLargeScreen(context: Context): Boolean = smallestWidthDp(context) >= MEDIUM_WIDTH_DP
 
-    /** 是否为矮窗口（手机横屏、折叠屏展开后的横屏），判断依据同 Material 3 的 height compact */
-    fun isCompactHeight(context: Context): Boolean = heightDp(context) < MEDIUM_WIDTH_DP
+    /** 是否为矮窗口（手机横屏、折叠屏展开后的横屏），判断依据是 Material 3 的 height compact */
+    fun isCompactHeight(context: Context): Boolean = context.windowSizeClass().isHeightCompact
 }

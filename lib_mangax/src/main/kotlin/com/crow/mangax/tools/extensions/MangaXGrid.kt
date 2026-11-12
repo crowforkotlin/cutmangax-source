@@ -2,13 +2,17 @@ package com.crow.mangax.tools.extensions
 
 import android.content.Context
 import androidx.recyclerview.widget.RecyclerView
+import com.crow.base.tools.extensions.windowSizeClass
 import com.crow.mangax.model.MangaXPreferencesConfig
 
 /**
  * 漫画列表的列数。
  *
- * 用户可选"自适应"或固定 2~6 列。自适应按屏幕宽度算：每列至少 [MIN_ITEM_WIDTH_DP]，
+ * 用户可选"自适应"或固定 2~6 列。自适应按当前窗口宽度算：每列至少 [MIN_ITEM_WIDTH_DP]，
  * 屏幕越宽列越多，避免平板上卡片被拉成巨幅、手机上又挤成一条缝。
+ *
+ * 上限跟着 [com.crow.base.tools.extensions.WindowSizeClass] 放宽：窗口到 expanded（840dp）
+ * 允许 7 列、extraLarge（1600dp）允许 8 列，否则大平板上 6 列会把卡片拉得很宽。
  */
 object MangaXGrid {
 
@@ -19,8 +23,14 @@ object MangaXGrid {
         val fixed = MangaXPreferencesConfig.mGridColumns
         if (fixed > 0) return fixed.coerceIn(2, 6)
 
-        val widthDp = context.resources.configuration.screenWidthDp.toFloat()
-        return (widthDp / MIN_ITEM_WIDTH_DP).toInt().coerceIn(2, 6)
+        val sizeClass = context.windowSizeClass()
+        val columns = (sizeClass.widthDp / MIN_ITEM_WIDTH_DP).toInt()
+        val maxColumns = when {
+            sizeClass.isWidthAtLeastExtraLarge -> 8
+            sizeClass.isWidthAtLeastExpanded -> 7
+            else -> 6
+        }
+        return columns.coerceIn(2, maxColumns)
     }
 }
 

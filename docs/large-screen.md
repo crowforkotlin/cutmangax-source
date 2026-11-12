@@ -101,3 +101,36 @@ gradlew.bat :app:assembleDebug
 3. 漫画阅读器：竖持不再被信箱化；「旋转」按钮不改变方向。
 4. 番剧播放器：跟随设备方向，全屏按钮不改变方向。
 5. 带挖孔的设备横屏：内容不被挖孔遮挡，也不出现挖孔侧的黑边。
+
+## 六、尺寸分档：WindowSizeClass（参考 animeko）
+
+### 为什么不用 ScreenMatch 等比缩放
+
+ScreenMatch 按屏幕最小宽度等比放大所有 dimen 和 sp：sw600dp 时 `base_dp20` = 33.3dp、
+`base_sp15` = 25sp，整屏控件和字号一起放大。Material 的推荐做法是尺寸保持不变，
+靠分档改变留白和布局结构 —— animeko 就是这么做的（仓库里没有 screenMatch.properties、
+没有 `values-sw*dp`、没有 `dimens.xml`，只有 Compose 固定 dp + WindowSizeClass）。
+
+**已做的处理**：删掉 `lib_base/src/main/res/values-sw{533,592,600,640}dp`，
+并在 `screenMatch.properties` 的 `ignore_dp` 里排除这些档位（防止插件再生成）。
+≥533dp 的设备因此回退到 `values/dimens.xml`（1:1 dp），手机档位保持不变。
+
+### 分档定义与用法
+
+- 分档类：`lib_base/.../tools/extensions/WindowSizeClasses.kt` 的 `WindowSizeClass`，
+  断点与 Material 3 一致：宽 600 / 840 / 1200 / 1600，高 480 / 900。
+- View 层：`context.windowSizeClass()`；Compose 层：`rememberWindowSizeClass()`。
+- 留白：`paneHorizontalPadding`（手机 16dp、宽窗口 24dp）、`cardHorizontalPadding` 等，
+  与 animeko 的 `WindowSizeClasses.kt` 取值一致。
+- `BaseWindowSize` 保留原有函数名，内部全部委托给 `WindowSizeClass`，避免阈值散落。
+
+判定示例：
+
+```kotlin
+val sizeClass = requireContext().windowSizeClass()
+val useRail = sizeClass.isWidthAtLeastMedium           // 底栏 ↔ 侧栏
+val tall = !sizeClass.isHeightCompact                  // 横屏手机高度不足
+```
+
+**新代码不要再往 ScreenMatch 里加尺寸**，页面留白用上面的分档值；XML 布局里的
+`@dimen/base_dpN` 保持不变（它是 1:1 基准值）。
