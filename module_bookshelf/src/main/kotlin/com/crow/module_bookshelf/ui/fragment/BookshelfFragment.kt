@@ -44,16 +44,13 @@ import com.crow.mangax.tools.extensions.attachToRecyclerView
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
-import com.crow.mangax.ui.view.MangaXScrollingRecyclerView
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_bookshelf.R
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
-import com.crow.module_bookshelf.ui.adapter.BookshelfRvAdapter
 import com.crow.module_bookshelf.ui.compose.BookshelfScreen
 import com.crow.module_bookshelf.ui.compose.BookshelfUiState
 import com.crow.module_bookshelf.ui.viewmodel.BookshelfViewModel
 import com.scwang.smart.refresh.header.MaterialHeader
-import com.scwang.smart.refresh.layout.SmartRefreshLayout
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -63,6 +60,37 @@ import org.koin.androidx.viewmodel.ext.android.getViewModel
 import kotlin.system.exitProcess
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.module_bookshelf.ui.compose.BookshelfCard
+import com.crow.module_bookshelf.ui.compose.BookshelfCardUiState
+import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 
 /**
  * 书架（漫画 / 小说共用一页）。
@@ -96,28 +124,19 @@ open class BookshelfFragment : Fragment() {
 
     private var mState by mutableStateOf(BookshelfUiState())
 
-    /**
-     * 两个列表的适配器。
-     *
-     * 适配器不随视图销毁重建：分页数据挂在 PagingDataAdapter 上，重建视图（横竖屏切换）
-     * 时保留它，列表不必从第一页重新拉。
-     */
-    private val mComicAdapter: BookshelfRvAdapter by lazy {
-        BookshelfRvAdapter { openComicInfo(it.mName.orEmpty(), it.mPathword.orEmpty()) }
-    }
-    private val mNovelAdapter: BookshelfRvAdapter by lazy {
-        BookshelfRvAdapter { openNovelInfo(it.mName.orEmpty(), it.mPathword.orEmpty()) }
-    }
+    /** 分页刷新入口（Compose 侧注册） */
+    private var mRefreshAction: (() -> Unit)? = null
 
-    /** 两个 RecyclerView：底栏双击要滚回顶部，只能拿到实例 */
-    private var mComicList: MangaXScrollingRecyclerView? = null
-    private var mNovelList: MangaXScrollingRecyclerView? = null
+    /** 回到顶部（Compose 侧注册，按当前模式滚对应的列表） */
+    private var mScrollToTop: (() -> Unit)? = null
+
+    /** 当前已加载条数：空态与整屏错误判断用 */
+    private var mItemCount = 0
 
     /** 刷新超时任务 */
     private var mRefreshJob: Job? = null
 
     /** 下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
-    private var mRefresh: SmartRefreshLayout? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -189,7 +208,7 @@ open class BookshelfFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_bookshelf
                 ) {
-                    activeList()?.scrollToTop()
+                    mScrollToTop?.invoke()
                     refresh()
                 }
             }
@@ -203,81 +222,128 @@ open class BookshelfFragment : Fragment() {
         super.onDestroyView()
         mRefreshJob?.cancel()
         mRefreshJob = null
-        mRefresh = null
+        mRefreshAction = null
+        mScrollToTop = null
+        mItemCount = 0
         // 刷新状态挂在 Fragment 上：离开时正在转的话，回来会一直转
         mState = mState.copy(isRefreshing = false)
-        mComicList = null
-        mNovelList = null
     }
 
     /**
-     * 列表宿主。
+     * 列表宿主：Compose 的 LazyVerticalGrid / LazyColumn + PullToRefreshBox。
      *
-     * 漫画 / 小说两个列表一直留在视图树里，只切换可见性（原来 XML 也是这样）：
-     * 分页数据、滚动位置都挂在各自的 RecyclerView 上，切走再切回来不该丢。
-     *
-     * 下拉刷新放在 View 层（SmartRefreshLayout 包住两个列表）：RecyclerView 在 AndroidView
-     * 里发不出 Compose 侧的嵌套滚动，PullToRefreshBox 收不到手势，表现就是"下拉没反应"。
+     * 迁移前是 AndroidView 包 RecyclerView + SmartRefreshLayout：卡片本身已经是 Compose，
+     * 列表容器还是 View，下拉刷新只能靠 View 的头部，颜色跟 Compose 主题脱节。
+     * 两种模式各用一份分页源，切换时只换数据源，滚动状态各自 remember，切回来位置还在。
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun ListHost() {
-        // 在组合里读一次，保证模式变化能触发 AndroidView 的 update
         val isComic = mState.isComic
-        val refreshing = mState.isRefreshing
-        // 成功 / 失败 / 超时都会把 isRefreshing 置回 false，这里负责把头部收回去
-        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
-        AndroidView(
+        val pager = if (isComic) mVm.mComicFlowPager else mVm.mNovelFlowPager
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
+        val gridState = rememberLazyGridState()
+        val listState = rememberLazyListState()
+        val columns = MangaXGrid.resolveColumns(LocalContext.current)
+        val scope = rememberCoroutineScope()
+
+        // 把滚动与刷新入口交给 Fragment 侧（底栏双击、错误重试、空态判断）
+        SideEffect {
+            mRefreshAction = { lazyItems.refresh() }
+            mItemCount = lazyItems.itemCount
+            mScrollToTop = {
+                scope.launch {
+                    if (isComic) gridState.animateScrollToItem(0) else listState.animateScrollToItem(0)
+                }
+            }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = mState.isRefreshing,
+            onRefresh = { refresh() },
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val columns = MangaXGrid.resolveColumns(ctx)
-                val lists = FrameLayout(ctx).apply {
-                    mComicList = createGridList(ctx, columns, mComicAdapter).also {
-                        addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        ) {
+            if (isComic) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    state = gridState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                    verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                ) {
+                    items(count = lazyItems.itemCount) { index ->
+                        val item = lazyItems[index]
+                        if (item != null) {
+                            BookshelfItem(item) {
+                                openComicInfo(item.mName.orEmpty(), item.mPathword.orEmpty())
+                            }
+                        }
                     }
-                    mNovelList = createGridList(ctx, columns, mNovelAdapter).also {
-                        addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooterContent(lazyItems) }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                    verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                ) {
+                    items(count = lazyItems.itemCount) { index ->
+                        val item = lazyItems[index]
+                        if (item != null) {
+                            BookshelfItem(item) {
+                                openNovelInfo(item.mName.orEmpty(), item.mPathword.orEmpty())
+                            }
+                        }
                     }
+                    item { BookshelfFooterContent(lazyItems) }
                 }
-                SmartRefreshLayout(ctx).apply {
-                    setRefreshHeader(MaterialHeader(ctx))
-                    setEnableLoadMore(false)
-                    setDisableContentWhenRefresh(true)
-                    setOnRefreshListener { refresh() }
-                    addView(lists, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    mRefresh = this
-                    // 首次进入的转圈：只播头部动画，不触发刷新监听
-                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
-                }
-            },
-            update = {
-                mComicList?.isVisible = isComic
-                mNovelList?.isVisible = !isComic
-            },
+            }
+        }
+    }
+
+    /** 书架卡片：未登录没有"已读"信息，角标一律不显示；登录后读过最新话的也不显示 */
+    @Composable
+    private fun BookshelfItem(item: MangaAdapterBean, onClick: () -> Unit) {
+        val showNew = MangaXPreferencesConfig.mCopyToken.isNotEmpty() &&
+            item.mLastBrowerName != item.mLastChapterName
+        BookshelfCard(
+            state = BookshelfCardUiState(
+                name = item.mName.orEmpty(),
+                time = item.mDatetimeUpdated.orEmpty(),
+                cover = item.mCover.orEmpty(),
+                showNew = showNew,
+            ),
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 
-    /**
-     * 建一个网格列表。
-     *
-     * 加载页脚独占一整行，卡片每行 [columns] 个；字号倍率挂在条目上，
-     * 因为卡片本身是 Compose 的，不在 XML 的视图树里。
-     */
-    private fun createGridList(ctx: Context, columns: Int, pagingAdapter: BookshelfRvAdapter): MangaXScrollingRecyclerView {
-        return MangaXScrollingRecyclerView(ctx).apply {
-            layoutManager = GridLayoutManager(ctx, columns).apply {
-                spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int {
-                        val itemCount = pagingAdapter.itemCount
-                        return if (position == itemCount && itemCount > 0) columns else 1
-                    }
+    /** 分页页脚：加载中转圈 / 失败重试；没有加载中或失败时什么都不画 */
+    @Composable
+    private fun BookshelfFooterContent(items: LazyPagingItems<MangaAdapterBean>) {
+        val append = items.loadState.append
+        if (append !is LoadState.Loading && append !is LoadState.Error) return
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (append) {
+                is LoadState.Loading -> CircularProgressIndicator(
+                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                )
+                is LoadState.Error -> TextButton(onClick = { items.retry() }) {
+                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
                 }
+                else -> Unit
             }
-            adapter = pagingAdapter.withLoadStateFooter(MangaXLoadStateAdapter { pagingAdapter.retry() })
-            overScrollMode = View.OVER_SCROLL_NEVER
-            val padding = resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-            setPadding(padding, 0, padding, 0)
-            isVerticalScrollBarEnabled = true
-            MangaXUiScale.attachToRecyclerView(this, MangaXPreferencesConfig.mFontScaleComic)
         }
     }
 
@@ -305,10 +371,6 @@ open class BookshelfFragment : Fragment() {
         )
     }
 
-    private fun activeAdapter(): BookshelfRvAdapter = if (mState.isComic) mComicAdapter else mNovelAdapter
-
-    private fun activeList(): MangaXScrollingRecyclerView? = if (mState.isComic) mComicList else mNovelList
-
     /** 只在当前模式与意图一致时处理结果，避免另一半的回包把这一半的状态改掉 */
     private inline fun onMode(isComic: Boolean, block: () -> Unit) {
         if (isComic == mState.isComic) block()
@@ -323,11 +385,11 @@ open class BookshelfFragment : Fragment() {
         BaseEvent.getSIngleInstance().interval(object : BaseIEventIntervalExt<BaseEvent> {
             override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
                 val isComic = !mState.isComic
-                // 先取适配器再改状态：activeAdapter() 读的是 mState，改完再取会拿到旧的那一半
-                val adapter = if (isComic) mComicAdapter else mNovelAdapter
                 setCurrentMode(isComic)
+                // 空态直接用收藏总数判断：列表条数由 Compose 侧注册，切换瞬间还拿不到新的一半
+                val total = if (isComic) mVm.mComicTotal else mVm.mNovelTotal
                 mState = stateWithMode(isComic, mVm.mComicTotal, mVm.mNovelTotal).copy(
-                    isEmpty = adapter.itemCount == 0,
+                    isEmpty = total == 0,
                     isError = false,
                 )
             }
@@ -350,7 +412,6 @@ open class BookshelfFragment : Fragment() {
                 viewLifecycleOwner.lifecycleScope.launch {
                     // 等动画让出一帧再清数据，否则列表会先白一下再重新出现
                     delay(BASE_ANIM_100L)
-                    mComicAdapter.submitData(PagingData.empty())
                     toCollectBookshelfState()
                 }
             }
@@ -364,8 +425,6 @@ open class BookshelfFragment : Fragment() {
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(getString(R.string.bookshelf_identity_expired))
             mState = mState.copy(isRefreshing = false)
-            // 这条路径不经过任何回包，头部已经在手势里点亮，必须直接收起
-            mRefresh?.finishRefresh()
             return
         }
 
@@ -376,7 +435,7 @@ open class BookshelfFragment : Fragment() {
             delay(BaseEvent.BASE_FLAG_TIME_1000 shl 2)
             mState = mState.copy(isRefreshing = false)
         }
-        activeAdapter().refresh()
+        mRefreshAction?.invoke()
     }
 
     /** 整屏错误时的重试：与下拉刷新同一条路径（同样有兜底计时器） */
@@ -394,8 +453,7 @@ open class BookshelfFragment : Fragment() {
         if (isNovelFlowPageEmpty || mVm.mNovelTotal == 0) mVm.input(BookshelfIntent.GetNovel())
         if (isComicFlowPageEmpty || isNovelFlowPageEmpty) mState = mState.copy(isRefreshing = true)
 
-        mVm.mComicFlowPager?.onCollect(this) { mComicAdapter.submitData(it) }
-        mVm.mNovelFlowPager?.onCollect(this) { mNovelAdapter.submitData(it) }
+        // 分页流由 Compose 侧的 collectAsLazyPagingItems 收集，这里不再手动 submitData
     }
 
     private fun onLoadDataSuccess(comicTotal: Int? = null, novelTotal: Int? = null) {
@@ -411,7 +469,7 @@ open class BookshelfFragment : Fragment() {
         )
         // 收藏为空时不显示空列表，改为说明"还没有收藏"
         val total = if (mState.isComic) mState.comicTotal else mState.novelTotal
-        if (total == 0 && activeAdapter().itemCount == 0) {
+        if (total == 0 && mItemCount == 0) {
             mState = mState.copy(isEmpty = true)
         }
     }
@@ -423,12 +481,12 @@ open class BookshelfFragment : Fragment() {
         // 未登录时接口一律 401：这不是"加载失败"，说明原因比给一个必然失败的重试更有用
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(getString(R.string.bookshelf_identity_expired))
-            if (activeAdapter().itemCount == 0) mState = mState.copy(isError = false, isEmpty = true)
+            if (mItemCount == 0) mState = mState.copy(isError = false, isEmpty = true)
             return
         }
 
         // 已有内容时保留列表，只在一条数据都没有时整屏报错
-        if (activeAdapter().itemCount == 0) mState = mState.copy(isError = true, isEmpty = false)
+        if (mItemCount == 0) mState = mState.copy(isError = true, isEmpty = false)
     }
 
     private fun openComicInfo(name: String, pathword: String) {

@@ -1,5 +1,8 @@
 package com.crow.module_bookshelf.ui.viewmodel
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -26,9 +29,9 @@ import kotlinx.coroutines.flow.flowOn
  **************************/
 class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel<BookshelfIntent>() {
 
-    var mComicFlowPager : Flow<PagingData<MangaAdapterBean>>? = null
+    var mComicFlowPager : Flow<PagingData<MangaAdapterBean>>? by mutableStateOf(null)
         private set
-    var mNovelFlowPager : Flow<PagingData<MangaAdapterBean>>? = null
+    var mNovelFlowPager : Flow<PagingData<MangaAdapterBean>>? by mutableStateOf(null)
         private set
     var mComicTotal: Int = 0
         private set
