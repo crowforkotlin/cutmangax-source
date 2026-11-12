@@ -57,7 +57,7 @@ import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_anime.R
-import com.crow.module_anime.databinding.AnimeTipsTokenLayoutBinding
+import com.crow.module_anime.ui.compose.AnimeTokenDialog
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.tools.AnimeDiag
 import com.crow.module_anime.ui.adapter.AnimeAdapterSearchPageAdapter
@@ -162,7 +162,8 @@ class AnimeFragment : Fragment() {
     )
 
     /** 番剧初始化提示窗口 */
-    private var mTipDialog: AlertDialog? = null
+    /** Token 提示弹窗是否显示（Compose 渲染） */
+    private var mTokenDialogVisible by mutableStateOf(false)
 
     /** 是否取消 token 提示窗口 */
     private var mIsCancelTokenDialog: Boolean = false
@@ -210,6 +211,15 @@ class AnimeFragment : Fragment() {
                         searchList = { SearchList() },
                     )
                     // 站点弹窗：状态驱动，加载/失败/结果都由 AnimeSiteDialog 自己画
+                    AnimeTokenDialog(
+                        visible = mTokenDialogVisible,
+                        onClose = {
+                            mIsCancelTokenDialog = true
+                            // 用户主动关掉：结束本轮初始化，否则标记一直挂着，下次点卡片不会再发起初始化
+                            mVm.finishHotInit()
+                            mTokenDialogVisible = false
+                        },
+                    )
                     AnimeSiteDialog(
                         state = mSiteDialogState,
                         onPickStatic = { pickStaticSite(it) },
@@ -431,11 +441,11 @@ class AnimeFragment : Fragment() {
                     is AnimeIntent.RegIntent -> {
                         intent.mViewState
                             .doOnError { _, _ ->
-                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                if (!mTokenDialogVisible) mIsCancelTokenDialog = false
                                 onRetryError()
                             }
                             .doOnSuccess {
-                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                if (!mTokenDialogVisible) mIsCancelTokenDialog = false
                                 // 注册成功才有 user，接着换登录；失败或响应解析不出来都走重试。
                                 // 原先只有 failureResp 非空才重试，解析失败会静默卡在弹窗上。
                                 if (intent.user != null) {
@@ -449,19 +459,16 @@ class AnimeFragment : Fragment() {
                     is AnimeIntent.LoginIntent -> {
                         intent.mViewState
                             .doOnError { _, _ ->
-                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                if (!mTokenDialogVisible) mIsCancelTokenDialog = false
                                 onRetryError()
                             }
                             .doOnSuccess {
-                                if (mTipDialog?.isShowing == false) mIsCancelTokenDialog = false
+                                if (!mTokenDialogVisible) mIsCancelTokenDialog = false
                                 if (MangaXPreferencesConfig.mHotToken.isNotEmpty()) {
                                     AnimeDiag.log("init OK token len=${MangaXPreferencesConfig.mHotToken.length}")
                                     mVm.finishHotInit()
-                                    mTipDialog?.let { dialog ->
-                                        dialog.cancel()
-                                        toast(getString(R.string.anime_token_ok))
-                                    }
-                                    mTipDialog = null
+                                    if (mTokenDialogVisible) toast(getString(R.string.anime_token_ok))
+                                    mTokenDialogVisible = false
                                 } else {
                                     // 登录拿到了 HTTP 200 但内容是业务错误（或 token 为空）：
                                     // 原先这里什么都不做，弹窗会永远停在那，看起来就是"初始化卡住"。
@@ -541,7 +548,7 @@ class AnimeFragment : Fragment() {
         mSearchItemCount = 0
         mScrollToTop = null
         mSiteDialogState = AnimeSiteDialogUiState()
-        mTipDialog = null
+        mTokenDialogVisible = false
     }
 
     /**
@@ -697,7 +704,7 @@ class AnimeFragment : Fragment() {
     /** 请求失败重试 */
     private fun onRetryError() {
         // 弹窗已经不在了（用户关掉或 view 重建）：结束本轮，别让进行中标记一直挂着。
-        if (mTipDialog?.isShowing != true) {
+        if (!mTokenDialogVisible) {
             mVm.finishHotInit()
             return
         }
@@ -710,7 +717,7 @@ class AnimeFragment : Fragment() {
         }
 
         launchDelay(BaseEvent.BASE_FLAG_TIME_1000) {
-            if (mTipDialog?.isShowing != true) {
+            if (!mTokenDialogVisible) {
                 mVm.finishHotInit()
                 return@launchDelay
             }
@@ -774,24 +781,9 @@ class AnimeFragment : Fragment() {
     private fun checkAccountState(): Boolean {
         val tokenEmpty = MangaXPreferencesConfig.mHotToken.isEmpty()
         if (tokenEmpty) {
-            if (mTipDialog == null) {
-                val binding = AnimeTipsTokenLayoutBinding.inflate(layoutInflater)
-                mTipDialog = requireContext().newMaterialDialog { dialog ->
-                    dialog.setView(binding.root)
-                    dialog.setCancelable(false)
-                }
-                binding.close.setClickListener {
-                    mIsCancelTokenDialog = true
-                    // 用户主动关掉：结束本轮初始化，否则标记一直挂着，
-                    // 下次点卡片不会再发起初始化。
-                    mVm.finishHotInit()
-                    mTipDialog?.cancel()
-                }
-            } else {
-                // 用户又点进来了：允许重新尝试一轮，否则关过一次就再也不弹初始化。
-                mIsCancelTokenDialog = false
-                mTipDialog?.show()
-            }
+            // 弹窗由 Compose 渲染，这里只翻状态；重复进入时重置"用户已取消"标记，允许重新尝试一轮
+            mIsCancelTokenDialog = false
+            mTokenDialogVisible = true
             // 同一轮初始化只发起一次：原先每点一次番剧卡片就再注册一遍，
             // 每次都是注册+登录两次往返，连着点几下会让等待时间成倍叠加。
             if (!mIsCancelTokenDialog && !mVm.mHotInitInFlight) {

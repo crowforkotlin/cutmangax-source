@@ -11,12 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.Fragment
 import com.crow.base.tools.extensions.immersionPadding
-import com.crow.base.tools.extensions.newMaterialDialog
-import com.crow.base.tools.extensions.setClickListener
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.ui.compose.theme.MangaXTheme
-import com.crow.module_main.databinding.MainStyleThemeLayoutBinding
+import com.crow.module_main.ui.compose.styleable.ThemePickerDialog
 import com.crow.module_main.ui.compose.styleable.StyleableScreen
 import com.crow.module_main.ui.compose.styleable.StyleableUiState
 
@@ -31,8 +29,8 @@ import com.crow.module_main.ui.compose.styleable.StyleableUiState
  */
 class StyleableFragment : Fragment() {
 
-    /** 主题弹窗；重复点击时先关旧的，避免叠出多个窗口。 */
-    private var mThemeDialog: androidx.appcompat.app.AlertDialog? = null
+    /** 主题弹窗是否显示（Compose 渲染） */
+    private var mThemeDialogVisible by mutableStateOf(false)
 
     private var mState by mutableStateOf(StyleableUiState(themeTip = MangaXThemeExt.getString()))
 
@@ -44,6 +42,12 @@ class StyleableFragment : Fragment() {
                         state = mState,
                         onBack = ::back,
                         onThemeClick = ::loadThemeDialog,
+                    )
+                    ThemePickerDialog(
+                        visible = mThemeDialogVisible,
+                        current = MangaXPreferencesConfig.mTheme,
+                        onPick = { theme -> applyTheme(theme) },
+                        onClose = { mThemeDialogVisible = false },
                     )
                 }
             }
@@ -57,8 +61,7 @@ class StyleableFragment : Fragment() {
     }
 
     override fun onDestroyView() {
-        mThemeDialog?.dismiss()
-        mThemeDialog = null
+        mThemeDialogVisible = false
         super.onDestroyView()
     }
 
@@ -73,41 +76,33 @@ class StyleableFragment : Fragment() {
      * 两者的分工不能省：只存偏好不切模式要等重启，只切模式不存偏好重启就丢了。
      */
     private fun loadThemeDialog() {
-        val binding = MainStyleThemeLayoutBinding.inflate(layoutInflater)
-        mThemeDialog?.dismiss()
-        mThemeDialog = requireContext().newMaterialDialog { builder -> builder.setView(binding.root) }
-        binding.close.setClickListener {
-            mThemeDialog?.dismiss()
-            mThemeDialog = null
-        }
-        binding.group.check(
-            when (MangaXPreferencesConfig.mTheme) {
-                MangaXThemeExt.LIGHT -> binding.light.id
-                MangaXThemeExt.DARK -> binding.dark.id
-                else -> binding.system.id
-            }
-        )
-        binding.group.setOnCheckedChangeListener { _, checkedId ->
-            when (checkedId) {
-                binding.system.id -> {
-                    MangaXPreferencesConfig.saveTheme(MangaXThemeExt.SYSTEM)
-                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                }
+        mThemeDialogVisible = true
+    }
 
-                binding.light.id -> {
-                    MangaXPreferencesConfig.saveTheme(MangaXThemeExt.LIGHT)
-                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-                }
-
-                binding.dark.id -> {
-                    MangaXPreferencesConfig.saveTheme(MangaXThemeExt.DARK)
-                    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
-                }
+    /**
+     * 选中主题：偏好与夜间模式都要写。
+     *
+     * 两者的分工不能省：只存偏好不切模式要等重启，只切模式不存偏好重启就丢了。
+     */
+    private fun applyTheme(theme: Int) {
+        when (theme) {
+            MangaXThemeExt.LIGHT -> {
+                MangaXPreferencesConfig.saveTheme(MangaXThemeExt.LIGHT)
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
             }
-            // 行尾提示要跟着变：选完立刻回到页面时旧文案会停在原主题上
-            mState = mState.copy(themeTip = MangaXThemeExt.getString())
-            mThemeDialog?.dismiss()
-            mThemeDialog = null
+
+            MangaXThemeExt.DARK -> {
+                MangaXPreferencesConfig.saveTheme(MangaXThemeExt.DARK)
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+            }
+
+            else -> {
+                MangaXPreferencesConfig.saveTheme(MangaXThemeExt.SYSTEM)
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+            }
         }
+        // 行尾提示要跟着变：选完立刻回到页面时旧文案会停在原主题上
+        mState = mState.copy(themeTip = MangaXThemeExt.getString())
+        mThemeDialogVisible = false
     }
 }
