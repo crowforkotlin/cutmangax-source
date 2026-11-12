@@ -39,6 +39,29 @@ import com.crow.module_home.ui.viewmodel.HomeViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.module_home.ui.compose.SearchCardUiState
+import com.crow.module_home.ui.compose.SearchListItem
 
 /**
  * 轻小说搜索结果页。
@@ -68,10 +91,6 @@ class SearchNovelFragment : Fragment() {
     /** 是否已经发起过搜索：视图重建后不该把"查无结果"的提示换回引导文案 */
     private var mSearched by mutableStateOf(false)
 
-    private val mAdapter by lazy {
-        SearchAdapterNovelRvAdapter { item -> openNovelInfo(item) }
-    }
-
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         if (!mSearched && mTips == null) mTips = getString(R.string.home_search_tips)
         return ComposeView(requireContext()).apply {
@@ -95,32 +114,70 @@ class SearchNovelFragment : Fragment() {
         }
     }
 
-    /** 列表宿主：分页页脚与 GridLayoutManager 的 spanSize 规则都依附于 RecyclerView。 */
+    /**
+     * 列表宿主：Compose 的 LazyVerticalGrid + collectAsLazyPagingItems。
+     *
+     * 迁移前是 AndroidView 包 RecyclerView + GridLayoutManager：卡片已经是 Compose 画的，
+     * 容器却是 View，加载页脚也只能靠 View 适配器。现在与其它列表页一致。
+     */
     @Composable
     private fun ResultList() {
-        AndroidView(
+        val pager = mVm.mNovelSearchFlowPage
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
+        val columns = MangaXGrid.resolveColumns(LocalContext.current)
+        // 首屏数据到达才撤掉引导文案
+        LaunchedEffect(lazyItems.itemCount) { if (lazyItems.itemCount > 0 && mTips != null) mTips = null }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val columns = MangaXGrid.resolveColumns(ctx)
-                RecyclerView(ctx).apply {
-                    layoutManager = GridLayoutManager(ctx, columns).apply {
-                        spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                            override fun getSpanSize(position: Int): Int {
-                                val itemCount = mAdapter.itemCount
-                                return if (position == itemCount && itemCount > 0) columns else 1
+            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+        ) {
+            items(count = lazyItems.itemCount) { index ->
+                val item = lazyItems[index]
+                if (item != null) {
+                    SearchListItem(
+                        state = SearchCardUiState(
+                            name = item.mName,
+                            author = item.mAuthor.joinToString { it.mName },
+                            hot = formatHotValue(item.mPopular ?: 0),
+                            cover = item.mImageUrl,
+                        ),
+                        onClick = { openNovelInfo(item) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            // 分页页脚：加载中 / 失败重试，独占一整行
+            val append = lazyItems.loadState.append
+            if (append is LoadState.Loading || append is LoadState.Error) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (append) {
+                            is LoadState.Loading -> CircularProgressIndicator(
+                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                            )
+                            is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
+                                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
                             }
+                            else -> Unit
                         }
                     }
-                    adapter = mAdapter.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter.retry() })
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    val padding = resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-                    setPadding(padding, 0, padding, 0)
-                    isVerticalScrollBarEnabled = true
                 }
-            },
-        )
+            }
+        }
     }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
@@ -132,10 +189,6 @@ class SearchNovelFragment : Fragment() {
                 val keyword = bundle.getString("args") ?: return@setFragmentResultListener
                 mVm.input(HomeIntent.SearchNovel(keyword, mSelected.value))
                 // 首屏数据到达才撤掉引导文案：请求期间留着它，列表不会先空一下
-                mVm.mNovelSearchFlowPage?.onCollect(this) {
-                    if (mTips != null) mTips = null
-                    mAdapter.submitData(it)
-                }
             } else {
                 mSearched = false
                 mTips = getString(R.string.home_search_tips)

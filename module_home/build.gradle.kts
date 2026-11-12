@@ -62,4 +62,7 @@ dependencies {
 
     // 用线上抓下来的响应做解析回归；没有模拟器时这是唯一能验证模型与接口是否对齐的手段
     testImplementation(app.junit.junit)
+
+    // Compose 版分页：collectAsLazyPagingItems
+    implementation(app.androidx.paging.compose)
 }
