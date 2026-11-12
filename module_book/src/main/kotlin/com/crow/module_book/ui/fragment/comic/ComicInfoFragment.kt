@@ -34,7 +34,6 @@ import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_book.R
-import com.crow.module_book.databinding.BookInfoFragmentComicBinding
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.intent.BookIntent
