@@ -79,8 +79,8 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.mangax.tools.extensions.formatHotValue
-import com.crow.module_discover.ui.compose.ComicCardUiState
-import com.crow.module_discover.ui.compose.ComicListCard
+import com.crow.mangax.ui.compose.card.ComicCardUiState
+import com.crow.mangax.ui.compose.card.ComicListCard
 import androidx.compose.runtime.rememberCoroutineScope
 
 /**

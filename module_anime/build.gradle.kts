@@ -62,4 +62,7 @@ dependencies {
     implementation(app.androidx.media3.exoplayer.hls)
     implementation(app.androidx.media3.exoplayer.dash)
     implementation(app.androidx.media3.ui)
+
+    // Compose 版分页：collectAsLazyPagingItems
+    implementation(app.androidx.paging.compose)
 }

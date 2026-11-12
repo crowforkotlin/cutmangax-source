@@ -80,6 +80,33 @@ import org.koin.androidx.viewmodel.ext.android.getViewModel
 import kotlin.system.exitProcess
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.card.ComicCardUiState
+import com.crow.mangax.ui.compose.card.ComicListCard
 
 /**
  * 番剧发现页。
@@ -159,6 +186,9 @@ class AnimeFragment : Fragment() {
     private var mSearchRefresh: SmartRefreshLayout? = null
 
     /** 刷新兜底计时器 */
+    /** 回到顶部（Compose 侧注册） */
+    private var mScrollToTop: (() -> Unit)? = null
+
     private var mRefreshTimeout: Job? = null
 
     /** 搜索刷新兜底计时器 */
@@ -190,53 +220,83 @@ class AnimeFragment : Fragment() {
     }
 
     /**
-     * 发现页列表宿主。
+     * 主列表宿主：Compose 的 LazyVerticalGrid + PullToRefreshBox。
      *
-     * 用 AndroidView 而不是 Compose 列表：分页页脚（[MangaXLoadStateAdapter]）、
-     * GridLayoutManager 的 spanSize 规则和"双击底栏滚回顶部"都依附于 RecyclerView。
-     *
-     * 下拉刷新放在 View 层（SmartRefreshLayout 包住 RecyclerView）：RecyclerView 在 AndroidView
-     * 里发不出 Compose 侧的嵌套滚动，PullToRefreshBox 收不到手势。
+     * 迁移前是 AndroidView 包 RecyclerView + SmartRefreshLayout：卡片读 XML 固定色、
+     * 下拉刷新走 View 头部，颜色与 Compose 主题脱节。现在列表与刷新指示器都走 Compose，
+     * 与漫画/书架页一致。分页数据仍由适配器收集（搜索列表暂时还是 View），
+     * 这里只是把同一份分页源用 Compose 渲染。
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun DiscoverList() {
-        val refreshing = mState.isRefreshing
-        // 成功 / 失败 / 超时都会把 isRefreshing 置回 false，这里负责把头部收回去
-        LaunchedEffect(refreshing) { if (!refreshing) mRefresh?.finishRefresh() }
-        AndroidView(
+        val pager = mVm.mAnimePagerFlow
+        if (pager == null) {
+            Box(modifier = Modifier.fillMaxSize())
+            return
+        }
+        val lazyItems = pager.collectAsLazyPagingItems()
+        val gridState = rememberLazyGridState()
+        val columns = MangaXGrid.resolveColumns(LocalContext.current)
+        val scope = rememberCoroutineScope()
+
+        // 滚动动画必须在带 MonotonicFrameClock 的作用域里跑
+        SideEffect {
+            mScrollToTop = { scope.launch { gridState.animateScrollToItem(0) } }
+        }
+
+        PullToRefreshBox(
+            isRefreshing = mState.isRefreshing,
+            onRefresh = { refreshAnime() },
             modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                val list = MangaXScrollingRecyclerView(ctx).apply {
-                    // 列数跟随窗口宽度：写死 3 列时，平板横屏会把卡片拉成巨幅
-                    val columns = MangaXGrid.resolveColumns(ctx)
-                    layoutManager = GridLayoutManager(ctx, columns).apply {
-                        // 加载页脚独占一整行，卡片每行 columns 个
-                        spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                            override fun getSpanSize(position: Int): Int {
-                                val itemCount = mAdapter?.itemCount ?: 0
-                                return if (position == itemCount && itemCount > 0) columns else 1
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(count = lazyItems.itemCount) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) {
+                        ComicListCard(
+                            state = ComicCardUiState(
+                                name = item.mName.orEmpty(),
+                                hot = formatHotValue(item.mPopular),
+                                time = item.mDatetimeUpdated.orEmpty(),
+                                cover = item.mCover.orEmpty(),
+                            ),
+                            onClick = { navigateImageInfo(item.mPathWord, item.mName) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                // 分页页脚：加载中 / 失败重试，独占一整行
+                val append = lazyItems.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading -> CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
+                                is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                                else -> Unit
                             }
                         }
                     }
-                    adapter = mAdapter?.withLoadStateFooter(MangaXLoadStateAdapter { mAdapter?.retry() })
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    isVerticalScrollBarEnabled = true
-                    val padding = ctx.resources.getDimensionPixelSize(baseR.dimen.base_dp1)
-                    setPadding(padding, 0, padding, 0)
-                    mList = this
                 }
-                SmartRefreshLayout(ctx).apply {
-                    setRefreshHeader(MaterialHeader(ctx))
-                    setEnableLoadMore(false)
-                    setDisableContentWhenRefresh(true)
-                    setOnRefreshListener { refreshAnime() }
-                    addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-                    mRefresh = this
-                    // 首次进入的转圈：只播头部动画，不触发刷新监听
-                    if (refreshing) doOnLayout { autoRefreshAnimationOnly() }
-                }
-            },
-        )
+            }
+        }
     }
 
     /**
@@ -443,7 +503,7 @@ class AnimeFragment : Fragment() {
                     event.second is Int &&
                     event.second == mangaR.id.main_menu_anime
                 ) {
-                    mList?.scrollToTop()
+                    mScrollToTop?.invoke()
                     refreshAnime()
                 }
             }
@@ -469,7 +529,7 @@ class AnimeFragment : Fragment() {
         mState = mState.copy(isRefreshing = false, searchRefreshing = false)
         mAdapter = null
         mSearchAdapter = null
-        mList = null
+        mScrollToTop = null
         mAnimeSiteJob?.cancel()
         mAnimeSiteJob = null
         mSiteBinding = null
@@ -533,7 +593,6 @@ class AnimeFragment : Fragment() {
     }
 
     private fun openYearDialog() {
-        mList?.stopScroll()
         mState = mState.copy(yearDialogVisible = true)
     }
 

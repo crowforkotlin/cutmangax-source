@@ -1,4 +1,4 @@
-package com.crow.module_discover.ui.compose
+package com.crow.mangax.ui.compose.card
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box

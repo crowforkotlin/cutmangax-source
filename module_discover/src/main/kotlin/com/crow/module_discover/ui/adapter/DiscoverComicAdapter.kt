@@ -13,8 +13,8 @@ import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_discover.databinding.DiscoverFragmentRvBinding
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
-import com.crow.module_discover.ui.compose.ComicCardUiState
-import com.crow.module_discover.ui.compose.ComicListCard
+import com.crow.mangax.ui.compose.card.ComicCardUiState
+import com.crow.mangax.ui.compose.card.ComicListCard
 
 /**
  * 发现页漫画列表。

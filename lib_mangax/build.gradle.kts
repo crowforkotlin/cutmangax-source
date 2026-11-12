@@ -79,6 +79,9 @@ dependencies {
 
     // 解析与验签的单元测试；这些路径不依赖 Android 运行时
     testImplementation(app.junit.junit)
+
+    // 共享卡片（ComicListCard）用 Compose 版 Coil 加载封面
+    implementation(compose.coil)
 }
 
 

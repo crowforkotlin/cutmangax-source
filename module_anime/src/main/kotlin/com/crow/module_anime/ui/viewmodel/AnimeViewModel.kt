@@ -1,5 +1,8 @@
 package com.crow.module_anime.ui.viewmodel
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import android.util.Base64
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -47,7 +50,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
      *
      * 2023-10-10 00:50:44 周二 上午
      */
-    var mAnimePagerFlow: Flow<PagingData<DiscoverPageResult>>? = null
+    var mAnimePagerFlow: Flow<PagingData<DiscoverPageResult>>? by mutableStateOf(null)
         private set
 
     /**
@@ -55,7 +58,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
      *
      * 2023-10-10 00:50:44 周二 上午
      */
-    var mSearchPageFlow: Flow<PagingData<SearchResult>>? = null
+    var mSearchPageFlow: Flow<PagingData<SearchResult>>? by mutableStateOf(null)
         private set
 
     /**
