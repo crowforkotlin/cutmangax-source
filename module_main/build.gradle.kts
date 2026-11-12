@@ -71,4 +71,7 @@ dependencies {
 
     // test: UpdatePolicyTest checks skip-version rules for the update dialog
     testImplementation(app.junit.junit)
+
+    // Compose 版分页：collectAsLazyPagingItems
+    implementation(app.androidx.paging.compose)
 }
