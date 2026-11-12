@@ -57,12 +57,10 @@ import com.crow.mangax.tools.extensions.navigate
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_anime.R
-import com.crow.module_anime.databinding.AnimeLayoutSiteBinding
 import com.crow.module_anime.databinding.AnimeTipsTokenLayoutBinding
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.tools.AnimeDiag
 import com.crow.module_anime.ui.adapter.AnimeAdapterSearchPageAdapter
-import com.crow.module_anime.ui.adapter.AnimeSiteRvAdapter
 import com.crow.module_anime.ui.compose.AnimeDiscoverScreen
 import com.crow.module_anime.ui.compose.AnimeDiscoverUiState
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -105,6 +103,8 @@ import com.crow.mangax.ui.compose.card.ComicListCard
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.crow.module_anime.ui.compose.AnimeSiteDialog
+import com.crow.module_anime.ui.compose.AnimeSiteDialogUiState
 
 /**
  * 番剧发现页。
@@ -170,14 +170,8 @@ class AnimeFragment : Fragment() {
     /** 本轮番剧初始化已经自动重试的次数 */
     private var mRetryCount: Int = 0
 
-    /** 站点弹窗的 VB */
-    private var mSiteBinding: AnimeLayoutSiteBinding? = null
-
-    /** 站点弹窗 */
-    private var mSiteDialog: AlertDialog? = null
-
-    /** 番剧站点列表加载任务 */
-    private var mAnimeSiteJob: Job? = null
+    /** 站点弹窗状态（Compose 渲染） */
+    private var mSiteDialogState by mutableStateOf(AnimeSiteDialogUiState())
 
     /** 主列表下拉刷新容器：手势与指示器都在 View 层，不依赖 Compose 嵌套滚动 */
 
@@ -214,6 +208,14 @@ class AnimeFragment : Fragment() {
                         onYearDismiss = { mState = mState.copy(yearDialogVisible = false) },
                         list = { DiscoverList() },
                         searchList = { SearchList() },
+                    )
+                    // 站点弹窗：状态驱动，加载/失败/结果都由 AnimeSiteDialog 自己画
+                    AnimeSiteDialog(
+                        state = mSiteDialogState,
+                        onPickStatic = { pickStaticSite(it) },
+                        onPickDynamic = { pickDynamicSite(it) },
+                        onReload = { mVm.input(AnimeIntent.AnimeSiteIntent()) },
+                        onDismiss = { mSiteDialogState = mSiteDialogState.copy(visible = false) },
                     )
                 }
             }
@@ -471,40 +473,14 @@ class AnimeFragment : Fragment() {
                     is AnimeIntent.AnimeSiteIntent -> {
                         intent.mViewState
                             .doOnLoading {
-                                mSiteBinding?.let { binding ->
-                                    if (binding.loading?.isGone == true) {
-                                        binding.loading.animateFadeIn()
-                                    }
-                                }
+                                mSiteDialogState = mSiteDialogState.copy(loading = true, error = false)
                             }
                             .doOnError { _, _ ->
-                                mSiteBinding?.let { binding ->
-                                    if (binding.loading?.isVisible == true) {
-                                        binding.loading.animateFadeOutGone()
-                                        binding.list.animateFadeOut()
-                                        binding.reload.animateFadeIn()
-                                    }
-                                }
+                                mSiteDialogState = mSiteDialogState.copy(loading = false, error = true)
                             }
                             .doOnSuccess {
-                                mSiteDialog?.let { dialog ->
-                                    mSiteBinding?.let { binding ->
-                                        val sites = (intent.siteResp?.mApi?.flatMap { it.map { site -> site } } ?: return@doOnSuccess).toMutableList()
-                                        if (binding.list.isInvisible) {
-                                            binding.list.animateFadeIn()
-                                        }
-                                        binding.list.adapter = AnimeSiteRvAdapter { _, site ->
-                                            MangaXStrings.URL.setHotMangaUrl(site)
-                                            dialog.cancel()
-                                        }
-                                            .also { adapter ->
-                                                mAnimeSiteJob = lifecycleScope.launch {
-                                                    binding.loading?.isGone = true
-                                                    adapter.doNotify(sites, BASE_ANIM_100L shl 1)
-                                                }
-                                            }
-                                    }
-                                }
+                                val sites = intent.siteResp?.mApi?.flatMap { it.map { site -> site } }.orEmpty()
+                                mSiteDialogState = mSiteDialogState.copy(loading = false, error = false, dynamicSites = sites)
                             }
                     }
 
@@ -564,10 +540,7 @@ class AnimeFragment : Fragment() {
         mItemCount = 0
         mSearchItemCount = 0
         mScrollToTop = null
-        mAnimeSiteJob?.cancel()
-        mAnimeSiteJob = null
-        mSiteBinding = null
-        mSiteDialog = null
+        mSiteDialogState = AnimeSiteDialogUiState()
         mTipDialog = null
     }
 
@@ -689,65 +662,38 @@ class AnimeFragment : Fragment() {
     }
 
     /**
-     * 点击站点。
+     * 打开站点弹窗。
      *
-     * 弹窗仍是 XML：里面是 RadioGroup + RecyclerView，静态站点与接口返回的动态站点
-     * 各占一块，用 Compose 重画只会多一层状态同步。
+     * 弹窗已经是 Compose（[AnimeSiteDialog]）：这里只负责把内置站点、当前站点写进状态，
+     * 再请求一次动态站点列表，加载/失败/结果都由状态驱动。
      */
     private fun openSiteDialog() {
-        lifecycleScope.launch {
-            mSiteBinding = AnimeLayoutSiteBinding.inflate(layoutInflater)
-            mSiteBinding?.apply {
-                val siteList: List<String> = mVm.getSiteList()
-                val currentSite: String = Base64.encodeToString(HotManga.substring(8, HotManga.length).toByteArray(), Base64.NO_WRAP)
-                siteList.onEachIndexed { index, site ->
-                    if (currentSite.contentEquals(site)) {
-                        when (index) {
-                            0 -> siteMain.isChecked = true
-                            1 -> siteOne.isChecked = true
-                            2 -> siteTwo.isChecked = true
-                            3 -> siteThree.isChecked = true
-                            4 -> siteFour.isChecked = true
-                            5 -> siteFive.isChecked = true
-                            6 -> siteSix.isChecked = true
-                        }
-                    }
-                }
-
-                mVm.input(AnimeIntent.AnimeSiteIntent())
-
-                close.setClickListener { mSiteDialog?.cancel() }
-                reload.setClickListener {
-                    reload.animateFadeOut()
-                    mVm.input(AnimeIntent.AnimeSiteIntent())
-                }
-                mSiteDialog = requireContext().newMaterialDialog {
-                    it.setView(root)
-                    it.setOnCancelListener {
-                        mAnimeSiteJob?.cancel()
-                        mAnimeSiteJob = null
-                        mSiteDialog = null
-                        mSiteBinding = null
-                    }
-                }
-
-                staticGroup.setOnCheckedChangeListener { _, checkedId ->
-                    when (checkedId) {
-                        R.id.site_main -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(0) ?: return@setOnCheckedChangeListener) }
-                        R.id.site_one -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(1) ?: return@setOnCheckedChangeListener) }
-                        R.id.site_two -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(2) ?: return@setOnCheckedChangeListener) }
-                        R.id.site_three -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(3) ?: return@setOnCheckedChangeListener) }
-                        R.id.site_four -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(4) ?: return@setOnCheckedChangeListener) }
-                        R.id.site_five -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(5) ?: return@setOnCheckedChangeListener) }
-                        R.id.site_six -> { MangaXStrings.URL.setHotMangaUrl(mVm.getSite(6) ?: return@setOnCheckedChangeListener) }
-                    }
-                    MangaXPreferencesConfig.saveHotMangaSite(HotManga)
-                    mSiteDialog?.cancel()
-                }
-            }
-        }
+        val siteList = mVm.getSiteList()
+        val currentSite = Base64.encodeToString(
+            HotManga.substring(8, HotManga.length).toByteArray(),
+            Base64.NO_WRAP,
+        )
+        mSiteDialogState = AnimeSiteDialogUiState(
+            visible = true,
+            staticSites = siteList,
+            currentSite = currentSite,
+            loading = true,
+        )
+        mVm.input(AnimeIntent.AnimeSiteIntent())
     }
 
+    /** 选中内置站点：写入地址并保存设置 */
+    private fun pickStaticSite(index: Int) {
+        MangaXStrings.URL.setHotMangaUrl(mVm.getSite(index) ?: return)
+        MangaXPreferencesConfig.saveHotMangaSite(HotManga)
+        mSiteDialogState = mSiteDialogState.copy(visible = false)
+    }
+
+    /** 选中接口返回的站点 */
+    private fun pickDynamicSite(url: String) {
+        MangaXStrings.URL.setHotMangaUrl(url)
+        mSiteDialogState = mSiteDialogState.copy(visible = false)
+    }
     /** 请求失败重试 */
     private fun onRetryError() {
         // 弹窗已经不在了（用户关掉或 view 重建）：结束本轮，别让进行中标记一直挂着。
