@@ -279,8 +279,10 @@ class TopicFragment : Fragment() {
     private fun toLoadData() {
         val topic = mTopic ?: return
         mVm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
-        // 分页流由 Compose 侧的 collectAsLazyPagingItems 收集
-        mVm.input(TopicIntent.GetTopic(topic.mPathWord))
+        // GetTopic 只实现带 lambda 的 dispatcher 重载：不带 lambda 会直接抛
+        // 「Please use an overloaded function with a lambda」。分页流由 Compose 侧的
+        // collectAsLazyPagingItems 收集，这里的 lambda 只需空实现。
+        mVm.input(TopicIntent.GetTopic(topic.mPathWord)) { }
     }
 
     private fun refresh() {
