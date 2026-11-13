@@ -73,15 +73,21 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             mBanners.value = value.mResults.mBanners.filter { banner: Banner -> banner.mType <= 2 }
             mTopics.value = value.mResults.mTopics?.mResult.orEmpty()
             mRecommend.value = value.mResults.mRecComicsResult?.mResult.orEmpty()
+            mRefreshStartIndex = mRecommend.value.size
             intent.copy(homePageData = value)
         }
     }
 
     // 通过刷新的方式 获取推荐
     private fun getRecPageByRefresh(intent: HomeIntent.GetRecPageByRefresh) {
-        flowResult(intent, repository.getRecPageByRefresh(3, mRefreshStartIndex)) { value ->
-            mRecommend.value = value.mResults.mResult
-            mRefreshStartIndex += 3
+        // 追加而不是替换：首页推荐改成横向滚动 + 触底预取，「更多」页也用同一份累积列表。
+        // 按 pathword 去重，避免服务端在 offset 边界上重复返回同一条
+        flowResult(intent, repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex)) { value ->
+            val incoming = value.mResults.mResult
+            val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
+            val fresh = incoming.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
+            mRecommend.value = mRecommend.value + fresh
+            mRefreshStartIndex += incoming.size
             intent.copy(recPageData = value)
         }
     }
@@ -151,3 +157,6 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
         }
     }
 }
+
+/** 推荐每次取的条数：首页横滑一屏左右，够预取下一屏 */
+private const val REC_PAGE_SIZE = 12

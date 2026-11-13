@@ -73,7 +73,12 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 
     /** 包一层匿名 ViewBinding，让 getRoot() 恒定返回 [mComposeRoot] 这个唯一实例。 */
     override fun getViewBinding(): ViewBinding = object : ViewBinding {
-        override fun getRoot(): View = mComposeRoot
+        // 兜底：万一基类与子类各调用一次 setContentView，同一个 ComposeView 会以
+        // 「The specified child already has a parent」崩掉；挂之前先摘掉旧父容器
+        override fun getRoot(): View {
+            (mComposeRoot.parent as? android.view.ViewGroup)?.removeView(mComposeRoot)
+            return mComposeRoot
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

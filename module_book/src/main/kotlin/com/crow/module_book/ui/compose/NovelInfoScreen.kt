@@ -188,9 +188,9 @@ fun NovelInfoScreen(
                     }
                 }
             }
+            }
         }
     }
-}
 
 @Composable
 private fun NovelCoverAndMeta(

@@ -80,6 +80,7 @@ fun HomeScreen(
     onRecommendClick: (name: String, pathword: String) -> Unit,
     onTopicClick: (Topices) -> Unit,
     onRecommendRefresh: () -> Unit,
+    onOpenRecommend: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -106,6 +107,7 @@ fun HomeScreen(
                             _recommend = recommend,
                             _topics = topics,
                             onClickRecommendRefresh = onRecommendRefresh,
+                            onClickOpenRecommend = onOpenRecommend,
                             onClickRecomend = onRecommendClick,
                             onClickTopic = onTopicClick,
                         )

@@ -195,9 +195,9 @@ fun ComicInfoScreen(
                     }
                 }
             }
+            }
         }
     }
-}
 
 @Composable
 private fun ComicCoverAndMeta(

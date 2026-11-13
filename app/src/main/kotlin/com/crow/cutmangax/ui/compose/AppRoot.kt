@@ -112,6 +112,7 @@ import com.crow.module_bookshelf.ui.compose.BookshelfRoute
 import com.crow.module_discover.ui.compose.BrowseRoute
 import com.crow.module_home.ui.compose.ARG_TOPIC
 import com.crow.module_home.ui.compose.HomeRoute
+import com.crow.module_home.ui.compose.RecommendRoute
 import com.crow.module_home.ui.compose.PATTERN as TOPIC_PATTERN
 import com.crow.module_home.ui.compose.SearchRoute
 import com.crow.module_home.ui.compose.TopicRoute
@@ -186,6 +187,9 @@ private object AppRoute {
     const val DOWNLOAD = DOWNLOAD_BASE
     const val LOGIN = LoginRouteSpec.BASE
     const val REGISTER = RegisterRouteSpec.BASE
+
+    // 首页推荐「更多」页
+    const val RECOMMEND = "recommend"
 
     // 首页入口推入的目的地。搜索页按内容类型各开一个「标签页」：
     // 从首页进漫画搜索、从轻小说页进轻小说搜索、从番剧页进番剧搜索，落在各自的 Tab 上
@@ -503,6 +507,8 @@ fun AppRoot() {
                             onOpenDrawer = openDrawer,
                             onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
                             onOpenSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
+                            // 首页推荐「更多」：进独立的推荐列表页，和首页横滑共用同一份累积数据
+                            onOpenRecommend = { navController.navigate(AppRoute.RECOMMEND) },
                             onComicInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
@@ -651,6 +657,14 @@ fun AppRoot() {
                             onBack = { navController.popBackStack() },
                             onCoverPreview = { imageUrl, name ->
                                 navController.navigateImagePreview(imageUrl, name)
+                            },
+                        )
+                    }
+                    composable(AppRoute.RECOMMEND) {
+                        RecommendRoute(
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
                         )
                     }

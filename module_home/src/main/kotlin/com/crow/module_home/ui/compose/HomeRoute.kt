@@ -42,6 +42,7 @@ fun HomeRoute(
     onNotice: () -> Unit,
     onOpenSearch: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
+    onOpenRecommend: () -> Unit,
     onTopic: (topic: Topices) -> Unit,
 ) {
     val vm: HomeViewModel = koinViewModel()
@@ -127,5 +128,7 @@ fun HomeRoute(
         onRecommendClick = { name, pathword -> onComicInfo(name, pathword) },
         onTopicClick = onTopic,
         onRecommendRefresh = { vm.input(HomeIntent.GetRecPageByRefresh()) },
+        // 推荐改成横向滚动 + 触底预取：点「更多」进推荐列表页
+        onOpenRecommend = onOpenRecommend,
     )
 }

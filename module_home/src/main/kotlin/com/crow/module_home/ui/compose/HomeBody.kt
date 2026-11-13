@@ -10,9 +10,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +25,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,6 +96,7 @@ fun Body(
     _recommend: MutableState<List<RecComicsResult>>,
     _topics: MutableState<List<Topices>>,
     onClickRecommendRefresh: () -> Unit,
+    onClickOpenRecommend: () -> Unit,
     onClickRecomend: (name: String, pathword: String) -> Unit,
     onClickTopic: (topic: Topices) -> Unit
 ) {
@@ -121,9 +128,9 @@ fun Body(
                 color = MaterialTheme.colorScheme.primary
             )
         )
-        Recommend(_recommend, dimen10, dimen5, onClickRecomend)
+        Recommend(_recommend, dimen10, dimen5, onClickRecomend, onClickRecommendRefresh)
         ElevatedButton(
-            onClick = onClickRecommendRefresh,
+            onClick = onClickOpenRecommend,
             shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp7_5)),
             border = BorderStroke(
                 dimensionResource(baseR.dimen.base_dp0_5),
@@ -132,7 +139,7 @@ fun Body(
             modifier = Modifier.fillMaxWidth().padding(top = dimen5, end = dimen10, start = dimen10),
             colors = ButtonDefaults.elevatedButtonColors()
         ) {
-            Text(text = context.getString(R.string.home_refresh), fontWeight = FontWeight.Bold)
+            Text(text = context.getString(R.string.home_more), fontWeight = FontWeight.Bold)
         }
 
         HomeHeader(
@@ -165,39 +172,32 @@ fun Recommend(
     _recommend: MutableState<List<RecComicsResult>>,
     dimen10: Dp,
     dimen5: Dp,
-    onClick: (name: String, pathword: String) -> Unit
+    onClick: (name: String, pathword: String) -> Unit,
+    onLoadMore: () -> Unit,
 ) {
     val recommend by remember { _recommend }
-    // 一行放几张按窗口宽度算：手机 3 张，平板/横屏最多 6 张。
-    // 不复用 MangaXGrid.resolveColumns：那个会读用户的网格列数偏好，而首页推荐卡比列表卡大得多，
-    // 不该跟着列表列数一起变。
-    val columns = (LocalConfiguration.current.screenWidthDp / 120).coerceIn(3, 6)
-    Crossfade(targetState = recommend, label = "") { rec ->
-        Row(modifier = Modifier.padding(start = dimen10, end = dimen10)) {
-            repeat(columns) { index ->
-                val recommendValue = if (index < rec.size) rec[index].mComic else null
-                val pathword = recommendValue?.mPathWord ?: ""
-                val name = recommendValue?.mName ?: ""
-                val model = getImageUrlByProxy(getImageUrlByResolution(recommendValue?.mImageUrl ?: ""))
-                InfoCard(
-                    model = model,
-                    _name = name,
-                    text = if (recommendValue == null) "" else formatHotValue(recommendValue.mPopular),
-                    // 卡片之间的间距只加在内侧，首尾贴住 Row 的左右内边距
-                    modifier = Modifier
-                        .padding(
-                            start = if (index == 0) 0.dp else dimen5,
-                            end = if (index == columns - 1) 0.dp else dimen5,
-                        )
-                        .weight(1f),
-                    onClick = {
-                        onClick(name, pathword)
-                    }
-                )
-            }
+    val listState = rememberLazyListState()
+    // 预加载：视口里只剩最后一两张时再取一页，滑动过程中基本感觉不到加载
+    LaunchedEffect(listState, recommend.size) {
+        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
+        if (lastVisible >= recommend.size - 2) onLoadMore()
+    }
+    LazyRow(
+        state = listState,
+        contentPadding = PaddingValues(horizontal = dimen10),
+        horizontalArrangement = Arrangement.spacedBy(dimen5),
+    ) {
+        itemsIndexed(recommend) { _, rec ->
+            val comic = rec.mComic ?: return@itemsIndexed
+            InfoCard(
+                model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
+                _name = comic.mName,
+                text = formatHotValue(comic.mPopular),
+                modifier = Modifier.width(120.dp),
+                onClick = { onClick(comic.mName, comic.mPathWord) },
+            )
         }
     }
-
 }
 
 @Composable
