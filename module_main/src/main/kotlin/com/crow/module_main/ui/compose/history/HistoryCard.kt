@@ -101,7 +101,7 @@ fun HistoryCard(
     ) {
         Row(Modifier.fillMaxWidth()) {
             Card(
-                modifier = Modifier.width(coverWidth).aspectRatio(849f / 1200f),
+                modifier = Modifier.width(coverWidth).aspectRatio(3f / 4f),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 border = BorderStroke(
@@ -110,7 +110,13 @@ fun HistoryCard(
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
-                CoverImage(url = state.cover, modifier = Modifier.fillMaxSize())
+                CoverImage(
+                    url = state.cover,
+                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                )
             }
             Column(
                 modifier = Modifier

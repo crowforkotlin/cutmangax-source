@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -87,7 +88,7 @@ fun BookCoverCard(
 
     Card(
         onClick = onClick,
-        modifier = modifier.width(cardWidth).aspectRatio(849f / 1200f),
+        modifier = modifier.width(cardWidth).aspectRatio(3f / 4f),
         shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
         border = BorderStroke(
@@ -106,7 +107,10 @@ fun BookCoverCard(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    modifier = Modifier.fillMaxSize(),
+                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                     onLoading = { loading = true },
                     onSuccess = { loading = false },
                     onError = {

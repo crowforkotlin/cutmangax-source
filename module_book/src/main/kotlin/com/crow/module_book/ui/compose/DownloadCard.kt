@@ -86,7 +86,9 @@ fun DownloadCard(
                 error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(849f / 1200f),
+                    .aspectRatio(3f / 4f)
+                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                    .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
             )
         }
         Text(

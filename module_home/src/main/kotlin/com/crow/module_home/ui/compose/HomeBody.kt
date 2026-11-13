@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -380,27 +381,31 @@ fun InfoCard(
         progressPercentage = percentage
     }
     Column(modifier = modifier) {
-        Box {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .clip(RoundedCornerShape(dimen10))
+                .border(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
+                    shape = RoundedCornerShape(dimen10),
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = null,
+                ),
+        ) {
             AsyncImage(
                 model = ImageRequest.Builder(LocalContext.current).data(model).allowHardware(false).build(),
                 imageLoader = app.imageLoader,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
+                // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(849f / 1200f)
-                    .clip(RoundedCornerShape(dimen10))
-                    .border(
-                        width = dimensionResource(baseR.dimen.base_dp1),
-                        color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
-                        shape = RoundedCornerShape(dimen10),
-                    )
-                    .combinedClickable(
-                        onClick = onClick,
-                        onLongClick = null,
-                    )
-                    .drawWithContent { drawContent() },
+                    .fillMaxSize()
+                    .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                 onSuccess = {
                     progressVisibility = false
                 },

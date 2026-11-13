@@ -343,7 +343,7 @@ private fun <T : Any> PaneGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns = MangaXGrid.resolveCells(LocalContext.current),
+            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),

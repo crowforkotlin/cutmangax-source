@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -587,7 +588,7 @@ private fun AnimeDiscoverList(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns = MangaXGrid.resolveCells(LocalContext.current),
+            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),

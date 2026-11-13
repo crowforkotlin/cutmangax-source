@@ -100,7 +100,9 @@ fun ComicListCard(
                 url = state.cover,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(849f / 1200f),
+                    .aspectRatio(3f / 4f)
+                    // 内缩半个描边宽度，让 1dp 描边落在图片外沿，不压住封面
+                    .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
             )
         }
         CardTitle(

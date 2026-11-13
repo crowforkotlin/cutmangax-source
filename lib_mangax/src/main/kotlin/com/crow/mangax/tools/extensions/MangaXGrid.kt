@@ -46,6 +46,32 @@ object MangaXGrid {
      *
      * 用户显式设置的固定列数仍然优先。
      */
+    /**
+     * 按 [android.content.res.Configuration] 算列策略。
+     *
+     * 与 Context 版本的区别：Configuration 是 Compose 的状态（`LocalConfiguration`），
+     * 旋转 / 分屏 / 折叠屏展开时会触发重组并重新算列；用 `LocalContext.current` 时
+     * Context 实例不变，页面不会重组，网格会停留在旋转前的列数
+     * （表现就是「横屏后还是一片小封面，切个标签才恢复」）。
+     */
+    fun resolveCells(configuration: android.content.res.Configuration): GridCells {
+        val fixed = MangaXPreferencesConfig.mGridColumns
+        if (fixed > 0) return GridCells.Fixed(fixed.coerceIn(2, 6))
+        return GridCells.Adaptive(resolveCellMinSizeDp(configuration).dp)
+    }
+
+    /** 按 Configuration 取网格最小单元格宽度，档位与 [resolveCellMinSizeDp] 相同 */
+    fun resolveCellMinSizeDp(configuration: android.content.res.Configuration): Int {
+        val sizeClass = configuration.windowSizeClass()
+        return when {
+            sizeClass.isWidthCompact || sizeClass.isHeightCompact -> 100
+            sizeClass.isWidthAtLeastLarge -> 180
+            sizeClass.isWidthAtLeastExpanded -> 150
+            sizeClass.isWidthAtLeastMedium -> 128
+            else -> 100
+        }
+    }
+
     fun resolveCells(context: Context): GridCells {
         val fixed = MangaXPreferencesConfig.mGridColumns
         if (fixed > 0) return GridCells.Fixed(fixed.coerceIn(2, 6))

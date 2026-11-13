@@ -214,7 +214,7 @@ fun SearchListItem(
                 url = state.cover,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(849f / 1200f),
+                    .aspectRatio(3f / 4f),
             )
         }
         SearchCardText(

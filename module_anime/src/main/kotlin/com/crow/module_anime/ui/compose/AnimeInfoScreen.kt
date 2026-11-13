@@ -276,7 +276,7 @@ private fun CoverImage(
     Card(
         modifier = Modifier
             .width(width)
-            .aspectRatio(849f / 1200f)
+            .aspectRatio(3f / 4f)
             .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -288,7 +288,10 @@ private fun CoverImage(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier.fillMaxSize(),
+                // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(1.dp / 2f),
                 onLoading = { isLoading = true },
                 onSuccess = { isLoading = false },
                 onError = { isLoading = false },

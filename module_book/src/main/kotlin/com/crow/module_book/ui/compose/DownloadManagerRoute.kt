@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.lifecycle.Lifecycle
@@ -250,7 +251,7 @@ fun DownloadManagerRoute(
                 TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) {
                     // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
                     LazyVerticalGrid(
-                        columns = MangaXGrid.resolveCells(LocalContext.current),
+                        columns = MangaXGrid.resolveCells(LocalConfiguration.current),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                     ) {

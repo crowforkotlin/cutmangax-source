@@ -1,6 +1,11 @@
 package com.crow.module_bookshelf.ui.compose
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,7 +93,10 @@ fun BookshelfCard(
             .fillMaxWidth()
             .padding(horizontal = 5.dp, vertical = 7.5.dp),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(849f / 1200f)) {
+        // 用 BoxWithConstraints 拿到封面的实际宽度：NEW 角标的所有尺寸都按
+        // scale = 封面宽 / 120dp 等比缩放，而不是固定 dp/sp（否则小卡片上会显得过大）
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
+            val badgeScale = (maxWidth / BADGE_BASE_WIDTH).coerceIn(0.5f, 3f)
             Card(
                 onClick = onClick,
                 modifier = Modifier.fillMaxSize(),
@@ -100,16 +108,23 @@ fun BookshelfCard(
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
-                CoverImage(url = state.cover, modifier = Modifier.fillMaxSize())
+                CoverImage(
+                    url = state.cover,
+                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                )
             }
             if (state.showNew) {
-                Image(
-                    painter = painterResource(R.drawable.bookshelf_icon_new_24dp),
-                    contentDescription = null,
+                NewBadge(
+                    scale = badgeScale,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(32.dp),
+                        .padding(
+                            top = BADGE_EDGE_OFFSET * badgeScale,
+                            end = BADGE_EDGE_OFFSET * badgeScale,
+                        ),
                 )
             }
         }
@@ -203,3 +218,45 @@ private fun screenMatchedSp(@androidx.annotation.DimenRes id: Int): TextUnit {
     val density = LocalDensity.current
     return with(density) { px.toSp() }
 }
+
+/**
+ * 封面右上角的 NEW 角标。
+ *
+ * 尺寸全部由 [scale] 决定（[scale] = 封面宽度 / 120dp），所以不同屏幕宽度、
+ * 不同网格列数下角标与封面的比例保持一致；这里直接缩放 dp/sp 数值，
+ * 而不是用 Modifier.scale()——后者不改变布局测量尺寸，会与相邻元素对不齐。
+ *
+ * 配色固定为品牌粉 + 白字白描边，深浅主题一致；不改动封面图片本身。
+ */
+@Composable
+private fun NewBadge(scale: Float, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(percent = 50)
+    Box(
+        modifier = modifier
+            .shadow(elevation = BADGE_SHADOW * scale, shape = shape, clip = false)
+            .background(color = BADGE_BACKGROUND, shape = shape)
+            .border(width = BADGE_BORDER * scale, color = Color.White, shape = shape)
+            .padding(
+                horizontal = BADGE_PADDING_H * scale,
+                vertical = BADGE_PADDING_V * scale,
+            ),
+    ) {
+        Text(
+            text = "NEW",
+            color = Color.White,
+            fontSize = (BADGE_FONT_SIZE.value * scale).sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 角标基准尺寸：封面宽度 120dp 时的取值，其它尺寸都由它乘以 scale 得到 */
+private val BADGE_BASE_WIDTH = 120.dp
+private val BADGE_FONT_SIZE = 12.sp
+private val BADGE_PADDING_H = 8.dp
+private val BADGE_PADDING_V = 3.dp
+private val BADGE_BORDER = 1.5.dp
+private val BADGE_SHADOW = 2.dp
+private val BADGE_EDGE_OFFSET = 5.dp
+private val BADGE_BACKGROUND = Color(0xFFF02B91)

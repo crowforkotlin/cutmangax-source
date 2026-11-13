@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -99,7 +100,7 @@ fun RecommendRoute(
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         LazyVerticalGrid(
-            columns = MangaXGrid.resolveCells(LocalContext.current),
+            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

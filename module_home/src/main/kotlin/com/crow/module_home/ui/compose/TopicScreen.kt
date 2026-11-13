@@ -185,7 +185,7 @@ data class TopicCardUiState(
  *
  * 站内漫画封面都是 849 × 1200，全项目共用这一个比例，等比裁切才不压扁人物。
  */
-private const val TOPIC_COVER_ASPECT_RATIO = 849f / 1200f
+private const val TOPIC_COVER_ASPECT_RATIO = 3f / 4f
 
 /**
  * 专题内的一条作品。
@@ -194,7 +194,7 @@ private const val TOPIC_COVER_ASPECT_RATIO = 849f / 1200f
  * 旧图把封面定成 `@dimen/base_dp120` × `@dimen/base_dp168`（`tools:layout_*` 的预览值），
  * 右侧文字区从 `guideline` 的 0.36 处开始，即封面只占三成多宽度。
  *
- * 迁成 Compose 后套的是纵向列表卡片（封面 `fillMaxWidth` + 849:1200），
+ * 迁成 Compose 后套的是纵向列表卡片（封面 `fillMaxWidth` + 3:4），
  * 竖屏 380dp 宽时封面高 537dp，一张图占掉大半屏，所以这里按旧布局改回横排定宽：
  * 宽度锁在 `base_dp120`，高度由比例算出来（约 1.41 倍宽），不再随屏宽放大。
  */
@@ -236,7 +236,13 @@ fun TopicListItem(
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
-                TopicCover(url = state.cover, modifier = Modifier.fillMaxSize())
+                TopicCover(
+                    url = state.cover,
+                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                )
             }
             Column(
                 modifier = Modifier
