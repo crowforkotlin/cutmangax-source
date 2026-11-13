@@ -128,6 +128,38 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
+    /** 分类结果页的分页流：与浏览页分开，互不影响筛选与滚动位置 */
+    var mCategoryFlowPager: Flow<PagingData<DiscoverComicHomeResult>>? by mutableStateOf(null)
+
+    private fun getCategoryComic(intent: DiscoverIntent.GetCategoryComic) {
+        mCategoryFlowPager = Pager(
+            config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
+            pagingSourceFactory = {
+                DiscoverComicHomeDataSource { position, pageSize ->
+                    flowResult(
+                        repository.getComicHome(position, pageSize, intent.ordering, intent.theme, ""),
+                        intent,
+                    ) { value -> intent.copy(pageResp = value.mResults) }.mResults
+                }
+            }
+        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+    }
+    /** 小说分类结果页的分页流 */
+    var mCategoryNovelFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? by mutableStateOf(null)
+
+    private fun getCategoryNovel(intent: DiscoverIntent.GetCategoryNovel) {
+        mCategoryNovelFlowPager = Pager(
+            config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
+            pagingSourceFactory = {
+                DiscoverNovelHomeDataSource { position, pageSize ->
+                    flowResult(
+                        repository.getNovelHome(position, pageSize, intent.ordering, intent.theme),
+                        intent,
+                    ) { value -> intent.copy(pageResp = value.mResults) }.mResults
+                }
+            }
+        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+    }
     private fun getNovelHome(intent: DiscoverIntent.GetNovelHome) {
         mDiscoverNovelHomeFlowPager = Pager(
             config = PagingConfig(
@@ -155,6 +187,8 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
             is DiscoverIntent.GetComicHome -> getComicHome(intent)
             is DiscoverIntent.GetNovelTag -> getNovelTag(intent)
             is DiscoverIntent.GetNovelHome -> getNovelHome(intent)
+            is DiscoverIntent.GetCategoryComic -> getCategoryComic(intent)
+            is DiscoverIntent.GetCategoryNovel -> getCategoryNovel(intent)
         }
     }
 

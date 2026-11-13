@@ -3,13 +3,16 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,19 +79,6 @@ fun BookActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        CompactAction(onClick = onCollect, contentDescription = stringResource(R.string.book_comic_add_to_bookshelf)) {
-            Icon(
-                imageVector = if (state.isCollected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = null,
-                tint = if (state.isCollected) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
-            )
-        }
-
         CompactAction(onClick = onDownload, contentDescription = stringResource(R.string.book_download)) {
             ActionIcon(mangaR.drawable.base_ic_download_24dp)
         }
@@ -99,10 +89,13 @@ fun BookActionRow(
             }
         }
 
-        // 主按钮占满这一行剩下的宽度：Animeko 详情页的「开始观看」就是整块铺到底
+        // 主按钮占满这一行剩下的宽度：Animeko 详情页的「开始观看」就是整块铺到底。
+        // 固定高度是为了让右侧的圆形收藏按钮与它直径完全一致。
         Button(
             onClick = onReadNow,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .height(ACTION_HEIGHT),
         ) {
             Text(
                 text = state.readChapter?.let { "继续阅读 " + ellipsizeChapter(it) }
@@ -111,8 +104,29 @@ fun BookActionRow(
                 fontWeight = FontWeight.Bold,
             )
         }
+
+        // 收藏：与「阅读」同款填充主色的圆形按钮，直径等于阅读按钮高度；
+        // 未收藏空心、已收藏实心，图标与底色都跟随主题
+        val collectLabel = stringResource(R.string.book_comic_add_to_bookshelf)
+        FilledIconButton(
+            onClick = onCollect,
+            modifier = Modifier
+                .size(ACTION_HEIGHT)
+                .semantics { contentDescription = collectLabel },
+            shape = CircleShape,
+        ) {
+            Icon(
+                imageVector = if (state.isCollected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
+            )
+        }
     }
 }
+
+/** 操作行里主按钮与圆形按钮的统一高度（40dp = Material3 按钮默认最小高度） */
+private val ACTION_HEIGHT = 40.dp
 
 /** 紧凑图标按钮：36dp 触摸区 + 20dp 图标，不带文字说明 */
 @Composable

@@ -31,4 +31,18 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
     /** 推荐页兜底：recs 池用完后，用它继续提供可无限下滑的热门列表 */
     data class GetRecommendList(val pageResp: DiscoverComicHomeResp? = null) : DiscoverIntent()
 
+    /** 分类结果页（小说）：按类别 + 排序取轻小说列表 */
+    data class GetCategoryNovel(
+        val theme: String = "",
+        val ordering: String = "-datetime_updated",
+        val pageResp: DiscoverNovelHomeResp? = null,
+    ) : DiscoverIntent()
+
+    /** 分类结果页（详情页 tag 钻取进来）：按类别 + 排序取漫画列表 */
+    data class GetCategoryComic(
+        val theme: String = "",
+        val ordering: String = "-datetime_updated",
+        val pageResp: DiscoverComicHomeResp? = null,
+    ) : DiscoverIntent()
+
 }

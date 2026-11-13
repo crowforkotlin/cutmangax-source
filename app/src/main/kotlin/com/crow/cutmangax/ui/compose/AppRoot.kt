@@ -111,6 +111,7 @@ import com.crow.module_book.ui.compose.NovelInfoRoute
 import com.crow.module_book.ui.compose.BASE as DOWNLOAD_BASE
 import com.crow.module_bookshelf.ui.compose.BookshelfRoute
 import com.crow.module_discover.ui.compose.BrowseRoute
+import com.crow.module_discover.ui.compose.CategoryRoute
 import com.crow.module_home.ui.compose.ARG_TOPIC
 import com.crow.module_home.ui.compose.HomeRoute
 import com.crow.module_home.ui.compose.RecommendRoute
@@ -213,6 +214,13 @@ private object AppRoute {
     // 查询参数带默认值就能共用同一个目的地
     const val ARG_OFFLINE = "offline"
     const val COMIC_DETAIL_PATTERN = "$COMIC_DETAIL/{pathword}/{name}?$ARG_OFFLINE={$ARG_OFFLINE}"
+    const val CATEGORY_COMIC = "category/comic"
+    const val CATEGORY_NOVEL = "category/novel"
+    const val CATEGORY_NOVEL_PATTERN = "$CATEGORY_NOVEL?theme={theme}&title={title}"
+    const val CATEGORY_COMIC_PATTERN = "$CATEGORY_COMIC?theme={theme}&title={title}"
+    const val ARG_THEME = "theme"
+    const val ARG_TITLE = "title"
+
     const val NOVEL_DOWNLOAD = "download/novel"
     const val NOVEL_DOWNLOAD_PATTERN = "$NOVEL_DOWNLOAD/{pathword}/{name}"
     const val NOVEL_DETAIL = "detail/novel"
@@ -665,6 +673,7 @@ fun AppRoot() {
                             onCoverPreview = { imageUrl, name ->
                                 navController.navigateImagePreview(imageUrl, name)
                             },
+
                         )
                     }
                     composable(AppRoute.RECOMMEND) {
@@ -727,7 +736,56 @@ fun AppRoot() {
                             onCoverPreview = { imageUrl, name ->
                                 navController.navigateImagePreview(imageUrl, name)
                             },
+                            onTagClick = { tagName, tagPathword ->
+                                // tag 钻取：进独立的分类结果页，返回仍回到详情
+                                navController.navigate(
+                                    "${AppRoute.CATEGORY_COMIC}?${AppRoute.ARG_THEME}=$tagPathword" +
+                                        "&${AppRoute.ARG_TITLE}=${Uri.encode(tagName)}"
+                                )
+                            },
                             onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
+                        route = AppRoute.CATEGORY_COMIC_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_THEME) { type = NavType.StringType; defaultValue = "" },
+                            navArgument(AppRoute.ARG_TITLE) { type = NavType.StringType; defaultValue = "" },
+                        ),
+                    ) { entry ->
+                        CategoryRoute(
+                            title = entry.arguments?.getString(AppRoute.ARG_TITLE).orEmpty(),
+                            theme = entry.arguments?.getString(AppRoute.ARG_THEME).orEmpty(),
+                            initialOrdering = "-datetime_updated",
+                            isNovel = false,
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
+                        )
+                    }
+                    composable(
+                        route = AppRoute.CATEGORY_NOVEL_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_THEME) { type = NavType.StringType; defaultValue = "" },
+                            navArgument(AppRoute.ARG_TITLE) { type = NavType.StringType; defaultValue = "" },
+                        ),
+                    ) { entry ->
+                        CategoryRoute(
+                            title = entry.arguments?.getString(AppRoute.ARG_TITLE).orEmpty(),
+                            theme = entry.arguments?.getString(AppRoute.ARG_THEME).orEmpty(),
+                            initialOrdering = "-datetime_updated",
+                            isNovel = true,
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
                         )
                     }
                     composable(
@@ -766,6 +824,14 @@ fun AppRoot() {
                             },
                             onCoverPreview = { imageUrl, name ->
                                 navController.navigateImagePreview(imageUrl, name)
+                            },
+
+                            onTagClick = { tagName, tagPathword ->
+                                // 小说 tag 钻取：与漫画同一套分类页，类型为小说
+                                navController.navigate(
+                                    "${AppRoute.CATEGORY_NOVEL}?${AppRoute.ARG_THEME}=$tagPathword" +
+                                        "&${AppRoute.ARG_TITLE}=${Uri.encode(tagName)}"
+                                )
                             },
                             onBack = { navController.popBackStack() },
                         )

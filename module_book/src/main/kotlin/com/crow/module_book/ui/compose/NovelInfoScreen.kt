@@ -57,6 +57,8 @@ fun NovelInfoScreen(
     actionState: BookActionState,
     descState: BookDescState,
     fontScale: Float,
+    /** 点简介里的 tag：跳分类结果页（旧 View 宿主不传，默认不响应） */
+    onThemeClick: (String) -> Unit = {},
     chapterTabLabels: List<String>,
     chapterTabSelected: Int,
     volumes: List<NovelChapterResult>,
@@ -93,6 +95,7 @@ fun NovelInfoScreen(
                     BookDescBlock(
                         state = descState,
                         fontScale = fontScale,
+                        onThemeClick = onThemeClick,
                         modifier = Modifier.padding(vertical = dimensionResource(baseR.dimen.base_dp5)),
                     )
                 }
@@ -141,6 +144,7 @@ fun NovelInfoScreen(
                             BookDescBlock(
                                 state = descState,
                                 fontScale = fontScale,
+                                onThemeClick = onThemeClick,
                                 modifier = Modifier.padding(
                                     horizontal = dimensionResource(baseR.dimen.base_dp10),
                                     vertical = dimensionResource(baseR.dimen.base_dp5),

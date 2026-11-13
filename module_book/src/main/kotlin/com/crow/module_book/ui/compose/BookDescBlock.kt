@@ -2,6 +2,7 @@ package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +46,8 @@ fun BookDescBlock(
     modifier: Modifier = Modifier,
     /** 详情页字号倍率，见 BookCoverCard 的同名参数 */
     fontScale: Float = 1f,
+    /** 点标签：传标签显示名，由调用方决定跳分类页还是不做处理 */
+    onThemeClick: ((String) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -56,7 +59,13 @@ fun BookDescBlock(
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
-                state.themes.forEach { theme -> ThemeChip(text = theme, fontScale = fontScale) }
+                state.themes.forEach { theme ->
+                        ThemeChip(
+                            text = theme,
+                            fontScale = fontScale,
+                            onClick = onThemeClick?.let { click -> { click(theme) } },
+                        )
+                    }
             }
         }
 
@@ -85,13 +94,15 @@ fun BookDescBlock(
  * Material3 的 AssistChip/SuggestionChip 都带点击语义与水波纹，反而不对。
  */
 @Composable
-private fun ThemeChip(text: String, fontScale: Float) {
+private fun ThemeChip(text: String, fontScale: Float, onClick: (() -> Unit)? = null) {
     // 配色参照 Animeko 详情页的 OutlinedTag：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
     // 标签是"读一眼"的辅助信息，不该用填充色抢简介和书名的注意力
     val shape = MaterialTheme.shapes.small
     Box(
         modifier = Modifier
             .clip(shape)
+            // 传了 onClick 才可点：详情页的 tag 现在用来钻取到分类结果页
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .border(
                 width = dimensionResource(baseR.dimen.base_dp1),
                 color = MaterialTheme.colorScheme.outline,

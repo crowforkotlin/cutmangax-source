@@ -71,6 +71,8 @@ fun ComicInfoScreen(
     onDownload: () -> Unit,
     onComment: () -> Unit,
     onReadNow: () -> Unit,
+    /** 点简介里的 tag：跳分类结果页 */
+    onThemeClick: (String) -> Unit = {},
     onMoreTabSelect: (Int) -> Unit,
     onChapterTabSelect: (Int) -> Unit,
     onChapterClick: (ComicChapterResult) -> Unit,
@@ -94,6 +96,7 @@ fun ComicInfoScreen(
                     ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
                     BookDescBlock(
                         state = descState,
+                onThemeClick = onThemeClick,
                         fontScale = fontScale,
                         modifier = Modifier.padding(vertical = dimensionResource(baseR.dimen.base_dp5)),
                     )
@@ -143,6 +146,7 @@ fun ComicInfoScreen(
                         item {
                             BookDescBlock(
                                 state = descState,
+                onThemeClick = onThemeClick,
                                 fontScale = fontScale,
                                 modifier = Modifier.padding(
                                     horizontal = dimensionResource(baseR.dimen.base_dp10),

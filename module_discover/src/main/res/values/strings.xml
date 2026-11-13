@@ -9,6 +9,10 @@
 	    <string name="discover_browse">浏览</string>
     <string name="discover_recommend">推荐漫画</string>
     <string name="discover_tag_failed">类别加载失败，可下拉重试</string>
+    <string name="category_sort_update">更新时间</string>
+    <string name="category_sort_hot">热度</string>
+    <string name="category_sort_direction">切换升/降序</string>
+    <string name="category_retry">加载失败，点击重试</string>
     <string name="discover_sort">排序</string>
     <string name="discover_order_asc">升序</string>
     <string name="discover_order_desc">降序</string>

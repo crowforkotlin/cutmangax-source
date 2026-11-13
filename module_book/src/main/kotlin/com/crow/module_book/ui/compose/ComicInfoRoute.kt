@@ -85,6 +85,8 @@ fun ComicInfoRoute(
     onNavigateDownload: (download: Download, bookUuid: String, bookName: String, pathword: String) -> Unit,
     onCoverPreview: (imageUrl: String, name: String) -> Unit,
     onBack: () -> Unit,
+    /** 点详情页 tag：把标签名与对应 pathword 交给宿主跳分类页 */
+    onTagClick: (name: String, pathword: String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val activity = context as? AppCompatActivity
@@ -511,13 +513,10 @@ fun ComicInfoRoute(
                     }
 
                 is BookIntent.AddComicToBookshelf -> intent.mViewState
-                    .doOnLoading { isRefreshing = true }
                     .doOnError { _, _ ->
-                        isRefreshing = false
                         toast(context.getString(mangaR.string.mangax_unknow_error))
                     }
                     .doOnSuccess {
-                        isRefreshing = false
                         if (intent.isCollect == 1) {
                             toast(context.getString(R.string.book_add_success))
                             actionState = actionState.copy(isCollected = true)
@@ -654,6 +653,11 @@ fun ComicInfoRoute(
             onDownload = { onDownloadClick() },
             onComment = { onCommentClick() },
             onReadNow = { onReadNowClick() },
+            onThemeClick = { themeName ->
+                // 分类接口要的是 pathword，这里按名字在作品的主题表里查回来
+                val theme = vm.mComicInfoPage?.mComic?.mTheme?.firstOrNull { it.mName == themeName }
+                onTagClick(themeName, theme?.mPathWord.orEmpty())
+            },
             onMoreTabSelect = { onMoreTabSelected(it) },
             onChapterTabSelect = { onChapterTabSelected(it) },
             onChapterClick = { onChapterClick(it) },

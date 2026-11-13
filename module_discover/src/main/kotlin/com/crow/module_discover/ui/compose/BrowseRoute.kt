@@ -429,51 +429,6 @@ private fun FilterRow(
     }
 }
 
-/** 排序行：更新时间 / 热度 + 升 / 降 */
-@Composable
-private fun SortRow(
-    byHot: Boolean,
-    ascending: Boolean,
-    onToggleField: (Boolean) -> Unit,
-    onToggleDirection: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = dimensionResource(baseR.dimen.base_dp10),
-                top = dimensionResource(baseR.dimen.base_dp2_5),
-                end = dimensionResource(baseR.dimen.base_dp10),
-            ),
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.discover_sort),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FilterChip(
-            selected = !byHot,
-            onClick = { if (byHot) onToggleField(false) },
-            label = { Text(stringResource(R.string.discover_update_time), fontWeight = FontWeight.Bold) },
-        )
-        FilterChip(
-            selected = byHot,
-            onClick = { if (!byHot) onToggleField(true) },
-            label = { Text(stringResource(R.string.discover_hot), fontWeight = FontWeight.Bold) },
-        )
-        TextButton(onClick = { onToggleDirection(!ascending) }) {
-            Text(
-                text = stringResource(
-                    if (ascending) R.string.discover_order_asc else R.string.discover_order_desc,
-                ),
-                fontWeight = FontWeight.Bold,
-            )
-        }
-    }
-}
-
 /**
  * 排序参数：`-` 前缀表示降序。
  *
