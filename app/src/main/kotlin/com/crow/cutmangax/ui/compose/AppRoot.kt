@@ -106,6 +106,7 @@ import com.crow.module_book.ui.compose.ComicDownloadRoute
 import com.crow.module_book.ui.compose.ComicDownloadRouteNav
 import com.crow.module_book.ui.compose.ComicInfoRoute
 import com.crow.module_book.ui.compose.DownloadManagerRoute
+import com.crow.module_book.ui.compose.NovelDownloadRoute
 import com.crow.module_book.ui.compose.NovelInfoRoute
 import com.crow.module_book.ui.compose.BASE as DOWNLOAD_BASE
 import com.crow.module_bookshelf.ui.compose.BookshelfRoute
@@ -212,6 +213,8 @@ private object AppRoute {
     // 查询参数带默认值就能共用同一个目的地
     const val ARG_OFFLINE = "offline"
     const val COMIC_DETAIL_PATTERN = "$COMIC_DETAIL/{pathword}/{name}?$ARG_OFFLINE={$ARG_OFFLINE}"
+    const val NOVEL_DOWNLOAD = "download/novel"
+    const val NOVEL_DOWNLOAD_PATTERN = "$NOVEL_DOWNLOAD/{pathword}/{name}"
     const val NOVEL_DETAIL = "detail/novel"
     const val NOVEL_DETAIL_PATTERN = "$NOVEL_DETAIL/{pathword}/{name}"
 
@@ -612,6 +615,10 @@ fun AppRoot() {
                             onNovelInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
                             },
+                            onNovelVolume = { novelName, novelPathword, volumeId ->
+                                // 小说卷已缓存：直接进阅读器（阅读器走本地文本），断网也能读
+                                openNovelReader(context, novelPathword, volumeId, novelName)
+                            },
                         )
                     }
                     composable(
@@ -724,6 +731,22 @@ fun AppRoot() {
                         )
                     }
                     composable(
+                        route = AppRoute.NOVEL_DOWNLOAD_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_PATHWORD) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_NAME) { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        NovelDownloadRoute(
+                            pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                            name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            onOpenVolume = { novelPathword, volumeId, novelName ->
+                                openNovelReader(context, novelPathword, volumeId, novelName)
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
                         route = AppRoute.NOVEL_DETAIL_PATTERN,
                         arguments = listOf(
                             navArgument(AppRoute.ARG_PATHWORD) { type = NavType.StringType },
@@ -733,6 +756,14 @@ fun AppRoot() {
                         NovelInfoRoute(
                             pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
                             name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            onNavigateDownload = {
+                                // 这里没有 pathword/name 局部变量，从当前返回栈条目里取
+                                val novelPathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty()
+                                val novelName = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty()
+                                navController.navigate(
+                                    "${AppRoute.NOVEL_DOWNLOAD}/$novelPathword/${Uri.encode(novelName)}"
+                                )
+                            },
                             onCoverPreview = { imageUrl, name ->
                                 navController.navigateImagePreview(imageUrl, name)
                             },
@@ -801,6 +832,18 @@ private fun NavHostController.navigateDetail(
     }
 }
 
+/** 直接打开轻小说阅读器：已缓存的卷在阅读器里会走本地文本，断网也能读 */
+private fun openNovelReader(context: android.content.Context, pathword: String, volumeId: String, name: String) {
+    context.startActivity(
+        Intent(context, com.crow.module_book.ui.activity.NovelReaderActivity::class.java).apply {
+            putExtra(com.crow.module_book.ui.activity.NovelReaderActivity.EXTRA_PATH_WORD, pathword)
+            putExtra(com.crow.module_book.ui.activity.NovelReaderActivity.EXTRA_BOOK_NAME, name)
+            putExtra(com.crow.module_book.ui.activity.NovelReaderActivity.EXTRA_VOLUME_ID, volumeId)
+            putExtra(com.crow.module_book.ui.activity.NovelReaderActivity.EXTRA_CHAPTER_INDEX, 0)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    )
+}
 /** 推入封面全屏预览页。图片地址可能带查询参数，与书名一并走 URL 编码 */
 private fun NavHostController.navigateImagePreview(imageUrl: String, name: String) {
     navigate("${AppRoute.IMAGE_PREVIEW}/${Uri.encode(imageUrl)}/${Uri.encode(name)}")

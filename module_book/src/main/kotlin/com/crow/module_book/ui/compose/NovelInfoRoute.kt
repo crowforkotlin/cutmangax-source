@@ -66,6 +66,8 @@ fun NovelInfoRoute(
     name: String,
     onCoverPreview: (imageUrl: String, name: String) -> Unit,
     onBack: () -> Unit,
+    /** 打开独立的小说下载页（按卷勾选下载），不再就地下载第一卷 */
+    onNavigateDownload: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -354,7 +356,7 @@ fun NovelInfoRoute(
     }
 
     fun onDownloadClick() {
-        downloadCurrentVolume()
+        onNavigateDownload()
     }
 
     // ---- 副作用 ----

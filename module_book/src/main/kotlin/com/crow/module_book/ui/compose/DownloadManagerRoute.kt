@@ -66,6 +66,8 @@ fun DownloadManagerRoute(
     onComicInfo: (name: String, pathword: String, offlineOnly: Boolean) -> Unit,
     /** 小说详情：小说页只认 pathword 与书名，没有离线开关 */
     onNovelInfo: (name: String, pathword: String) -> Unit,
+    /** 小说卡片：直接打开已缓存的卷（离线可读），不走联网详情页 */
+    onNovelVolume: (name: String, pathword: String, volumeId: String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,6 +108,7 @@ fun DownloadManagerRoute(
                 pathword = volume.mPathword,
                 isComic = false,
                 subtitle = volume.mVolumeName,
+                volumeId = volume.mVolumeId,
             )
         }
 
@@ -163,6 +166,9 @@ fun DownloadManagerRoute(
         }
         if (row.isComic) {
             onComicInfo(row.title, row.pathword, true)
+        } else if (row.volumeId.isNotBlank()) {
+            // 卷已缓存：直接进阅读器，断网也能读
+            onNovelVolume(row.title, row.pathword, row.volumeId)
         } else {
             onNovelInfo(row.title, row.pathword)
         }
@@ -281,4 +287,6 @@ private data class DownloadRow(
     val pathword: String,
     val isComic: Boolean,
     val subtitle: String? = null,
+    /** 小说卷才有的卷 id：用于从缓存直接打开阅读器 */
+    val volumeId: String = "",
 )

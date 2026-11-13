@@ -92,6 +92,18 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
     private fun load() {
         lifecycleScope.launch {
             mBinding.loading.visibility = View.VISIBLE
+            // 先看本地：已缓存的卷连目录接口都不用请求，断网也能读。
+            // 章节行区间随正文一起存在 meta 里（NovelDownloadStore.save 时写入），所以这里能离线还原
+            val cachedText = NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, mVolumeId)
+            if (cachedText != null) {
+                val cachedVolume = NovelDownloadStore.readMeta(this@NovelReaderActivity, mPathWord, mVolumeId)
+                    ?.let { meta -> runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull() }
+                if (cachedVolume != null) {
+                    trace("offline: using cached volume length=${cachedText.length}")
+                    renderVolume(cachedVolume, cachedText)
+                    return@launch
+                }
+            }
             val catalogue = runCatching {
                 val resp = mVm.getCatalogueOnce(mPathWord, mVolumeId).toDataNullable()
                 if (resp == null || resp.mCode != 200) {
