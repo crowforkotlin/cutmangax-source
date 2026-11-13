@@ -1,17 +1,18 @@
 # 外壳迁移到 Compose（Navigation Compose）施工说明
 
 > 这份文档写给"接手的人或下一个会话"：不需要翻聊天记录，只看仓库就能继续。
-> 最后更新：2026-11-13（第 3 步完成后）
+> 最后更新：2026-11-13（二级页面全部搬完、外壳清理进行中）
 
 ## 一、当前状态
 
 | 项 | 状态 |
 | --- | --- |
 | 所有页面的 **UI** | 已经是 Compose（`*Screen.kt`），可原样保留 |
-| 一级页面宿主 | 全部是 Compose 目的地：`HomeRoute`、`DiscoverComicRoute`、`DiscoverNovelRoute`、`BookshelfRoute`、`AnimeRoute` |
-| 二级页面宿主 | 仍是 Fragment（详情 / 下载 / 历史 / 设置 / 我的 / 搜索），`NavHost` 里是占位 Composable |
-| 应用外壳 | 已是 Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }` |
+| 一级页面宿主 | Compose 目的地：`HomeRoute`、`BrowseRoute`（漫画 + 轻小说合并）、`BookshelfRoute`、`AnimeRoute` |
+| 二级页面宿主 | 全部是 Compose 目的地：漫画/轻小说详情、下载管理、漫画下载、小说下载、历史、设置、我的、登录/注册、搜索、专题、番剧详情、图片预览、推荐漫画 |
+| 应用外壳 | Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }` |
 | 阅读器 / 播放器 | 独立 Activity（`ComicActivity`、`NovelReaderActivity`、`AnimeActivity`），**本次不迁** |
+| 剩余工作 | 旧 Fragment / 导航图 XML / 遗留布局与适配器尚未删除；功能待办见 [todo.md](todo.md) |
 
 目标：外壳换成 `MainActivity.setContent { AppRoot() }`，导航换成 Navigation Compose 的 `NavHost`，
 页面宿主逻辑从 Fragment 搬进 ViewModel + Composable。
@@ -48,10 +49,19 @@ View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没�
      用路由前缀匹配（`discover/` 共享 `discover` 项）。
    - `DiscoverNovelScreen` 的顶栏改为 `WindowInsets(0,0,0,0)`：状态栏内边距由外壳 Scaffold 统一给，
      原来它作为独立页面自己吃内边距。
-4. **搜索**：改成独立目的地（`search/comic`、`search/novel`），删掉 `searchOpen` 页内状态
-5. **详情 / 下载 / 历史 / 设置 / 我的**：逐个搬
-6. **返回键**：`BackHandler`（抽屉打开先关抽屉、搜索页返回关搜索）
-7. **清理**：删 Fragment 类、`BookInfoFragment`、`BookInfoViews`、导航图 XML、遗留布局与适配器
+4. **搜索**（已完成）：独立目的地 `search?tab=comic|novel|anime`，三个标签共用一页，
+   关键词 / 标签 / 筛选都用 `rememberSaveable`，删掉了 `searchOpen` 页内状态
+5. **详情 / 下载 / 历史 / 设置 / 我的**（已完成）：`ComicInfoRoute` / `NovelInfoRoute` /
+   `DownloadManagerRoute` / `ComicDownloadRoute` / `NovelDownloadRoute` / `HistoryRoute` /
+   `SettingsRoute` / `MineRoute` / `LoginRoute` / `RegisterRoute` / `TopicRoute` / `AnimeInfoRoute`
+6. **返回键**（已完成）：抽屉打开先关抽屉；各二级目的地用 `BackHandler` 回上一页
+7. **清理**（进行中）：
+   - 已删：`BookStickyStack` / `BookCollapsingHeader` / `BookStickyBlock`（吸附的多轮中间实现）、
+     旧 View 版 `DiscoverComicRoute` / `DiscoverNovelRoute`、搜索页排查开关 `SEARCH_DIAGNOSTICS`、
+     小说详情页死代码 `downloadCurrentVolume()`
+   - 待删：46 个 Fragment 类、`BookInfoFragment` / `BookInfoViews`、导航图 XML、遗留布局与适配器、
+     `AnimeDiscoverScreen` 内嵌的 `SearchLayer`（入口已改为独立搜索页，但删除要连带动
+     `AnimeViewModel` 的搜索分页流，单独一轮做）
 
 ## 四、每步的验收
 

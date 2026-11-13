@@ -96,6 +96,8 @@ fun SearchScreen(
     list: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
+        // 没有任何筛选项时整行连同分隔线都不画：番剧接口只有关键词，不该留一条空标签行
+        if (filters.isNotEmpty()) {
         FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
@@ -131,6 +133,7 @@ fun SearchScreen(
             thickness = dimensionResource(baseR.dimen.base_dp1),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
         )
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             list()

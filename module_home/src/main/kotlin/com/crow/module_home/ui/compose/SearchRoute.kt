@@ -376,16 +376,6 @@ fun SearchRoute(
                                         },
                                         onComicInfo = onComicInfo,
                                     )
-                                    if (SEARCH_DIAGNOSTICS) {
-                                        SearchDiagnosticsLine(
-                                            prefix = "漫画",
-                                            keyword = keyword,
-                                            itemCount = items.itemCount,
-                                            refresh = items.loadState.refresh.toString(),
-                                            append = items.loadState.append.toString(),
-                                            modifier = Modifier.align(Alignment.BottomStart),
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -419,16 +409,6 @@ fun SearchRoute(
                                         },
                                         onNovelInfo = onNovelInfo,
                                     )
-                                    if (SEARCH_DIAGNOSTICS) {
-                                        SearchDiagnosticsLine(
-                                            prefix = "轻小说",
-                                            keyword = keyword,
-                                            itemCount = items.itemCount,
-                                            refresh = items.loadState.refresh.toString(),
-                                            append = items.loadState.append.toString(),
-                                            modifier = Modifier.align(Alignment.BottomStart),
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -436,8 +416,8 @@ fun SearchRoute(
                 )
             } else {
                 SearchScreen(
-                    // 番剧接口只有关键词，没有字段筛选：只放一个「全部」占位，保持三段样式一致
-                    filters = listOf(SearchFilter("", R.string.home_all)),
+                    // 番剧接口只有关键词，没有字段筛选：不渲染筛选行
+                    filters = emptyList(),
                     selected = SearchFilter("", R.string.home_all),
                     onSelect = { },
                     tips = animeTips,
@@ -462,32 +442,6 @@ fun SearchRoute(
             }
         }
     }
-}
-
-/**
- * 搜索页排查开关：true 时在列表左下角画出关键词、条目数与首屏/追加加载状态。
- *
- * 漫画 Tab 曾经出现「点了搜索没内容」，现在已定位并修好，默认关掉。
- * 需要再看加载状态时改成 true 重新打包即可。
- */
-private const val SEARCH_DIAGNOSTICS = false
-
-/** 搜索页排查信息：见 [SEARCH_DIAGNOSTICS] */
-@Composable
-private fun SearchDiagnosticsLine(
-    prefix: String,
-    keyword: String,
-    itemCount: Int,
-    refresh: String,
-    append: String,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = "$prefix｜关键词=$keyword｜条目=$itemCount｜首屏=$refresh｜追加=$append",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.error,
-        modifier = modifier.padding(dimensionResource(baseR.dimen.base_dp5)),
-    )
 }
 
 /**

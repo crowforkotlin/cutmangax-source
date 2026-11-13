@@ -251,51 +251,6 @@ fun NovelInfoRoute(
      * 所以整卷存下来即可覆盖该卷所有章节。正文地址只在章节目录（`/volume/{id}`）里，
      * 点击时按需取一次，不在进入页面时预取。
      */
-    fun downloadCurrentVolume() {
-        val volumeId = volumes.firstOrNull()?.id.orEmpty()
-        if (volumeId.isBlank()) {
-            toast(context.getString(mangaR.string.mangax_loading_error_need_refresh))
-            return
-        }
-
-        if (NovelDownloadStore.isDownloaded(context, pathword, volumeId)) {
-            // 已缓存时再点视为删除，避免重复下载占空间。
-            NovelDownloadStore.delete(context, pathword, volumeId)
-            toast(context.getString(R.string.book_download_removed))
-            return
-        }
-
-        toast(context.getString(R.string.book_download_started))
-        scope.launch {
-            val catalogue = runCatching { vm.getCatalogueOnce(pathword, volumeId).toDataNullable() }.getOrNull()
-            val volume = catalogue?.mResults?.volume
-            val address = volume?.txtAddr.orEmpty()
-            if (volume == null || address.isBlank()) {
-                toast(context.getString(mangaR.string.mangax_loading_error))
-                return@launch
-            }
-            // 正文在 CDN 上，用与阅读器相同的取文本通道，编码回退逻辑一致。
-            val (text, reason) = withContext(Dispatchers.IO) {
-                ComicDownloader(context.applicationContext).fetchTextResult(address)
-            }
-            if (text.isNullOrEmpty()) {
-                toast(context.getString(mangaR.string.mangax_loading_error))
-                return@launch
-            }
-            val book = novelInfoPage?.mNovel
-            val saved = withContext(Dispatchers.IO) {
-                if (book != null) NovelDownloadStore.writeBookInfo(context.applicationContext, pathword, book.mName, book.mCover)
-                NovelDownloadStore.save(
-                    context = context.applicationContext,
-                    pathword = pathword,
-                    volumeId = volumeId,
-                    text = text,
-                    meta = volumeJson.encodeToString(Volume.serializer(), volume)
-                )
-            }
-            toast(context.getString(if (saved) R.string.book_download_success else mangaR.string.mangax_unknow_error))
-        }
-    }
 
     /**
      * 登记本机阅读记录（章级）。
