@@ -25,6 +25,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.SideEffect
@@ -77,163 +79,139 @@ import com.crow.mangax.R as mangaR
 fun BookshelfRoute(
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
+    onSearch: () -> Unit,
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var state by remember { mutableStateOf(BookshelfUiState()) }
 
-    /** 刷新兜底计时器：请求迟迟不回时把下拉圈收起来，否则会一直转 */
+    // 标签页与排序都要跨返回/重建保留
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var sort by rememberSaveable { mutableStateOf(BookshelfSort.UPDATED) }
+    var ascending by rememberSaveable { mutableStateOf(false) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var isError by remember { mutableStateOf(false) }
+    var isEmpty by remember { mutableStateOf(false) }
     var refreshJob by remember { mutableStateOf<Job?>(null) }
 
-    val isComic = state.isComic
-    val pager = if (isComic) vm.mComicFlowPager else vm.mNovelFlowPager
-    val lazyItems: LazyPagingItems<MangaAdapterBean>? = if (pager != null) {
-        pager.collectAsLazyPagingItems()
-    } else {
-        null
-    }
-    // 条目数写进 Compose 状态：错误 / 空态判断在 ViewModel 回包里读它，
-    // 直接读局部 val 会拿到首次组合时的值（永远是 0）
+    val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
+    val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
+    val currentItems = if (tabIndex == 0) comicItems else novelItems
+    // 条目数写进 Compose 状态：空态判断在回包里读它，直接读局部 val 会永远拿到 0
     var itemCount by remember { mutableStateOf(0) }
-    SideEffect { itemCount = lazyItems?.itemCount ?: 0 }
+    SideEffect { itemCount = currentItems?.itemCount ?: 0 }
 
     DisposableEffect(Unit) {
         onDispose { refreshJob?.cancel() }
     }
 
-    // 首次进入 / 换排序后重新绑定分页流：已有数据就不再重复请求
-    fun collectBookshelfState() {
-        val isComicFlowPageEmpty = vm.mComicFlowPager == null
-        val isNovelFlowPageEmpty = vm.mNovelFlowPager == null
-        if (isComicFlowPageEmpty || vm.mComicTotal == 0) vm.input(BookshelfIntent.GetComic())
-        if (isNovelFlowPageEmpty || vm.mNovelTotal == 0) vm.input(BookshelfIntent.GetNovel())
-        if (isComicFlowPageEmpty || isNovelFlowPageEmpty) state = state.copy(isRefreshing = true)
+    // 只有「排序真的变了」或「分页流还没建立」才重建：
+    // 从详情页返回时本页会重建，无条件重跑会重新拉一遍书架（列表闪一下、滚动位置丢失）
+    LaunchedEffect(sort, ascending) {
+        val order = sort.order(ascending)
+        val needRebuild = vm.mComicFlowPager == null || vm.mNovelFlowPager == null || vm.currentOrder != order
+        if (needRebuild) {
+            isRefreshing = true
+            vm.sendGetBookshelfInent(order)
+            vm.input(BookshelfIntent.GetNovel())
+        }
     }
 
-    LaunchedEffect(vm) { collectBookshelfState() }
+    // 切标签时按当前收藏总数决定空态（另一半还没收集，拿不到条目数）
+    LaunchedEffect(tabIndex) {
+        val total = if (tabIndex == 0) vm.mComicTotal else vm.mNovelTotal
+        isEmpty = total == 0
+        isError = false
+    }
 
     fun refresh() {
-        // 尚未登录时刷新接口必然 401，直接说明原因，不要转一圈再报错
+        // 未登录时刷新接口必然 401，直接说明原因，不要转一圈再报错
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
-            state = state.copy(isRefreshing = false)
+            isRefreshing = false
             return
         }
-        state = state.copy(isRefreshing = true, isError = false, isEmpty = false)
+        isRefreshing = true
+        isError = false
+        isEmpty = false
         refreshJob?.cancel()
         refreshJob = scope.launch {
             delay(BaseEvent.BASE_FLAG_TIME_1000 shl 2)
-            state = state.copy(isRefreshing = false)
+            isRefreshing = false
         }
-        lazyItems?.refresh()
+        currentItems?.refresh()
     }
 
     fun retry() {
-        state = state.copy(isError = false, isEmpty = false)
+        isError = false
+        isEmpty = false
         refresh()
     }
 
-    fun onLoadDataSuccess(comicTotal: Int? = null, novelTotal: Int? = null) {
+    fun onLoadError() {
         refreshJob?.cancel()
-        state = state.copy(
-            comicTotal = comicTotal ?: state.comicTotal,
-            novelTotal = novelTotal ?: state.novelTotal,
-            isRefreshing = false,
-            isError = false,
-            isEmpty = false,
-        )
-        // 收藏为空时不显示空列表，改为说明「还没有收藏」
-        val total = if (state.isComic) state.comicTotal else state.novelTotal
-        if (total == 0 && itemCount == 0) state = state.copy(isEmpty = true)
-    }
-
-    fun onLoadDataError() {
-        refreshJob?.cancel()
-        state = state.copy(isRefreshing = false)
-        // 未登录时接口一律 401：这不是「加载失败」，说明原因比给一个必然失败的重试更有用
+        isRefreshing = false
+        // 未登录时接口一律 401：说明原因比给一个必然失败的重试更有用
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
-            if (itemCount == 0) state = state.copy(isError = false, isEmpty = true)
+            if (itemCount == 0) isEmpty = true
             return
         }
-        // 已有内容时保留列表，只在一条数据都没有时整屏报错
-        if (itemCount == 0) state = state.copy(isError = true, isEmpty = false)
+        if (itemCount == 0) isError = true
     }
 
-    fun toggleMode() {
-        BaseEvent.getSIngleInstance().interval(object : BaseIEventIntervalExt<BaseEvent> {
-            override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
-                val nextIsComic = !state.isComic
-                // 空态直接用收藏总数判断：切换瞬间新的一半还没被收集，拿不到它的条目数
-                val total = if (nextIsComic) vm.mComicTotal else vm.mNovelTotal
-                state = state.copy(
-                    isComic = nextIsComic,
-                    isEmpty = total == 0,
-                    isError = false,
-                )
-            }
-
-            override fun onIntervalFailure(gapTime: Long) = Unit
-        })
-    }
-
-    fun changeOrder(order: String) {
-        BaseEvent.getSIngleInstance().interval(object : BaseIEventIntervalExt<BaseEvent> {
-            override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
-                vm.sendGetBookshelfInent(order)
-                scope.launch {
-                    // 等动画让出一帧再清数据，否则列表会先白一下再重新出现
-                    delay(BASE_ANIM_100L)
-                    collectBookshelfState()
-                }
-            }
-
-            override fun onIntervalFailure(gapTime: Long) = Unit
-        })
-    }
-
-    // 观察 ViewModel 输出：成功 / 失败都只影响当前模式对应的那个列表
+    // 观察回包：只更新当前标签页相关的状态
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is BookshelfIntent.GetComic -> if (state.isComic) {
-                    intent.mViewState
-                        .doOnSuccess { onLoadDataSuccess(comicTotal = intent.bookshelfComicResp?.mTotal ?: 0) }
-                        .doOnError { _, _ -> onLoadDataError() }
-                }
+                is BookshelfIntent.GetComic -> intent.mViewState
+                    .doOnSuccess {
+                        refreshJob?.cancel()
+                        isRefreshing = false
+                        isError = false
+                        isEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0 && itemCount == 0
+                    }
+                    .doOnError { _, _ -> onLoadError() }
 
-                is BookshelfIntent.GetNovel -> if (!state.isComic) {
-                    intent.mViewState
-                        .doOnSuccess { onLoadDataSuccess(novelTotal = intent.bookshelfNovelResp?.mTotal ?: 0) }
-                        .doOnError { _, _ -> onLoadDataError() }
-                }
+                is BookshelfIntent.GetNovel -> intent.mViewState
+                    .doOnSuccess {
+                        refreshJob?.cancel()
+                        isRefreshing = false
+                        isError = false
+                        isEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0 && itemCount == 0
+                    }
+                    .doOnError { _, _ -> onLoadError() }
             }
         }
     }
 
-    // 顶栏三段文案都由「当前模式 + 两个总数」决定，集中在这里算，避免各处手拼出不一致的标题
-    val shelfName = stringResource(R.string.bookshelf_name)
-    val comicLabel = stringResource(R.string.bookshelf_comic)
-    val novelLabel = stringResource(R.string.bookshelf_novel)
-    val total = if (isComic) state.comicTotal else state.novelTotal
-
     BookshelfScreen(
-        state = state.copy(
-            title = shelfName + "x" + if (isComic) comicLabel else novelLabel,
-            subtitle = "$total / 999",
-            switchLabel = if (isComic) novelLabel else comicLabel,
-        ),
+        tabIndex = tabIndex,
+        onTabSelect = { tabIndex = it },
+        sort = sort,
+        ascending = ascending,
+        onSortSelect = { sort = it },
+        onToggleDirection = { ascending = !ascending },
+        isComicTab = tabIndex == 0,
+        isEmpty = isEmpty,
+        isError = isError,
         onRetry = { retry() },
-        onToggleMode = { toggleMode() },
-        onSortByAdd = { changeOrder("-datetime_modifier") },
-        onSortByUpdate = { changeOrder("-datetime_updated") },
-        onSortByRead = { changeOrder("-datetime_browse") },
-        list = {
+        onSearch = onSearch,
+        comicContent = {
             BookshelfList(
-                isComic = isComic,
-                items = lazyItems,
-                isRefreshing = state.isRefreshing,
+                isComic = true,
+                items = comicItems,
+                isRefreshing = isRefreshing,
+                onRefresh = { refresh() },
+                onComicInfo = onComicInfo,
+                onNovelInfo = onNovelInfo,
+            )
+        },
+        novelContent = {
+            BookshelfList(
+                isComic = false,
+                items = novelItems,
+                isRefreshing = isRefreshing,
                 onRefresh = { refresh() },
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
@@ -241,12 +219,6 @@ fun BookshelfRoute(
         },
     )
 }
-
-/**
- * 列表宿主：漫画用网格、小说用单列，共用一份分页数据。
- *
- * 两种模式各用一份滚动状态，切回来位置还在（与旧实现一致）。
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookshelfList(

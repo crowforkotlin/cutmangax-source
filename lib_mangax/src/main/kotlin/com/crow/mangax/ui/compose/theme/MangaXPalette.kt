@@ -151,9 +151,9 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             tertiaryContainer = tone(accentHue, sat * 0.55f, 30),
             onTertiaryContainer = tone(accentHue, sat * 0.55f, 90),
 
-            background = tone(hue, 0.10f, 8),
+            background = tone(hue, 0.16f, 10),
             onBackground = tone(hue, 0.02f, 90),
-            surface = tone(hue, 0.10f, 8),
+            surface = tone(hue, 0.16f, 10),
             onSurface = tone(hue, 0.02f, 90),
             surfaceVariant = tone(hue, 0.10f, 30),
             onSurfaceVariant = tone(hue, 0.08f, 80),
@@ -170,13 +170,13 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             outlineVariant = tone(hue, 0.08f, 30),
             scrim = Color.Black,
 
-            surfaceBright = tone(hue, 0.12f, 30),
-            surfaceDim = tone(hue, 0.10f, 8),
-            surfaceContainerLowest = tone(hue, 0.10f, 8),
-            surfaceContainerLow = tone(hue, 0.11f, 12),
-            surfaceContainer = tone(hue, 0.12f, 16),
-            surfaceContainerHigh = tone(hue, 0.13f, 20),
-            surfaceContainerHighest = tone(hue, 0.14f, 26),
+            surfaceBright = tone(hue, 0.20f, 34),
+            surfaceDim = tone(hue, 0.16f, 10),
+            surfaceContainerLowest = tone(hue, 0.16f, 10),
+            surfaceContainerLow = tone(hue, 0.17f, 14),
+            surfaceContainer = tone(hue, 0.18f, 18),
+            surfaceContainerHigh = tone(hue, 0.19f, 22),
+            surfaceContainerHighest = tone(hue, 0.20f, 28),
         )
     } else {
         lightColorScheme(
@@ -197,9 +197,9 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             tertiaryContainer = tone(accentHue, sat * 0.55f, 90),
             onTertiaryContainer = tone(accentHue, sat * 0.55f, 10),
 
-            background = tone(hue, 0.10f, 98),
+            background = tone(hue, 0.16f, 95),
             onBackground = tone(hue, 0.02f, 10),
-            surface = tone(hue, 0.10f, 98),
+            surface = tone(hue, 0.16f, 95),
             onSurface = tone(hue, 0.02f, 10),
             surfaceVariant = tone(hue, 0.10f, 90),
             onSurfaceVariant = tone(hue, 0.08f, 30),
@@ -216,13 +216,13 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             outlineVariant = tone(hue, 0.06f, 80),
             scrim = Color.Black,
 
-            surfaceBright = tone(hue, 0.10f, 100),
-            surfaceDim = tone(hue, 0.10f, 86),
-            surfaceContainerLowest = tone(hue, 0.10f, 98),
-            surfaceContainerLow = tone(hue, 0.12f, 96),
-            surfaceContainer = tone(hue, 0.13f, 94),
-            surfaceContainerHigh = tone(hue, 0.14f, 92),
-            surfaceContainerHighest = tone(hue, 0.15f, 90),
+            surfaceBright = tone(hue, 0.16f, 100),
+            surfaceDim = tone(hue, 0.16f, 84),
+            surfaceContainerLowest = tone(hue, 0.16f, 95),
+            surfaceContainerLow = tone(hue, 0.18f, 92),
+            surfaceContainer = tone(hue, 0.19f, 90),
+            surfaceContainerHigh = tone(hue, 0.21f, 88),
+            surfaceContainerHighest = tone(hue, 0.23f, 86),
         )
     }
 }

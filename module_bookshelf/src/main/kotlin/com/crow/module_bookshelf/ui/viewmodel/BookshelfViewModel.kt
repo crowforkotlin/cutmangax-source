@@ -40,6 +40,9 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
 
     private var mOrder = if (mUpdatePrefix) "-datetime_updated" else "-datetime_modifier"
 
+    /** 当前排序字段（含升降序前缀）；Route 用它判断要不要重建分页流 */
+    val currentOrder: String get() = mOrder
+
     // 默认加载20页 第一次初始化加载的大小默认为 （PageSize * 3）这里也设置成20
     fun getBookshelfComic(intent: BookshelfIntent.GetComic) {
         mComicFlowPager = Pager(

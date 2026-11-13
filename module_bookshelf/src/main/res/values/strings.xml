@@ -10,6 +10,12 @@
 	<string name="bookshelf_novel_bold"><b>小说</b></string>
 	<string name="bookshelf_comic_bold"><b>漫画</b></string>
 	<string name="bookshelf_filter">筛选</string>
+    <string name="bookshelf_sort">排序</string>
+    <string name="bookshelf_sort_added">收藏时间</string>
+    <string name="bookshelf_sort_updated">更新时间</string>
+    <string name="bookshelf_sort_read">阅读时间</string>
+    <string name="bookshelf_order_asc">升序</string>
+    <string name="bookshelf_order_desc">降序</string>
 	<string name="bookshelf_edit">编辑</string>
 	<string name="bookshelf_up">向上</string>
 	<string name="bookshelf_down">向下</string>

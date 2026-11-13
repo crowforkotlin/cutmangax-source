@@ -128,10 +128,14 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
+    /** 当前分类页的 key（类型|类别|排序）：Route 用它判断返回时是否真的需要重建分页流 */
+    var mCategoryKey: String? = null
+
     /** 分类结果页的分页流：与浏览页分开，互不影响筛选与滚动位置 */
     var mCategoryFlowPager: Flow<PagingData<DiscoverComicHomeResult>>? by mutableStateOf(null)
 
     private fun getCategoryComic(intent: DiscoverIntent.GetCategoryComic) {
+        mCategoryKey = "c|${intent.theme}|${intent.ordering}"
         mCategoryFlowPager = Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
             pagingSourceFactory = {
@@ -148,6 +152,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     var mCategoryNovelFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? by mutableStateOf(null)
 
     private fun getCategoryNovel(intent: DiscoverIntent.GetCategoryNovel) {
+        mCategoryKey = "n|${intent.theme}|${intent.ordering}"
         mCategoryNovelFlowPager = Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
             pagingSourceFactory = {

@@ -543,6 +543,7 @@ fun AppRoot() {
                     }
                     composable(AppRoute.BOOKSHELF) {
                         BookshelfRoute(
+                            onSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
                             onComicInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
@@ -760,10 +761,10 @@ fun AppRoot() {
                             isNovel = false,
                             onBack = { navController.popBackStack() },
                             onComicInfo = { name, pathword ->
-                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                                navController.navigateDetailKeepingBackStack(pathword = pathword, name = name, isNovel = false)
                             },
                             onNovelInfo = { name, pathword ->
-                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                                navController.navigateDetailKeepingBackStack(pathword = pathword, name = name, isNovel = true)
                             },
                         )
                     }
@@ -781,10 +782,10 @@ fun AppRoot() {
                             isNovel = true,
                             onBack = { navController.popBackStack() },
                             onComicInfo = { name, pathword ->
-                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                                navController.navigateDetailKeepingBackStack(pathword = pathword, name = name, isNovel = false)
                             },
                             onNovelInfo = { name, pathword ->
-                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                                navController.navigateDetailKeepingBackStack(pathword = pathword, name = name, isNovel = true)
                             },
                         )
                     }
@@ -898,6 +899,26 @@ private fun NavHostController.navigateDetail(
     }
 }
 
+/**
+ * 推入详情页但**不清理返回栈**。
+ *
+ * 用于 tag 钻取链路：详情 → tag 分类页 → 详情 → tag 分类页 …
+ * 每一层都要能逐级返回。[navigateDetail] 里的 `popUpTo(pattern)` 会把栈里上一个详情页
+ * 之上的分类页一起弹掉（返回时直接跳回上一本书），所以钻取入口必须走这个版本。
+ */
+private fun NavHostController.navigateDetailKeepingBackStack(
+    pathword: String,
+    name: String,
+    isNovel: Boolean,
+) {
+    val base = if (isNovel) AppRoute.NOVEL_DETAIL else AppRoute.COMIC_DETAIL
+    val path = if (isNovel) {
+        "$base/$pathword/${Uri.encode(name)}"
+    } else {
+        "$base/$pathword/${Uri.encode(name)}?${AppRoute.ARG_OFFLINE}=false"
+    }
+    navigate(path)
+}
 /** 直接打开轻小说阅读器：已缓存的卷在阅读器里会走本地文本，断网也能读 */
 private fun openNovelReader(context: android.content.Context, pathword: String, volumeId: String, name: String) {
     context.startActivity(
