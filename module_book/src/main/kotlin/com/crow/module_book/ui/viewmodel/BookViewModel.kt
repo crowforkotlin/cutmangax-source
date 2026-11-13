@@ -78,6 +78,9 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
 
     /** 轻小说信息页 */
     var mNovelInfoPage: NovelInfoResp? = null
+
+    /** 卷列表回包缓存：从下载页返回时直接用它重绘，不再请求 */
+    var mNovelChapterResp: NovelChapterResp? = null
         private set
 
     var mComicCommentFlowPage : Flow<PagingData<ComicTotalCommentResult>>? = null
@@ -319,6 +322,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
         flowResult(intent, repository.getNovelChapter(intent.pathword)) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
                 val novelChapterResp = toTypeEntity<NovelChapterResp>(value.mResults)
+                mNovelChapterResp = novelChapterResp
                 intent.copy(novelChapter = novelChapterResp)
             } else {
                 intent.copy(invalidResp = value.errorText())

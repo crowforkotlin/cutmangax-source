@@ -21,8 +21,9 @@ import com.crow.module_discover.model.source.DiscoverNovelHomeDataSource
 import com.crow.module_discover.network.DiscoverRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
  * @Path: module_discovery/src/main/kotlin/com/crow/module_discovery
@@ -48,6 +49,10 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
 
     // 轻小说标签数据
     var mNovelTagResp: DiscoverNovelTagResp? by mutableStateOf(null)
+
+    /** 类别接口失败时的提示文案（空表示没出错） */
+    var mNovelTagError: String? by mutableStateOf(null)
+
 
     var mNovelHomeData: DiscoverNovelHomeResp? = null
         private set
@@ -88,9 +93,12 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     }
 
     private fun getNovelTag(intent: DiscoverIntent.GetNovelTag) {
-        flowResult(intent, repository.getNovelTag()) { value ->
-            mNovelTagResp = value.mResults
-            intent.copy(novelTagResp = value.mResults)
+        // 手动发请求而不是走 flowResult：这条接口的失败原因（曾经是缺请求头导致 SSL 失败）
+        // 需要能落到界面提示上，而 flowResult 的异常分支不便于在这里定制文案
+        viewModelScope.launch {
+            runCatching { repository.getNovelTag().first() }
+                .onSuccess { value -> mNovelTagResp = value.mResults }
+                .onFailure { error -> mNovelTagError = error.message?.take(80) }
         }
     }
 
@@ -120,7 +128,8 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
-    private fun getNovelHome(intent: DiscoverIntent.GetNovelHome) {        mDiscoverNovelHomeFlowPager = Pager(
+    private fun getNovelHome(intent: DiscoverIntent.GetNovelHome) {
+        mDiscoverNovelHomeFlowPager = Pager(
             config = PagingConfig(
                 pageSize = 30,
                 initialLoadSize = 30,

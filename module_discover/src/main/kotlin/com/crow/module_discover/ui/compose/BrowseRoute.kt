@@ -204,6 +204,15 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
         gridState = gridState,
         onRefresh = { vm.input(DiscoverIntent.GetComicHome()) },
         filters = {
+            // 类别接口失败时给一句可读提示；成功时不占版面
+            vm.mNovelTagError?.let {
+                Text(
+                    text = stringResource(R.string.discover_tag_failed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                )
+            }
             FilterRow(
                 titleRes = R.string.discover_tag,
                 allLabel = stringResource(mangaR.string.mangax_all),
@@ -270,6 +279,15 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
         gridState = gridState,
         onRefresh = { vm.input(DiscoverIntent.GetNovelHome()) },
         filters = {
+            // 类别接口失败时给一句可读提示；成功时不占版面
+            vm.mNovelTagError?.let {
+                Text(
+                    text = stringResource(R.string.discover_tag_failed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                )
+            }
             FilterRow(
                 titleRes = R.string.discover_tag,
                 allLabel = stringResource(mangaR.string.mangax_all),

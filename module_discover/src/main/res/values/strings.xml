@@ -8,6 +8,7 @@
 	<string name="discover_location"><b>地区</b></string>
 	    <string name="discover_browse">浏览</string>
     <string name="discover_recommend">推荐漫画</string>
+    <string name="discover_tag_failed">类别加载失败，可下拉重试</string>
     <string name="discover_sort">排序</string>
     <string name="discover_order_asc">升序</string>
     <string name="discover_order_desc">降序</string>

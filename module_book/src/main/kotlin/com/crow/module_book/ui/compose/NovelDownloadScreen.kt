@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
@@ -119,13 +120,8 @@ fun NovelDownloadScreen(
 }
 
 /**
- * 单个卷条目：卷名 + 章节数 + 右侧状态。
- *
- * 右侧永远是同一个 40dp 的方块区域（与 Checkbox 的触摸区对齐）：
- * - 未缓存：可勾选；
- * - 已缓存：灰色固定打勾，不可点（不会因为点到这一行就删东西）；
- * - 「已缓存」标签页里：显示「删除」按钮，只有按它才删。
- * - 正在下载：进度圈。
+ * 单个卷条目：与漫画下载页共用 [DownloadItemRow]，点击规则也一致
+ * （未缓存点行=勾选；已缓存点行=打开阅读器；删除只在「已缓存」视图由按钮触发）。
  */
 @Composable
 fun NovelVolumeRow(
@@ -135,65 +131,19 @@ fun NovelVolumeRow(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            // 只有未缓存的条目整行可点（勾选）；已缓存的行点哪儿都不触发删除
-            .clickable(enabled = item.progress == null) {
-                if (item.existing) onOpen() else onToggle()
-            }
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp7_5),
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = if (item.existing) {
-                    androidx.compose.ui.res.stringResource(R.string.book_download_ready)
-                } else {
-                    item.count
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        // 固定的 40dp 方块：勾选框 / 打勾 / 删除按钮 / 进度圈都占同一块地方，视觉上对齐
-        Box(
-            modifier = Modifier.size(40.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                item.progress != null -> CircularProgressIndicator(
-                    progress = { item.progress },
-                    modifier = Modifier.size(24.dp),
-                )
-
-                item.existing && showDelete -> TextButton(
-                    onClick = onDelete,
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.book_download_delete),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-
-                // 已缓存但不在「已缓存」页：灰色固定打勾，不可点
-                item.existing -> Checkbox(checked = true, onCheckedChange = null, enabled = false)
-
-                else -> Checkbox(checked = item.selected, onCheckedChange = { onToggle() })
-            }
-        }
+    val state = when {
+        item.progress != null -> DownloadItemState.Downloading(item.progress)
+        item.existing -> DownloadItemState.Downloaded
+        item.selected -> DownloadItemState.Selected
+        else -> DownloadItemState.Idle
     }
+    DownloadItemRow(
+        title = item.name,
+        subtitle = if (item.existing) stringResource(R.string.book_download_ready) else item.count,
+        state = state,
+        showDelete = showDelete,
+        onToggle = onToggle,
+        onOpen = onOpen,
+        onDelete = onDelete,
+    )
 }

@@ -211,6 +211,12 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
         mBinding.topAppbar.subtitle = chapter.mName
         mBinding.recycler.scrollToPosition(0)
         mAdapter?.submit(chapter.mName, chapter.mParagraphs)
+        // 首次进入时 RecyclerView 还没完成测量，提交后同一帧内刷新会显示空白；
+        // 等一帧再强制刷新一次，避免「切到下一章才出现正文」
+        mBinding.recycler.post {
+            mBinding.recycler.scrollToPosition(0)
+            mAdapter?.notifyDataSetChanged()
+        }
         mBinding.progress.text = getString(
             R.string.book_reader_progress, mCurrentIndex + 1, mChapters.size
         )

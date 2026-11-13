@@ -422,6 +422,19 @@ fun NovelInfoRoute(
             vm.input(BookIntent.GetNovelBrowserHistory(pathword))
         }
         if (vm.mNovelInfoPage == null) vm.input(BookIntent.GetNovelInfoPage(pathword))
+        // 从下载页返回时本页会重建：详情与卷列表在 ViewModel 里还有缓存，
+        // 直接用缓存重绘，不再发请求（否则会闪一次加载，卷列表也回到初始态）
+        // showNovelInfoPage() 读的是本页的 novelInfoPage 状态，所以先把缓存赋回去再重绘
+        vm.mNovelInfoPage?.let {
+            novelInfoPage = it
+            showNovelInfoPage()
+        }
+        val cachedChapter = vm.mNovelChapterResp
+        if (cachedChapter != null) {
+            showChapterPage(cachedChapter, null)
+        } else {
+            vm.input(BookIntent.GetNovelChapter(pathword))
+        }
     }
 
     MangaXTheme {
@@ -449,7 +462,10 @@ fun NovelInfoRoute(
             onComment = { onCommentClick() },
             onReadNow = { onReadNowClick() },
             onChapterTabSelect = { onChapterTabSelected(it) },
-            onVolumeClick = { volume -> openReader(volume, volume.index) },
+            onVolumeClick = { volume ->
+                            // 卷内章节索引从 0 开始：传 volume.index 会变成「第 n 卷打开第 n 章」
+                            openReader(volume, 0)
+                        },
         )
     }
 }

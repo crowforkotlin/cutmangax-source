@@ -37,22 +37,28 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toast
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
 import com.crow.mangax.tools.download.ChapterDownloadState
 import com.crow.mangax.tools.download.ChapterDownloadTask
 import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.download.DownloadTasks
 import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.ComicPageResp
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
+import com.crow.module_book.ui.activity.ComicActivity
 import com.crow.module_book.ui.viewmodel.BookViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import org.koin.androidx.compose.koinViewModel
@@ -153,6 +159,43 @@ fun ComicDownloadRoute(
         chapterItems = chapterItems.map { item -> if (item.existing) item else item.copy(selected = selected) }
     }
 
+    /** 打开已缓存的一话：漫画阅读器支持 offline，直接从本地缓存读 */
+    fun openChapter(item: ChapterItem) {
+        val uuid = item.chapter.uuid.orEmpty()
+        if (uuid.isEmpty()) return
+        runCatching {
+            context.startActivity<ComicActivity> {
+                putExtra(
+                    ComicActivity.INFO,
+                    toJson(
+                        ComicActivityInfo(
+                            mTitle = bookName.ifBlank { item.chapter.name },
+                            mSubTitle = item.chapter.name,
+                            mPathword = pathword,
+                            mComicUuid = bookUuid,
+                            mChapterCurrentUuid = uuid,
+                            mChapterNextUuid = "",
+                            mChapterPrevUuid = "",
+                        )
+                    ),
+                )
+            }
+        }.onFailure {
+            toast("打开失败：${it.javaClass.simpleName} ${it.message?.take(40)}")
+        }
+    }
+
+    /** 删除已下载的一话：只在「已缓存」视图里由删除按钮触发 */
+    fun deleteChapter(item: ChapterItem) {
+        val uuid = item.chapter.uuid.orEmpty()
+        if (uuid.isEmpty()) return
+        ComicDownloadStore.delete(appContext, bookUuid, uuid)
+        chapterItems = chapterItems.map {
+            if (it == item) it.copy(existing = false, progress = null, selected = false) else it
+        }
+        toast(context.getString(R.string.book_download_removed))
+    }
+
     fun toggleItem(item: ChapterItem) {
         if (item.existing) return
         chapterItems = chapterItems.map { if (it == item) it.copy(selected = !it.selected) else it }
@@ -174,6 +217,9 @@ fun ComicDownloadRoute(
             ?: return ChapterDownloadState(uuid, chapter.name, 0, 0, "本章解析失败")
 
         val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
+        if (urls.size <= 5 && MangaXPreferencesConfig.mCopyToken.isBlank()) {
+            toast("未登录：只能下载试读图，登录后可下载完整内容")
+        }
         return downloader.download(
             ChapterDownloadTask(bookUuid, pathword, bookName, uuid, chapter.name, urls)
         ) { state -> markState(uuid, state) }
@@ -204,7 +250,8 @@ fun ComicDownloadRoute(
             return
         }
 
-        scope.launch {
+        // 放进进程级域并在主线程跑：离开下载页后任务继续，toast / 进度写回也安全
+        DownloadTasks.scope.launch(Dispatchers.Main) {
             // 开始下载就先给一次反馈：批量下载要拉几十张图，只在结束时提示的话
             // 中间没有任何回应，用户会以为点击没生效而反复点。
             toast(context.getString(R.string.book_download_started_count))
@@ -274,9 +321,10 @@ fun ComicDownloadRoute(
 
             // 每个分组的章节总数不同：按本次回包的总数重建页码范围，并按分组缓存。
             // 不足 100 话时生成的列表为空，界面上就不会出现没有内容的分段
+            // 末尾追加「已缓存」：与小说下载页一样，只有这个视图里才给删除按钮
             val tabs = List((chapters.mTotal + 99) / 100) { index ->
                 if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
-            }
+            } + context.getString(R.string.book_download_cached)
             chapterTabs = tabs
             groupTabsCache[groupPathWord] = tabs
         }
@@ -317,7 +365,13 @@ fun ComicDownloadRoute(
                 // 分组 / 分段切换时整块章节滑入淡入：动画值由外层持有、所有行共用，
                 // 列表本身不重建，所以既有动画又不会丢状态
                 val transition = rememberTabTransition(groupIndex * 100 + pageIndex)
-                val visibleItems = chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
+                // 最后一个标签是「已缓存」：显示本组已下载的章节（跨分段），此时才给删除按钮
+                val cachedView = pageIndex >= chapterTabs.size - 1
+                val visibleItems = if (cachedView) {
+                    chapterItems.filter { it.existing }
+                } else {
+                    chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
@@ -329,7 +383,13 @@ fun ComicDownloadRoute(
                                 .offset { IntOffset(transition.offsetX.roundToInt(), 0) }
                                 .alpha(transition.opacity),
                         ) {
-                            ChapterRow(item = item, onToggle = { toggleItem(item) })
+                            ChapterRow(
+                                item = item,
+                                showDelete = cachedView,
+                                onToggle = { toggleItem(item) },
+                                onDelete = { deleteChapter(item) },
+                                onOpen = { openChapter(item) },
+                            )
                         }
                     }
                 }
@@ -340,48 +400,46 @@ fun ComicDownloadRoute(
 
 /** 一行章节：书名 + 状态文字 + 勾选框；已下载的章节不可选 */
 @Composable
-private fun ChapterRow(item: ChapterItem, onToggle: () -> Unit) {
+private fun ChapterRow(
+    item: ChapterItem,
+    showDelete: Boolean,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit,
+    onOpen: () -> Unit,
+) {
     // 繁简转换是 native 调用，只能放进协程；转换失败时 convert 会退回原文，不需要额外兜底
     var name by remember(item.chapter.name) { mutableStateOf(item.chapter.name) }
     LaunchedEffect(item.chapter.name) {
         name = if (mChineseConvert) MangaXChineseConverter.convert(item.chapter.name) else item.chapter.name
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = !item.existing) { onToggle() }
-            .padding(vertical = dimensionResource(baseR.dimen.base_dp10)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            val progress = item.progress
-            Text(
-                text = when {
-                    item.existing -> stringResource(R.string.book_download_ready)
-                    progress != null && progress.mTotalPages > 0 -> "${progress.mSavedPages}/${progress.mTotalPages}"
-                    else -> item.chapter.datetimeCreated.orEmpty()
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Checkbox(
-            checked = item.selected,
-            onCheckedChange = { onToggle() },
-            enabled = !item.existing,
+    val progress = item.progress
+    val state = when {
+        item.existing -> DownloadItemState.Downloaded
+        progress != null -> DownloadItemState.Downloading(
+            fraction = if (progress.mTotalPages > 0) {
+                (progress.mSavedPages.toFloat() / progress.mTotalPages).coerceIn(0f, 1f)
+            } else {
+                null
+            },
         )
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-}
 
+        item.selected -> DownloadItemState.Selected
+        else -> DownloadItemState.Idle
+    }
+    DownloadItemRow(
+        title = name,
+        subtitle = when {
+            item.existing -> stringResource(R.string.book_download_ready)
+            progress != null && progress.mTotalPages > 0 -> "${progress.mSavedPages}/${progress.mTotalPages}"
+            else -> item.chapter.datetimeCreated.orEmpty()
+        },
+        state = state,
+        showDelete = showDelete,
+        onToggle = onToggle,
+        onOpen = onOpen,
+        onDelete = onDelete,
+    )
+}
 /**
  * 一行章节的数据。
  *

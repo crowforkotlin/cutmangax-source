@@ -27,6 +27,9 @@ object NovelDownloadStore {
     private const val TEXT = "volume.txt"
     private const val META = "volume.json"
     private const val TRANSACTION = "volume.transaction"
+
+    /** 用户主动下载才会写这个标记：在线阅读顺手落盘的正文不算「已下载」 */
+    private const val DOWNLOADED = "downloaded.marker"
     private const val OLD_PAIR = "old-pair-v1"
     private const val NEW_PAIR = "new-pair-v1"
 
@@ -75,13 +78,21 @@ object NovelDownloadStore {
     @Synchronized
     fun isDownloaded(context: Context, pathword: String, volumeId: String): Boolean {
         val dir = volumeDir(context, pathword, volumeId)
+        // 只认「用户主动下载」：阅读器在线阅读也会落盘正文，那种不该显示成已下载
+        return recover(dir) && hasPair(dir) && File(dir, DOWNLOADED).isFile
+    }
+
+    /** 磁盘上是否有可离线阅读的正文（含在线阅读顺手落盘的那份）。 */
+    @Synchronized
+    fun hasCachedText(context: Context, pathword: String, volumeId: String): Boolean {
+        val dir = volumeDir(context, pathword, volumeId)
         return recover(dir) && hasPair(dir)
     }
 
     /** 读取已缓存的正文；未缓存时返回 null。 */
     @Synchronized
     fun readText(context: Context, pathword: String, volumeId: String): String? {
-        if (!isDownloaded(context, pathword, volumeId)) return null
+        if (!hasCachedText(context, pathword, volumeId)) return null
         val file = textFile(context, pathword, volumeId)
         return runCatching { file.readText() }.getOrNull()
     }
@@ -89,14 +100,22 @@ object NovelDownloadStore {
     /** 读取已缓存的卷信息（章节名与行区间），供下载页展示与离线重建章节列表。 */
     @Synchronized
     fun readMeta(context: Context, pathword: String, volumeId: String): String? {
-        if (!isDownloaded(context, pathword, volumeId)) return null
+        if (!hasCachedText(context, pathword, volumeId)) return null
         val file = metaFile(context, pathword, volumeId)
         return runCatching { file.readText() }.getOrNull()
     }
 
     /** 标记发布后才替换正式文件；进程中断后由下一次访问回滚未提交卷。 */
     @Synchronized
-    fun save(context: Context, pathword: String, volumeId: String, text: String, meta: String): Boolean {
+    fun save(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+        text: String,
+        meta: String,
+        /** true = 用户主动下载（写下载标记）；false = 在线阅读顺手落盘 */
+        markDownloaded: Boolean = false,
+    ): Boolean {
         if (text.isEmpty() || meta.isEmpty()) return false
         val dir = volumeDir(context, pathword, volumeId)
         if (!recover(dir)) return false
@@ -124,6 +143,9 @@ object NovelDownloadStore {
         }
         // Cleanup failure does not undo a committed pair. The next access retries cleanup.
         recover(dir)
+        if (markDownloaded) {
+            runCatching { File(dir, DOWNLOADED).writeText("1", Charsets.UTF_8) }
+        }
         return true
     }
 

@@ -39,7 +39,12 @@ interface DiscoverService {
     ): Flow<MangaXResultResp<DiscoverComicHomeResp>>
 
     @GET(MangaXStrings.URL.DiscoverNovelTag)
-    fun getNovelTag(@Query("type") type: Int = 1): Flow<MangaXResultResp<DiscoverNovelTagResp>>
+    fun getNovelTag(
+        @Query("type") type: Int = 1,
+        // 必须带上同一套请求头：拦截器靠 pmx-api 判断要不要重写 host，
+        // 缺了它请求会打到默认域名，出现 SSL 证书校验失败（实测 CertPathValidatorException）
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<DiscoverNovelTagResp>>
 
     @GET(MangaXStrings.URL.DiscoverNovelHome)
     fun getNovelHome(

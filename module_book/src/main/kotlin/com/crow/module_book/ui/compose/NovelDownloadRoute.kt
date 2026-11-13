@@ -19,12 +19,15 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.tools.download.ComicDownloader
+import com.crow.mangax.tools.download.DownloadTasks
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.module_book.R
 import com.crow.module_book.model.intent.BookIntent
+import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
@@ -53,6 +56,7 @@ fun NovelDownloadRoute(
     val scope = rememberCoroutineScope()
     val appContext = context.applicationContext
     val downloader = remember { ComicDownloader(appContext) }
+    val volumeJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
     var volumes by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
     var tabIndex by remember { mutableStateOf(0) }
@@ -96,10 +100,12 @@ fun NovelDownloadRoute(
     fun downloadVolume(volume: NovelChapterResult) {
         val volumeId = volume.id.orEmpty()
         if (volumeId.isEmpty()) return
-        scope.launch {
+        // 放进进程级域：离开页面后下载继续
+        DownloadTasks.scope.launch(Dispatchers.Main) {
             progress[volumeId] = 0f
             val catalogue = runCatching { vm.getCatalogueOnce(pathword, volumeId).toDataNullable() }.getOrNull()
-            val address = catalogue?.mResults?.volume?.txtAddr.orEmpty()
+            val catalogueVolume = catalogue?.mResults?.volume
+            val address = catalogueVolume?.txtAddr.orEmpty()
             if (address.isBlank()) {
                 progress.remove(volumeId)
                 toast(context.getString(mangaR.string.mangax_loading_error))
@@ -113,10 +119,21 @@ fun NovelDownloadRoute(
                 return@launch
             }
             progress[volumeId] = 0.9f
-            val meta = """{"name":${JSONString(volume.name)},"count":${volume.count}}"""
+            // meta 必须是阅读器能直接反序列化的 Volume（含各章行区间），
+            // 否则离线打开时切不出章节，会报「加载失败」
+            val meta = catalogueVolume?.let { volumeJson.encodeToString(Volume.serializer(), it) }
+                ?: return@launch
             val ok = withContext(Dispatchers.IO) {
                 NovelDownloadStore.writeBookInfo(appContext, pathword, name, null)
-                NovelDownloadStore.save(appContext, pathword, volumeId, text, meta)
+                NovelDownloadStore.save(
+                    context = appContext,
+                    pathword = pathword,
+                    volumeId = volumeId,
+                    text = text,
+                    meta = meta,
+                    // 用户主动下载：写下载标记，下载页才会把它当成「已缓存」
+                    markDownloaded = true,
+                )
             }
             progress.remove(volumeId)
             if (ok) {
