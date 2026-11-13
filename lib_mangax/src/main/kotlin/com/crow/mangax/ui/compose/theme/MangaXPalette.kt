@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.crow.mangax.model.MangaXPalettePresets
 import android.graphics.Color as AndroidColor
@@ -48,7 +49,26 @@ fun mangaXColorScheme(
     useFullSeed: Boolean = false,
 ): ColorScheme {
     val base = presetColorScheme(seedColor, isDark, useFullSeed)
-    return if (isDark && useBlackBackground) base.withBlackBackground() else base
+    // 自定义色：用户选中的颜色就是"界面里最显眼、用得最多的那个颜色"，
+    // 直接把它锚定成 primary，其余角色仍由同一套色调阶梯从它的色相派生。
+    // 这样调色盘里预览的是什么颜色，应用后阅读按钮/标题就是什么颜色；
+    // 预设色系不受影响（预设的 primary 必须与 gen-palette.js 生成的 XML 主题一致）。
+    val anchored = if (useFullSeed) base.anchoredPrimary(seedColor) else base
+    return if (isDark && useBlackBackground) anchored.withBlackBackground() else anchored
+}
+
+/**
+ * 把 [seed] 本身当作 primary，并按对比度补上 onPrimary。
+ *
+ * 只改动这两个角色：容器色、次级色仍用 [presetColorScheme] 算出来的结果，
+ * 保证自定义色与预设色系在"同一套关系"下派生，只是主色不再被重新调亮/调暗。
+ */
+private fun ColorScheme.anchoredPrimary(seed: Color): ColorScheme {
+    val hsv = hsvOf(seed)
+    // 去掉可能的 alpha，避免半透明种子把按钮底色画成透的
+    val primary = Color(seed.red, seed.green, seed.blue)
+    val onPrimary = if (primary.luminance() > 0.5f) tone(hsv[0], 0.02f, 10) else tone(hsv[0], 0.02f, 100)
+    return copy(primary = primary, onPrimary = onPrimary, surfaceTint = primary)
 }
 
 /** 由种子色算出该色系对应的色相与饱和度 */
@@ -131,9 +151,9 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             tertiaryContainer = tone(accentHue, sat * 0.55f, 30),
             onTertiaryContainer = tone(accentHue, sat * 0.55f, 90),
 
-            background = tone(hue, 0.06f, 6),
+            background = tone(hue, 0.10f, 8),
             onBackground = tone(hue, 0.02f, 90),
-            surface = tone(hue, 0.06f, 6),
+            surface = tone(hue, 0.10f, 8),
             onSurface = tone(hue, 0.02f, 90),
             surfaceVariant = tone(hue, 0.10f, 30),
             onSurfaceVariant = tone(hue, 0.08f, 80),
@@ -150,13 +170,13 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             outlineVariant = tone(hue, 0.08f, 30),
             scrim = Color.Black,
 
-            surfaceBright = tone(hue, 0.06f, 24),
-            surfaceDim = tone(hue, 0.06f, 6),
-            surfaceContainerLowest = tone(hue, 0.06f, 4),
-            surfaceContainerLow = tone(hue, 0.07f, 10),
-            surfaceContainer = tone(hue, 0.08f, 12),
-            surfaceContainerHigh = tone(hue, 0.09f, 17),
-            surfaceContainerHighest = tone(hue, 0.10f, 22),
+            surfaceBright = tone(hue, 0.12f, 30),
+            surfaceDim = tone(hue, 0.10f, 8),
+            surfaceContainerLowest = tone(hue, 0.10f, 8),
+            surfaceContainerLow = tone(hue, 0.11f, 12),
+            surfaceContainer = tone(hue, 0.12f, 16),
+            surfaceContainerHigh = tone(hue, 0.13f, 20),
+            surfaceContainerHighest = tone(hue, 0.14f, 26),
         )
     } else {
         lightColorScheme(
@@ -177,9 +197,9 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             tertiaryContainer = tone(accentHue, sat * 0.55f, 90),
             onTertiaryContainer = tone(accentHue, sat * 0.55f, 10),
 
-            background = tone(hue, 0.03f, 98),
+            background = tone(hue, 0.10f, 98),
             onBackground = tone(hue, 0.02f, 10),
-            surface = tone(hue, 0.03f, 98),
+            surface = tone(hue, 0.10f, 98),
             onSurface = tone(hue, 0.02f, 10),
             surfaceVariant = tone(hue, 0.10f, 90),
             onSurfaceVariant = tone(hue, 0.08f, 30),
@@ -196,13 +216,13 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             outlineVariant = tone(hue, 0.06f, 80),
             scrim = Color.Black,
 
-            surfaceBright = tone(hue, 0.03f, 98),
-            surfaceDim = tone(hue, 0.03f, 87),
-            surfaceContainerLowest = tone(hue, 0.03f, 100),
-            surfaceContainerLow = tone(hue, 0.05f, 96),
-            surfaceContainer = tone(hue, 0.06f, 94),
-            surfaceContainerHigh = tone(hue, 0.08f, 92),
-            surfaceContainerHighest = tone(hue, 0.10f, 90),
+            surfaceBright = tone(hue, 0.10f, 100),
+            surfaceDim = tone(hue, 0.10f, 86),
+            surfaceContainerLowest = tone(hue, 0.10f, 98),
+            surfaceContainerLow = tone(hue, 0.12f, 96),
+            surfaceContainer = tone(hue, 0.13f, 94),
+            surfaceContainerHigh = tone(hue, 0.14f, 92),
+            surfaceContainerHighest = tone(hue, 0.15f, 90),
         )
     }
 }
