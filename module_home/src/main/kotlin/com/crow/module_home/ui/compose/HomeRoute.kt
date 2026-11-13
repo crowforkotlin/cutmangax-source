@@ -25,13 +25,13 @@ import com.crow.mangax.R as mangaR
 /**
  * 首页目的地。
  *
- * 对应原来的 [com.crow.module_home.ui.fragment.HomeFragment]：把「状态 + ViewModel 输出」
+ * 对应原来的 `HomeFragment`：把「状态 + ViewModel 输出」
  * 从 Fragment 搬进 Compose，视图部分原样复用 [HomeScreen]。
  *
  * 与 Fragment 版的差别只有宿主形态：
  * - 生命周期作用域由 LaunchedEffect 承担（原来靠 repeatOnLifecycle）；
  * - 头像由外壳统一持有（抽屉头像与顶栏头像共用同一份账户状态），这里只接收 Drawable；
- * - 搜索改成独立目的地（施工说明第 4 步），页内搜索层不再打开，相关回调留空；
+ * - 搜索是独立目的地（[SearchRoute]），本页只保留入口跳转；
  * - 滚动位置交给 NavHost 的 SaveableStateHolder 保存（rememberScrollState 本身是 rememberSaveable），
  *   不再手写 saveScrollY / getScrollY。
  */
@@ -112,12 +112,6 @@ fun HomeRoute(
         onOpenDrawer = onOpenDrawer,
         onNotice = onNotice,
         onSearch = onOpenSearch,
-        // 搜索页在施工说明第 4 步迁成独立目的地，页内搜索层的回调暂时没有入口
-        onSearchBack = {},
-        onQueryChange = {},
-        onSearchSubmit = {},
-        onSearchTabChange = {},
-        onSearchRefresh = {},
         onHomeRefresh = refreshHome,
         onRetry = refreshHome,
         onBannerClick = { banner ->
@@ -133,7 +127,5 @@ fun HomeRoute(
         onRecommendClick = { name, pathword -> onComicInfo(name, pathword) },
         onTopicClick = onTopic,
         onRecommendRefresh = { vm.input(HomeIntent.GetRecPageByRefresh()) },
-        // 搜索层不再展开（state.searchCreated 恒为 false），这里只是满足 HomeScreen 的签名
-        searchShell = {},
     )
 }

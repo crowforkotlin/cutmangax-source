@@ -34,9 +34,8 @@ import com.crow.module_bookshelf.R as bookshelfR
  * 浏览历史页的显示内容。
  *
  * 对应原来的 `main_fragment_history.xml`：顶栏（返回 + 标题）、漫画 / 小说两个 Tab、
- * 两个列表与错误提示。列表仍是 RecyclerView（分页与回收由 PagingDataAdapter 负责），
- * 由调用方通过 [list] 传入宿主。下拉刷新由列表宿主里的 SmartRefreshLayout（View 层）接管：
- * RecyclerView 在 AndroidView 里发不出 Compose 侧的嵌套滚动，PullToRefreshBox 收不到手势。
+ * 列表与错误提示。列表本身由调用方通过 [list] 传入宿主 —— 本函数只管外框，
+ * 分页、下拉刷新与滚动状态的保留都在宿主（[HistoryRoute]）里做。
  */
 data class HistoryUiState(
     /** 0 = 漫画，1 = 轻小说 */
@@ -70,7 +69,7 @@ fun HistoryScreen(
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
-            // 根视图已经按系统栏加过内边距，顶栏再吃一次会顶下去一整条状态栏
+            // 系统栏内边距由外层 AppRoot 的 Scaffold 交给 NavHost，顶栏再吃一次会顶下去一整条状态栏
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
 
@@ -89,8 +88,7 @@ fun HistoryScreen(
 
         Box(modifier = Modifier.fillMaxSize()) {
             list()
-            // 提示叠在列表上而不是替换列表：两个列表都要留在视图树里，
-            // 否则切 Tab 时滚动位置会丢。
+            // 提示叠在列表上而不是替换列表：列表节点一旦被移除，滚动位置与已加载的分页都丢了
             if (state.isError) {
                 Text(
                     text = stringResource(mangaR.string.mangax_loading_error_need_refresh),

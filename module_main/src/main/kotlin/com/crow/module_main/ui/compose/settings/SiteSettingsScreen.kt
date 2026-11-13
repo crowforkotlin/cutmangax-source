@@ -32,6 +32,13 @@ fun SiteSettingsScreen(
     onBack: () -> Unit,
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
+    /**
+     * 选中「自动分配」后由宿主通知全局 VM 重新取站点。
+     *
+     * 动态节点的地址是远程配置算出来的，本页拿不到也不该自己发请求；
+     * 不发这一步，用户切到自动分配后地址仍是旧的，要等重启才生效。
+     */
+    onDynamicSiteSelected: () -> Unit = {},
 ) {
     var dynamicSite by remember { mutableStateOf(MangaXPreferencesConfig.mDynamicSite) }
     var current by remember { mutableStateOf(MangaXStrings.URL.CopyManga) }
@@ -50,6 +57,7 @@ fun SiteSettingsScreen(
                 .selectable(selected = dynamicSite, onClick = {
                     dynamicSite = true
                     MangaXPreferencesConfig.saveDynamicSite(true)
+                    onDynamicSiteSelected()
                 })
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,

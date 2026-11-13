@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,9 +35,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -111,9 +114,19 @@ fun AnimeInfoScreen(
     onRefresh: () -> Unit,
     onCoverClick: () -> Unit,
     onChapterClick: (Int) -> Unit,
+    /**
+     * 顶栏与内容各自的状态栏 / 导航栏内边距。
+     *
+     * 默认值与 Material3 一致，保持 Fragment 宿主的现有观感（Fragment 的根视图已经
+     * 通过 immersionPadding 消费过 insets，这里实际拿到 0）。放进 NavHost 时由外壳的
+     * Scaffold 统一加内边距，Route 要显式传 0，否则会再叠一条状态栏 / 导航栏高度。
+     */
+    topBarWindowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
+        contentWindowInsets = contentWindowInsets,
         topBar = {
             TopAppBar(
                 title = {
@@ -131,6 +144,7 @@ fun AnimeInfoScreen(
                     }
                 },
                 colors = MangaXThemeDefaults.topAppBarColors(),
+                windowInsets = topBarWindowInsets,
             )
         },
     ) { padding ->

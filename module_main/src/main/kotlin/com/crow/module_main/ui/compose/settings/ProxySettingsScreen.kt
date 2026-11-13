@@ -30,6 +30,13 @@ fun ProxySettingsScreen(
     onBack: () -> Unit,
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
+    /**
+     * 选中「自动分配（推荐）」后由宿主通知全局 VM 重新取线路请求头。
+     *
+     * 动态线路的 region 由远程配置下发，本页自己发请求会绕开统一的验签链路；
+     * 不发这一步，切到自动分配后请求头仍是上一条线路的。
+     */
+    onDynamicRouteSelected: () -> Unit = {},
 ) {
     var dynamicRoute by remember { mutableStateOf(MangaXPreferencesConfig.mDynamicRoute) }
     var route by remember { mutableStateOf(MangaXPreferencesConfig.mCopyRoute) }
@@ -53,6 +60,7 @@ fun ProxySettingsScreen(
                         if (key == "dynamic") {
                             dynamicRoute = true
                             MangaXPreferencesConfig.saveDynamicRoute(true)
+                            onDynamicRouteSelected()
                         } else {
                             dynamicRoute = false
                             route = key

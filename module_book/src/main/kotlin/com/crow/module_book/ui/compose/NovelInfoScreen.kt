@@ -1,5 +1,6 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -19,32 +21,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.IntOffset
 import com.crow.base.R as baseR
+import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.animation.rememberTabSlideX
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import kotlin.math.roundToInt
 
 /**
  * 轻小说详情页（Compose 版）。
  *
- * 与漫画详情页同一套滚动/吸顶策略：
- * - 窄屏：除顶栏外整页可滚，下滑后按钮行与选集标签**叠加吸顶**（都带 surface 底色）；
- * - 宽屏（>= 840dp）：左栏封面/元信息/按钮/简介，右栏选集与卷列表。
+ * 与漫画详情页同一套滚动/吸附策略：窄屏下按钮行与标签行合成一个吸顶块，到顶后整块钉住、
+ * 不会被顶走；宽屏（>= 840dp）左栏封面/元信息/按钮/简介，右栏选集与卷列表。
  * 差异：没有评论入口、没有分组选择器，卷时间固定显示 "--"。
  *
  * @param listState 由调用方持有：从阅读器返回、视图重建时滚动位置不丢
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NovelInfoScreen(
     title: String,
@@ -87,6 +84,7 @@ fun NovelInfoScreen(
                         .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
                     NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick)
+                    // 宽屏也是按钮紧跟封面、简介在后
                     NovelActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
                     BookDescBlock(
                         state = descState,
@@ -96,55 +94,57 @@ fun NovelInfoScreen(
                 }
                 Column(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
                     NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
-                    NovelVolumeBox(
-                        isRefreshing = isRefreshing,
-                        isError = isError,
-                        errorText = errorText,
-                        volumes = volumes,
-                        readChapter = readChapter,
-                        listState = listState,
-                        onRefresh = onRefresh,
-                        onVolumeClick = onVolumeClick,
+                    // 宽屏卷列表是独立的一栏，可以直接做整页左右滑动
+                    TabSlideContent(
+                        selectedIndex = chapterTabSelected,
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        NovelVolumeBox(
+                            isRefreshing = isRefreshing,
+                            isError = isError,
+                            errorText = errorText,
+                            volumes = volumes,
+                            readChapter = readChapter,
+                            listState = listState,
+                            onRefresh = onRefresh,
+                            onVolumeClick = onVolumeClick,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         } else {
-            val showActions by remember(listState) {
-                derivedStateOf { listState.firstVisibleItemIndex >= 2 }
-            }
-            val showTabs by remember(listState) {
-                derivedStateOf { listState.firstVisibleItemIndex >= 4 }
-            }
-
+            // 吸附块：按钮行常驻，标签行随滚动连续折叠 / 展开（见 BookCollapsingHeader）
+            val collapseState = rememberBookCollapseState()
             Column(modifier = Modifier.fillMaxSize()) {
-                AnimatedVisibility(
-                    visible = showActions,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column {
-                            NovelActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
-                            if (showTabs) {
-                                NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
-                            }
-                        }
-                    }
-                }
-
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(collapseScrollModifier(collapseState)),
                         contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
                         item { NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
-                        item { NovelActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale) }
+                        stickyHeader {
+                            Surface(color = MaterialTheme.colorScheme.background) {
+                                BookCollapsingHeader(
+                                    state = collapseState,
+                                    action = {
+                                        NovelActionRow(
+                                            actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
+                                        )
+                                    },
+                                    tabs = {
+                                        NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
+                                    },
+                                )
+                            }
+                        }
                         item {
                             BookDescBlock(
                                 state = descState,
@@ -155,18 +155,21 @@ fun NovelInfoScreen(
                                 ),
                             )
                         }
-                        item { NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect) }
                         itemsIndexed(volumes) { index, volume ->
-                            ChapterItemCard(
-                                state = ChapterItemState(
-                                    name = volume.name,
-                                    // 卷没有发布时间，旧实现同样固定显示 "--"
-                                    time = "--",
-                                    isRead = readChapter != null && volume.name == readChapter,
-                                    showBottomDivider = index == volumes.lastIndex,
-                                ),
-                                onClick = { onVolumeClick(volume) },
-                            )
+                            // 切分段标签时卷从侧向滑入：位移挂在条目上，不改布局、不丢滚动位置
+                            val slideX = rememberTabSlideX(chapterTabSelected)
+                            Box(modifier = Modifier.offset { IntOffset(slideX.value.roundToInt(), 0) }) {
+                                ChapterItemCard(
+                                    state = ChapterItemState(
+                                        name = volume.name,
+                                        // 卷没有发布时间，旧实现同样固定显示 "--"
+                                        time = "--",
+                                        isRead = readChapter != null && volume.name == readChapter,
+                                        showBottomDivider = index == volumes.lastIndex,
+                                    ),
+                                    onClick = { onVolumeClick(volume) },
+                                )
+                            }
                         }
                     }
 

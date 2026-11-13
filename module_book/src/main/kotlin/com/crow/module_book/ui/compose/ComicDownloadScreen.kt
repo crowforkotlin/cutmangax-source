@@ -97,7 +97,7 @@ fun ComicDownloadScreen(
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
-            // 状态栏内边距由宿主 Fragment 统一给根视图
+            // 状态栏内边距由宿主统一给根视图（外壳的内容内边距 / Fragment 的沉浸内边距）
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
 

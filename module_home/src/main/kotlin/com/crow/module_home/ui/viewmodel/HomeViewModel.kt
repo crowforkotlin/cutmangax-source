@@ -8,6 +8,9 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import java.net.HttpURLConnection
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.mangax.model.resp.errorText
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Banner
@@ -57,9 +60,12 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
      */
     private var mRefreshStartIndex = 3
 
+    /**
+     * 搜索分页流：每次搜索意图输入都会整体换掉，替换本身没有任何通知机制，
+     * 所以调用方（[SearchRoute]）要用递增的搜索计数作 key 重新 collect。
+     */
     var mComicSearchFlowPage : Flow<PagingData<SearchComicResult>>? = null
     var mNovelSearchFlowPage : Flow<PagingData<SearchNovelResult>>? = null
-    var mSearching: Boolean = false
 
     /** 获取主页 （返回数据量很多）*/
     private fun getHomePage(intent: HomeIntent.GetHomePage) {
@@ -89,7 +95,16 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             ),
             pagingSourceFactory = {
                 ComicSearchDataSource { position, pagesize ->
-                    flowResult(repository.doSearchComic(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value -> intent.copy(searchComicResp = value.mResults) }.mResults
+                    // 限流走 HTTP 200 + code 210 信封，results 为空，不在这里拦下来
+                    // UI 就会把「服务器拒绝」当成「查无结果」。其他非 200 同理：
+                    // 把服务器的原话抛出去，DataSource 落到 LoadResult.Error 走重试。
+                    var envelope: MangaXResultResp<*>? = null
+                    val result = flowResult(repository.doSearchComic(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value ->
+                        envelope = value
+                        intent.copy(searchComicResp = value.mResults)
+                    }
+                    requireEnvelopeOk(envelope) { "漫画搜索" }
+                    result.mResults
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -104,10 +119,27 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             ),
             pagingSourceFactory = {
                 NovelSearchDataSource { position, pagesize ->
-                    flowResult(repository.doSearchNovel(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value -> intent.copy(searchNovelResp = value.mResults) }.mResults
+                    // 同漫画搜索：非 200 信封抛服务器原话，避免错误被当成空结果
+                    var envelope: MangaXResultResp<*>? = null
+                    val result = flowResult(repository.doSearchNovel(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value ->
+                        envelope = value
+                        intent.copy(searchNovelResp = value.mResults)
+                    }
+                    requireEnvelopeOk(envelope) { "轻小说搜索" }
+                    result.mResults
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+    }
+
+    /**
+     * 非 200 业务码的响应信封直接抛错（消息取服务器原话），而不是把空 results 当正常返回。
+     * 随后由 PagingSource 的 catch 落到 LoadResult.Error，UI 显示重试而非"查无结果"。
+     */
+    private fun <T> requireEnvelopeOk(value: MangaXResultResp<T>?, source: () -> String) {
+        if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
+            throw IllegalStateException(value?.errorText() ?: "${source()}响应为空")
+        }
     }
 
     override fun dispatcher(intent: HomeIntent) {

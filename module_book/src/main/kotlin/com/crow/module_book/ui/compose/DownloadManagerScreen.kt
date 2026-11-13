@@ -60,7 +60,8 @@ fun DownloadManagerScreen(
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
-            // 状态栏内边距由宿主 Fragment 统一给根视图，这里再吃一次会把顶栏顶下去一整条状态栏
+            // 状态栏内边距由宿主统一给根视图（外壳的内容内边距 / Fragment 的沉浸内边距），
+            // 这里再吃一次会把顶栏顶下去一整条状态栏
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
 

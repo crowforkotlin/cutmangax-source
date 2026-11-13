@@ -1,0 +1,554 @@
+package com.crow.module_main.ui.compose.history
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.crow.mangax.ui.compose.animation.TabSlideContent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.paging.LoadState
+import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.viewmodel.doOnError
+import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.database.appMangaXDatabase
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.tools.extensions.processTokenError
+import com.crow.module_book.model.entity.BookType
+import com.crow.module_main.model.intent.MainIntent
+import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
+import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
+import com.crow.module_main.ui.viewmodel.HistoryViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.androidx.compose.koinViewModel
+import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
+import com.crow.module_book.R as bookR
+
+/**
+ * 浏览历史页的路由基串。
+ *
+ * 本页不接收参数（漫画 / 小说是同页内的两个 Tab，不是两套目的地），所以只有 BASE 没有 PATTERN：
+ * NavHost 建图与导航用同一串。AppRoot 若同时引入了别的模块导出的 BASE，请用全限定名引用，
+ * 避免几个 `BASE` 在同一个 import 列表里重名。
+ */
+const val BASE = "history"
+
+/** 刷新兜底时长：回包一直不来时也要把头部收回去 */
+private const val REFRESH_TIMEOUT_MS = 6000L
+
+/**
+ * 浏览历史页的 Compose Route：接管 [com.crow.module_main.ui.fragment.HistoryFragment] 的宿主职责，
+ * 渲染交给 [HistoryScreen]。
+ *
+ * 数据仍是两处合并展示，分页与卡片都不重写：
+ * - 服务端分页：漫画 / 小说各一条流（[HistoryViewModel] 的 ComicHistoryDataSource / NovelHistoryDataSource）；
+ * - 本机两张表：`comic_reader_table` 精确到页，`book_chapter_table` 是章级记录。
+ *
+ * 与 Fragment 版相比只换了宿主形态：
+ * - 生命周期作用域由 [LaunchedEffect] / rememberCoroutineScope 承担（原来靠 repeatOnLifecycle + viewLifecycleOwner）；
+ * - 原来通过 SideEffect 把「刷新入口 / 条目数」注册回 Fragment 的写法不再需要：两条分页流都在本函数里
+ *   收集，刷新与判空直接读它们；判空用的条目数仍要落到 Compose 状态，否则错误回包里读到的是首次组合时的 0；
+ * - 系统栏内边距不在这里加：本页挂在 [com.crow.cutmangax.ui.compose.AppRoot] 的 NavHost 上，
+ *   外层 Scaffold 已经把 innerPadding 交给 NavHost 了。
+ *
+ * @param onLogin token 失效弹窗确认后的去向（旧实现跳 appMineLoginFragment）。登录页尚未迁成 Route，
+ *   所以把跳转交回宿主；不传时确认只关弹窗，本页其余功能不受影响。
+ */
+@Composable
+fun HistoryRoute(
+    onBack: () -> Unit,
+    onComicInfo: (name: String, pathword: String) -> Unit,
+    onNovelInfo: (name: String, pathword: String) -> Unit,
+    onLogin: () -> Unit = {},
+) {
+    val vm: HistoryViewModel = koinViewModel()
+    val context = LocalContext.current
+    // token 失效弹窗与兜底 SnackBar 都挂在宿主 View 上（旧实现用的 requireView()）
+    val hostView = LocalView.current
+    val scope = rememberCoroutineScope()
+
+    // 页面状态：只有 Tab 要跨配置变更保留（Fragment 版存 onSaveInstanceState 的也是这一个值）。
+    // 刷新 / 错误态刻意不保留：恢复成「正在刷新」会让下拉圈一直转下去
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var isError by remember { mutableStateOf(false) }
+
+    // 本机记录直接由 Compose 渲染（旧实现同样不走 adapter：没有作者 / 热度 / 封面，套服务端卡片会留白）
+    var localComicItems by remember { mutableStateOf<List<LocalHistoryItem>>(emptyList()) }
+    var localNovelItems by remember { mutableStateOf<List<LocalHistoryItem>>(emptyList()) }
+
+    // 两条服务端分页流。HistoryViewModel 里它们是普通字段而不是 State，
+    // 所以意图处理完必须写回 Compose 状态，否则分页流就绪后不会触发重新组合
+    var comicPager by remember { mutableStateOf<Flow<PagingData<ComicHistoryResult>>?>(null) }
+    var novelPager by remember { mutableStateOf<Flow<PagingData<NovelHistoryResult>>?>(null) }
+
+    // 已加载的服务端条目数：错误回包要靠它判断「是不是真的一条数据都没有」
+    var comicCount by remember { mutableStateOf(0) }
+    var novelCount by remember { mutableStateOf(0) }
+
+    // 刷新兜底计时器
+    var refreshJob by remember { mutableStateOf<Job?>(null) }
+
+    // 两条分页流都在这里收集。切 Tab 只换「画哪一个列表」，分页的已加载页不会被重来一遍
+    val comicFlow = comicPager
+    val comicItems: LazyPagingItems<ComicHistoryResult>? =
+        if (comicFlow != null) comicFlow.collectAsLazyPagingItems() else null
+    val novelFlow = novelPager
+    val novelItems: LazyPagingItems<NovelHistoryResult>? =
+        if (novelFlow != null) novelFlow.collectAsLazyPagingItems() else null
+
+    SideEffect {
+        comicCount = comicItems?.itemCount ?: 0
+        novelCount = novelItems?.itemCount ?: 0
+    }
+
+    /**
+     * 开两条服务端分页流。
+     *
+     * 两个意图一起投递：Tab 顺序无关，两边都先开好，切 Tab 时不必再等一次网络往返。
+     *
+     * 旧实现在 onEndAction 里还写了一次「按本机 uuid 过滤服务端记录」的 map，但那个 lambda 的返回值
+     * 被 `dispatcher(intent, onEndAction: () -> Unit)` 丢掉了，过滤从未生效：同一本书本机一条、
+     * 服务端一条，会重复出现。这里保持现状不接过滤——接上等于改分页行为，要去重得单独改分页层。
+     */
+    fun startPaging() {
+        vm.input(MainIntent.GetComicHistory()) {
+            comicPager = vm.mComicHistoryFlowPager
+        }
+        vm.input(MainIntent.GetNovelHistory()) {
+            novelPager = vm.mNovelHistoryFlowPager
+        }
+    }
+
+    /**
+     * 读本机阅读记录并刷新本机段。
+     *
+     * @param startPagingAfter 首次进入时为 true：本机记录就绪后才开分页。本机段在列表上方，
+     *   晚一步出现会把用户正在看的内容整体下推，所以顺序不能反。
+     */
+    fun loadLocalRecords(startPagingAfter: Boolean = false) {
+        scope.launch {
+            // 读库失败不该让整页停在下拉刷新状态，退化成「没有本机记录」
+            val snapshot = withContext(Dispatchers.IO) {
+                runCatching { readLocalRecords() }.getOrNull()
+            }
+            if (snapshot != null) {
+                localComicItems = snapshot.mComics
+                localNovelItems = snapshot.mNovels
+            }
+            if (startPagingAfter) startPaging()
+        }
+    }
+
+    /**
+     * 下拉刷新 / 错误重试。
+     *
+     * 用 refresh() 而不是 retry()：retry() 只在分页源处于失败态时才重拉，
+     * 列表正常时下拉会被静默忽略（只能等兜底计时器收圈，内容并没有刷新）。
+     */
+    fun refresh() {
+        isRefreshing = true
+        isError = false
+        // 兜底：回包一直不来也要把头部收回去
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            delay(REFRESH_TIMEOUT_MS)
+            isRefreshing = false
+        }
+        if (selectedTab == 0) comicItems?.refresh() else novelItems?.refresh()
+        // 本机记录也要重读：这期间可能又读了新章节
+        loadLocalRecords()
+    }
+
+    fun onLoadSuccess() {
+        refreshJob?.cancel()
+        refreshJob = null
+        isRefreshing = false
+        isError = false
+    }
+
+    /** 分页失败：已有内容时保留列表，只在一条数据都没有时整屏报错；本机记录也算内容 */
+    fun onLoadError(code: Int, msg: String?) {
+        refreshJob?.cancel()
+        refreshJob = null
+        val isEmpty = if (selectedTab == 0) {
+            comicCount + localComicItems.size == 0
+        } else {
+            novelCount + localNovelItems.size == 0
+        }
+        isRefreshing = false
+        isError = isEmpty
+        // Token 失效时后端把原因放在响应体里，交给统一的弹窗去引导重新登录
+        hostView.processTokenError(code, msg) { onLogin() }
+    }
+
+    fun selectTab(index: Int) {
+        if (selectedTab == index) return
+        selectedTab = index
+    }
+
+    /**
+     * 点本机漫画记录。
+     *
+     * 本机表只有 uuid，详情页按 pathword 取数据；只有下载目录里存过 pathword 才跳得过去。
+     * 查目录要扫每章清单，放到 IO 线程，点一下不会卡主线程。
+     */
+    fun openLocalComic(item: LocalHistoryItem) {
+        val appContext = context.applicationContext
+        scope.launch {
+            val pathword = withContext(Dispatchers.IO) {
+                ComicDownloadStore.readPathWord(appContext, item.mUuid)
+            }
+            if (pathword.isNullOrBlank()) {
+                toast("「${item.mName}」缺少作品链接，暂时无法打开")
+            } else {
+                onComicInfo(item.mName, pathword)
+            }
+        }
+    }
+
+    /** 点本机小说记录：小说缓存按 pathword 分目录，本机表反查不到，先只提示 */
+    fun openLocalNovel(item: LocalHistoryItem) {
+        toast("「${item.mName}」缺少作品链接，暂时无法打开")
+    }
+
+    // 刷新计时器挂在组合上：离开页面时把还在跑的兜底协程停掉
+    DisposableEffect(Unit) {
+        onDispose { refreshJob?.cancel() }
+    }
+
+    // 意图输出分发（对应 Fragment 的 onOutput）：漫画 / 小说两个意图都要接。
+    // 两个 Tab 共用同一个刷新入口，只接漫画的话，在小说 Tab 下拉后要等兜底计时器才收圈
+    LaunchedEffect(vm) {
+        vm.output { intent ->
+            when (intent) {
+                is MainIntent.GetComicHistory -> intent.mViewState
+                    .doOnError { code, msg -> onLoadError(code, msg) }
+                    .doOnSuccess { onLoadSuccess() }
+
+                is MainIntent.GetNovelHistory -> intent.mViewState
+                    .doOnError { code, msg -> onLoadError(code, msg) }
+                    .doOnSuccess { onLoadSuccess() }
+            }
+        }
+    }
+
+    // 首次进入：首帧直接转圈，等第一条数据或错误回包再停（对应 onViewCreated 里的 mState 赋值）
+    LaunchedEffect(vm) {
+        isRefreshing = true
+        loadLocalRecords(startPagingAfter = true)
+    }
+
+    HistoryScreen(
+        state = HistoryUiState(
+            selectedTab = selectedTab,
+            isRefreshing = isRefreshing,
+            isError = isError,
+        ),
+        onBack = onBack,
+        onTabSelected = { selectTab(it) },
+        onRetry = { refresh() },
+        list = {
+            // 漫画 / 小说两页按左右滑动切换，方向随标签下标
+            TabSlideContent(selectedIndex = selectedTab, modifier = Modifier.fillMaxSize()) {
+                HistoryList(
+                    selectedTab = selectedTab,
+                    comicPaging = comicItems,
+                    novelPaging = novelItems,
+                    localComicItems = localComicItems,
+                    localNovelItems = localNovelItems,
+                    isRefreshing = isRefreshing,
+                    onRefresh = { refresh() },
+                    onLocalComic = { openLocalComic(it) },
+                    onLocalNovel = { openLocalNovel(it) },
+                    onComic = onComicInfo,
+                    onNovel = onNovelInfo,
+                )
+            }
+        },
+    )
+}
+
+/**
+ * 列表宿主：漫画 / 小说两个 Tab 各一套 LazyColumn，共用同一份卡片与页脚。
+ *
+ * 两份滚动状态都在这里 remember：切 Tab 只是换「画哪一个 LazyColumn」，[LazyListState] 对象一直活着，
+ * 位置不会被重置（书架页 BookshelfRoute 的网格 / 单列也是这个做法）。两份分页数据在 Route 里同时收集，
+ * 所以切换时也不会重新拉第一页。
+ *
+ * 下拉刷新仍用 [PullToRefreshBox]：列表本身是 Compose 的 LazyColumn，嵌套滚动能正常传上来；
+ * 换成 View 层 SmartRefreshLayout 反而要把列表退回到 AndroidView + RecyclerView。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistoryList(
+    selectedTab: Int,
+    comicPaging: LazyPagingItems<ComicHistoryResult>?,
+    novelPaging: LazyPagingItems<NovelHistoryResult>?,
+    localComicItems: List<LocalHistoryItem>,
+    localNovelItems: List<LocalHistoryItem>,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onLocalComic: (LocalHistoryItem) -> Unit,
+    onLocalNovel: (LocalHistoryItem) -> Unit,
+    onComic: (name: String, pathword: String) -> Unit,
+    onNovel: (name: String, pathword: String) -> Unit,
+) {
+    val comicListState = rememberLazyListState()
+    val novelListState = rememberLazyListState()
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (selectedTab == 0) {
+            ComicHistoryList(
+                paging = comicPaging,
+                listState = comicListState,
+                localItems = localComicItems,
+                onLocalClick = onLocalComic,
+                onComic = onComic,
+            )
+        } else {
+            NovelHistoryList(
+                paging = novelPaging,
+                listState = novelListState,
+                localItems = localNovelItems,
+                onLocalClick = onLocalNovel,
+                onNovel = onNovel,
+            )
+        }
+    }
+}
+
+/**
+ * 漫画 Tab：本机记录在上、服务端分页在下。
+ *
+ * 服务端流还没就绪时（首帧本机记录刚读完、分页刚开）只画本机那一段，
+ * 不整屏占位：本机记录本身就是可点的内容。
+ */
+@Composable
+private fun ComicHistoryList(
+    paging: LazyPagingItems<ComicHistoryResult>?,
+    listState: LazyListState,
+    localItems: List<LocalHistoryItem>,
+    onLocalClick: (LocalHistoryItem) -> Unit,
+    onComic: (name: String, pathword: String) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+    ) {
+        items(localItems, key = { "local-${it.mUuid}" }) { item ->
+            LocalHistoryCard(item = item, onClick = { onLocalClick(item) })
+        }
+        if (paging != null) {
+            items(count = paging.itemCount) { index ->
+                val item = paging[index]
+                if (item != null) {
+                    val comic = item.mComic
+                    HistoryCard(
+                        state = HistoryCardUiState(
+                            name = comic.mName,
+                            author = stringResource(
+                                bookR.string.book_author,
+                                comic.mAuthor.joinToString { it.mName },
+                            ),
+                            hot = stringResource(
+                                bookR.string.book_hot,
+                                formatHotValue(comic.mPopular),
+                            ),
+                            time = stringResource(
+                                bookR.string.book_update,
+                                comic.mDatetimeUpdated.orEmpty(),
+                            ),
+                            readed = stringResource(
+                                bookR.string.book_readed_chapter,
+                                fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
+                            ),
+                            lastest = stringResource(
+                                bookR.string.book_new_chapter,
+                                comic.mLastChapterName.orEmpty(),
+                            ),
+                            cover = comic.mCover.orEmpty(),
+                        ),
+                        onClick = { onComic(comic.mName, comic.mPathWord) },
+                    )
+                }
+            }
+            item { HistoryFooter(paging) }
+        }
+    }
+}
+
+/** 小说 Tab：与本机小说段（章级记录）拼在一起，与漫画 Tab 同构 */
+@Composable
+private fun NovelHistoryList(
+    paging: LazyPagingItems<NovelHistoryResult>?,
+    listState: LazyListState,
+    localItems: List<LocalHistoryItem>,
+    onLocalClick: (LocalHistoryItem) -> Unit,
+    onNovel: (name: String, pathword: String) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+    ) {
+        items(localItems, key = { "local-${it.mUuid}" }) { item ->
+            LocalHistoryCard(item = item, onClick = { onLocalClick(item) })
+        }
+        if (paging != null) {
+            items(count = paging.itemCount) { index ->
+                val item = paging[index]
+                if (item != null) {
+                    val novel = item.mBook
+                    HistoryCard(
+                        state = HistoryCardUiState(
+                            name = novel.mName.orEmpty(),
+                            author = stringResource(
+                                bookR.string.book_author,
+                                novel.mAuthor.joinToString { it.mName },
+                            ),
+                            hot = stringResource(
+                                bookR.string.book_hot,
+                                formatHotValue(novel.mPopular),
+                            ),
+                            time = stringResource(
+                                bookR.string.book_update,
+                                novel.mDatetimeUpdated.orEmpty(),
+                            ),
+                            readed = stringResource(
+                                bookR.string.book_readed_chapter,
+                                fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
+                            ),
+                            lastest = stringResource(
+                                bookR.string.book_new_chapter,
+                                novel.mLastChapterName.orEmpty(),
+                            ),
+                            cover = novel.mCover.orEmpty(),
+                        ),
+                        onClick = { onNovel(novel.mName.orEmpty(), novel.mPathWord) },
+                    )
+                }
+            }
+            item { HistoryFooter(paging) }
+        }
+    }
+}
+
+/** 分页页脚：加载中转圈 / 失败重试；既没加载中也没失败时什么都不画 */
+@Composable
+private fun HistoryFooter(paging: LazyPagingItems<*>) {
+    val append = paging.loadState.append
+    if (append !is LoadState.Loading && append !is LoadState.Error) return
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (append) {
+            is LoadState.Loading -> CircularProgressIndicator(
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+            )
+            is LoadState.Error -> TextButton(onClick = { paging.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+            }
+            else -> Unit
+        }
+    }
+}
+
+/** 本机记录的一次读取结果 */
+private data class LocalHistorySnapshot(
+    val mComics: List<LocalHistoryItem>,
+    val mNovels: List<LocalHistoryItem>,
+)
+
+/**
+ * 读本机阅读记录。必须在 IO 线程调用：Room 这里是同步接口。
+ *
+ * 漫画用 `comic_reader_table`（页级 + 精确时间），书名 / 章节名从章表补；
+ * 小说只有章表（阅读器不写 reader_table），时间用章表的 `update_at`。
+ * 不在这里逐行去下载目录反查 pathword：那要扫每本书的每章目录，行数一多整页都会卡，跳转时再查一次就够。
+ */
+private fun readLocalRecords(): LocalHistorySnapshot {
+    // 章表里既有书名也有章节名，reader_table 只有 uuid，展示时要靠它补
+    val chapters = appMangaXDatabase.mChapterDao.getAll().associateBy { it.mBookUuid }
+    val comics = appMangaXDatabase.mComicDao
+        .getComicsByAccountOrdered(MangaXPreferencesConfig.mCopyName)
+        .map { reader ->
+            val book = chapters[reader.mComicUUID]
+            // 章名只有在本机章表记的正是这一章时才对得上；对不上就只显示页码，
+            // 免得把「第 N 页」配到别的章节名上
+            val chapterName = if (book != null && book.mChapterCurrentUuid == reader.mChapterUUID) {
+                book.mChapterName
+            } else {
+                ""
+            }
+            LocalHistoryItem(
+                mUuid = reader.mComicUUID,
+                mName = book?.mBookName?.takeIf { it.isNotBlank() } ?: shortUuid(reader.mComicUUID),
+                mChapterName = chapterName,
+                mPage = reader.mChapterPagePosition,
+                mUpdatedAt = reader.mUpdatedAt.time,
+            )
+        }
+    val novels = chapters.values
+        .filter { it.mChapterType == BookType.NOVEL }
+        .sortedByDescending { it.mUpdatedAt.time }
+        .map { chapter ->
+            LocalHistoryItem(
+                mUuid = chapter.mBookUuid,
+                mName = chapter.mBookName.ifBlank { shortUuid(chapter.mBookUuid) },
+                mChapterName = chapter.mChapterName,
+                // 小说只有章级记录，没有页级进度
+                mPage = -1,
+                mUpdatedAt = chapter.mUpdatedAt.time,
+            )
+        }
+    return LocalHistorySnapshot(mComics = comics, mNovels = novels)
+}
+
+/** 书名缺失时退化用 uuid 前几位，不让整行消失 */
+private fun shortUuid(uuid: String): String = if (uuid.length > 8) "${uuid.take(8)}…" else uuid

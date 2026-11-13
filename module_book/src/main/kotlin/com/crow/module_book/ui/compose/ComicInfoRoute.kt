@@ -1,0 +1,669 @@
+@file:Suppress("FunctionName", "NonAsciiCharacters")
+
+package com.crow.module_book.ui.compose
+
+import android.os.Build
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.base.tools.coroutine.FlowBus
+import com.crow.base.tools.extensions.interval
+import com.crow.base.tools.extensions.removeWhiteSpace
+import com.crow.base.tools.extensions.startActivity
+import com.crow.base.tools.extensions.toast
+import com.crow.base.tools.extensions.toJson
+import com.crow.base.ui.view.event.BaseEvent
+import com.crow.base.ui.viewmodel.doOnError
+import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.R as mangaR
+import com.crow.mangax.database.entity.MangaXChapterEntity
+import com.crow.mangax.model.MangaXEvent
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
+import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.extensions.MangaXUiScale
+import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.tools.extensions.getImageUrlByProxy
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_book.R
+import com.crow.module_book.model.BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED
+import com.crow.module_book.model.entity.BookType
+import com.crow.module_book.model.entity.comic.ComicActivityInfo
+import com.crow.module_book.model.entity.comic.download.Download
+import com.crow.module_book.model.intent.BookIntent
+import com.crow.module_book.model.resp.ComicChapterResp
+import com.crow.module_book.model.resp.ComicInfoResp
+import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
+import com.crow.module_book.model.resp.comic_info.Group
+import com.crow.module_book.model.resp.comic_info.Status
+import com.crow.module_book.ui.activity.ComicActivity
+import com.crow.module_book.ui.viewmodel.BookViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
+import com.crow.base.ui.viewmodel.doOnLoading
+
+/**
+ * 漫画详情页的 Compose Route：持有全部页面状态，把 ComicInfoFragment + BookInfoFragment
+ * 的页面逻辑原样搬过来，渲染交给 [ComicInfoScreen]。
+ *
+ * 「阅读器已设置过章节」标记在 [BookEventTags]：阅读器错误分支置位、详情页离开时移除，
+ * View 侧 Fragment 与本 Route 共用同一常量，避免两套壳各存一份字面量。
+ *
+ * 评论弹层用独立的 BookViewModel 实例（key 区分）：与详情页共用时两条 output 流会互串结果。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ComicInfoRoute(
+    pathword: String,
+    name: String,
+    offlineOnly: Boolean = false,
+    onNavigateDownload: (download: Download, bookUuid: String, bookName: String, pathword: String) -> Unit,
+    onCoverPreview: (imageUrl: String, name: String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val activity = context as? AppCompatActivity
+    val scope = rememberCoroutineScope()
+    val vm: BookViewModel = koinViewModel()
+    // 评论弹层用独立的 ViewModel 实例：与详情页那份共用时，两条 output 流会互相收到对方的意图结果
+    val commentVm: BookViewModel = koinViewModel(key = "comic-comment")
+
+    // ---- 评论弹层状态（对应旧 BookInfoCommentBottomFragment 的字段）----
+    var isCommentOpen by remember { mutableStateOf(false) }
+    var commentTotal by remember { mutableStateOf(0) }
+    var commentRefreshing by remember { mutableStateOf(true) }
+    var commentInput by remember { mutableStateOf("") }
+    var commentSubmitEnabled by remember { mutableStateOf(true) }
+
+    // ---- 页面状态（与 Fragment 版字段一一对应）----
+    var title by remember { mutableStateOf(name) }
+    var isRefreshing by remember { mutableStateOf(false) }
+    var isError by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf("") }
+    var coverState by remember { mutableStateOf(BookCoverState()) }
+    var metaState by remember { mutableStateOf(BookMetaState()) }
+    // showComment 只对漫画页开：小说页没有评论入口（服务端已关闭），BookActionRow 据此决定画不画评论按钮
+    var actionState by remember { mutableStateOf(BookActionState(showComment = true)) }
+    var descState by remember { mutableStateOf(BookDescState()) }
+    var chapterItems by remember { mutableStateOf<List<ComicChapterResult>>(emptyList()) }
+    var readChapter by remember { mutableStateOf<String?>(null) }
+    var moreTabLabels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var moreTabSelected by remember { mutableStateOf(0) }
+    var chapterTabLabels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var chapterTabSelected by remember { mutableStateOf(0) }
+
+    // 非 Compose 状态：普通 remember 字段
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var isMoreTabAlreadyAdded by remember { mutableStateOf(false) }
+    var isTabAlreadyAdded by remember { mutableStateOf(false) }
+    var comicInfoPage by remember { mutableStateOf<ComicInfoResp?>(null) }
+    var moreTabPathWords by remember { mutableStateOf<List<String>>(emptyList()) }
+    val baseEvent = remember { BaseEvent.getSIngleInstance() }
+
+    // 配置读取只在进入页面时取一次：Fragment 版同样是进页面时生效
+    val chineseConvert = remember { mChineseConvert }
+    val detailFontScale = remember {
+        MangaXPreferencesConfig.mFontScaleDetail.coerceIn(MangaXUiScale.MIN, MangaXUiScale.MAX)
+    }
+    val bookInfoJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
+
+    // ---- 渲染函数（Fragment 版私有方法等价；先声明后使用，Compose 内的 LaunchedEffect 会引用它们）----
+
+    /** 从章节名取话数排序键，兼容「第01话」「第12.5话」；取不到数字排在最后 */
+    fun chapterOrderOf(chapterName: String): Double? =
+        Regex("[0-9]+(?:\\.[0-9]+)?").find(chapterName)?.value?.toDoubleOrNull()
+
+    fun processChapterErrorResult(reason: String?) {
+        if (!reason.isNullOrBlank()) errorText = reason
+        isError = true
+    }
+
+    fun processChapterFailureResult(invalidResp: String?) {
+        if (isRefreshing) {
+            // 正在刷新时错误层还不到显示时机，先只在 SnackBar 位置提示（Route 用 toast 代替）
+            toast(invalidResp ?: context.getString(mangaR.string.mangax_unknow_error))
+        } else {
+            isRefreshing = false
+            processChapterErrorResult(invalidResp ?: context.getString(mangaR.string.mangax_unknow_error))
+        }
+    }
+
+    // 分组标签填充必须先于 showComicInfoPage 声明：Kotlin 局部函数不能前向引用
+    fun addBookMoreSelector(groups: Map<String, Group>?) {
+        // 只在第一次填充：后续切分组时标签保留已添加的
+        if (groups == null || isMoreTabAlreadyAdded) return
+        moreTabPathWords = groups.values.map { it.mPathWord }
+        moreTabLabels = groups.values.map { it.mName }
+        moreTabSelected = 0
+        isMoreTabAlreadyAdded = true
+        // 分组名可能是繁体：原 tryConvert 是 LifecycleScope 扩展 Route 用不了，直接一次批量转
+        if (chineseConvert) {
+            scope.launch {
+                moreTabLabels = groups.values.map { MangaXChineseConverter.convert(it.mName) }
+            }
+        }
+    }
+
+    fun showComicInfoPage() {
+        val comicInfo = comicInfoPage?.mComic ?: return
+        vm.findReadedBookChapterOnDB(comicInfo.mUuid.orEmpty(), BookType.COMIC)
+        coverState = BookCoverState(cover = getImageUrlByProxy(comicInfo.mCover))
+        // 状态文案先取好，简繁分支里都用到
+        val status = when (comicInfo.mStatus.mValue) {
+            Status.LOADING, Status.FINISH -> context.getString(R.string.BookComicStatus, comicInfo.mStatus.mDisplay)
+            else -> ". . ."
+        }
+        if (chineseConvert) {
+            // 简繁转换时 chapter/status/title/desc/themes 必须同批转换，拆开写会出现部分文案未转
+            scope.launch {
+                metaState = metaState.copy(
+                    author = context.getString(R.string.book_author, comicInfo.mAuthor.joinToString { it.mName }),
+                    hot = context.getString(R.string.book_hot, formatHotValue(comicInfo.mPopular)),
+                    update = context.getString(R.string.book_update, comicInfo.mDatetimeUpdated),
+                    chapter = MangaXChineseConverter.convert(context.getString(R.string.book_new_chapter, comicInfo.mLastChapter.mName)),
+                    status = MangaXChineseConverter.convert(status),
+                )
+                title = MangaXChineseConverter.convert(comicInfo.mName)
+                descState = BookDescState(
+                    desc = MangaXChineseConverter.convert(comicInfo.mBrief.removeWhiteSpace()),
+                    themes = comicInfo.mTheme.map { MangaXChineseConverter.convert(it.mName) },
+                )
+            }
+        } else {
+            metaState = metaState.copy(
+                author = context.getString(R.string.book_author, comicInfo.mAuthor.joinToString { it.mName }),
+                hot = context.getString(R.string.book_hot, formatHotValue(comicInfo.mPopular)),
+                update = context.getString(R.string.book_update, comicInfo.mDatetimeUpdated),
+                chapter = context.getString(R.string.book_new_chapter, comicInfo.mLastChapter.mName),
+                status = status,
+            )
+            title = comicInfo.mName
+            descState = BookDescState(
+                desc = comicInfo.mBrief.removeWhiteSpace(),
+                themes = comicInfo.mTheme.map { it.mName },
+            )
+        }
+        addBookMoreSelector(comicInfoPage?.mGroups)
+    }
+
+    fun addBookChapterSlector(total: Int?, isChangeGroup: Boolean?) {
+        // 切分组时重置已加标记与标签
+        if (isChangeGroup == true) {
+            isTabAlreadyAdded = false
+            chapterTabLabels = emptyList()
+        }
+        // 分段个数向上取整；total 为 null 时隐藏分段选择器
+        val tabItemCount = ((total?.plus(99)) ?: return) / 100
+        if (!isTabAlreadyAdded) {
+            if (tabItemCount > 1) {
+                chapterTabLabels = List(tabItemCount) { index ->
+                    if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
+                }
+                chapterTabSelected = 0
+            }
+            isTabAlreadyAdded = true
+        }
+    }
+
+    fun showChapterPage(chapterResp: ComicChapterResp?, invalidResp: String?, isChangeGroup: Boolean?) {
+        if (chapterResp == null) {
+            processChapterFailureResult(invalidResp)
+            return
+        }
+        isRefreshing = false
+        isError = false
+        addBookChapterSlector(chapterResp.mTotal, isChangeGroup)
+        // Fragment 版此处直接赋值，无协程
+        chapterItems = chapterResp.mList
+    }
+
+    // ---- 交互回调 ----
+
+    fun onRefresh() {
+        // 离线模式刷新只读缓存，不发网络请求
+        if (offlineOnly) {
+            isRefreshing = false
+            return
+        }
+        isRefreshing = true
+        if (comicInfoPage == null) vm.input(BookIntent.GetComicInfoPage(pathword))
+        vm.input(BookIntent.GetComicChapter(pathword))
+    }
+
+    fun onRetry() {
+        isError = false
+        isRefreshing = true
+        onRefresh()
+    }
+
+    fun onCoverClick() {
+        val comicInfo = comicInfoPage?.mComic ?: return
+        // 预览页按「原图」开关自行处理代理/原图 URL：这里必须传原始地址，
+        // 传已代理过的 URL 会让预览侧 getOriginalCover 二次替换失效（Fragment 版 :497 同样传原始值）
+        onCoverPreview(comicInfo.mCover, comicInfo.mName)
+    }
+
+    fun onCollectClick() {
+        if (comicInfoPage == null) return
+        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+            toast(context.getString(R.string.book_add_invalid))
+            return
+        }
+        val uuid = vm.mUuid ?: return
+        vm.input(BookIntent.AddComicToBookshelf(uuid, if (actionState.isCollected) 0 else 1))
+    }
+
+    /** 评论对象的 uuid：详情回来之前 vm.mUuid 还是空的，退回已加载的详情实体 */
+    fun commentUuid(): String? = vm.mUuid ?: comicInfoPage?.mComic?.mUuid
+
+    /** 发送评论：校验规则与旧弹层一致（未登录 / 空内容 / 超过 200 字） */
+    fun submitComment() {
+        val uuid = commentUuid() ?: return
+        val text = commentInput
+        when {
+            MangaXPreferencesConfig.mCopyToken.isEmpty() ->
+                toast(context.getString(mangaR.string.mangax_token_error_relogin))
+            text.isBlank() -> toast(context.getString(R.string.book_comment_edit_not_empty))
+            text.length > 200 -> toast(context.getString(R.string.book_comment_edit_length_invalid))
+            else -> commentVm.input(BookIntent.SubmitComicTotalComment(uuid, text))
+        }
+    }
+
+    fun onCommentClick() {
+        val uuid = commentUuid()
+        if (uuid.isNullOrEmpty()) {
+            toast(context.getString(mangaR.string.mangax_loading_error))
+            return
+        }
+        commentRefreshing = true
+        isCommentOpen = true
+        // 分页流由弹层里的 collectAsLazyPagingItems 收集，这里只负责把它建出来（旧实现同样只建一次）
+        if (commentVm.mComicCommentFlowPage == null) commentVm.input(BookIntent.GetComicTotalComment(uuid))
+    }
+
+    /** 下拉刷新：先丢掉旧的 Pager 再重发，等价旧实现 refreshComments() */
+    fun refreshComments() {
+        val uuid = commentUuid() ?: return
+        commentRefreshing = true
+        commentVm.mComicCommentFlowPage = null
+        commentVm.input(BookIntent.GetComicTotalComment(uuid))
+    }
+
+    /** 阅读跳转：Bundle 与转场逐行对齐 Fragment 版 startComicActivity（须在调用者之前声明：局部函数不能前向引用） */
+    fun startComicActivity(chapterName: String, comicPathWord: String, comicUuid: String, chapterUuid: String, prev: String?, next: String?) {
+        context.startActivity<ComicActivity> {
+            putExtra(ComicActivity.INFO, toJson(ComicActivityInfo(
+                mTitle = title.ifBlank { name },
+                mSubTitle = chapterName,
+                mPathword = comicPathWord,
+                mComicUuid = comicUuid,
+                mChapterCurrentUuid = chapterUuid,
+                mChapterNextUuid = next.orEmpty(),
+                mChapterPrevUuid = prev.orEmpty(),
+            )))
+        }
+        // SDK 34+ 用新转场 API，旧版本用 overridePendingTransition（Fragment 版同款判断）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            activity?.overrideActivityTransition(AppCompatActivity.OVERRIDE_TRANSITION_CLOSE, android.R.anim.fade_in, android.R.anim.fade_out)
+        } else {
+            @Suppress("DEPRECATION")
+            activity?.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        }
+        // 登录态下阅读器返回时直接高亮刚点的那一话
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
+            readChapter = chapterName
+        }
+        baseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+    }
+
+    fun onReadNowClick() {
+        if (chapterItems.isEmpty() || comicInfoPage == null) return
+        val chapter = vm.mChapterEntity.value
+        if (chapter == null) {
+            val comic = chapterItems.first()
+            val browser = vm.mComicBrowser
+            if (browser == null) {
+                startComicActivity(comic.name.orEmpty(), comic.comicPathWord.orEmpty(), comic.comicId.orEmpty(), comic.uuid.orEmpty(), comic.prev, comic.next)
+            } else {
+                startComicActivity(browser.chapterName.orEmpty(), browser.pathWord.orEmpty(), browser.comicId.orEmpty(), browser.chapterId.orEmpty(), null, null)
+            }
+        } else {
+            val pathwordOfComic = comicInfoPage?.mComic?.mPathWord ?: return
+            startComicActivity(chapter.mChapterName, pathwordOfComic, chapter.mBookUuid, chapter.mChapterCurrentUuid, chapter.mChapterPrevUuid, chapter.mChapterNextUuid)
+        }
+    }
+
+    fun onDownloadClick() {
+        // 下载页自取分页数据，这里只交作品身份 + 分组列表 + 分段数量
+        val groups = comicInfoPage?.mGroups
+        val comic = comicInfoPage?.mComic
+        if (groups.isNullOrEmpty() || comic == null) {
+            toast(context.getString(mangaR.string.mangax_loading_error_need_refresh))
+            return
+        }
+        onNavigateDownload(
+            Download(groups, chapterTabLabels.size),
+            comic.mUuid.orEmpty(),
+            comic.mName.orEmpty(),
+            comic.mPathWord.orEmpty(),
+        )
+    }
+
+    fun onMoreTabSelected(index: Int) {
+        // trailing lambda 命中 BaseEventExt.kt:67 的 fun-interface 重载，与 Fragment 版写法一致
+        baseEvent.interval {
+            if (!isMoreTabAlreadyAdded) return@interval
+            val groupPathword = moreTabPathWords.getOrNull(index) ?: return@interval
+            moreTabSelected = index
+            isRefreshing = true
+            vm.reCountPos(index)
+            vm.input(BookIntent.GetComicChapter(pathword, groupPathword, 0, true))
+        }
+    }
+
+    fun onChapterTabSelected(index: Int) {
+        baseEvent.interval {
+            if (!isTabAlreadyAdded) return@interval
+            if (index >= chapterTabLabels.size) return@interval
+            chapterTabSelected = index
+            isRefreshing = true
+            vm.reCountPos(index)
+            vm.input(BookIntent.GetComicChapter(pathword))
+        }
+    }
+
+    fun onChapterClick(chapter: ComicChapterResult) {
+        startComicActivity(chapter.name.orEmpty(), chapter.comicPathWord.orEmpty(), chapter.comicId.orEmpty(), chapter.uuid.orEmpty(), chapter.prev, chapter.next)
+    }
+
+    /** 离线详情：只读本地缓存，不发网络请求（Fragment 版 loadCachedInfo 逐行等价） */
+    fun loadCachedInfo() {
+        val bookUuid = ComicDownloadStore.bookUuidByPathWord(context, pathword)
+        val json = bookUuid?.let { ComicDownloadStore.readInfo(context, it) }
+        val info = json?.let {
+            runCatching { bookInfoJson.decodeFromString(ComicInfoResp.serializer(), it) }.getOrNull()
+        }
+        if (info == null) {
+            // 没有缓存说明这作品是别处下载的旧数据：保持空白并提示，不偷偷发网络请求
+            toast(context.getString(R.string.book_download_detail_unavailable))
+            return
+        }
+        vm.applyCachedComicInfo(info)
+        comicInfoPage = info
+        showComicInfoPage()
+
+        // 章节列表只列本地已下载的话：离线时没有完整目录，没下载的点了会失败
+        val uuid = bookUuid ?: return
+        // listChapters() 返回文件系统遍历顺序；详情页按话数升序排，解析不出数字的排最后
+        val downloaded = ComicDownloadStore.listChapters(context, uuid)
+            .map { chapterUuid ->
+                val chapterName = ComicDownloadStore.readChapterName(context, uuid, chapterUuid)
+                    .orEmpty().ifBlank { chapterUuid }
+                Triple(chapterUuid, chapterName, chapterOrderOf(chapterName))
+            }
+            .sortedWith(compareBy<Triple<String, String, Double?>> { it.third == null }.thenBy { it.third ?: Double.MAX_VALUE }.thenBy { it.second })
+            .mapIndexed { position, (chapterUuid, chapterName, _) ->
+                ComicChapterResult(
+                    comicId = uuid,
+                    comicPathWord = pathword,
+                    uuid = chapterUuid,
+                    name = chapterName,
+                    index = position,
+                    size = ComicDownloadStore.pageCount(context, uuid, chapterUuid),
+                )
+            }
+        if (downloaded.isEmpty()) {
+            processChapterFailureResult(context.getString(R.string.book_download_local_chapters_empty))
+            return
+        }
+        chapterItems = downloaded
+        showComicInfoPage()
+    }
+
+    // ---- 副作用 ----
+
+    // 阅读器每翻到新的一话就经 FlowBus 整行 upsert 进数据库（对应 Fragment init 块）。
+    // scope 版 register 内部自带 launch 且不返回句柄，离开页面不用也不能手动 cancel。
+    DisposableEffect(vm) {
+        FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER)
+            .register(scope) { vm.updateBookChapterOnDB(it) }
+        onDispose { }
+    }
+
+    // 离开页面清掉阅读器置的标记（对应 Fragment onStop）
+    DisposableEffect(Unit) {
+        onDispose { baseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED) }
+    }
+
+    // ---- 意图输出分发（对应 initObserver 的 onOutput）----
+    LaunchedEffect(vm) {
+        vm.output { intent ->
+            when (intent) {
+                is BookIntent.GetComicInfoPage -> intent.mViewState
+                    // 详情失败：Fragment 版只 toast，不盖错误层（用户仍能看到章节失败提示）
+                    .doOnError { _, _ -> toast(context.getString(mangaR.string.mangax_loading_error)) }
+                    .doOnSuccess {
+                        comicInfoPage = intent.comicInfo
+                        showComicInfoPage()
+                        // 详情成功后链发章节请求（原 doOnBookPageIntent 语义）
+                        vm.input(BookIntent.GetComicChapter(intent.pathword))
+                    }
+
+                is BookIntent.GetComicChapter -> intent.mViewState
+                    .doOnError { _, _ ->
+                        // Fragment 版：finishRefreshAnimation 先跑；刷新中先盖一次错误层，
+                        // 收起动画结束后（300ms）再无条件置一次，保证刷新收起后错误层可见
+                        val wasRefreshing = isRefreshing
+                        isRefreshing = false
+                        val reason = intent.invalidResp
+                        if (wasRefreshing) processChapterErrorResult(reason)
+                        scope.launch {
+                            delay(300L)
+                            processChapterErrorResult(reason)
+                        }
+                    }
+                    .doOnSuccess {
+                        isRefreshing = false
+                        showChapterPage(intent.comicChapter, intent.invalidResp, intent.isChangeGroup)
+                    }
+
+                is BookIntent.AddComicToBookshelf -> intent.mViewState
+                    .doOnLoading { isRefreshing = true }
+                    .doOnError { _, _ ->
+                        isRefreshing = false
+                        toast(context.getString(mangaR.string.mangax_unknow_error))
+                    }
+                    .doOnSuccess {
+                        isRefreshing = false
+                        if (intent.isCollect == 1) {
+                            toast(context.getString(R.string.book_add_success))
+                            actionState = actionState.copy(isCollected = true)
+                        } else {
+                            toast(context.getString(R.string.book_remove_success))
+                            actionState = actionState.copy(isCollected = false)
+                        }
+                    }
+
+                is BookIntent.GetComicBrowserHistory -> intent.mViewState
+                    .doOnSuccess {
+                        val browser = intent.comicBrowser ?: return@doOnSuccess
+                        // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏
+                        actionState = if (browser.mCollectId == null || browser.mCollectId <= 0) {
+                            actionState.copy(isCollected = false)
+                        } else {
+                            actionState.copy(isCollected = true)
+                        }
+                        // 服务端历史只补"本地没有记录"的情况，不能盖掉本地真实进度
+                        if (actionState.readChapter != null) return@doOnSuccess
+                        val chapterName = fixEncodingIfNeeded(browser.mBrowse?.chapterName ?: return@doOnSuccess)
+                        readChapter = chapterName
+                        actionState = actionState.copy(readChapter = chapterName)
+                    }
+
+                else -> {}
+            }
+        }
+    }
+
+    // 评论弹层自己的意图输出：因为用的是独立 VM，必须单独订阅一份
+    LaunchedEffect(commentVm) {
+        commentVm.output { intent ->
+            when (intent) {
+                is BookIntent.GetComicTotalComment -> intent.mViewState
+                    .doOnError { _, _ -> commentRefreshing = false }
+                    .doOnSuccess {
+                        commentRefreshing = false
+                        commentTotal = intent.resp?.mTotal ?: 0
+                    }
+
+                is BookIntent.SubmitComicTotalComment -> intent.mViewState
+                    .doOnLoading { commentSubmitEnabled = false }
+                    .doOnError { _, _ ->
+                        commentSubmitEnabled = true
+                        commentRefreshing = false
+                        toast(context.getString(mangaR.string.mangax_loading_error))
+                    }
+                    .doOnSuccess {
+                        commentSubmitEnabled = true
+                        commentRefreshing = false
+                        commentInput = ""
+                        if (intent.resp?.mCode == 200) {
+                            toast(context.getString(R.string.book_comment_success))
+                        } else {
+                            // 服务端会返回具体原因（如字数/频率限制），优先原样提示
+                            toast(intent.resp?.mMessage?.takeIf { it.isNotBlank() }
+                                ?: context.getString(mangaR.string.mangax_unknow_error))
+                        }
+                    }
+
+                else -> {}
+            }
+        }
+    }
+
+    // 本地进度：mChapterEntity 非 null 时无条件覆盖按钮态 readChapter。
+    // 列表高亮仍尊重「已经设置过」标记（阅读器出错分支置位；本地进度优先后服务端历史不再置位）。
+    val chapterEntity by vm.mChapterEntity.collectAsState()
+    LaunchedEffect(chapterEntity) {
+        val chapter = chapterEntity ?: return@LaunchedEffect
+        val fixed = fixEncodingIfNeeded(chapter.mChapterName)
+        actionState = actionState.copy(readChapter = fixed)
+        if (baseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) != null) return@LaunchedEffect
+        readChapter = fixed
+    }
+
+    // onResume 等价：离线入口不查阅读历史——那同样是一次网络请求。
+    // lifecycle-runtime-compose 依赖无保证（module_book 依赖清单无此条目），改手写 LifecycleEventObserver
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME &&
+                !offlineOnly && MangaXPreferencesConfig.mCopyToken.isNotEmpty()
+            ) {
+                vm.input(BookIntent.GetComicBrowserHistory(pathword))
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+
+    // ---- 首次进入（对应 onInitData）----
+    LaunchedEffect(pathword) {
+        if (offlineOnly) {
+            loadCachedInfo()
+        } else {
+            isRefreshing = true
+            vm.input(BookIntent.GetComicInfoPage(pathword))
+        }
+    }
+
+    MangaXTheme {
+        ComicInfoScreen(
+            title = title,
+            isRefreshing = isRefreshing,
+            isError = isError,
+            errorText = errorText,
+            coverState = coverState,
+            metaState = metaState,
+            actionState = actionState,
+            descState = descState,
+            fontScale = detailFontScale,
+            moreTabLabels = moreTabLabels,
+            moreTabSelected = moreTabSelected,
+            chapterTabLabels = chapterTabLabels,
+            chapterTabSelected = chapterTabSelected,
+            chapters = chapterItems,
+            readChapter = readChapter,
+            listState = listState,
+            onBack = onBack,
+            onRefresh = { onRefresh() },
+            onRetry = { onRetry() },
+            onCoverClick = { onCoverClick() },
+            onCollect = { onCollectClick() },
+            onDownload = { onDownloadClick() },
+            onComment = { onCommentClick() },
+            onReadNow = { onReadNowClick() },
+            onMoreTabSelect = { onMoreTabSelected(it) },
+            onChapterTabSelect = { onChapterTabSelected(it) },
+            onChapterClick = { onChapterClick(it) },
+        )
+    }
+
+    // 评论弹层：用 ModalBottomSheet 承载，展开后占满整屏（旧弹层同样是 STATE_EXPANDED + MATCH_PARENT）
+    if (isCommentOpen) {
+        ModalBottomSheet(
+            onDismissRequest = { isCommentOpen = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            val pager = commentVm.mComicCommentFlowPage
+            if (pager == null) {
+                // 分页流还没建好：先占位，意图结果回来后重组自然切到列表
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(240.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                val comments = pager.collectAsLazyPagingItems()
+                CommentSheet(
+                    title = context.getString(R.string.book_comment_comic_title_count, commentTotal),
+                    subtitle = name,
+                    isRefreshing = commentRefreshing,
+                    comments = comments,
+                    input = commentInput,
+                    submitEnabled = commentSubmitEnabled,
+                    onInputChange = { commentInput = it },
+                    onSubmit = { submitComment() },
+                    onClose = { isCommentOpen = false },
+                    onRefresh = { refreshComments() },
+                )
+            }
+        }
+    }
+}

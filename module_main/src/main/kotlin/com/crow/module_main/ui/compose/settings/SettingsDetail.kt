@@ -62,6 +62,19 @@ fun SettingsDetailContent(
     embedded: Boolean = false,
     onBack: () -> Unit = {},
     isClearing: Boolean = false,
+    /**
+     * 站点页选中「自动分配」。
+     *
+     * 动态节点要重新向远程配置取一次，这一步得由宿主发全局事件（旧 SettingsFragment 发 UPDATE_SITE）；
+     * 选静态节点只改 URL，不需要。
+     */
+    onDynamicSiteSelected: () -> Unit = {},
+    /**
+     * 代理页选中「自动分配（推荐）」。
+     *
+     * 同样要宿主发 UPDATE_ROUTE，外壳据此重新拉线路请求头；不发的话选了也不会立刻生效。
+     */
+    onDynamicRouteSelected: () -> Unit = {},
 ) {
     // 文案先取出来：下面的回调不是 @Composable，取不到 stringResource
     val restartMessage = stringResource(mangaR.string.mangax_restart_effect)
@@ -124,8 +137,16 @@ fun SettingsDetailContent(
 
         SettingsTab.COMIC -> ComicSettingsScreen(embedded = embedded, onBack = onBack)
         SettingsTab.NOVEL -> NovelSettingsScreen(embedded = embedded, onBack = onBack)
-        SettingsTab.SITE -> SiteSettingsScreen(embedded = embedded, onBack = onBack)
-        SettingsTab.PROXY -> ProxySettingsScreen(embedded = embedded, onBack = onBack)
+        SettingsTab.SITE -> SiteSettingsScreen(
+            embedded = embedded,
+            onBack = onBack,
+            onDynamicSiteSelected = onDynamicSiteSelected,
+        )
+        SettingsTab.PROXY -> ProxySettingsScreen(
+            embedded = embedded,
+            onBack = onBack,
+            onDynamicRouteSelected = onDynamicRouteSelected,
+        )
 
         SettingsTab.STORAGE -> StorageSettingsScreen(
             isClearing = isClearing,

@@ -1,27 +1,46 @@
 package com.crow.cutmangax.ui.compose
 
+import android.Manifest
+import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.provider.Settings
 import android.widget.ImageView
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
@@ -33,6 +52,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,29 +67,70 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.BaseViewModelStore
-import com.crow.cutmangax.R
+import com.crow.base.ui.viewmodel.doOnError
+import com.crow.base.ui.viewmodel.doOnLoading
+import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
+import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
+import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_anime.ui.compose.AnimeRoute
+import com.crow.module_anime.ui.compose.AnimeInfoRoute
+import com.crow.module_anime.ui.compose.PATTERN as ANIME_DETAIL_PATTERN
+import com.crow.module_anime.ui.compose.build as buildAnimeDetail
+import com.crow.module_book.ui.compose.ComicDownloadRoute
+import com.crow.module_book.ui.compose.ComicDownloadRouteNav
+import com.crow.module_book.ui.compose.ComicInfoRoute
+import com.crow.module_book.ui.compose.DownloadManagerRoute
+import com.crow.module_book.ui.compose.NovelInfoRoute
+import com.crow.module_book.ui.compose.BASE as DOWNLOAD_BASE
 import com.crow.module_bookshelf.ui.compose.BookshelfRoute
 import com.crow.module_discover.ui.compose.DiscoverComicRoute
 import com.crow.module_discover.ui.compose.DiscoverNovelRoute
+import com.crow.module_home.ui.compose.ARG_TOPIC
 import com.crow.module_home.ui.compose.HomeRoute
+import com.crow.module_home.ui.compose.PATTERN as TOPIC_PATTERN
+import com.crow.module_home.ui.compose.SearchRoute
+import com.crow.module_home.ui.compose.TopicRoute
+import com.crow.module_home.ui.compose.build as buildTopic
+import com.crow.module_main.ui.compose.AboutRoute
+import com.crow.module_main.ui.compose.AboutRouteNav
+import com.crow.module_main.ui.compose.StyleableRoute
+import com.crow.module_main.ui.compose.StyleableRouteNav
+import com.crow.module_main.ui.compose.UpdateHistoryRoute
+import com.crow.module_main.ui.compose.UpdateHistoryRouteNav
+import com.crow.module_main.ui.compose.history.BASE as HISTORY_BASE
+import com.crow.module_main.ui.compose.history.HistoryRoute
+import com.crow.module_main.ui.compose.settings.SettingsRoute
+import com.crow.module_main.ui.compose.settings.SettingsRouteNav
+import com.crow.module_mine.ui.compose.LoginRoute
+import com.crow.module_mine.ui.compose.LoginRouteSpec
+import com.crow.module_mine.ui.compose.MineRoute
+import com.crow.module_mine.ui.compose.MineRouteSpec
+import com.crow.module_mine.ui.compose.RegisterRoute
+import com.crow.module_mine.ui.compose.RegisterRouteSpec
+import com.crow.module_main.ui.compose.image.ImageScreen
+import com.crow.module_main.ui.viewmodel.ImageViewModel
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
@@ -80,6 +141,33 @@ import com.crow.module_bookshelf.R as bookshelfR
 import com.crow.module_home.R as homeR
 import com.crow.module_main.R as mainR
 import com.crow.module_mine.R as mineR
+
+/**
+ * 外壳动画时长。
+ *
+ * 底栏/侧栏的收放与页面进出必须用同一个值，否则会看到「底栏先消失、新页面随后才出现」，
+ * 返回时又反过来。220ms 与 Material3 默认的标签切换节奏接近，不拖沓。
+ */
+private const val ChromeDuration = 220
+
+// 页面转场的时长与幅度，取自 animeko 的 NavigationMotionScheme：
+// 进入 400ms（延迟到旧页淡出结束）、退出 200ms、位移 1/16 屏宽。
+// 幅度刻意小：整屏横扫在详情页进出时太吵，这也是 animeko 的取舍。
+private const val NavEnterDuration = 400
+private const val NavExitDuration = 200
+private const val NavSlideFraction = 16
+
+/**
+ * 一级页面之间切换时的滑动方向：+1 表示新页从右侧来（往右切），-1 表示从左侧来。
+ *
+ * 底栏/侧栏的顺序就是用户心里的左右顺序（主页在左、漫画在其右），
+ * 所以方向由两个导航项的下标差决定；涉及二级页面（详情、搜索等）时一律按「打开标签页」从右侧来。
+ */
+private fun topLevelDirection(fromRoute: String?, toRoute: String?): Int {
+    val from = topLevelDestinations.indexOfFirst { it.route == fromRoute }
+    val to = topLevelDestinations.indexOfFirst { it.route == toRoute }
+    return if (from >= 0 && to >= 0 && to < from) -1 else 1
+}
 
 /** 一级页面的路由。NavHost 的 route 本来就是字符串，多一层密封类没有收益 */
 private object AppRoute {
@@ -92,16 +180,36 @@ private object AppRoute {
     const val DISCOVER_NOVEL = "discover/novel"
 
     // 抽屉里的目的地
-    const val MINE = "mine"
-    const val HISTORY = "history"
-    const val SETTINGS = "settings"
-    const val DOWNLOAD = "download"
-    const val LOGIN = "login"
-    const val REGISTER = "register"
+    const val MINE = MineRouteSpec.BASE
+    const val HISTORY = HISTORY_BASE
+    const val SETTINGS = SettingsRouteNav.BASE
+    const val DOWNLOAD = DOWNLOAD_BASE
+    const val LOGIN = LoginRouteSpec.BASE
+    const val REGISTER = RegisterRouteSpec.BASE
 
     // 首页入口推入的目的地
     const val SEARCH = "search"
-    const val DETAIL = "detail"
+
+    // 详情目的地按漫画 / 轻小说拆开：两者渲染的 Route 不同，route 里带上类型避免歧义。
+    // 建图用的 *_PATTERN 必须带 {占位} 段：只声明 navArgument 而不给占位，建图即抛
+    // IllegalArgumentException（实机 2026-11-13 启动即崩），所以拼真值用 base、建图用 pattern
+    const val COMIC_DETAIL = "detail/comic"
+    // 离线开关走查询参数：下载管理里点卡片时详情页应当只读本地缓存、不再联网，
+    // 而联网入口（书架/发现/搜索）不带它。写成第 3 个路径段会让两种入口的 route 形状不同，
+    // 查询参数带默认值就能共用同一个目的地
+    const val ARG_OFFLINE = "offline"
+    const val COMIC_DETAIL_PATTERN = "$COMIC_DETAIL/{pathword}/{name}?$ARG_OFFLINE={$ARG_OFFLINE}"
+    const val NOVEL_DETAIL = "detail/novel"
+    const val NOVEL_DETAIL_PATTERN = "$NOVEL_DETAIL/{pathword}/{name}"
+
+    // 封面全屏预览页
+    const val IMAGE_PREVIEW = "image/preview"
+    const val IMAGE_PREVIEW_PATTERN = "$IMAGE_PREVIEW/{image_url}/{name}"
+
+    // 路由实参名
+    const val ARG_PATHWORD = "pathword"
+    const val ARG_NAME = "name"
+    const val ARG_IMAGE_URL = "image_url"
 }
 
 /** 一级导航项：底栏与侧栏共用 */
@@ -161,6 +269,7 @@ fun AppRoot() {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val useRail = rememberWindowSizeClass().isWidthAtLeastMedium
+    val context = LocalContext.current
 
     // 全局 VM 挂在 BaseViewModelStore 上：MainActivity 的 mMangaXVm 用的是同一个 store，
     // 这里必须取同一份实例，否则公告 / 更新这类事件各发各的，Activity 收不到。
@@ -190,6 +299,9 @@ fun AppRoot() {
     fun isTopLevelSelected(route: String): Boolean =
         currentRoute == route || currentRoute?.startsWith("$route/") == true
 
+    // 搜索 / 详情等二级目的地全屏显示，底栏与侧栏只在一级页面出现
+    val showChrome = topLevelDestinations.any { it.route == currentRoute } || currentRoute == AppRoute.DISCOVER_NOVEL
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
@@ -209,11 +321,19 @@ fun AppRoot() {
     ) {
         Scaffold(
             containerColor = MangaXThemeDefaults.pageBackground,
-            // 横屏时挖孔可能在左右两侧：和旧外壳一致，把 displayCutout 并入内容内边距，
-            // 否则内容会被挖孔挡住
-            contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+            // 内容铺满整屏（沉浸式）。之前把 systemBars ∪ displayCutout 整体让给内容，
+            // 结果四周都缩进一圈：横屏时左右与底部各留一条底色，看起来像没贴合屏幕。
+            // 现在内边距按组件各自处理：底栏 / 侧栏用 Material 自带 insets，
+            // 页面顶栏仍由外层在 NavHost 上让出状态栏高度（各页顶栏都把内边距交给了外壳）。
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (!useRail) {
+                // 底栏的出现/消失与页面切换用同一段时长，否则会看到「底栏先没了、新页面随后才来」。
+                // 隐藏时不占高度（AnimatedVisibility 折叠），内容区跟着同一帧长高，观感是同时的。
+                AnimatedVisibility(
+                    visible = !useRail && showChrome,
+                    enter = fadeIn(tween(ChromeDuration)) + expandVertically(tween(ChromeDuration)),
+                    exit = fadeOut(tween(ChromeDuration)) + shrinkVertically(tween(ChromeDuration)),
+                ) {
                     NavigationBar(containerColor = MangaXThemeDefaults.navigationContainer) {
                         topLevelDestinations.forEach { destination ->
                             NavigationBarItem(
@@ -225,15 +345,36 @@ fun AppRoot() {
                                         contentDescription = stringResource(destination.labelRes),
                                     )
                                 },
-                                label = { Text(stringResource(destination.labelRes)) },
+                                // 只在当前页显示文字：Material3 的 NavigationBarItem 没有 labelBehavior，
+                                // 用 AnimatedVisibility 自己做，进出与底栏同款淡入+展开
+                                label = {
+                                    AnimatedVisibility(
+                                        visible = isTopLevelSelected(destination.route),
+                                        enter = fadeIn(tween(ChromeDuration)) + expandVertically(tween(ChromeDuration)),
+                                        exit = fadeOut(tween(ChromeDuration)) + shrinkVertically(tween(ChromeDuration)),
+                                    ) {
+                                        Text(stringResource(destination.labelRes))
+                                    }
+                                },
                             )
                         }
                     }
                 }
             },
         ) { innerPadding ->
-            Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                if (useRail) {
+            // 只取底栏高度：左右与底部到屏幕边缘的内容要能看见（列表滚到手势条下面），
+            // 这正是沉浸式外壳与旧 View 外壳在观感上的差别
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = innerPadding.calculateBottomPadding()),
+            ) {
+                // 侧栏与底栏同理：与页面切换同时滑出/滑入，不做「先消失」的突变
+                AnimatedVisibility(
+                    visible = useRail && showChrome,
+                    enter = fadeIn(tween(ChromeDuration)) + expandHorizontally(tween(ChromeDuration)),
+                    exit = fadeOut(tween(ChromeDuration)) + shrinkHorizontally(tween(ChromeDuration)),
+                ) {
                     NavigationRail(containerColor = MangaXThemeDefaults.navigationContainer) {
                         topLevelDestinations.forEach { destination ->
                             NavigationRailItem(
@@ -253,7 +394,42 @@ fun AppRoot() {
                 NavHost(
                     navController = navController,
                     startDestination = startRoute(),
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    // 只让出顶部状态栏：各页顶栏都写成 WindowInsets(0,0,0,0)，内边距一律由外壳给，
+                    // 外壳不给就会顶到状态栏/挖孔下面；左右与底部不再补内边距，内容贴住屏幕边缘
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                    // 转场照 animeko 的 NavigationMotionScheme：新页从侧向滑入约 1/16 屏宽 + 淡入，
+                    // 旧页往反方向滑出同一幅度后淡出；进入动画延迟到旧页淡出结束，避免两页同时移动发糊。
+                    // 一级页面之间按导航项的位置定方向：往右切（主页 → 漫画）新页从右侧来，往左切则从左侧来。
+                    enterTransition = {
+                        val direction = topLevelDirection(initialState.destination.route, targetState.destination.route)
+                        slideInHorizontally(
+                            tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing),
+                        ) { direction * (it / NavSlideFraction) } +
+                            fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
+                    },
+                    exitTransition = {
+                        val direction = topLevelDirection(initialState.destination.route, targetState.destination.route)
+                        slideOutHorizontally(
+                            tween(NavExitDuration, easing = FastOutLinearInEasing),
+                        ) { -direction * (it / NavSlideFraction) } +
+                            fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
+                    },
+                    // 返回：上一页从左侧滑回来，当前页往右滑出（animeko 的 pop 方向）
+                    popEnterTransition = {
+                        slideInHorizontally(
+                            tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing),
+                        ) { -(it / NavSlideFraction) } +
+                            fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
+                    },
+                    popExitTransition = {
+                        slideOutHorizontally(
+                            tween(NavExitDuration, easing = FastOutLinearInEasing),
+                        ) { it / NavSlideFraction } +
+                            fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
+                    },
                 ) {
                     composable(AppRoute.HOME) {
                         HomeRoute(
@@ -261,41 +437,221 @@ fun AppRoot() {
                             onOpenDrawer = openDrawer,
                             onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
                             onOpenSearch = { navController.navigate(AppRoute.SEARCH) },
-                            // 详情 / 专题属于施工说明第 5 步，先落到占位页
-                            onComicInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
-                            onTopic = { navController.navigate(AppRoute.DETAIL) },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                            // 专题页需要首帧就显示标题/日期，所以整条 Topices 编码进路由，不只传 pathword
+                            onTopic = { topic -> navController.navigate(buildTopic(topic)) },
                         )
                     }
                     composable(AppRoute.DISCOVER) {
                         DiscoverComicRoute(
-                            // 漫画详情属于施工说明第 5 步，先落到占位页
-                            onComicInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
                         )
                     }
                     composable(AppRoute.DISCOVER_NOVEL) {
                         DiscoverNovelRoute(
-                            onNovelInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
                         )
                     }
                     composable(AppRoute.BOOKSHELF) {
                         BookshelfRoute(
-                            onComicInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
-                            onNovelInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
                         )
                     }
                     composable(AppRoute.ANIME) {
                         AnimeRoute(
-                            onAnimeInfo = { _, _ -> navController.navigate(AppRoute.DETAIL) },
+                            // AnimeRoute 的参数序是 (pathword, name)，与其余入口相反
+                            onAnimeInfo = { pathword, name ->
+                                // 番剧详情有自己的页面（AnimeInfoScreen），不能再落到漫画详情页
+                                navController.navigate(buildAnimeDetail(pathword, name))
+                            },
                         )
                     }
-                    placeholder(AppRoute.MINE, mineR.string.mine_info)
-                    placeholder(AppRoute.HISTORY, mainR.string.main_history)
-                    placeholder(AppRoute.SETTINGS, homeR.string.home_settings)
-                    placeholder(AppRoute.DOWNLOAD, mineR.string.mine_download)
-                    placeholder(AppRoute.LOGIN, mineR.string.mine_login)
-                    placeholder(AppRoute.REGISTER, mineR.string.mine_reg)
-                    placeholder(AppRoute.SEARCH, homeR.string.home_search)
-                    placeholder(AppRoute.DETAIL, R.string.app_compose_migration_detail)
+                    composable(MineRouteSpec.BASE) {
+                        MineRoute(onBack = { navController.popBackStack() })
+                    }
+                    composable(LoginRouteSpec.BASE) {
+                        LoginRoute(
+                            onBack = { navController.popBackStack() },
+                            // 登录页底部「注册」直接换成注册页：两个目的地互相能到，返回仍是一层层退
+                            onRegistered = { navController.navigate(RegisterRouteSpec.BASE) },
+                        )
+                    }
+                    composable(RegisterRouteSpec.BASE) {
+                        RegisterRoute(
+                            onBack = { navController.popBackStack() },
+                            onLogin = { navController.navigate(LoginRouteSpec.BASE) },
+                        )
+                    }
+                    composable(HISTORY_BASE) {
+                        HistoryRoute(
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
+                            onLogin = { navController.navigate(AppRoute.LOGIN) },
+                        )
+                    }
+                    composable(SettingsRouteNav.BASE) {
+                        SettingsRoute(
+                            onBack = { navController.popBackStack() },
+                            // 关于 / 版本历史在设置里是独立页面（宽屏也是整页推入），所以走顶层目的地
+                            onOpenAbout = { navController.navigate(AboutRouteNav.BASE) },
+                            onOpenUpdateHistory = { navController.navigate(UpdateHistoryRouteNav.BASE) },
+                        )
+                    }
+                    composable(AboutRouteNav.BASE) {
+                        AboutRoute(onBack = { navController.popBackStack() })
+                    }
+                    composable(UpdateHistoryRouteNav.BASE) {
+                        UpdateHistoryRoute(onBack = { navController.popBackStack() })
+                    }
+                    composable(StyleableRouteNav.BASE) {
+                        StyleableRoute(onBack = { navController.popBackStack() })
+                    }
+                    composable(DOWNLOAD_BASE) {
+                        DownloadManagerRoute(
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword, offlineOnly ->
+                                // offlineOnly：本机已有缓存时详情页不联网，断网也能看到目录
+                                navController.navigateDetail(
+                                    pathword = pathword,
+                                    name = name,
+                                    isNovel = false,
+                                    offline = offlineOnly,
+                                )
+                            },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
+                        )
+                    }
+                    composable(
+                        route = ComicDownloadRouteNav.PATTERN,
+                        arguments = listOf(
+                            navArgument(ComicDownloadRouteNav.ARG_DOWNLOAD) { type = NavType.StringType },
+                            navArgument(ComicDownloadRouteNav.ARG_BOOK_UUID) { type = NavType.StringType },
+                            navArgument(ComicDownloadRouteNav.ARG_BOOK_NAME) { type = NavType.StringType },
+                            navArgument(ComicDownloadRouteNav.ARG_PATH_WORD) { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        // 路由段 Navigation 已解码一次，这里直接取字符串
+                        ComicDownloadRoute(
+                            downloadJson = entry.arguments?.getString(ComicDownloadRouteNav.ARG_DOWNLOAD).orEmpty(),
+                            bookUuid = entry.arguments?.getString(ComicDownloadRouteNav.ARG_BOOK_UUID).orEmpty(),
+                            bookName = entry.arguments?.getString(ComicDownloadRouteNav.ARG_BOOK_NAME).orEmpty(),
+                            pathword = entry.arguments?.getString(ComicDownloadRouteNav.ARG_PATH_WORD).orEmpty(),
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
+                        route = TOPIC_PATTERN,
+                        arguments = listOf(navArgument(ARG_TOPIC) { type = NavType.StringType }),
+                    ) { entry ->
+                        TopicRoute(
+                            topicJson = entry.arguments?.getString(ARG_TOPIC).orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                        )
+                    }
+                    composable(
+                        route = ANIME_DETAIL_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_PATHWORD) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_NAME) { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        AnimeInfoRoute(
+                            pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                            name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onCoverPreview = { imageUrl, name ->
+                                navController.navigateImagePreview(imageUrl, name)
+                            },
+                        )
+                    }
+                    composable(AppRoute.SEARCH) {
+                        SearchRoute(
+                            onBack = { navController.popBackStack() },
+                            onComicInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                            },
+                            onNovelInfo = { name, pathword ->
+                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
+                        )
+                    }
+                    composable(
+                        route = AppRoute.COMIC_DETAIL_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_PATHWORD) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_NAME) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_OFFLINE) {
+                                type = NavType.BoolType
+                                defaultValue = false
+                            },
+                        ),
+                    ) { entry ->
+                        ComicInfoRoute(
+                            pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                            name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            offlineOnly = entry.arguments?.getBoolean(AppRoute.ARG_OFFLINE) ?: false,
+                            onNavigateDownload = { download, bookUuid, bookName, pathword ->
+                                // 分组表拆不成标量参数，整条 Download 编码进路由（拼装规则在路由常量里）
+                                navController.navigate(
+                                    ComicDownloadRouteNav.build(download, bookUuid, bookName, pathword)
+                                )
+                            },
+                            onCoverPreview = { imageUrl, name ->
+                                navController.navigateImagePreview(imageUrl, name)
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
+                        route = AppRoute.NOVEL_DETAIL_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_PATHWORD) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_NAME) { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        NovelInfoRoute(
+                            pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                            name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            onCoverPreview = { imageUrl, name ->
+                                navController.navigateImagePreview(imageUrl, name)
+                            },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
+                        route = AppRoute.IMAGE_PREVIEW_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_IMAGE_URL) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_NAME) { type = NavType.StringType },
+                        ),
+                    ) { entry ->
+                        ImagePreviewHost(
+                            imageUrl = entry.arguments?.getString(AppRoute.ARG_IMAGE_URL).orEmpty(),
+                            name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
             }
         }
@@ -314,27 +670,40 @@ private fun NavHostController.navigateTopLevel(route: String) {
     }
 }
 
-/** 尚未迁移的页面：只显示标题与说明，避免把"点击没反应"当成 bug */
-private fun NavGraphBuilder.placeholder(route: String, @StringRes titleRes: Int) {
-    composable(route) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.app_compose_migration_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-            )
-        }
+/**
+ * 推入详情页。isNovel 决定走漫画还是轻小说 Route：两者的页面状态与请求流完全不同，
+ * 共用一个目的地反而要在内部再分叉。
+ *
+ * @param offline 漫画详情才有：下载管理点卡片时传 true，页面只读本地缓存
+ */
+private fun NavHostController.navigateDetail(
+    pathword: String,
+    name: String,
+    isNovel: Boolean,
+    offline: Boolean = false,
+) {
+    // popUpTo 必须用建图时的 pattern（目的地的 route 就是 pattern 本身）；
+    // 拼真值导航用 base 前缀，pathword 与编码后的书名恰好填进两个占位段
+    val (base, pattern) = if (isNovel) {
+        AppRoute.NOVEL_DETAIL to AppRoute.NOVEL_DETAIL_PATTERN
+    } else {
+        AppRoute.COMIC_DETAIL to AppRoute.COMIC_DETAIL_PATTERN
     }
+    // 漫画详情的目的地声明了 offline 查询参数；小说详情没有这个参数，带上去也匹配不到
+    val path = if (isNovel) {
+        "$base/$pathword/${Uri.encode(name)}"
+    } else {
+        "$base/$pathword/${Uri.encode(name)}?${AppRoute.ARG_OFFLINE}=$offline"
+    }
+    navigate(path) {
+        // 上一个详情页不必保留在返回栈：旧实现 navigateUp 也只回列表页
+        popUpTo(pattern) { saveState = false }
+    }
+}
+
+/** 推入封面全屏预览页。图片地址可能带查询参数，与书名一并走 URL 编码 */
+private fun NavHostController.navigateImagePreview(imageUrl: String, name: String) {
+    navigate("${AppRoute.IMAGE_PREVIEW}/${Uri.encode(imageUrl)}/${Uri.encode(name)}")
 }
 
 /** 抽屉：头像 + 按登录态变化的菜单项 */
@@ -398,4 +767,93 @@ private fun startRoute(): String = when (MangaXPreferencesConfig.mStartPage) {
     2 -> AppRoute.BOOKSHELF
     3 -> AppRoute.ANIME
     else -> AppRoute.HOME
+}
+
+/**
+ * 封面全屏预览宿主。
+ *
+ * 从 ImageFragment 搬过来：地址改写、保存权限、写文件与状态栏明暗都留在宿主层，
+ * 渲染交给 [ImageScreen]。route 参数是 URL 编码过的，Navigation 会先做一次解码。
+ *
+ * 状态栏明暗切换不走 remember：宿主是目的地 composable，离开即销毁，onDispose 恢复即可。
+ */
+@Composable
+private fun ImagePreviewHost(imageUrl: String, name: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val activity = context as? ComponentActivity
+    val imageVm: ImageViewModel = koinViewModel()
+    val scope = rememberCoroutineScope()
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    // 「原图」开关与代理改写在进页面时取一次，与 Fragment 版 lazy 语义一致
+    val finalUrl = remember(imageUrl) {
+        val url = if (MangaXPreferencesConfig.mCoverOriginal) {
+            MangaXCoilViewHolder.getOriginalCover(imageUrl)
+        } else {
+            imageUrl
+        }
+        getImageUrlByProxy(url)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions.all { it.value }) {
+            scope.launch {
+                val current = bitmap ?: return@launch
+                imageVm.saveBitmapToDCIM(current, name).collect { state ->
+                    state.second
+                        .doOnLoading { isSaving = true }
+                        .doOnSuccess {
+                            isSaving = false
+                            toast("图片已保存至：${state.first}", false)
+                        }
+                        .doOnError { _, _ ->
+                            isSaving = false
+                            toast(context.getString(mainR.string.main_save_failure))
+                        }
+                }
+            }
+        } else {
+            toast(context.getString(mainR.string.main_permission_tips))
+            // 勾了"不再询问"之后系统不会再弹框，只能引导去应用详情页手动开
+            if (activity?.shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE) == false ||
+                activity?.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE) == false
+            ) {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).also {
+                        it.data = Uri.parse("package:${context.packageName}")
+                    }
+                )
+            }
+        }
+    }
+
+    // 本页底色是黑的，状态栏图标必须用浅色，否则深色主题下会看不清；
+    // 离开页面恢复系统判定，避免把深色泄漏给上一个页面
+    DisposableEffect(Unit) {
+        val window = activity?.window
+        val insetsController = window?.let { WindowCompat.getInsetsController(window, window.decorView) }
+        insetsController?.isAppearanceLightStatusBars = false
+        onDispose {
+            insetsController?.isAppearanceLightStatusBars = !MangaXThemeExt.isDarkMode()
+        }
+    }
+
+    MangaXTheme {
+        ImageScreen(
+            url = finalUrl,
+            isSaving = isSaving,
+            onBack = onBack,
+            onSave = {
+                if (finalUrl.isNotEmpty() && name.isNotEmpty()) {
+                    permissionLauncher.launch(
+                        arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
+                    )
+                }
+            },
+            onImageLoaded = { decoded -> bitmap = decoded },
+        )
+    }
 }

@@ -62,6 +62,10 @@ data class LoginUiState(
  *
  * 对应原来的 `mine_fragment_login.xml`：提示、账号、密码、登录按钮、底部说明。
  * 校验规则仍由 ViewModel 提供（长度 ≥ 6 且不含空格），这里只负责把结果画出来。
+ *
+ * 登录按钮下方多了一个「注册」按钮：旧实现只能从抽屉分别进登录 / 注册，
+ * Route 化后 Drawer 仍保留两个入口，但登录页需要一个就地跳转的去处，
+ * 由 Route 的 onRegistered 上抛。默认空实现，旧的 Fragment 宿主不受影响。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,6 +75,7 @@ fun LoginScreen(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onLogin: () -> Unit,
+    onRegister: () -> Unit = {},
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -172,6 +177,18 @@ fun LoginScreen(
                 Text(
                     text = stringResource(R.string.mine_login),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            // 去注册：登录失败或本就没有账号时就地切页，不必退出再从抽屉进来
+            TextButton(
+                onClick = onRegister,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.mine_reg),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
             }

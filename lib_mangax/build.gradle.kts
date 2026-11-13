@@ -82,6 +82,9 @@ dependencies {
 
     // 共享卡片（ComicListCard）用 Compose 版 Coil 加载封面
     implementation(compose.coil)
+
+    // 标签页切换的左右滑动动画（TabSlideContent）用 AnimatedContent，属 compose.animation
+    implementation(compose.androidx.animation)
 }
 
 

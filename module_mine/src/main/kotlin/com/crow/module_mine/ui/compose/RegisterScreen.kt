@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +63,10 @@ data class RegisterUiState(
  *
  * 对应原来的 `mine_fragment_reg.xml`：提示、账号、密码、重复密码、注册按钮、底部说明。
  * 校验规则仍由 ViewModel 提供（长度 ≥ 6 且不含空格），这里只负责把结果画出来。
+ *
+ * 注册按钮下方多了一个「登录」按钮：旧实现只能从抽屉分别进登录 / 注册，
+ * Route 化后需要一个就地跳转的去处，由 Route 的 onLogin 上抛。
+ * 默认空实现，旧的 Fragment 宿主不受影响。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,6 +77,7 @@ fun RegisterScreen(
     onPasswordChange: (String) -> Unit,
     onRepeatPasswordChange: (String) -> Unit,
     onRegister: () -> Unit,
+    onLogin: () -> Unit = {},
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -187,6 +193,18 @@ fun RegisterScreen(
                 Text(
                     text = stringResource(R.string.mine_reg),
                     style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            // 去登录：已有账号时就地切页，不必退出再从抽屉进来
+            TextButton(
+                onClick = onLogin,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.mine_login),
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
             }

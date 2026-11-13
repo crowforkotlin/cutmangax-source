@@ -108,7 +108,7 @@ fun SettingsRootScreen(
             detailContent = detailContent,
         )
     } else {
-        SettingsSinglePaneLayout(sections = sections)
+        SettingsSinglePaneLayout(sections = sections, onBack = onBack)
     }
 }
 
@@ -188,7 +188,7 @@ private fun buildSettingsMenu(
 /** 窄屏：单栏列表，点击进二级页（与改造前的行为一致） */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsSinglePaneLayout(sections: List<SettingsMenuSection>) {
+private fun SettingsSinglePaneLayout(sections: List<SettingsMenuSection>, onBack: () -> Unit) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -196,9 +196,17 @@ private fun SettingsSinglePaneLayout(sections: List<SettingsMenuSection>) {
                 title = {
                     Text("设置", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                 },
+                // 单栏没有双栏那条左栏返回箭头，顶栏必须自己给一个出口：
+                // 设置页是整屏目的地，只靠系统返回键的话，用户找不到可见的退出方式
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
         },

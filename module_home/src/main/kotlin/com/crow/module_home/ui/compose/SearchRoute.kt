@@ -1,0 +1,709 @@
+package com.crow.module_home.ui.compose
+
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.viewmodel.doOnError
+import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.module_home.R
+import com.crow.module_home.model.intent.HomeIntent
+import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
+import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
+import com.crow.module_home.ui.viewmodel.HomeViewModel
+import org.koin.androidx.compose.koinViewModel
+import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
+
+/**
+ * 搜索目的地：漫画与轻小说共用一个路由，内部用标签页切换。
+ *
+ * 两个旧 Fragment 只差筛选芯片数量与结果模型，收敛成一份关键词、一份筛选、一份提示文案，
+ * 切标签互不覆盖。
+ *
+ * 两条分页流与两份滚动状态都记在本函数里，不放进各自的列表宿主：列表宿主会随标签页
+ * 进出组合，把 `collectAsLazyPagingItems` 写在里面，每次切回来都要重新收集一遍、
+ * 从第一页重新要数据（封面闪一下、列表回顶）。分页流对象换了才说明换了查询，
+ * 那时才重新开始；切标签不换对象，已加载的页与滚动位置都留着。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchRoute(
+    onBack: () -> Unit,
+    onComicInfo: (name: String, pathword: String) -> Unit,
+    onNovelInfo: (name: String, pathword: String) -> Unit,
+) {
+    val vm: HomeViewModel = koinViewModel()
+    val context = LocalContext.current
+
+    // 关键词、当前 Tab、筛选条件都要跨进程/返回恢复：从详情页返回时页面会重建，
+    // 用 remember 会让「在轻小说 Tab 点进详情、返回后跳回漫画 Tab」，输入的关键词也会丢
+    var keyword by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var comicFilterIndex by rememberSaveable { mutableIntStateOf(0) }
+    var novelFilterIndex by rememberSaveable { mutableIntStateOf(0) }
+    val comicSelected = comicFilters()[comicFilterIndex.coerceIn(0, comicFilters().lastIndex)]
+    val novelSelected = novelFilters()[novelFilterIndex.coerceIn(0, novelFilters().lastIndex)]
+
+    // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
+    var comicTips by remember { mutableStateOf<String?>(null) }
+    var novelTips by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val tips = context.getString(R.string.home_search_tips)
+        // 从详情返回时 VM 里可能已经有结果，这时不能再盖上引导文案，否则结果被挡住
+        if (vm.mComicSearchFlowPage == null) comicTips = tips
+        if (vm.mNovelSearchFlowPage == null) novelTips = tips
+    }
+
+    // 「这一次搜索」的门：Pager 每页加载成功都会发一次意图结果，没有这个门
+    // 后续页会覆盖提示文案，与旧 Fragment 的 mSearching 门同一个作用
+    var comicSearched by remember { mutableStateOf(false) }
+    var novelSearched by remember { mutableStateOf(false) }
+
+    // 搜索序号：每次提交 +1。列表宿主用它做 key —— 换一次搜索就重建收集器、
+    // 并把网格滚回顶部；切 Tab 时序号不变，配合 VM 分页流的 cachedIn 缓存，
+    // 切回来只是重放已加载的页，既不会重新请求也不会闪
+    var comicSearchSeq by remember { mutableIntStateOf(0) }
+    var novelSearchSeq by remember { mutableIntStateOf(0) }
+
+    // 滚动位置留在宿主层：列表随 Tab 离开组合时位置还在
+    val comicGridState = rememberLazyGridState()
+    val novelGridState = rememberLazyGridState()
+    LaunchedEffect(comicSearchSeq) { if (comicSearchSeq > 0) comicGridState.scrollToItem(0) }
+    LaunchedEffect(novelSearchSeq) { if (novelSearchSeq > 0) novelGridState.scrollToItem(0) }
+
+    // 每个 Tab 最后一次真正发出去的关键词：切 Tab 时用它判断要不要把同一个词自动搜一遍。
+    // 必须 rememberSaveable：从详情页返回时页面会重建，用 remember 会变成 null，
+    // 于是「搜索 → 进详情 → 返回 → 切另一个 Tab」就不会自动搜了
+    var comicLastKeyword by rememberSaveable { mutableStateOf<String?>(null) }
+    var novelLastKeyword by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // 限流（HTTP 200 + code 210）不会走 Error：信封里 mResults 为空、mTotal 为 0，
+    // 只看总数会把「服务器拒绝」显示成「查无结果」。列表宿主盯第一页的加载状态，
+    // 出错时上报原因：提示文案让位，错误消息和重试按钮由列表中央展示。
+    var comicLoadError by remember { mutableStateOf<String?>(null) }
+    var novelLoadError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(vm) {
+        vm.output { intent ->
+            when (intent) {
+                is HomeIntent.SearchComic -> intent.mViewState
+                    .doOnError { _, msg ->
+                        // 撤掉搜索中的门，否则下一次提交的首个结果会被吞掉；
+                        // 提示优先用服务器原话（限流 / 超时的具体原因），没有再退回通用文案
+                        comicSearched = false
+                        comicTips = null
+                        toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                    }
+                    .doOnSuccess {
+                        // doOnSuccess 在每次页面加载都会触发，用 searched 标记只认第一次；
+                        // 不能在这里写 return@doOnSuccess：fun interface SAM lambda 里的
+                        // 带标签 return 会让 Kotlin 生成 NON_LOCAL_RETURN 合成类，R8 转 dex 失败。
+                        // loadError 非空说明第一页实际是错误（如限流），提示文案由
+                        // onLoadError 回调设置，这里不再用空结果文案覆盖它。
+                        if (comicSearched) {
+                            comicSearched = false
+                            if (comicLoadError == null) {
+                                comicTips = if ((intent.searchComicResp?.mTotal ?: 0) == 0) {
+                                    context.getString(R.string.home_saerch_null_result)
+                                } else {
+                                    null
+                                }
+                            }
+                        }
+                    }
+
+                is HomeIntent.SearchNovel -> intent.mViewState
+                    .doOnError { _, msg ->
+                        novelSearched = false
+                        novelTips = null
+                        toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                    }
+                    .doOnSuccess {
+                        // 同漫画：searched 标记只认第一次页面加载
+                        if (novelSearched) {
+                            novelSearched = false
+                            if (novelLoadError == null) {
+                                novelTips = if ((intent.searchNovelResp?.mTotal ?: 0) == 0) {
+                                    context.getString(R.string.home_saerch_null_result)
+                                } else {
+                                    null
+                                }
+                            }
+                        }
+                    }
+
+                else -> Unit
+            }
+        }
+    }
+
+    /**
+     * 漫画搜索：空关键词不发请求，与旧版一致。
+     *
+     * 筛选条件作为参数传进来，而不是在函数里读 `comicSelected`：点芯片时先改索引、
+     * 同一帧里再提交，用状态读到的还是旧值（会搜成上一个字段）。
+     */
+    fun runComicSearch(type: String) {
+        if (keyword.isEmpty()) return
+        comicSearched = true
+        comicTips = null
+        // 清掉上一次搜索的第一页错误状态，否则这次真查无结果时
+        // doOnSuccess 会因为 loadError 残留而不显示空结果文案
+        comicLoadError = null
+        comicLastKeyword = keyword
+        vm.input(HomeIntent.SearchComic(keyword, type))
+        // 序号 +1 让列表宿主重建收集器并回到顶部；分页流本身直接从 VM 读，不经过本页状态
+        comicSearchSeq++
+    }
+
+    /** 轻小说搜索：同漫画，筛选条件显式传入 */
+    fun runNovelSearch(type: String) {
+        if (keyword.isEmpty()) return
+        novelSearched = true
+        novelTips = null
+        novelLoadError = null
+        novelLastKeyword = keyword
+        vm.input(HomeIntent.SearchNovel(keyword, type))
+        novelSearchSeq++
+    }
+
+    val submitComic: () -> Unit = { runComicSearch(comicSelected.value) }
+    val submitNovel: () -> Unit = { runNovelSearch(novelSelected.value) }
+
+    /**
+     * 切换漫画 / 小说 Tab。
+     *
+     * 已经用某个词搜过一边，再切到另一边时用同一个词自动搜一次：否则切过去是一张空列表，
+     * 用户还得改词再点一次搜索（旧版就是这样漏掉的）。
+     * 只在「离开的那一边确实搜过当前关键词」时才自动搜，避免刚输入完还没提交就被带着发请求。
+     */
+    fun switchTab(target: Int) {
+        if (tab == target) return
+        // 离开的那一边确实用当前关键词搜过，才把同一个词带到另一边
+        val leavingTabSearched = if (tab == 0) comicLastKeyword == keyword else novelLastKeyword == keyword
+        // 目标页还没有这次关键词的结果（从没搜过 / VM 被回收后重建）时，即使离开页没搜过也补一次
+        val targetHasNoResult =
+            if (target == 0) vm.mComicSearchFlowPage == null else vm.mNovelSearchFlowPage == null
+        tab = target
+        if (keyword.isEmpty() || !(leavingTabSearched || targetHasNoResult)) return
+        // 目标 Tab 已经用同一个词搜过就保留现有结果，不重复请求
+        if (target == 0) {
+            if (comicLastKeyword != keyword) runComicSearch(comicSelected.value)
+        } else if (novelLastKeyword != keyword) {
+            runNovelSearch(novelSelected.value)
+        }
+    }
+
+    // 提交节流：只拦 800ms 内的连点、连按回车。
+    // 不用 BaseEvent.getSIngleInstance() 那套全局间隔：它被全应用共用，别的页面点一下就会刷新
+    // 它的时间戳，把本页的提交直接吞掉（实机表现就是「搜索按钮点了没反应」）
+    var lastSubmitAt by remember { mutableLongStateOf(0L) }
+    val throttleSubmit: (() -> Unit) -> Unit = { action ->
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastSubmitAt > 800L) {
+            lastSubmitAt = now
+            action()
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            SearchTopBar(
+                query = keyword,
+                onQueryChange = { keyword = it },
+                onBack = onBack,
+                onSearch = { throttleSubmit(if (tab == 0) submitComic else submitNovel) },
+            )
+        },
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+        ) {
+            TabRow(selectedTabIndex = tab) {
+                Tab(
+                    selected = tab == 0,
+                    onClick = { switchTab(0) },
+                    text = { Text(text = stringResource(R.string.home_comic), fontWeight = FontWeight.Bold) },
+                )
+                Tab(
+                    selected = tab == 1,
+                    onClick = { switchTab(1) },
+                    text = { Text(text = stringResource(R.string.home_novel), fontWeight = FontWeight.Bold) },
+                )
+            }
+
+            // 漫画 / 小说两页按左右滑动的标签页切换（TabSlideContent），方向随标签下标
+            TabSlideContent(selectedIndex = tab, modifier = Modifier.fillMaxSize()) { index ->
+            if (index == 0) {
+                SearchScreen(
+                    filters = comicFilters(),
+                    selected = comicSelected,
+                    onSelect = { filter ->
+                        comicFilterIndex = comicFilters().indexOf(filter)
+                        // 换筛选条件等于换查询：直接带新条件搜，不再从状态里读（那还是旧值）
+                        throttleSubmit { runComicSearch(filter.value) }
+                    },
+                    tips = comicTips,
+                    list = {
+                        // 直接读 VM 当前那条分页流（赋值是同步的）。它是 cachedIn(viewModelScope) 的：
+                        // 切 Tab 回来会重放已加载的页，不会重新请求。key 用「搜索序号 + 流对象」，
+                        // 换一次搜索就重建收集器，避免继续读旧流
+                        val flow = vm.mComicSearchFlowPage
+                        if (flow == null) {
+                            Box(modifier = Modifier.fillMaxSize())
+                        } else {
+                            key(comicSearchSeq, flow) {
+                                val items = flow.collectAsLazyPagingItems()
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    ComicSearchList(
+                                        items = items,
+                                        gridState = comicGridState,
+                                        onContentLoaded = { comicTips = null },
+                                        // 第一页实际是错误（限流 / 超时）时撤掉提示文案：
+                                        // 错误原因和重试按钮由列表中央展示，避免两层文字叠在一起
+                                        onLoadError = { error ->
+                                            comicLoadError = error
+                                            if (error != null) comicTips = null
+                                        },
+                                        onComicInfo = onComicInfo,
+                                    )
+                                    if (SEARCH_DIAGNOSTICS) {
+                                        SearchDiagnosticsLine(
+                                            prefix = "漫画",
+                                            keyword = keyword,
+                                            itemCount = items.itemCount,
+                                            refresh = items.loadState.refresh.toString(),
+                                            append = items.loadState.append.toString(),
+                                            modifier = Modifier.align(Alignment.BottomStart),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            } else {
+                SearchScreen(
+                    filters = novelFilters(),
+                    selected = novelSelected,
+                    onSelect = { filter ->
+                        novelFilterIndex = novelFilters().indexOf(filter)
+                        throttleSubmit { runNovelSearch(filter.value) }
+                    },
+                    tips = novelTips,
+                    list = {
+                        // 同漫画：直接读 VM 当前分页流，key 用「搜索序号 + 流对象」
+                        val flow = vm.mNovelSearchFlowPage
+                        if (flow == null) {
+                            Box(modifier = Modifier.fillMaxSize())
+                        } else {
+                            key(novelSearchSeq, flow) {
+                                val items = flow.collectAsLazyPagingItems()
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    NovelSearchList(
+                                        items = items,
+                                        gridState = novelGridState,
+                                        onContentLoaded = { novelTips = null },
+                                        onLoadError = { error ->
+                                            novelLoadError = error
+                                            if (error != null) novelTips = null
+                                        },
+                                        onNovelInfo = onNovelInfo,
+                                    )
+                                    if (SEARCH_DIAGNOSTICS) {
+                                        SearchDiagnosticsLine(
+                                            prefix = "轻小说",
+                                            keyword = keyword,
+                                            itemCount = items.itemCount,
+                                            refresh = items.loadState.refresh.toString(),
+                                            append = items.loadState.append.toString(),
+                                            modifier = Modifier.align(Alignment.BottomStart),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+            }
+        }
+    }
+}
+
+/**
+ * 搜索页排查开关：true 时在列表左下角画出关键词、条目数与首屏/追加加载状态。
+ *
+ * 漫画 Tab 曾经出现「点了搜索没内容」，现在已定位并修好，默认关掉。
+ * 需要再看加载状态时改成 true 重新打包即可。
+ */
+private const val SEARCH_DIAGNOSTICS = false
+
+/** 搜索页排查信息：见 [SEARCH_DIAGNOSTICS] */
+@Composable
+private fun SearchDiagnosticsLine(
+    prefix: String,
+    keyword: String,
+    itemCount: Int,
+    refresh: String,
+    append: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = "$prefix｜关键词=$keyword｜条目=$itemCount｜首屏=$refresh｜追加=$append",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = modifier.padding(dimensionResource(baseR.dimen.base_dp5)),
+    )
+}
+
+/** 漫画筛选条件：value 直接当接口的 type 参数，空串表示不限字段 */private fun comicFilters(): List<SearchFilter> = listOf(
+    SearchFilter("", R.string.home_all),
+    SearchFilter("name", R.string.home_name),
+    SearchFilter("author", R.string.home_author),
+    SearchFilter("local", R.string.home_local),
+)
+
+/** 轻小说筛选条件：没有汉化组这个维度 */
+private fun novelFilters(): List<SearchFilter> = listOf(
+    SearchFilter("", R.string.home_all),
+    SearchFilter("name", R.string.home_name),
+    SearchFilter("author", R.string.home_author),
+)
+
+/** 顶栏：返回键 + 搜索输入框 + 提交按钮 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchTopBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onSearch: () -> Unit,
+) {
+    TopAppBar(
+        title = {
+            SearchQueryField(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSubmit = onSearch,
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+            }
+        },
+        actions = {
+            IconButton(onClick = onSearch) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.home_search),
+                )
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+    )
+}
+
+/**
+ * 搜索输入框。
+ *
+ * 聚焦时轻微放大作为输入反馈；回车（ImeAction.Search）与放大镜走同一个提交入口。
+ */
+@Composable
+private fun SearchQueryField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val fieldScale by animateFloatAsState(
+        targetValue = if (focused) 1.02f else 1f,
+        animationSpec = tween(durationMillis = 150),
+        label = "searchFieldScale",
+    )
+
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.home_search),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .scale(fieldScale)
+            .onFocusChanged { focused = it.isFocused },
+    )
+}
+
+/**
+ * 漫画结果列表。
+ *
+ * 分页数据与滚动状态都由 [SearchRoute] 持有，这里只做「条目 → 卡片」的映射：
+ * 本函数随标签页进出组合，但分页流不会被重新收集，滚动位置也不会被重置。
+ * [items] 为 null 表示这个标签页还没搜过。
+ */
+@Composable
+private fun ComicSearchList(
+    items: LazyPagingItems<SearchComicResult>?,
+    gridState: LazyGridState,
+    onContentLoaded: () -> Unit,
+    onLoadError: (String?) -> Unit,
+    onComicInfo: (name: String, pathword: String) -> Unit,
+) {
+    if (items == null) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
+    LaunchedEffect(items.itemCount) { if (items.itemCount > 0) onContentLoaded() }
+
+    SearchPagingList(lazyItems = items, gridState = gridState, onFirstLoadError = onLoadError) { item ->
+        SearchListItem(
+            // 与旧 SearchAdapterComicRvAdapter 一致：书名 + 作者 + 热度 + 封面
+            state = SearchCardUiState(
+                name = item.mName,
+                author = item.mAuthor.joinToString { it.mName },
+                hot = formatHotValue(item.mPopular ?: 0),
+                cover = item.mImageUrl,
+            ),
+            onClick = {
+                if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                    onComicInfo(item.mName, item.mPathWord)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** 轻小说结果列表：卡片带作者、热度、封面 */
+@Composable
+private fun NovelSearchList(
+    items: LazyPagingItems<SearchNovelResult>?,
+    gridState: LazyGridState,
+    onContentLoaded: () -> Unit,
+    onLoadError: (String?) -> Unit,
+    onNovelInfo: (name: String, pathword: String) -> Unit,
+) {
+    if (items == null) {
+        Box(modifier = Modifier.fillMaxSize())
+        return
+    }
+    LaunchedEffect(items.itemCount) { if (items.itemCount > 0) onContentLoaded() }
+
+    SearchPagingList(lazyItems = items, gridState = gridState, onFirstLoadError = onLoadError) { item ->
+        SearchListItem(
+            state = SearchCardUiState(
+                name = item.mName,
+                author = item.mAuthor.joinToString { it.mName },
+                hot = formatHotValue(item.mPopular ?: 0),
+                cover = item.mImageUrl,
+            ),
+            onClick = {
+                if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                    onNovelInfo(item.mName, item.mPathWord)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/**
+ * 漫画与轻小说共用的分页网格外壳。
+ *
+ * - 列表状态由调用方传入：切标签时网格会离开组合，状态留在宿主层才能保住滚动位置；
+ * - 首屏刷新（refresh Loading 且没有内容）时网格中央转圈，旧内容先淡出；
+ * - 首屏失败给整屏重试按钮，追加页失败给页脚重试，两条路都走 pagingItems.retry()；
+ * - 内容变化时淡入，避免提交新搜索后旧数据一闪而过；
+ * - [onFirstLoadError] 把首屏失败原因上抛（null 表示恢复），宿主据此让位提示文案：
+ *   限流 / 超时的具体原因与重试按钮在列表中央展示，而不是显示「查无结果」。
+ */
+@Composable
+private fun <T : Any> SearchPagingList(
+    lazyItems: LazyPagingItems<T>,
+    gridState: LazyGridState,
+    onFirstLoadError: (String?) -> Unit = {},
+    itemContent: @Composable (T) -> Unit,
+) {
+    val columns = MangaXGrid.resolveColumns(LocalContext.current)
+    val refreshState = lazyItems.loadState.refresh
+    val refreshing = refreshState is LoadState.Loading && lazyItems.itemCount == 0
+    val firstLoadFailed = refreshState is LoadState.Error && lazyItems.itemCount == 0
+    // 回调里不写带标签 return：fun interface SAM lambda 的非局部返回会生成
+    // NON_LOCAL_RETURN 合成类，R8 转 dex 失败（onFirstLoadError 是普通函数类型，
+    // 这里只是沿用同样的写法习惯）
+    LaunchedEffect(refreshState, lazyItems.itemCount) {
+        val message = if (firstLoadFailed) (refreshState as LoadState.Error).error.message else null
+        onFirstLoadError(message)
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = !refreshing,
+            enter = fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 120)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(count = lazyItems.itemCount, key = { it }) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) itemContent(item)
+                }
+
+                // 追加页脚：加载中转圈，失败可重试；独占一整行
+                when (val append = lazyItems.loadState.append) {
+                    is LoadState.Loading -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+                            )
+                        }
+                    }
+
+                    is LoadState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TextButton(onClick = { lazyItems.retry() }) {
+                                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                            }
+                        }
+                    }
+
+                    else -> Unit
+                }
+            }
+        }
+
+        if (refreshing) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(dimensionResource(baseR.dimen.base_dp36)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+            )
+        }
+
+        if (firstLoadFailed) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // 首屏失败把具体原因展示出来：限流 / 超时是服务器或网络的原话，
+                // 不能只给一个重试按钮让用户猜；重试走 pagingItems.retry()
+                val errorMessage = (refreshState as? LoadState.Error)?.error?.message
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    )
+                }
+                TextButton(onClick = { lazyItems.retry() }) {
+                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                }
+            }
+        }
+    }
+}

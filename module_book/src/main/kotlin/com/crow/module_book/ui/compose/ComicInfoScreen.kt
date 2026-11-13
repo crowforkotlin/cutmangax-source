@@ -1,5 +1,6 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -19,33 +21,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.IntOffset
 import com.crow.base.R as baseR
+import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.animation.rememberTabSlideX
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import kotlin.math.roundToInt
 
 /**
  * 漫画详情页（Compose 版）。
  *
- * 滚动与吸顶（窄屏）：
- * - 除顶栏外整页可滚；
- * - 下滑后操作按钮与选集标签**叠加吸顶**在顶栏下方：先出现按钮行，再往下滑选集标签接在按钮行下面，
- *   两者都带 surface 底色，不会和简介文字叠在一起；
- * - 宽屏（>= 840dp）走左右两栏。
+ * 滚动与吸附（窄屏）：除顶栏外整页可滚；按钮行与选集标签行合成一个吸顶块，
+ * 到顶后整块钉住、不会再被顶走（按钮里的评论入口始终在）。宽屏（>= 840dp）走左右两栏。
  *
  * @param listState 由调用方持有：从阅读器返回、视图重建时滚动位置不丢
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun ComicInfoScreen(
     title: String,
@@ -91,6 +86,7 @@ fun ComicInfoScreen(
                         .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
                     ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick)
+                    // 宽屏也是按钮紧跟封面、简介在后
                     ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
                     BookDescBlock(
                         state = descState,
@@ -100,59 +96,60 @@ fun ComicInfoScreen(
                 }
                 Column(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
                     ComicTabRows(moreTabLabels, moreTabSelected, chapterTabLabels, chapterTabSelected, onMoreTabSelect, onChapterTabSelect)
-                    ComicChapterBox(
-                        isRefreshing = isRefreshing,
-                        isError = isError,
-                        errorText = errorText,
-                        chapters = chapters,
-                        readChapter = readChapter,
-                        listState = listState,
-                        onRefresh = onRefresh,
-                        onChapterClick = onChapterClick,
+                    // 宽屏章节列表是独立的一栏，可以直接做整页左右滑动
+                    TabSlideContent(
+                        selectedIndex = moreTabSelected * 1000 + chapterTabSelected,
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        ComicChapterBox(
+                            isRefreshing = isRefreshing,
+                            isError = isError,
+                            errorText = errorText,
+                            chapters = chapters,
+                            readChapter = readChapter,
+                            listState = listState,
+                            onRefresh = onRefresh,
+                            onChapterClick = onChapterClick,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         } else {
-            // 叠加吸顶：按"滚动到哪一步"决定显示哪几行
-            val showActions by remember(listState) {
-                derivedStateOf { listState.firstVisibleItemIndex >= 2 }
-            }
-            val showTabs by remember(listState) {
-                derivedStateOf { listState.firstVisibleItemIndex >= 4 }
-            }
-
+            // 吸附块：按钮行常驻，标签行随滚动连续折叠 / 展开（见 BookCollapsingHeader）
+            val collapseState = rememberBookCollapseState()
             Column(modifier = Modifier.fillMaxSize()) {
-                AnimatedVisibility(
-                    visible = showActions,
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Surface(color = MaterialTheme.colorScheme.background) {
-                        Column {
-                            ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
-                            if (showTabs) {
-                                ComicTabRows(
-                                    moreTabLabels, moreTabSelected, chapterTabLabels, chapterTabSelected,
-                                    onMoreTabSelect, onChapterTabSelect,
-                                )
-                            }
-                        }
-                    }
-                }
-
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(collapseScrollModifier(collapseState)),
                         contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
                         item { ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
-                        item { ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale) }
+                        stickyHeader {
+                            Surface(color = MaterialTheme.colorScheme.background) {
+                                BookCollapsingHeader(
+                                    state = collapseState,
+                                    action = {
+                                        ComicActionRow(
+                                            actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
+                                        )
+                                    },
+                                    tabs = {
+                                        ComicTabRows(
+                                            moreTabLabels, moreTabSelected, chapterTabLabels, chapterTabSelected,
+                                            onMoreTabSelect, onChapterTabSelect,
+                                        )
+                                    },
+                                )
+                            }
+                        }
                         item {
                             BookDescBlock(
                                 state = descState,
@@ -163,22 +160,21 @@ fun ComicInfoScreen(
                                 ),
                             )
                         }
-                        item {
-                            ComicTabRows(
-                                moreTabLabels, moreTabSelected, chapterTabLabels, chapterTabSelected,
-                                onMoreTabSelect, onChapterTabSelect,
-                            )
-                        }
                         itemsIndexed(chapters) { index, chapter ->
-                            ChapterItemCard(
-                                state = ChapterItemState(
-                                    name = chapter.name,
-                                    time = chapter.datetimeCreated.orEmpty(),
-                                    isRead = readChapter != null && chapter.name == readChapter,
-                                    showBottomDivider = index == chapters.lastIndex,
-                                ),
-                                onClick = { onChapterClick(chapter) },
-                            )
+                            // 切分组 / 分段标签时章节从侧向滑入：章节与封面、简介同在一个 LazyColumn 里，
+                            // 没有独立容器可以整页滑动，所以位移挂在条目上（不改布局、不丢滚动位置）
+                            val slideX = rememberTabSlideX(moreTabSelected * 1000 + chapterTabSelected)
+                            Box(modifier = Modifier.offset { IntOffset(slideX.value.roundToInt(), 0) }) {
+                                ChapterItemCard(
+                                    state = ChapterItemState(
+                                        name = chapter.name,
+                                        time = chapter.datetimeCreated.orEmpty(),
+                                        isRead = readChapter != null && chapter.name == readChapter,
+                                        showBottomDivider = index == chapters.lastIndex,
+                                    ),
+                                    onClick = { onChapterClick(chapter) },
+                                )
+                            }
                         }
                     }
 

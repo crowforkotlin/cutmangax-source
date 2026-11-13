@@ -86,8 +86,18 @@
             解锁后系统按窗口真实宽高铺满，布局形态由 MainFragment 按窗口宽度自行切换
             （宽窗口用侧边导航栏，窄窗口用底部导航栏）。
         -->
+        <!--
+            主界面自己处理这些配置变化，不让系统重建 Activity。
+            原因：外壳整棵是 Compose（AppRoot 里的 NavHost 持有各页面状态）。
+            旋转一次就重建，等于把整个导航栈与页面状态全部丢掉重来 ——
+            详情页会重新发请求（表现为"切横竖屏刷新一次"），列表滚动位置也会回顶。
+            Compose 靠 LocalConfiguration 读窗口尺寸，配置变化时自己会重组，
+            所以只需要避开方向 / 窗口尺寸这几项；深色模式（uiMode）、字号、语言
+            仍交给系统重建，那些需要重新加载资源。
+        -->
         <activity
             android:name=".ui.activity.MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustNothing">

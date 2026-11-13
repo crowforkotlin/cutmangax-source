@@ -2,6 +2,10 @@ package com.crow.module_home.ui.compose
 
 import androidx.annotation.DimenRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,18 +134,32 @@ fun SearchScreen(
 
         Box(modifier = Modifier.fillMaxSize()) {
             list()
-            if (tips != null) {
-                Text(
-                    text = tips,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
-            }
+            SearchTips(tips = tips, modifier = Modifier.align(Alignment.Center))
         }
+    }
+}
+
+/**
+ * 居中提示文案：淡入淡出切换（引导 → 查无结果、文案 → 列表），比直接闪现可读。
+ *
+ * 独立成函数是因为调用点位于 Column 作用域内，直接写 AnimatedVisibility
+ * 会命中 ColumnScope 的扩展重载（要求显式接收者）而编译失败。
+ */
+@Composable
+private fun SearchTips(tips: String?, modifier: Modifier = Modifier) {
+    AnimatedVisibility(
+        visible = tips != null,
+        enter = fadeIn(animationSpec = tween(durationMillis = 220)),
+        exit = fadeOut(animationSpec = tween(durationMillis = 120)),
+        modifier = modifier,
+    ) {
+        Text(
+            text = tips.orEmpty(),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+        )
     }
 }
 
