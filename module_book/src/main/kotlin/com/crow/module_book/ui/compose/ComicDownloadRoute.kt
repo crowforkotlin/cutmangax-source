@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
@@ -18,12 +20,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +45,7 @@ import com.crow.mangax.tools.download.ChapterDownloadTask
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.model.resp.ComicChapterResp
@@ -53,6 +59,7 @@ import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_book.R
+import kotlin.math.roundToInt
 
 /**
  * 下载选章页的路由串与拼装工具。
@@ -114,6 +121,8 @@ fun ComicDownloadRoute(
 
     var groups by remember { mutableStateOf<List<ComicGroupTab>>(emptyList()) }
     var groupIndex by remember { mutableStateOf(0) }
+    // 页码范围：0 表示第一段（每段 100 话），切分组时回到第一段
+    var pageIndex by remember(groupIndex) { mutableIntStateOf(0) }
     var chapterTabs by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedAll by remember { mutableStateOf(false) }
     var chapterItems by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
@@ -219,9 +228,20 @@ fun ComicDownloadRoute(
         }
     }
 
+    // 已取回的分组章节与页码范围：切回已看过的分组直接复用，不再请求。
+    // 页码范围必须跟着分组一起缓存 —— 每个分组的章节总数不同，
+    // 只缓存条目会让「默认（2 段）→ 单行本（1 段）→ 回到默认」显示成 1 段
+    val groupCache = remember { mutableMapOf<String, List<ChapterItem>>() }
+    val groupTabsCache = remember { mutableMapOf<String, List<String>>() }
+
     fun loadGroup(groupPathWord: String) {
         // 切分组要把全选状态一起复位，否则新分组会被当成已全选
         selectedAll = false
+        groupCache[groupPathWord]?.let { cached ->
+            chapterItems = cached
+            chapterTabs = groupTabsCache[groupPathWord].orEmpty()
+            return
+        }
 
         scope.launch {
             val chapters = runCatching {
@@ -237,7 +257,7 @@ fun ComicDownloadRoute(
                 toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults)
             }.getOrNull() ?: return@launch
 
-            chapterItems = chapters.mList.map { chapter ->
+            val mapped = chapters.mList.map { chapter ->
                 val uuid = chapter.uuid.orEmpty()
                 val existing = ComicDownloadStore.isDownloaded(appContext, bookUuid, uuid)
                 ChapterItem(
@@ -249,12 +269,16 @@ fun ComicDownloadRoute(
                 )
             }
 
-            // 页码范围只生成一次：切分组时章节总数不变，重复生成会把用户选中的那一段冲掉
-            if (chapterTabs.isEmpty()) {
-                chapterTabs = List((chapters.mTotal + 99) / 100) { index ->
-                    if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
-                }
+            chapterItems = mapped
+            groupCache[groupPathWord] = mapped
+
+            // 每个分组的章节总数不同：按本次回包的总数重建页码范围，并按分组缓存。
+            // 不足 100 话时生成的列表为空，界面上就不会出现没有内容的分段
+            val tabs = List((chapters.mTotal + 99) / 100) { index ->
+                if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
             }
+            chapterTabs = tabs
+            groupTabsCache[groupPathWord] = tabs
         }
     }
 
@@ -274,6 +298,8 @@ fun ComicDownloadRoute(
             groups = groups,
             groupIndex = groupIndex,
             chapterTabs = chapterTabs,
+            pageIndex = pageIndex,
+            onPageSelect = { pageIndex = it },
             selectAll = selectedAll,
             onBack = onBack,
             onGroupSelect = { index ->
@@ -288,13 +314,23 @@ fun ComicDownloadRoute(
             },
             onDownload = { startDownload() },
             list = {
+                // 分组 / 分段切换时整块章节滑入淡入：动画值由外层持有、所有行共用，
+                // 列表本身不重建，所以既有动画又不会丢状态
+                val transition = rememberTabTransition(groupIndex * 100 + pageIndex)
+                val visibleItems = chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
-                    items(chapterItems) { item ->
-                        ChapterRow(item = item, onToggle = { toggleItem(item) })
+                    items(visibleItems) { item ->
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(transition.offsetX.roundToInt(), 0) }
+                                .alpha(transition.opacity),
+                        ) {
+                            ChapterRow(item = item, onToggle = { toggleItem(item) })
+                        }
                     }
                 }
             },
@@ -359,3 +395,6 @@ private data class ChapterItem(
     val existing: Boolean = false,
     val progress: ChapterDownloadState? = null,
 )
+
+/** 每个页码范围包含的章节数（与详情页分段一致） */
+private const val PAGE_SIZE = 100

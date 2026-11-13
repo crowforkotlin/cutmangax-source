@@ -70,6 +70,9 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.module_anime.model.intent.AnimeIntent
+import com.crow.module_anime.model.resp.search.SearchResult
+import com.crow.module_anime.ui.viewmodel.AnimeViewModel
 import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
@@ -78,6 +81,7 @@ import com.crow.module_home.ui.viewmodel.HomeViewModel
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import com.crow.module_anime.R as animeR
 
 /**
  * 搜索目的地：漫画与轻小说共用一个路由，内部用标签页切换。
@@ -93,17 +97,21 @@ import com.crow.mangax.R as mangaR
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchRoute(
+    initialTab: Int = 0,
     onBack: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
+    onAnimeInfo: (name: String, pathword: String) -> Unit = { _, _ -> },
 ) {
     val vm: HomeViewModel = koinViewModel()
+    // 番剧搜索在番剧模块自己的 ViewModel 上（mSearchPageFlow），三个标签共用这一个搜索页
+    val animeVm: AnimeViewModel = koinViewModel()
     val context = LocalContext.current
 
     // 关键词、当前 Tab、筛选条件都要跨进程/返回恢复：从详情页返回时页面会重建，
     // 用 remember 会让「在轻小说 Tab 点进详情、返回后跳回漫画 Tab」，输入的关键词也会丢
     var keyword by rememberSaveable { mutableStateOf("") }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var comicFilterIndex by rememberSaveable { mutableIntStateOf(0) }
     var novelFilterIndex by rememberSaveable { mutableIntStateOf(0) }
     val comicSelected = comicFilters()[comicFilterIndex.coerceIn(0, comicFilters().lastIndex)]
@@ -112,11 +120,13 @@ fun SearchRoute(
     // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
     var comicTips by remember { mutableStateOf<String?>(null) }
     var novelTips by remember { mutableStateOf<String?>(null) }
+    var animeTips by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         val tips = context.getString(R.string.home_search_tips)
         // 从详情返回时 VM 里可能已经有结果，这时不能再盖上引导文案，否则结果被挡住
         if (vm.mComicSearchFlowPage == null) comicTips = tips
         if (vm.mNovelSearchFlowPage == null) novelTips = tips
+        if (animeVm.mSearchPageFlow == null) animeTips = tips
     }
 
     // 「这一次搜索」的门：Pager 每页加载成功都会发一次意图结果，没有这个门
@@ -129,18 +139,22 @@ fun SearchRoute(
     // 切回来只是重放已加载的页，既不会重新请求也不会闪
     var comicSearchSeq by remember { mutableIntStateOf(0) }
     var novelSearchSeq by remember { mutableIntStateOf(0) }
+    var animeSearchSeq by remember { mutableIntStateOf(0) }
 
     // 滚动位置留在宿主层：列表随 Tab 离开组合时位置还在
     val comicGridState = rememberLazyGridState()
     val novelGridState = rememberLazyGridState()
+    val animeGridState = rememberLazyGridState()
     LaunchedEffect(comicSearchSeq) { if (comicSearchSeq > 0) comicGridState.scrollToItem(0) }
     LaunchedEffect(novelSearchSeq) { if (novelSearchSeq > 0) novelGridState.scrollToItem(0) }
+    LaunchedEffect(animeSearchSeq) { if (animeSearchSeq > 0) animeGridState.scrollToItem(0) }
 
     // 每个 Tab 最后一次真正发出去的关键词：切 Tab 时用它判断要不要把同一个词自动搜一遍。
     // 必须 rememberSaveable：从详情页返回时页面会重建，用 remember 会变成 null，
     // 于是「搜索 → 进详情 → 返回 → 切另一个 Tab」就不会自动搜了
     var comicLastKeyword by rememberSaveable { mutableStateOf<String?>(null) }
     var novelLastKeyword by rememberSaveable { mutableStateOf<String?>(null) }
+    var animeLastKeyword by rememberSaveable { mutableStateOf<String?>(null) }
 
     // 限流（HTTP 200 + code 210）不会走 Error：信封里 mResults 为空、mTotal 为 0，
     // 只看总数会把「服务器拒绝」显示成「查无结果」。列表宿主盯第一页的加载状态，
@@ -232,30 +246,53 @@ fun SearchRoute(
         novelSearchSeq++
     }
 
+    /** 番剧搜索：接口只有关键词，没有字段筛选 */
+    fun runAnimeSearch() {
+        if (keyword.isEmpty()) return
+        animeTips = null
+        animeLastKeyword = keyword
+        animeVm.input(AnimeIntent.AnimeSearchIntent(keyword))
+        animeSearchSeq++
+    }
+
     val submitComic: () -> Unit = { runComicSearch(comicSelected.value) }
     val submitNovel: () -> Unit = { runNovelSearch(novelSelected.value) }
+    val submitAnime: () -> Unit = { runAnimeSearch() }
+
+    /** 当前标签的提交入口：标题栏放大镜与回车都走这里 */
+    val submitCurrent: () -> Unit = when (tab) {
+        0 -> submitComic
+        1 -> submitNovel
+        else -> submitAnime
+    }
 
     /**
-     * 切换漫画 / 小说 Tab。
+     * 切换标签（漫画 / 轻小说 / 番剧）。
      *
      * 已经用某个词搜过一边，再切到另一边时用同一个词自动搜一次：否则切过去是一张空列表，
-     * 用户还得改词再点一次搜索（旧版就是这样漏掉的）。
-     * 只在「离开的那一边确实搜过当前关键词」时才自动搜，避免刚输入完还没提交就被带着发请求。
+     * 用户还得改词再点一次搜索。只在「离开的那一边确实搜过当前关键词」时自动搜，
+     * 避免刚输入完还没提交就被带着发请求。
      */
     fun switchTab(target: Int) {
         if (tab == target) return
-        // 离开的那一边确实用当前关键词搜过，才把同一个词带到另一边
-        val leavingTabSearched = if (tab == 0) comicLastKeyword == keyword else novelLastKeyword == keyword
+        val leavingTabSearched = when (tab) {
+            0 -> comicLastKeyword == keyword
+            1 -> novelLastKeyword == keyword
+            else -> animeLastKeyword == keyword
+        }
         // 目标页还没有这次关键词的结果（从没搜过 / VM 被回收后重建）时，即使离开页没搜过也补一次
-        val targetHasNoResult =
-            if (target == 0) vm.mComicSearchFlowPage == null else vm.mNovelSearchFlowPage == null
+        val targetHasNoResult = when (target) {
+            0 -> vm.mComicSearchFlowPage == null
+            1 -> vm.mNovelSearchFlowPage == null
+            else -> animeVm.mSearchPageFlow == null
+        }
         tab = target
         if (keyword.isEmpty() || !(leavingTabSearched || targetHasNoResult)) return
-        // 目标 Tab 已经用同一个词搜过就保留现有结果，不重复请求
-        if (target == 0) {
-            if (comicLastKeyword != keyword) runComicSearch(comicSelected.value)
-        } else if (novelLastKeyword != keyword) {
-            runNovelSearch(novelSelected.value)
+        // 目标标签已经用同一个词搜过就保留现有结果，不重复请求
+        when (target) {
+            0 -> if (comicLastKeyword != keyword) runComicSearch(comicSelected.value)
+            1 -> if (novelLastKeyword != keyword) runNovelSearch(novelSelected.value)
+            else -> if (animeLastKeyword != keyword) runAnimeSearch()
         }
     }
 
@@ -277,7 +314,7 @@ fun SearchRoute(
                 query = keyword,
                 onQueryChange = { keyword = it },
                 onBack = onBack,
-                onSearch = { throttleSubmit(if (tab == 0) submitComic else submitNovel) },
+                onSearch = { throttleSubmit(submitCurrent) },
             )
         },
     ) { paddingValues ->
@@ -296,6 +333,11 @@ fun SearchRoute(
                     selected = tab == 1,
                     onClick = { switchTab(1) },
                     text = { Text(text = stringResource(R.string.home_novel), fontWeight = FontWeight.Bold) },
+                )
+                Tab(
+                    selected = tab == 2,
+                    onClick = { switchTab(2) },
+                    text = { Text(text = stringResource(animeR.string.anime_name), fontWeight = FontWeight.Bold) },
                 )
             }
 
@@ -349,7 +391,7 @@ fun SearchRoute(
                         }
                     },
                 )
-            } else {
+            } else if (index == 1) {
                 SearchScreen(
                     filters = novelFilters(),
                     selected = novelSelected,
@@ -392,6 +434,30 @@ fun SearchRoute(
                         }
                     },
                 )
+            } else {
+                SearchScreen(
+                    // 番剧接口只有关键词，没有字段筛选：只放一个「全部」占位，保持三段样式一致
+                    filters = listOf(SearchFilter("", R.string.home_all)),
+                    selected = SearchFilter("", R.string.home_all),
+                    onSelect = { },
+                    tips = animeTips,
+                    list = {
+                        val flow = animeVm.mSearchPageFlow
+                        if (flow == null) {
+                            Box(modifier = Modifier.fillMaxSize())
+                        } else {
+                            key(animeSearchSeq, flow) {
+                                val items = flow.collectAsLazyPagingItems()
+                                AnimeSearchList(
+                                    items = items,
+                                    gridState = animeGridState,
+                                    onContentLoaded = { animeTips = null },
+                                    onAnimeInfo = onAnimeInfo,
+                                )
+                            }
+                        }
+                    },
+                )
             }
             }
         }
@@ -422,6 +488,36 @@ private fun SearchDiagnosticsLine(
         color = MaterialTheme.colorScheme.error,
         modifier = modifier.padding(dimensionResource(baseR.dimen.base_dp5)),
     )
+}
+
+/**
+ * 番剧搜索结果：卡片与漫画 / 轻小说同一套（名字 + 制作公司 + 热度 + 封面），
+ * 三个标签页看起来才是一套东西。
+ */
+@Composable
+private fun AnimeSearchList(
+    items: LazyPagingItems<SearchResult>,
+    gridState: LazyGridState,
+    onContentLoaded: () -> Unit,
+    onAnimeInfo: (name: String, pathword: String) -> Unit,
+) {
+    LaunchedEffect(items.itemCount) { if (items.itemCount > 0) onContentLoaded() }
+    SearchPagingList(lazyItems = items, gridState = gridState) { item ->
+        SearchListItem(
+            state = SearchCardUiState(
+                name = item.mName,
+                author = item.mCompany.mName,
+                hot = formatHotValue(item.mPopular),
+                cover = item.mCover,
+            ),
+            onClick = {
+                if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                    onAnimeInfo(item.mName, item.mPathWord)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** 漫画筛选条件：value 直接当接口的 type 参数，空串表示不限字段 */private fun comicFilters(): List<SearchFilter> = listOf(
@@ -608,7 +704,6 @@ private fun <T : Any> SearchPagingList(
     onFirstLoadError: (String?) -> Unit = {},
     itemContent: @Composable (T) -> Unit,
 ) {
-    val columns = MangaXGrid.resolveColumns(LocalContext.current)
     val refreshState = lazyItems.loadState.refresh
     val refreshing = refreshState is LoadState.Loading && lazyItems.itemCount == 0
     val firstLoadFailed = refreshState is LoadState.Error && lazyItems.itemCount == 0
@@ -628,7 +723,7 @@ private fun <T : Any> SearchPagingList(
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
+                columns = MangaXGrid.resolveCells(LocalContext.current),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),

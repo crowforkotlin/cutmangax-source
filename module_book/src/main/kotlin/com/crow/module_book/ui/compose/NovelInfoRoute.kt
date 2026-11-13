@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -81,12 +82,12 @@ fun NovelInfoRoute(
     var descState by remember { mutableStateOf(BookDescState()) }
     var volumeItems by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
     var readChapter by remember { mutableStateOf<String?>(null) }
-    var chapterTabLabels by remember { mutableStateOf<List<String>>(emptyList()) }
+    var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var chapterTabSelected by remember { mutableStateOf(0) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    var isTabAlreadyAdded by remember { mutableStateOf(false) }
+    var isTabAlreadyAdded by rememberSaveable { mutableStateOf(false) }
     var novelInfoPage by remember { mutableStateOf<NovelInfoResp?>(null) }
     var volumes by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
     val baseEvent = remember { BaseEvent.getSIngleInstance() }

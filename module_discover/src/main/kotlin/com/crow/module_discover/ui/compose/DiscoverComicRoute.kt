@@ -311,7 +311,7 @@ fun DiscoverComicRoute(onComicInfo: (name: String, pathword: String) -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ComicResultList(
+internal fun ComicResultList(
     items: LazyPagingItems<DiscoverComicHomeResult>?,
     refreshing: Boolean,
     onRefresh: () -> Unit,
@@ -321,7 +321,6 @@ private fun ComicResultList(
         Box(modifier = Modifier.fillMaxSize())
         return
     }
-    val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -329,7 +328,7 @@ private fun ComicResultList(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = MangaXGrid.resolveCells(LocalContext.current),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),

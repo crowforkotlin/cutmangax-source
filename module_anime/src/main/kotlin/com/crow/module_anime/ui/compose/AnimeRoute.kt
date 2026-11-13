@@ -103,7 +103,10 @@ private class AnimePagerHost {
  *   页面逻辑因此不依赖具体导航图。
  */
 @Composable
-fun AnimeRoute(onAnimeInfo: (pathword: String, name: String) -> Unit) {
+fun AnimeRoute(
+    onAnimeInfo: (pathword: String, name: String) -> Unit,
+    onOpenSearch: () -> Unit,
+) {
     val vm: AnimeViewModel = koinViewModel()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -497,7 +500,8 @@ fun AnimeRoute(onAnimeInfo: (pathword: String, name: String) -> Unit) {
         state = state,
         onRetry = { retryAnime() },
         onYearClick = { openYearDialog() },
-        onSearchClick = { openSearch() },
+        // 搜索改成独立目的地（打开新标签页），不再在本页展开覆盖层
+        onSearchClick = onOpenSearch,
         onSortByUpdate = { toggleOrder(isUpdate = true) },
         onSortByPopular = { toggleOrder(isUpdate = false) },
         onSiteClick = { openSiteDialog() },
@@ -569,7 +573,6 @@ private fun AnimeDiscoverList(
         return
     }
     val lazyItems = pager.collectAsLazyPagingItems()
-    val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
     // 刷新入口与条数回填给 Route；SideEffect 保证在每次成功组合后写入，
     // 这样点"重试"时拿到的一定是当前这一份分页源
@@ -584,7 +587,7 @@ private fun AnimeDiscoverList(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = MangaXGrid.resolveCells(LocalContext.current),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),

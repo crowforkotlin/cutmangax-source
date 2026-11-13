@@ -65,4 +65,7 @@ dependencies {
 
     // Compose 版分页：collectAsLazyPagingItems
     implementation(app.androidx.paging.compose)
+
+    // 搜索页的「番剧」标签要读番剧搜索的分页流（AnimeViewModel.mSearchPageFlow）
+    implementation(project(":module_anime"))
 }

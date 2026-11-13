@@ -262,7 +262,6 @@ private fun BookshelfList(
     }
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
-    val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
     PullToRefreshBox(
         isRefreshing = isRefreshing,
@@ -271,7 +270,7 @@ private fun BookshelfList(
     ) {
         if (isComic) {
             LazyVerticalGrid(
-                columns = GridCells.Fixed(columns),
+                columns = MangaXGrid.resolveCells(LocalContext.current),
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),

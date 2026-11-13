@@ -21,14 +21,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.animation.TabSlideContent
-import com.crow.mangax.ui.compose.animation.rememberTabSlideX
+import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import kotlin.math.roundToInt
 
@@ -116,40 +120,26 @@ fun ComicInfoScreen(
                 }
             }
         } else {
-            // 吸附块：按钮行常驻，标签行随滚动连续折叠 / 展开（见 BookCollapsingHeader）
-            val collapseState = rememberBookCollapseState()
+            // 两层吸附：按钮先钉住，标签到按钮下方后钉住（见 BookPinnedStack）。
+            // 列表里放两个与真实高度一致的占位，真内容画在叠层上，位置完全由滚动偏移决定
+            val pinnedState = rememberBookPinnedStackState()
+            // 一次切换的位移与淡入由外层持有、所有章节条目共用：整块一起动，观感接近容器动画，
+            // 而列表始终在组合里，滚动位置不丢
+            val tabTransition = rememberTabTransition(moreTabSelected * 1000 + chapterTabSelected)
             Column(modifier = Modifier.fillMaxSize()) {
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(collapseScrollModifier(collapseState)),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
                         item { ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
-                        stickyHeader {
-                            Surface(color = MaterialTheme.colorScheme.background) {
-                                BookCollapsingHeader(
-                                    state = collapseState,
-                                    action = {
-                                        ComicActionRow(
-                                            actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
-                                        )
-                                    },
-                                    tabs = {
-                                        ComicTabRows(
-                                            moreTabLabels, moreTabSelected, chapterTabLabels, chapterTabSelected,
-                                            onMoreTabSelect, onChapterTabSelect,
-                                        )
-                                    },
-                                )
-                            }
-                        }
+                        item { BookButtonsSlot(pinnedState) }
                         item {
                             BookDescBlock(
                                 state = descState,
@@ -160,11 +150,15 @@ fun ComicInfoScreen(
                                 ),
                             )
                         }
+                        item { BookTabsSlot(pinnedState) }
                         itemsIndexed(chapters) { index, chapter ->
                             // 切分组 / 分段标签时章节从侧向滑入：章节与封面、简介同在一个 LazyColumn 里，
                             // 没有独立容器可以整页滑动，所以位移挂在条目上（不改布局、不丢滚动位置）
-                            val slideX = rememberTabSlideX(moreTabSelected * 1000 + chapterTabSelected)
-                            Box(modifier = Modifier.offset { IntOffset(slideX.value.roundToInt(), 0) }) {
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
+                                    .alpha(tabTransition.opacity),
+                            ) {
                                 ChapterItemCard(
                                     state = ChapterItemState(
                                         name = chapter.name,
@@ -178,7 +172,27 @@ fun ComicInfoScreen(
                         }
                     }
 
+                    // 两层吸附：画在列表之上，位置直接由两个占位的滚动偏移决定
+                    BookPinnedStack(
+                        listState = listState,
+                        state = pinnedState,
+                        buttonsSlotIndex = 1,
+                        tabsSlotIndex = 3,
+                        buttons = {
+                            ComicActionRow(
+                                actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
+                            )
+                        },
+                        tabs = {
+                            ComicTabRows(
+                                moreTabLabels, moreTabSelected, chapterTabLabels,
+                                chapterTabSelected, onMoreTabSelect, onChapterTabSelect,
+                            )
+                        },
+                    )
+
                     if (isError) BookInfoErrorTips(text = errorText)
+                    }
                 }
             }
         }

@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
@@ -111,17 +112,22 @@ fun ComicInfoRoute(
     var descState by remember { mutableStateOf(BookDescState()) }
     var chapterItems by remember { mutableStateOf<List<ComicChapterResult>>(emptyList()) }
     var readChapter by remember { mutableStateOf<String?>(null) }
-    var moreTabLabels by remember { mutableStateOf<List<String>>(emptyList()) }
-    var moreTabSelected by remember { mutableStateOf(0) }
-    var chapterTabLabels by remember { mutableStateOf<List<String>>(emptyList()) }
-    var chapterTabSelected by remember { mutableStateOf(0) }
+    // 标签文案与 path 也要跨返回保存：否则重建后 labels 为空，标签行整行不渲染，
+    // 而恢复出来的选中下标就成了孤儿（表现为「返回后标签消失」）
+    var moreTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    // 一级标签与分段都要跨返回保存：从下载页回来时列表仍是当时那个分组的数据，
+    // 标签若回到 0 就会出现「内容是单行本、高亮在默认」的错位
+    var moreTabSelected by rememberSaveable { mutableStateOf(0) }
+    var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    var isMoreTabAlreadyAdded by remember { mutableStateOf(false) }
-    var isTabAlreadyAdded by remember { mutableStateOf(false) }
+    // 这些「已填充」标记也要跨返回保存：否则重建时会把标签再填一遍，顺带把选中项重置成 0
+    var isMoreTabAlreadyAdded by rememberSaveable { mutableStateOf(false) }
+    var isTabAlreadyAdded by rememberSaveable { mutableStateOf(false) }
     var comicInfoPage by remember { mutableStateOf<ComicInfoResp?>(null) }
-    var moreTabPathWords by remember { mutableStateOf<List<String>>(emptyList()) }
+    var moreTabPathWords by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     val baseEvent = remember { BaseEvent.getSIngleInstance() }
 
     // 配置读取只在进入页面时取一次：Fragment 版同样是进页面时生效
@@ -379,7 +385,13 @@ fun ComicInfoRoute(
             if (!isMoreTabAlreadyAdded) return@interval
             val groupPathword = moreTabPathWords.getOrNull(index) ?: return@interval
             moreTabSelected = index
-            isRefreshing = true
+            // 命中缓存就直接用：切回来不该再请求一次，也不该点亮整页刷新
+            val cached = vm.mChapterCache[vm.chapterCacheKey(groupPathword, 0)]
+            if (cached != null) {
+                vm.reCountPos(index)
+                showChapterPage(cached, null, true)
+                return@interval
+            }
             vm.reCountPos(index)
             vm.input(BookIntent.GetComicChapter(pathword, groupPathword, 0, true))
         }
@@ -390,7 +402,14 @@ fun ComicInfoRoute(
             if (!isTabAlreadyAdded) return@interval
             if (index >= chapterTabLabels.size) return@interval
             chapterTabSelected = index
-            isRefreshing = true
+            // 分段命中缓存就直接显示；没取过的这一段才请求，且不点亮整页刷新
+            val groupPathword = moreTabPathWords.getOrNull(moreTabSelected).orEmpty()
+            val cached = vm.mChapterCache[vm.chapterCacheKey(groupPathword, index * 100)]
+            if (cached != null) {
+                vm.reCountPos(index)
+                showChapterPage(cached, null, false)
+                return@interval
+            }
             vm.reCountPos(index)
             vm.input(BookIntent.GetComicChapter(pathword))
         }
@@ -594,10 +613,19 @@ fun ComicInfoRoute(
     LaunchedEffect(pathword) {
         if (offlineOnly) {
             loadCachedInfo()
-        } else {
-            isRefreshing = true
-            vm.input(BookIntent.GetComicInfoPage(pathword))
+            return@LaunchedEffect
         }
+        // 从下载页 / 阅读器返回时，这个目的地会被重新组合：VM 还活着就说明数据已在内存里，
+        // 直接用它重建页面，不再请求一次（否则返回一次就刷新一次）
+        val cachedInfo = vm.mComicInfoPage
+        if (cachedInfo != null) {
+            comicInfoPage = cachedInfo
+            showComicInfoPage()
+            vm.mComicChapterResp?.let { showChapterPage(it, null, false) }
+            return@LaunchedEffect
+        }
+        isRefreshing = true
+        vm.input(BookIntent.GetComicInfoPage(pathword))
     }
 
     MangaXTheme {

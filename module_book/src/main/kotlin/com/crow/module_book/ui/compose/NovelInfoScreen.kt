@@ -21,14 +21,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.animation.TabSlideContent
-import com.crow.mangax.ui.compose.animation.rememberTabSlideX
+import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import kotlin.math.roundToInt
 
@@ -114,37 +118,25 @@ fun NovelInfoScreen(
                 }
             }
         } else {
-            // 吸附块：按钮行常驻，标签行随滚动连续折叠 / 展开（见 BookCollapsingHeader）
-            val collapseState = rememberBookCollapseState()
+            // 两层吸附：按钮先钉住，标签到按钮下方后钉住（见 BookPinnedStack）
+            val pinnedState = rememberBookPinnedStackState()
+            // 一次切换的位移与淡入由外层持有、所有章节条目共用：整块一起动，观感接近容器动画，
+            // 而列表始终在组合里，滚动位置不丢
+            val tabTransition = rememberTabTransition(chapterTabSelected)
             Column(modifier = Modifier.fillMaxSize()) {
                 PullToRefreshBox(
                     isRefreshing = isRefreshing,
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(collapseScrollModifier(collapseState)),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
                         item { NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
-                        stickyHeader {
-                            Surface(color = MaterialTheme.colorScheme.background) {
-                                BookCollapsingHeader(
-                                    state = collapseState,
-                                    action = {
-                                        NovelActionRow(
-                                            actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
-                                        )
-                                    },
-                                    tabs = {
-                                        NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
-                                    },
-                                )
-                            }
-                        }
+                        item { BookButtonsSlot(pinnedState) }
                         item {
                             BookDescBlock(
                                 state = descState,
@@ -155,10 +147,14 @@ fun NovelInfoScreen(
                                 ),
                             )
                         }
+                        item { BookTabsSlot(pinnedState) }
                         itemsIndexed(volumes) { index, volume ->
                             // 切分段标签时卷从侧向滑入：位移挂在条目上，不改布局、不丢滚动位置
-                            val slideX = rememberTabSlideX(chapterTabSelected)
-                            Box(modifier = Modifier.offset { IntOffset(slideX.value.roundToInt(), 0) }) {
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
+                                    .alpha(tabTransition.opacity),
+                            ) {
                                 ChapterItemCard(
                                     state = ChapterItemState(
                                         name = volume.name,
@@ -173,7 +169,23 @@ fun NovelInfoScreen(
                         }
                     }
 
+                    BookPinnedStack(
+                        listState = listState,
+                        state = pinnedState,
+                        buttonsSlotIndex = 1,
+                        tabsSlotIndex = 3,
+                        buttons = {
+                            NovelActionRow(
+                                actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
+                            )
+                        },
+                        tabs = {
+                            NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
+                        },
+                    )
+
                     if (isError) BookInfoErrorTips(text = errorText)
+                    }
                 }
             }
         }

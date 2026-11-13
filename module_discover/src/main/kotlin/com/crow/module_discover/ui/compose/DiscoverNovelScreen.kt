@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -35,6 +39,11 @@ fun DiscoverNovelScreen(
     isError: Boolean,
     onRetry: () -> Unit,
     list: @Composable () -> Unit,
+    /**
+     * 打开搜索页。放在最后并给默认值：旧 Fragment 宿主仍按原来的四个参数调用，
+     * 不传就不显示搜索入口。
+     */
+    onOpenSearch: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -44,6 +53,12 @@ fun DiscoverNovelScreen(
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge,
                 )
+            },
+            actions = {
+                // 搜索是独立页面（打开新标签页），这里只负责上抛
+                IconButton(onClick = onOpenSearch) {
+                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+                }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
             // 外壳的 Scaffold 已经按状态栏加过内边距，这里再吃一次会把标题顶下去一整条状态栏

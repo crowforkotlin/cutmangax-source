@@ -62,7 +62,19 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
 
     /** 漫画信息页 */
     var mComicInfoPage: ComicInfoResp? = null
-        private set
+
+    /** 最近一次章节回包：从别的页面返回详情页时用它重建列表，避免再请求一次 */
+    var mComicChapterResp: ComicChapterResp? = null
+
+    /**
+     * 已取回的章节回包缓存，key = 分组 pathword + 起始位置。
+     *
+     * 详情页的两个标签栏（分组、分段）本质是同一份章节列表的不同切片，
+     * 命中缓存就不再请求，切回来时也不会重新加载。
+     */
+    val mChapterCache = mutableMapOf<String, ComicChapterResp>()
+
+    fun chapterCacheKey(group: String, startPos: Int) = "$group#$startPos"
 
     /** 轻小说信息页 */
     var mNovelInfoPage: NovelInfoResp? = null
@@ -255,6 +267,13 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
                         "items=${parsed?.mList?.size ?: -1} total=${parsed?.mTotal ?: -1} " +
                         "resultsClass=${value.mResults?.let { it::class.java.name }}"
                 )
+                mComicChapterResp = parsed
+                parsed?.let { resp ->
+                    // 分组可能被 resolveChapterGroup 纠正过：按实际分组与请求值各存一份，
+                    // 切换时无论用哪个都能命中
+                    mChapterCache[chapterCacheKey(group, startPos)] = resp
+                    mChapterCache[chapterCacheKey(intent.mGroupPathword.orEmpty(), startPos)] = resp
+                }
                 intent.copy(comicChapter = parsed)
             } else {
                 trace("comicChapter code=${value.mCode} message=${value.mMessage.take(60)}")

@@ -44,10 +44,10 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         private set
 
     // 漫画标签数据
-    var mComicTagResp: DiscoverComicTagResp? = null
+    var mComicTagResp: DiscoverComicTagResp? by mutableStateOf(null)
 
     // 轻小说标签数据
-    private var mNovelTagResp: DiscoverNovelTagResp? = null
+    var mNovelTagResp: DiscoverNovelTagResp? by mutableStateOf(null)
 
     var mNovelHomeData: DiscoverNovelHomeResp? = null
         private set
@@ -60,12 +60,20 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     private var mTheme: String = ""
     private var mRegion: String = ""
 
+    // 轻小说的类别与漫画分开存：同一个 VM 同时给两个标签页用，
+    // 共用一份 theme 会让「漫画选了类别，切到轻小说也带着那个条件」
+    private var mNovelTheme: String = ""
+
     fun setOrder(order: String) {
         mOrder = order
     }
 
     fun setTheme(theme: String) {
         mTheme = theme
+    }
+
+    fun setNovelTheme(theme: String) {
+        mNovelTheme = theme
     }
 
     fun setRegion(region: String) {
@@ -122,7 +130,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
             pagingSourceFactory = {
                 DiscoverNovelHomeDataSource { position, pageSize ->
                     mNovelHomeData = flowResult(
-                        repository.getNovelHome(position, pageSize, mOrder),
+                        repository.getNovelHome(position, pageSize, mOrder, mNovelTheme),
                         intent
                     ) { value ->
                         intent.copy(novelHomeResp = value.mResults)

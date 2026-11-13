@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * 标签页式的左右滑动：切换标签时新页从标签序号的增减方向滑入。
@@ -84,3 +86,64 @@ fun rememberTabSlideX(tabKey: Int): Animatable<Float, *> {
 
 private const val TabEnterDuration = 280
 private const val TabExitDuration = 200
+
+/**
+ * 懒加载列表用的「标签切换淡入」。
+ *
+ * 与 [rememberTabSlideX] 配套：位移让条目从侧向滑回，透明度让它同时淡入，
+ * 两项一起看起来才像「整块内容平滑换掉」，而不是硬切。
+ */
+@Composable
+fun rememberTabAlpha(tabKey: Int): Animatable<Float, *> {
+    var previousKey by remember { mutableIntStateOf(tabKey) }
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(tabKey) {
+        if (tabKey != previousKey) {
+            previousKey = tabKey
+            alpha.snapTo(0.2f)
+            alpha.animateTo(1f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+        }
+    }
+    return alpha
+}
+
+/**
+ * 一次标签切换的共享过渡状态：位移 + 淡入共用同一组动画值。
+ *
+ * 与逐条目各自持有动画不同，这里由调用方在**列表外层**创建一次、所有条目共用，
+ * 于是整屏条目像一整块那样同时滑入淡入 —— 观感接近「容器动画」，
+ * 而列表本身始终留在组合里，滚动位置不会丢（浏览页两个 pane 常驻的思路）。
+ */
+@Stable
+class TabTransitionState internal constructor(
+    internal val slideX: Animatable<Float, *>,
+    internal val alpha: Animatable<Float, *>,
+) {
+    /** 当前横向位移（像素），可以放进 `Modifier.offset { }` 里读 */
+    val offsetX: Float get() = slideX.value
+
+    /** 当前透明度，可以放进 `Modifier.alpha()` / `graphicsLayer` 里读 */
+    val opacity: Float get() = alpha.value
+}
+
+@Composable
+fun rememberTabTransition(tabKey: Int): TabTransitionState {
+    val density = LocalDensity.current
+    val widthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    var previousKey by remember { mutableIntStateOf(tabKey) }
+    val slideX = remember { Animatable(0f) }
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(tabKey) {
+        if (tabKey != previousKey) {
+            val direction = if (tabKey > previousKey) 1f else -1f
+            previousKey = tabKey
+            slideX.snapTo(direction * widthPx / 8f)
+            alpha.snapTo(0.2f)
+            launch {
+                slideX.animateTo(0f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+            }
+            alpha.animateTo(1f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+        }
+    }
+    return TabTransitionState(slideX, alpha)
+}

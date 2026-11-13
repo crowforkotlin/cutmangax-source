@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -24,7 +25,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +44,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
@@ -67,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
@@ -104,8 +109,7 @@ import com.crow.module_book.ui.compose.DownloadManagerRoute
 import com.crow.module_book.ui.compose.NovelInfoRoute
 import com.crow.module_book.ui.compose.BASE as DOWNLOAD_BASE
 import com.crow.module_bookshelf.ui.compose.BookshelfRoute
-import com.crow.module_discover.ui.compose.DiscoverComicRoute
-import com.crow.module_discover.ui.compose.DiscoverNovelRoute
+import com.crow.module_discover.ui.compose.BrowseRoute
 import com.crow.module_home.ui.compose.ARG_TOPIC
 import com.crow.module_home.ui.compose.HomeRoute
 import com.crow.module_home.ui.compose.PATTERN as TOPIC_PATTERN
@@ -148,26 +152,23 @@ import com.crow.module_mine.R as mineR
  * 底栏/侧栏的收放与页面进出必须用同一个值，否则会看到「底栏先消失、新页面随后才出现」，
  * 返回时又反过来。220ms 与 Material3 默认的标签切换节奏接近，不拖沓。
  */
-private const val ChromeDuration = 220
+private const val ChromeDuration = 260
 
 // 页面转场的时长与幅度，取自 animeko 的 NavigationMotionScheme：
 // 进入 400ms（延迟到旧页淡出结束）、退出 200ms、位移 1/16 屏宽。
 // 幅度刻意小：整屏横扫在详情页进出时太吵，这也是 animeko 的取舍。
-private const val NavEnterDuration = 400
-private const val NavExitDuration = 200
+private const val NavEnterDuration = 260
+private const val NavExitDuration = 140
 private const val NavSlideFraction = 16
 
 /**
- * 一级页面之间切换时的滑动方向：+1 表示新页从右侧来（往右切），-1 表示从左侧来。
+ * 一级页面在导航栏里的下标；-1 表示不是一级页面（详情、搜索等）。
  *
- * 底栏/侧栏的顺序就是用户心里的左右顺序（主页在左、漫画在其右），
- * 所以方向由两个导航项的下标差决定；涉及二级页面（详情、搜索等）时一律按「打开标签页」从右侧来。
+ * 底栏是横排、侧栏是竖排，所以「下一个页面在哪个方向」要按下标差判断：
+ * 横排时往右切就从右侧来，竖排时往下切就从下方来。
  */
-private fun topLevelDirection(fromRoute: String?, toRoute: String?): Int {
-    val from = topLevelDestinations.indexOfFirst { it.route == fromRoute }
-    val to = topLevelDestinations.indexOfFirst { it.route == toRoute }
-    return if (from >= 0 && to >= 0 && to < from) -1 else 1
-}
+private fun topLevelIndex(route: String?): Int =
+    topLevelDestinations.indexOfFirst { it.route == route }
 
 /** 一级页面的路由。NavHost 的 route 本来就是字符串，多一层密封类没有收益 */
 private object AppRoute {
@@ -177,7 +178,6 @@ private object AppRoute {
     const val ANIME = "anime"
 
     /** 发现页的轻小说那一半：抽屉入口直接推这一页，不再像旧实现那样先切 Tab 再翻面 */
-    const val DISCOVER_NOVEL = "discover/novel"
 
     // 抽屉里的目的地
     const val MINE = MineRouteSpec.BASE
@@ -187,8 +187,17 @@ private object AppRoute {
     const val LOGIN = LoginRouteSpec.BASE
     const val REGISTER = RegisterRouteSpec.BASE
 
-    // 首页入口推入的目的地
+    // 首页入口推入的目的地。搜索页按内容类型各开一个「标签页」：
+    // 从首页进漫画搜索、从轻小说页进轻小说搜索、从番剧页进番剧搜索，落在各自的 Tab 上
     const val SEARCH = "search"
+    const val ARG_SEARCH_TAB = "tab"
+    const val SEARCH_PATTERN = "$SEARCH?$ARG_SEARCH_TAB={$ARG_SEARCH_TAB}"
+    const val SEARCH_TAB_COMIC = "comic"
+    const val SEARCH_TAB_NOVEL = "novel"
+    const val SEARCH_TAB_ANIME = "anime"
+
+    /** 拼搜索页目的地；tab 是上面三个常量之一 */
+    fun searchRoute(tab: String) = "$SEARCH?$ARG_SEARCH_TAB=$tab"
 
     // 详情目的地按漫画 / 轻小说拆开：两者渲染的 Route 不同，route 里带上类型避免歧义。
     // 建图用的 *_PATTERN 必须带 {占位} 段：只声明 navArgument 而不给占位，建图即抛
@@ -221,7 +230,7 @@ private class TopLevelDestination(
 
 private val topLevelDestinations = listOf(
     TopLevelDestination(AppRoute.HOME, homeR.string.home_homepage, mainR.drawable.main_ic_home_24dp),
-    TopLevelDestination(AppRoute.DISCOVER, homeR.string.home_comic, mainR.drawable.main_ic_discover_24dp),
+    TopLevelDestination(AppRoute.DISCOVER, homeR.string.home_browse, mainR.drawable.main_ic_discover_24dp),
     TopLevelDestination(AppRoute.BOOKSHELF, bookshelfR.string.bookshelf_name, mainR.drawable.main_ic_bookshelf_24dp),
     TopLevelDestination(AppRoute.ANIME, animeR.string.anime_name, mainR.drawable.main_ic_anime_24dp),
 )
@@ -236,7 +245,6 @@ private class DrawerDestination(
 private fun drawerDestinations(loggedIn: Boolean): List<DrawerDestination> {
     val common = listOf(
         DrawerDestination(AppRoute.DOWNLOAD, mineR.string.mine_download, mangaR.drawable.base_ic_download_24dp),
-        DrawerDestination(AppRoute.DISCOVER_NOVEL, bookR.string.book_novel_section, mangaR.drawable.mangax_ic_user_24dp),
         DrawerDestination(AppRoute.HISTORY, mainR.string.main_history, mineR.drawable.mine_ic_history_24dp),
         DrawerDestination(AppRoute.SETTINGS, homeR.string.home_settings, mangaR.drawable.mangax_ic_setting_24dp),
     )
@@ -300,7 +308,7 @@ fun AppRoot() {
         currentRoute == route || currentRoute?.startsWith("$route/") == true
 
     // 搜索 / 详情等二级目的地全屏显示，底栏与侧栏只在一级页面出现
-    val showChrome = topLevelDestinations.any { it.route == currentRoute } || currentRoute == AppRoute.DISCOVER_NOVEL
+    val showChrome = topLevelDestinations.any { it.route == currentRoute }
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -336,24 +344,37 @@ fun AppRoot() {
                 ) {
                     NavigationBar(containerColor = MangaXThemeDefaults.navigationContainer) {
                         topLevelDestinations.forEach { destination ->
+                            val selected = isTopLevelSelected(destination.route)
+                            // 图标与文字的颜色也走同一段时长：底栏选中态不是瞬间跳变，
+                            // 与页面滑入同时开始、同时结束
+                            val tint by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(ChromeDuration),
+                                label = "navTint",
+                            )
                             NavigationBarItem(
-                                selected = isTopLevelSelected(destination.route),
+                                selected = selected,
                                 onClick = { navController.navigateTopLevel(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconRes),
                                         contentDescription = stringResource(destination.labelRes),
+                                        tint = tint,
                                     )
                                 },
                                 // 只在当前页显示文字：Material3 的 NavigationBarItem 没有 labelBehavior，
                                 // 用 AnimatedVisibility 自己做，进出与底栏同款淡入+展开
                                 label = {
                                     AnimatedVisibility(
-                                        visible = isTopLevelSelected(destination.route),
+                                        visible = selected,
                                         enter = fadeIn(tween(ChromeDuration)) + expandVertically(tween(ChromeDuration)),
                                         exit = fadeOut(tween(ChromeDuration)) + shrinkVertically(tween(ChromeDuration)),
                                     ) {
-                                        Text(stringResource(destination.labelRes))
+                                        Text(stringResource(destination.labelRes), color = tint)
                                     }
                                 },
                             )
@@ -377,16 +398,27 @@ fun AppRoot() {
                 ) {
                     NavigationRail(containerColor = MangaXThemeDefaults.navigationContainer) {
                         topLevelDestinations.forEach { destination ->
+                            val selected = isTopLevelSelected(destination.route)
+                            val tint by animateColorAsState(
+                                targetValue = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(ChromeDuration),
+                                label = "railTint",
+                            )
                             NavigationRailItem(
-                                selected = isTopLevelSelected(destination.route),
+                                selected = selected,
                                 onClick = { navController.navigateTopLevel(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconRes),
                                         contentDescription = stringResource(destination.labelRes),
+                                        tint = tint,
                                     )
                                 },
-                                label = { Text(stringResource(destination.labelRes)) },
+                                label = { Text(stringResource(destination.labelRes), color = tint) },
                             )
                         }
                     }
@@ -400,35 +432,69 @@ fun AppRoot() {
                         .weight(1f)
                         .fillMaxHeight()
                         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
-                    // 转场照 animeko 的 NavigationMotionScheme：新页从侧向滑入约 1/16 屏宽 + 淡入，
+                    // 转场照 animeko 的 NavigationMotionScheme：新页滑入约 1/16 屏宽 + 淡入，
                     // 旧页往反方向滑出同一幅度后淡出；进入动画延迟到旧页淡出结束，避免两页同时移动发糊。
-                    // 一级页面之间按导航项的位置定方向：往右切（主页 → 漫画）新页从右侧来，往左切则从左侧来。
+                    // 一级页面之间按导航栏形态定方向：底栏横排时左右滑（往右切从右侧来），
+                    // 侧栏竖排时上下滑（往下切从下方来）——方向必须和导航项在屏幕上的排布一致。
                     enterTransition = {
-                        val direction = topLevelDirection(initialState.destination.route, targetState.destination.route)
-                        slideInHorizontally(
-                            tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing),
-                        ) { direction * (it / NavSlideFraction) } +
-                            fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
+                        val from = topLevelIndex(initialState.destination.route)
+                        val to = topLevelIndex(targetState.destination.route)
+                        val topLevelSwitch = from >= 0 && to >= 0 && from != to
+                        val dir = if (topLevelSwitch && to < from) -1 else 1
+                        val enterSpec = tween<IntOffset>(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing)
+                        val fade = fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
+                        when {
+                            topLevelSwitch && useRail ->
+                                slideInVertically(enterSpec) { dir * it / 3 } + fade
+                            topLevelSwitch ->
+                                slideInHorizontally(enterSpec) { dir * it / 3 } + fade
+                            else ->
+                                slideInHorizontally(enterSpec) { it / NavSlideFraction } + fade
+                        }
                     },
                     exitTransition = {
-                        val direction = topLevelDirection(initialState.destination.route, targetState.destination.route)
-                        slideOutHorizontally(
-                            tween(NavExitDuration, easing = FastOutLinearInEasing),
-                        ) { -direction * (it / NavSlideFraction) } +
-                            fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
+                        val from = topLevelIndex(initialState.destination.route)
+                        val to = topLevelIndex(targetState.destination.route)
+                        val topLevelSwitch = from >= 0 && to >= 0 && from != to
+                        val dir = if (topLevelSwitch && to < from) -1 else 1
+                        val exitSpec = tween<IntOffset>(NavExitDuration, easing = FastOutLinearInEasing)
+                        val fade = fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
+                        when {
+                            topLevelSwitch && useRail ->
+                                slideOutVertically(exitSpec) { -dir * it / 3 } + fade
+                            topLevelSwitch ->
+                                slideOutHorizontally(exitSpec) { -dir * it / 3 } + fade
+                            else ->
+                                slideOutHorizontally(exitSpec) { -it / NavSlideFraction } + fade
+                        }
                     },
-                    // 返回：上一页从左侧滑回来，当前页往右滑出（animeko 的 pop 方向）
+                    // 返回：一级页面之间也按导航栏方向滑（底栏横排左右、侧栏竖排上下），
+                    // 其余情况按 animeko 的 pop：上一页从左侧滑回来，当前页往右滑出
                     popEnterTransition = {
-                        slideInHorizontally(
-                            tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing),
-                        ) { -(it / NavSlideFraction) } +
-                            fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
+                        val from = topLevelIndex(initialState.destination.route)
+                        val to = topLevelIndex(targetState.destination.route)
+                        val topLevelSwitch = from >= 0 && to >= 0 && from != to
+                        val dir = if (topLevelSwitch && to < from) -1 else 1
+                        val enterSpec = tween<IntOffset>(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing)
+                        val fade = fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
+                        when {
+                            topLevelSwitch && useRail -> slideInVertically(enterSpec) { dir * it / 3 } + fade
+                            topLevelSwitch -> slideInHorizontally(enterSpec) { dir * it / 3 } + fade
+                            else -> slideInHorizontally(enterSpec) { -(it / NavSlideFraction) } + fade
+                        }
                     },
                     popExitTransition = {
-                        slideOutHorizontally(
-                            tween(NavExitDuration, easing = FastOutLinearInEasing),
-                        ) { it / NavSlideFraction } +
-                            fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
+                        val from = topLevelIndex(initialState.destination.route)
+                        val to = topLevelIndex(targetState.destination.route)
+                        val topLevelSwitch = from >= 0 && to >= 0 && from != to
+                        val dir = if (topLevelSwitch && to < from) -1 else 1
+                        val exitSpec = tween<IntOffset>(NavExitDuration, easing = FastOutLinearInEasing)
+                        val fade = fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
+                        when {
+                            topLevelSwitch && useRail -> slideOutVertically(exitSpec) { -dir * it / 3 } + fade
+                            topLevelSwitch -> slideOutHorizontally(exitSpec) { -dir * it / 3 } + fade
+                            else -> slideOutHorizontally(exitSpec) { it / NavSlideFraction } + fade
+                        }
                     },
                 ) {
                     composable(AppRoute.HOME) {
@@ -436,7 +502,7 @@ fun AppRoot() {
                             avatar = avatar,
                             onOpenDrawer = openDrawer,
                             onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
-                            onOpenSearch = { navController.navigate(AppRoute.SEARCH) },
+                            onOpenSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
                             onComicInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
@@ -445,16 +511,16 @@ fun AppRoot() {
                         )
                     }
                     composable(AppRoute.DISCOVER) {
-                        DiscoverComicRoute(
+                        // 浏览页：漫画与轻小说合成一页，用顶部分段切换
+                        BrowseRoute(
                             onComicInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
-                        )
-                    }
-                    composable(AppRoute.DISCOVER_NOVEL) {
-                        DiscoverNovelRoute(
                             onNovelInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
+                            onOpenSearch = {
+                                navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC))
                             },
                         )
                     }
@@ -474,6 +540,9 @@ fun AppRoot() {
                             onAnimeInfo = { pathword, name ->
                                 // 番剧详情有自己的页面（AnimeInfoScreen），不能再落到漫画详情页
                                 navController.navigate(buildAnimeDetail(pathword, name))
+                            },
+                            onOpenSearch = {
+                                navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_ANIME))
                             },
                         )
                     }
@@ -585,14 +654,31 @@ fun AppRoot() {
                             },
                         )
                     }
-                    composable(AppRoute.SEARCH) {
+                    composable(
+                        route = AppRoute.SEARCH_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_SEARCH_TAB) {
+                                type = NavType.StringType
+                                defaultValue = AppRoute.SEARCH_TAB_COMIC
+                            },
+                        ),
+                    ) { entry ->
+                        val initialTab = when (entry.arguments?.getString(AppRoute.ARG_SEARCH_TAB)) {
+                            AppRoute.SEARCH_TAB_NOVEL -> 1
+                            AppRoute.SEARCH_TAB_ANIME -> 2
+                            else -> 0
+                        }
                         SearchRoute(
+                            initialTab = initialTab,
                             onBack = { navController.popBackStack() },
                             onComicInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
                             onNovelInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                            },
+                            onAnimeInfo = { name, pathword ->
+                                navController.navigate(buildAnimeDetail(pathword, name))
                             },
                         )
                     }

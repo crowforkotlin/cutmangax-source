@@ -76,6 +76,9 @@ fun DownloadManagerRoute(
     var tabIndex by rememberSaveable { mutableStateOf(0) }
     var isEmpty by remember { mutableStateOf(false) }
     var rows by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
+    // 两个分栏各留一份缓存：切栏时先用缓存顶上，左右滑动的动画才有内容可滑
+    var comicCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
+    var novelCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
 
     // 正在删除的条目：长按没有二次确认，同步期间再按一次不能并发删同一份目录
     val deletingKeys = remember { mutableSetOf<String>() }
@@ -116,6 +119,7 @@ fun DownloadManagerRoute(
             }
             isEmpty = scanned.isEmpty()
             rows = scanned
+            if (comicTab) comicCache = scanned else novelCache = scanned
             if (comicTab) return@launch
 
             // 先显示本地条目，再按作品补齐早期下载缺的作品名与封面；
@@ -229,6 +233,9 @@ fun DownloadManagerRoute(
             onTabChange = { position ->
                 if (position != tabIndex) {
                     tabIndex = position
+                    // 先用该栏上一轮的缓存顶上：否则切换瞬间两边渲染的是同一份旧数据，
+                    // 左右滑动的动画看上去像没生效
+                    rows = if (position == 0) comicCache else novelCache
                     refresh()
                 }
             },
@@ -236,9 +243,8 @@ fun DownloadManagerRoute(
                 // 漫画 / 小说两栏按左右滑动切换，方向随栏位下标
                 TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) {
                     // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
-                    val columns = MangaXGrid.resolveColumns(LocalContext.current)
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
+                        columns = MangaXGrid.resolveCells(LocalContext.current),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                     ) {

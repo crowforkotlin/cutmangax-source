@@ -62,7 +62,10 @@ import com.crow.mangax.R as mangaR
  * 现在由外壳通过 [onNovelInfo] 导航，模块依赖关系不需要进到页面层。
  */
 @Composable
-fun DiscoverNovelRoute(onNovelInfo: (name: String, pathword: String) -> Unit) {
+fun DiscoverNovelRoute(
+    onNovelInfo: (name: String, pathword: String) -> Unit,
+    onOpenSearch: () -> Unit,
+) {
     val vm: DiscoverViewModel = koinViewModel()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -157,6 +160,7 @@ fun DiscoverNovelRoute(onNovelInfo: (name: String, pathword: String) -> Unit) {
         title = stringResource(R.string.discover_novel),
         isError = error,
         onRetry = { refreshNovel() },
+        onOpenSearch = onOpenSearch,
         list = {
             NovelResultList(
                 items = lazyItems,
@@ -176,7 +180,7 @@ fun DiscoverNovelRoute(onNovelInfo: (name: String, pathword: String) -> Unit) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NovelResultList(
+internal fun NovelResultList(
     items: LazyPagingItems<DiscoverNovelHomeResult>?,
     refreshing: Boolean,
     onRefresh: () -> Unit,
@@ -186,7 +190,6 @@ private fun NovelResultList(
         Box(modifier = Modifier.fillMaxSize())
         return
     }
-    val columns = MangaXGrid.resolveColumns(LocalContext.current)
 
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -194,7 +197,7 @@ private fun NovelResultList(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            columns = MangaXGrid.resolveCells(LocalContext.current),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),

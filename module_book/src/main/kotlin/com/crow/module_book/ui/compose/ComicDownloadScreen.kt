@@ -57,6 +57,9 @@ fun ComicDownloadScreen(
     groups: List<ComicGroupTab>,
     groupIndex: Int,
     chapterTabs: List<String>,
+    /** 当前选中的页码范围下标（0 表示第一段） */
+    pageIndex: Int = 0,
+    onPageSelect: (Int) -> Unit = {},
     /** 是否已全选，决定工具栏那项显示"全选"还是"取消全选" */
     selectAll: Boolean,
     onBack: () -> Unit,
@@ -105,6 +108,8 @@ fun ComicDownloadScreen(
             ScrollableTabRow(
                 selectedTabIndex = groupIndex,
                 edgePadding = dimensionResource(baseR.dimen.base_dp10),
+                // 去掉 TabRow 底部那条细分隔线
+                divider = {},
             ) {
                 groups.forEachIndexed { index, group ->
                     Tab(
@@ -117,17 +122,17 @@ fun ComicDownloadScreen(
         }
 
         if (chapterTabs.isNotEmpty()) {
-            // 这一排只是页码范围提示：旧布局同样没有挂选择监听，点它不会切换章节，
-            // 所以选中态留在这里，不需要回到 Fragment
-            var pageIndex by remember(chapterTabs) { mutableIntStateOf(0) }
+            // 页码范围切的是同一批章节的不同段：选中态与过滤都由宿主（Route）持有
             ScrollableTabRow(
                 selectedTabIndex = pageIndex,
                 edgePadding = dimensionResource(baseR.dimen.base_dp10),
+                // 去掉 TabRow 底部那条细分隔线
+                divider = {},
             ) {
                 chapterTabs.forEachIndexed { index, label ->
                     Tab(
                         selected = index == pageIndex,
-                        onClick = { pageIndex = index },
+                        onClick = { onPageSelect(index) },
                         text = { Text(text = label, fontWeight = FontWeight.Bold) },
                     )
                 }

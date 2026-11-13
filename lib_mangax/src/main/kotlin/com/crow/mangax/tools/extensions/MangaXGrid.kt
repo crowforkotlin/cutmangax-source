@@ -1,6 +1,8 @@
 package com.crow.mangax.tools.extensions
 
 import android.content.Context
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.ui.unit.dp
 import androidx.recyclerview.widget.RecyclerView
 import com.crow.base.tools.extensions.windowSizeClass
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -31,6 +33,36 @@ object MangaXGrid {
             else -> 6
         }
         return columns.coerceIn(2, maxColumns)
+    }
+
+    /**
+     * 卡片网格的列策略（Compose 版）。
+     *
+     * 原来按「窗口宽度 / 固定最小宽」算列数再交给 [GridCells.Fixed]，横屏时宽度很大、
+     * 列数被封顶，卡片就被拉成巨幅；竖屏又因为算出来的列数偏多而挤成一条缝。
+     * 这里改成 animeko 的 `SubjectGridDefaults.coverLayoutParameters` 那套：
+     * 用 [GridCells.Adaptive] 给定最小单元格宽度，让框架自己决定列数，卡片宽度永远落在
+     * 最小宽度附近；并且**横屏（高度紧凑）压到 100dp**，一行放更多，避免巨卡。
+     *
+     * 用户显式设置的固定列数仍然优先。
+     */
+    fun resolveCells(context: Context): GridCells {
+        val fixed = MangaXPreferencesConfig.mGridColumns
+        if (fixed > 0) return GridCells.Fixed(fixed.coerceIn(2, 6))
+        return GridCells.Adaptive(resolveCellMinSizeDp(context).dp)
+    }
+
+    /** 网格最小单元格宽度（dp），档位与 animeko 的封面网格一致 */
+    fun resolveCellMinSizeDp(context: Context): Int {
+        val sizeClass = context.windowSizeClass()
+        return when {
+            // 横屏手机、分屏：高度紧凑，格子再大就只剩两三列
+            sizeClass.isWidthCompact || sizeClass.isHeightCompact -> 100
+            sizeClass.isWidthAtLeastLarge -> 180
+            sizeClass.isWidthAtLeastExpanded -> 150
+            sizeClass.isWidthAtLeastMedium -> 128
+            else -> 100
+        }
     }
 }
 
