@@ -89,24 +89,8 @@ fun BookActionRow(
             }
         }
 
-        // 主按钮占满这一行剩下的宽度：Animeko 详情页的「开始观看」就是整块铺到底。
-        // 固定高度是为了让右侧的圆形收藏按钮与它直径完全一致。
-        Button(
-            onClick = onReadNow,
-            modifier = Modifier
-                .weight(1f)
-                .height(ACTION_HEIGHT),
-        ) {
-            Text(
-                text = state.readChapter?.let { "继续阅读 " + ellipsizeChapter(it) }
-                    ?: stringResource(R.string.book_read_now),
-                fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
         // 收藏：与「阅读」同款填充主色的圆形按钮，直径等于阅读按钮高度；
-        // 未收藏空心、已收藏实心，图标与底色都跟随主题
+        // 放在阅读按钮左侧：先收藏再阅读更符合操作习惯；空心/实心与底色都跟随主题
         val collectLabel = stringResource(R.string.book_comic_add_to_bookshelf)
         FilledIconButton(
             onClick = onCollect,
@@ -120,6 +104,22 @@ fun BookActionRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
+            )
+        }
+
+        // 主按钮占满这一行剩下的宽度：Animeko 详情页的「开始观看」就是整块铺到底。
+        // 固定高度是为了让左侧的圆形收藏按钮与它直径完全一致。
+        Button(
+            onClick = onReadNow,
+            modifier = Modifier
+                .weight(1f)
+                .height(ACTION_HEIGHT),
+        ) {
+            Text(
+                text = state.readChapter?.let { "继续阅读 " + ellipsizeChapter(it) }
+                    ?: stringResource(R.string.book_read_now),
+                fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
+                fontWeight = FontWeight.Bold,
             )
         }
     }
