@@ -1,6 +1,8 @@
 package com.crow.module_home.ui.viewmodel
 
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -45,6 +47,15 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
     val mTopics: MutableState<List<Topices>> = mutableStateOf(listOf())
     val mRecommend: MutableState<List<RecComicsResult>> = mutableStateOf(listOf())
 
+    /** 是否正在取推荐：推荐页用它显示底部加载圈 */
+    var mRecLoading by mutableStateOf(false)
+
+    /** 推荐池是否到底：连续两批没有新增就置位，之后不再请求 */
+    var mRecExhausted by mutableStateOf(false)
+
+    /** 连续无新增的批次数 */
+    private var mRecEmptyPages = 0
+
     fun saveScrollY(y: Int) {
         mHandle["scrollY"] = y
     }
@@ -82,12 +93,21 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
     private fun getRecPageByRefresh(intent: HomeIntent.GetRecPageByRefresh) {
         // 追加而不是替换：首页推荐改成横向滚动 + 触底预取，「更多」页也用同一份累积列表。
         // 按 pathword 去重，避免服务端在 offset 边界上重复返回同一条
+        mRecLoading = true
         flowResult(intent, repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex)) { value ->
             val incoming = value.mResults.mResult
             val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
             val fresh = incoming.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
             mRecommend.value = mRecommend.value + fresh
             mRefreshStartIndex += incoming.size
+            // 连续两批都没有新增才认为服务端的推荐池到底了：偶尔一批重复不算结束
+            if (fresh.isEmpty()) {
+                mRecEmptyPages++
+                if (mRecEmptyPages >= 2) mRecExhausted = true
+            } else {
+                mRecEmptyPages = 0
+            }
+            mRecLoading = false
             intent.copy(recPageData = value)
         }
     }
@@ -159,4 +179,4 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
 }
 
 /** 推荐每次取的条数：首页横滑一屏左右，够预取下一屏 */
-private const val REC_PAGE_SIZE = 12
+private const val REC_PAGE_SIZE = 30

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -199,19 +201,25 @@ private const val DEFAULT_BANNER_RATIO = 900f / 435f
 @Composable
 private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (BannerModel) -> Unit) {
     var bannerRatio by remember { mutableStateOf(DEFAULT_BANNER_RATIO) }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(bannerRatio),
-    ) {
-        Banner(
-            _banners = banners,
-            onClick = onClick,
-            onImageSize = { width, height ->
-                if (height > 0) {
-                    bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
-                }
-            },
-        )
+    // 宽屏上按比例算出来的高度会非常大（平板/横屏一屏就被 banner 吃掉），
+    // 所以这里按「比例高度」和「可用高度的 34%」取较小值，观感更紧凑、也更接近 animeko
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val ratioHeight = maxWidth / bannerRatio
+        val cappedHeight = minOf(ratioHeight, maxHeight * 0.34f)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(cappedHeight),
+        ) {
+            Banner(
+                _banners = banners,
+                onClick = onClick,
+                onImageSize = { width, height ->
+                    if (height > 0) {
+                        bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
+                    }
+                },
+            )
+        }
     }
 }

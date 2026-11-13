@@ -1,14 +1,21 @@
 package com.crow.module_home.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,12 +24,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
@@ -39,11 +46,14 @@ import com.crow.base.R as baseR
 /**
  * 推荐漫画列表页（首页「更多」进入）。
  *
- * 与首页那一行共用同一份累积列表：[HomeViewModel.mRecommend] 由
- * `GetRecPageByRefresh` 按 offset 追加、按 pathword 去重，所以从这里返回首页时
- * 首页横向列表也已经是加载过的内容，不会再闪一次。
+ * 数据来自站点的「推荐」接口（`/api/v3/recs`，`pos=3200102`）：它不是标准分页，
+ * 而是按 `offset` 给出一批轮换推荐。所以这里的做法是：
+ * - 每批只取 6 条（少流量），滚到接近底部再取下一批；
+ * - 按 `pathWord` 去重后追加，绝不重复显示同一本；
+ * - 连续两批都没有新增才认为推荐池到底，停止请求（避免无限打请求）。
  *
- * 触底预取的做法与首页一致：视口里只剩最后几张时才请求下一页。
+ * 「已加载多少」与「下个 offset」都在 ViewModel 里，所以从本页返回首页时，
+ * 首页那一排拿到的仍是同一份累积列表，不会重来。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,26 +65,26 @@ fun RecommendRoute(
     val recommend = vm.mRecommend
     val gridState = rememberLazyGridState()
 
-    // 这个目的地有自己的 HomeViewModel 实例（作用域是各自的返回栈条目），
-    // 首页那份列表不在它里面：进来先补一页，否则就是空白页
+    // 进页面先保证有一批内容（本页可能是首次打开，列表还是空的）
     LaunchedEffect(Unit) {
-        if (vm.mRecommend.value.isEmpty()) {
+        if (recommend.value.isEmpty() && !vm.mRecLoading) {
             vm.input(HomeIntent.GetRecPageByRefresh())
         }
     }
 
-    LaunchedEffect(gridState, recommend.value.size) {
+    // 触底预取：视口最后一张进入后三名时再取下一批
+    LaunchedEffect(gridState, recommend.value.size, vm.mRecExhausted) {
         val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (lastVisible >= recommend.value.size - 4) {
+        if (!vm.mRecExhausted && !vm.mRecLoading && lastVisible >= recommend.value.size - 3) {
             vm.input(HomeIntent.GetRecPageByRefresh())
         }
     }
 
-    androidx.compose.foundation.layout.Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Text(
-                    text = androidx.compose.ui.res.stringResource(R.string.home_recommend_all),
+                    text = stringResource(R.string.home_recommend_all),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge,
                 )
@@ -85,7 +95,7 @@ fun RecommendRoute(
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
-            // 状态栏内边距由外壳统一给，这里再吃一次会把标题顶下去一整条
+            // 状态栏内边距由外壳统一给
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         LazyVerticalGrid(
@@ -109,10 +119,31 @@ fun RecommendRoute(
                         cover = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
                     ),
                     onClick = { onComicInfo(comic.mName, comic.mPathWord) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimensionResource(baseR.dimen.base_dp2_5)),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            // 底部状态：正在取下一批 / 已经到底
+            if (recommend.value.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (vm.mRecLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                            )
+                        } else if (vm.mRecExhausted) {
+                            Text(
+                                text = stringResource(R.string.home_recommend_end),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

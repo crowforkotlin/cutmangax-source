@@ -120,8 +120,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
-    private fun getNovelHome(intent: DiscoverIntent.GetNovelHome) {
-        mDiscoverNovelHomeFlowPager = Pager(
+    private fun getNovelHome(intent: DiscoverIntent.GetNovelHome) {        mDiscoverNovelHomeFlowPager = Pager(
             config = PagingConfig(
                 pageSize = 30,
                 initialLoadSize = 30,

@@ -66,6 +66,9 @@ dependencies {
     // Compose 版分页：collectAsLazyPagingItems
     implementation(app.androidx.paging.compose)
 
+    // 推荐页 recs 池取完之后，用它继续提供可无限下滑的热门列表
+    implementation(project(":module_discover"))
+
     // 搜索页的「番剧」标签要读番剧搜索的分页流（AnimeViewModel.mSearchPageFlow）
     implementation(project(":module_anime"))
 }

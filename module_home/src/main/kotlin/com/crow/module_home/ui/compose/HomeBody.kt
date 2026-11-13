@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedButton
@@ -129,15 +131,10 @@ fun Body(
             )
         )
         Recommend(_recommend, dimen10, dimen5, onClickRecomend, onClickRecommendRefresh)
-        ElevatedButton(
+        // 与详情页「阅读」同款：填充主色容器 + Material3 默认圆角，颜色随主题变化
+        Button(
             onClick = onClickOpenRecommend,
-            shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp7_5)),
-            border = BorderStroke(
-                dimensionResource(baseR.dimen.base_dp0_5),
-                Color(context.getColor(com.crow.base.R.color.base_grey_500_75))
-            ),
             modifier = Modifier.fillMaxWidth().padding(top = dimen5, end = dimen10, start = dimen10),
-            colors = ButtonDefaults.elevatedButtonColors()
         ) {
             Text(text = context.getString(R.string.home_more), fontWeight = FontWeight.Bold)
         }
@@ -180,20 +177,20 @@ fun Recommend(
     // 预加载：视口里只剩最后一两张时再取一页，滑动过程中基本感觉不到加载
     LaunchedEffect(listState, recommend.size) {
         val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (lastVisible >= recommend.size - 2) onLoadMore()
+        if (recommend.size < HOME_REC_LIMIT && lastVisible >= recommend.size - 2) onLoadMore()
     }
     LazyRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = dimen10),
         horizontalArrangement = Arrangement.spacedBy(dimen5),
     ) {
-        itemsIndexed(recommend) { _, rec ->
+        itemsIndexed(recommend.take(HOME_REC_LIMIT)) { _, rec ->
             val comic = rec.mComic ?: return@itemsIndexed
             InfoCard(
                 model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
                 _name = comic.mName,
                 text = formatHotValue(comic.mPopular),
-                modifier = Modifier.width(120.dp),
+                modifier = Modifier.width((LocalConfiguration.current.screenWidthDp / 9).coerceIn(120, 190).dp),
                 onClick = { onClick(comic.mName, comic.mPathWord) },
             )
         }
@@ -320,6 +317,8 @@ fun TopicBannerCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(bannerRatio)
+                // 专题卡在宽屏上按比例会非常高，限个高度让版面更紧凑
+                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.30f).dp)
                 .clip(RoundedCornerShape(dimen10))
                 .border(
                     width = dimensionResource(baseR.dimen.base_dp1),
@@ -542,3 +541,6 @@ private infix fun Int.floorMod(other: Int): Int = when (other) {
     0 -> this
     else -> this - floorDiv(other) * other
 }
+
+/** 首页推荐最多露出的张数，更长的内容去「更多」页看 */
+private const val HOME_REC_LIMIT = 24

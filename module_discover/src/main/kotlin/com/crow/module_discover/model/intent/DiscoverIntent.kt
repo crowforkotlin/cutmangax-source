@@ -27,4 +27,8 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
     data class GetNovelTag(val novelTagResp: DiscoverNovelTagResp? = null) : DiscoverIntent()
 
     data class GetNovelHome(val novelHomeResp: DiscoverNovelHomeResp? = null) : DiscoverIntent()
+
+    /** 推荐页兜底：recs 池用完后，用它继续提供可无限下滑的热门列表 */
+    data class GetRecommendList(val pageResp: DiscoverComicHomeResp? = null) : DiscoverIntent()
+
 }
