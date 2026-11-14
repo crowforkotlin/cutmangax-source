@@ -51,6 +51,8 @@ data class AnimeSiteDialogUiState(
     val dynamicSites: List<String> = emptyList(),
     val loading: Boolean = false,
     val error: Boolean = false,
+    /** 当前正在使用的 host（不含协议）：动态站点列表按它判断选中 */
+    val currentHost: String = "",
 )
 
 /**
@@ -102,7 +104,8 @@ fun AnimeSiteDialog(
                     itemsIndexed(state.staticSites) { index, site ->
                         SiteRow(
                             label = staticSiteLabel(index),
-                            selected = site == state.currentSite,
+                            // 内置列表里有的带 `=` 填充、有的不带，两边都去掉填充再比
+selected = site.trimEnd('=') == state.currentSite.trimEnd('='),
                             onClick = { onPickStatic(index) },
                         )
                     }
@@ -139,7 +142,8 @@ fun AnimeSiteDialog(
                     items(state.dynamicSites) { url ->
                         SiteRow(
                             label = url,
-                            selected = false,
+                            // 动态站点给的是完整地址，按 host 与当前站点比较才能看出正在用哪一个
+                            selected = url.removePrefix("https://").removePrefix("http://").trimEnd('/') == state.currentHost,
                             onClick = { onPickDynamic(url) },
                         )
                     }

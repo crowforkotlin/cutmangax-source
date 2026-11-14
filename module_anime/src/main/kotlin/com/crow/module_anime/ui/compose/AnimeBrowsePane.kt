@@ -188,6 +188,7 @@ fun AnimeBrowsePane(
             visible = true,
             staticSites = vm.getSiteList(),
             currentSite = android.util.Base64.encodeToString(currentHost.toByteArray(), android.util.Base64.NO_WRAP).trimEnd('='),
+            currentHost = currentHost,
             loading = true,
         )
         vm.input(AnimeIntent.AnimeSiteIntent())
@@ -276,8 +277,9 @@ fun AnimeBrowsePane(
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = {
+            // 与漫画 / 轻小说 tab 一致：重建分页源，让列表整体重来一遍（用户要的就是这种重建反馈）
             isRefreshing = true
-            pagingRef.value?.refresh()
+            vm.input(AnimeIntent.DiscoverPageIntent())
         },
         modifier = modifier.fillMaxSize(),
     ) {
@@ -351,7 +353,7 @@ fun AnimeBrowsePane(
                 }
 
                 // 首屏加载中：只在一条数据都没有时占整块，避免盖住已有内容
-                if (items.itemCount == 0 && isLoading) {
+                if (items.itemCount == 0 && (isLoading || isRefreshing)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier

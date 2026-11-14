@@ -305,7 +305,9 @@ fun AppRoot() {
     // 登录 / 退出登录改的是 DataStore，MangaXViewModel 的 mAccount 不会自动更新：
     // 回到一级页面（登录页 pop 回来）时重新读一次，顶栏头像与书架登录态才会立刻变。
     LaunchedEffect(currentRoute) {
-        if (topLevelDestinations.any { it.route == currentRoute }) mangaXVm.reloadAccount()
+        // 任何页面切换都重读一次账号：登录 / 退出登录只写 DataStore，
+        // 不重读这里的话头像与书架登录态要等到下次进"个人信息"才更新
+        mangaXVm.reloadAccount()
     }
     // 首页顶栏按钮直接开抽屉；Service 等其它来源通过事件总线请求
     LaunchedEffect(mangaXVm) {

@@ -8,6 +8,7 @@ import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.database.entity.MangaXMineAccountEntity
+import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXPreferencesConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,7 +45,12 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
      */
     fun reloadAccount() {
         viewModelScope.launch(Dispatchers.IO) {
-            val account = toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
+            // 优先读数据库里的账号：登录成功只把账号写进 copymanga_account_table，
+            // DataStore 里的那份要等"个人信息"页拉过一次才更新——这正是头像迟迟不出现的原因
+            val fromDb = runCatching {
+                appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName)
+            }.getOrNull()
+            val account = fromDb ?: toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
             MangaXPreferencesConfig.saveCopyToken(account?.mToken ?: "")
             MangaXPreferencesConfig.saveCopyName(account?.mUsername ?: "")
             withContext(Dispatchers.Main) { _mAccount.value = account }

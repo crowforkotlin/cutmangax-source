@@ -171,7 +171,9 @@ fun BookshelfRoute(
             delay(BaseEvent.BASE_FLAG_TIME_1000 shl 2)
             isRefreshing = false
         }
-        currentItems?.refresh()
+        // 与漫画 / 轻小说 tab 一致：重建分页源，让列表整体重来一遍（用户要的就是这种重建反馈）
+        vm.sendGetBookshelfInent(sort.order(ascending))
+        vm.input(BookshelfIntent.GetNovel())
     }
 
     fun retry() {

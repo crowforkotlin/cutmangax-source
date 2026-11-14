@@ -162,6 +162,33 @@
 行为回到系统默认（`rememberLazyGridState` 内部就是 `rememberSaveable`）+ 换排序回顶部；
 第 17 条按那里写的正经方案（两层导航栈 / 自研页面栈）再解，不要继续叠补丁。
 注意：漫画与轻小说共用一个排序状态，切到漫画改排序再切回轻小说 tab 也会走同一条路径。
+### 21. 登录后顶栏头像要进过「个人信息」页才更新
+
+现象：登录 / 注册成功后回到一级页面，顶栏仍显示默认头像（`base_icon_app`）或旧头像；
+进一次「个人信息」页（会拉一次账号信息）再返回，头像才变成真实头像。
+
+已经查到的链路：
+
+- `LoginRoute` / `RegisterRoute` 成功后调用 `globalVm.updateAccount(account)`（同一个
+  `BaseViewModelStore` 实例），它写 token / 用户名偏好，并把账号写进
+  `copymanga_account_table`（`mMineDao.updateAccount`）；
+- `AppRoot` 的 `account` 来自 `MangaXViewModel.mAccount`，`rememberAvatar(account?.mIcon)`
+  再异步加载头像；
+- 已尝试：`AppRoot` 在路由变化时调用 `MangaXViewModel.reloadAccount()`，且该函数已改为
+  优先读数据库账号（`mMineDao.findAccount`）、再退回 DataStore。**仍未生效**。
+
+待查方向：① 登录成功后 `mAccount` 的 `mIcon` 是否为空（登录回包可能不带头像地址，
+要再请求账号信息才有）；② `rememberAvatar`/`loadIcon` 是否依赖某个在「个人信息」页
+才被初始化的东西；③ 在 `updateAccount` 与 `reloadAccount` 临时打日志对比 `mIcon` 值。
+
+### 22. 书架 / 番剧 tab 下拉刷新没有可见反馈
+
+现象：下拉刷新时只看到内容“白一下再重新出现”，没有下拉指示器或页内转圈；
+漫画 / 轻小说 tab 有反馈。
+
+已尝试：给 `PullToRefreshBox` 的 `isRefreshing` 加最短显示时长（350ms），无效。
+待查方向：`PullToRefreshBox` 的 `onRefresh` 是否真的被触发（下拉手势是否被内层列表吃掉），
+以及 `LazyPagingItems.refresh()` 是否让 `loadState.refresh` 真的经历 `Loading` 状态。
 ## 附：已完成但容易被误认为未完成的
 
 - 详情页两层吸附（按钮常驻 + 标签停在下方）、旋屏错位修复；
