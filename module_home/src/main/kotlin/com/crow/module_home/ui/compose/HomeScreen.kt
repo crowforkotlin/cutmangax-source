@@ -4,6 +4,8 @@ import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -151,19 +153,27 @@ private fun HomeTopBar(
         },
         navigationIcon = {
             IconButton(onClick = onOpenDrawer) {
+                // 未登录：文字入口；已登录：头像铺满按钮。两个分支的点击都是「打开侧滑栏」——
+                // 登录功能还没迁移，这里不做真正的登录跳转
                 if (avatar == null) {
-                    Icon(
-                        painter = painterResource(mangaR.drawable.mangax_ic_user_24dp),
-                        contentDescription = stringResource(R.string.home_mine),
-                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                    Text(
+                        text = stringResource(R.string.home_login),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge,
                     )
                 } else {
-                    // 头像由 Coil 解成 Drawable（要走圆角裁剪与尺寸压缩），Compose 侧没有
-                    // 等价的同步入口，这里用 ImageView 承载同一个 Drawable。
+                    // 头像由 Coil 解成 Drawable（已做圆形与尺寸压缩），Compose 侧没有等价的同步入口，
+                    // 这里用 ImageView 承载同一个 Drawable，并让它铺满按钮再裁成圆形
                     AndroidView(
                         factory = { ctx -> ImageView(ctx) },
-                        update = { view -> view.setImageDrawable(avatar) },
-                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                        update = { view ->
+                            view.setImageDrawable(avatar)
+                            view.scaleType = ImageView.ScaleType.CENTER_CROP
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape),
                     )
                 }
             }
