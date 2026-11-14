@@ -40,7 +40,7 @@ object MangaXGrid {
      *
      * 原来按「窗口宽度 / 固定最小宽」算列数再交给 [GridCells.Fixed]，横屏时宽度很大、
      * 列数被封顶，卡片就被拉成巨幅；竖屏又因为算出来的列数偏多而挤成一条缝。
-     * 这里改成 animeko 的 `SubjectGridDefaults.coverLayoutParameters` 那套：
+     * 这里改成按封面宽度分档的一套：
      * 用 [GridCells.Adaptive] 给定最小单元格宽度，让框架自己决定列数，卡片宽度永远落在
      * 最小宽度附近；并且**横屏（高度紧凑）压到 100dp**，一行放更多，避免巨卡。
      *
@@ -78,7 +78,7 @@ object MangaXGrid {
         return GridCells.Adaptive(resolveCellMinSizeDp(context).dp)
     }
 
-    /** 网格最小单元格宽度（dp），档位与 animeko 的封面网格一致 */
+    /** 网格最小单元格宽度（dp），档位与封面网格保持一致 */
     fun resolveCellMinSizeDp(context: Context): Int {
         val sizeClass = context.windowSizeClass()
         return when {

@@ -8,7 +8,7 @@ import android.content.res.Configuration
  *
  * 为什么不走 ScreenMatch 那套「按最小宽度等比缩放」：缩放会把控件和字号一起放大
  * （sw600dp 时 20dp 变成 33dp、15sp 变成 25sp），平板上整屏像被放大镜放大。
- * Material 的推荐做法是尺寸保持不变，靠分档调整留白和布局结构 —— animeko 就是
+ * Material 的推荐做法是尺寸保持不变，靠分档调整留白和布局结构，系统设置页就是
  * 只按 WindowSizeClass 切布局、间距用固定 dp 分档（16dp / 24dp）。
  *
  * 宽度、高度都取「当前窗口」的 dp 值：分屏、自由窗口、折叠屏展开后窗口会变，
@@ -59,7 +59,7 @@ fun Configuration.windowSizeClass(): WindowSizeClass = WindowSizeClass(
 )
 
 // ---- 留白分档 ----
-// 数值与 animeko 的 WindowSizeClasses.kt 一致：手机 16dp、宽窗口 24dp。
+// 档位取值：手机 16dp、宽窗口 24dp。
 // 这里是 dp 数值（View 层用）；Compose 层的 Dp 版本见 MangaXAdaptive.kt。
 
 val WindowSizeClass.paneHorizontalPaddingDp: Int get() = if (isWidthCompact) 16 else 24

@@ -11,7 +11,7 @@ import androidx.core.content.ContextCompat
 import com.crow.mangax.R
 
 /**
- * 调色板色块，外观参照 Animeko 的 `ColorButton`：
+ * 调色板色块：
  * 圆角卡片底 + 浅色调圆底 + 两个深色块 + 选中时的圆形勾选标记。
  *
  * 另有一种"圆盘"模式（[setWheelIcon]）：画成彩色色相环，

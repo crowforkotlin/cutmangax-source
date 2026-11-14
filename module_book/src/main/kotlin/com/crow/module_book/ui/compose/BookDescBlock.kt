@@ -95,7 +95,7 @@ fun BookDescBlock(
  */
 @Composable
 private fun ThemeChip(text: String, fontScale: Float, onClick: (() -> Unit)? = null) {
-    // 配色参照 Animeko 详情页的 OutlinedTag：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
+    // 配色：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
     // 标签是"读一眼"的辅助信息，不该用填充色抢简介和书名的注意力
     val shape = MaterialTheme.shapes.small
     Box(

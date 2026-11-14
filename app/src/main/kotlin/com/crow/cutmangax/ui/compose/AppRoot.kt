@@ -157,9 +157,9 @@ import com.crow.module_mine.R as mineR
  */
 private const val ChromeDuration = 260
 
-// 页面转场的时长与幅度，取自 animeko 的 NavigationMotionScheme：
+// 页面转场的时长与幅度：
 // 进入 400ms（延迟到旧页淡出结束）、退出 200ms、位移 1/16 屏宽。
-// 幅度刻意小：整屏横扫在详情页进出时太吵，这也是 animeko 的取舍。
+// 幅度刻意小：整屏横扫在详情页进出时太吵。
 private const val NavEnterDuration = 260
 private const val NavExitDuration = 140
 private const val NavSlideFraction = 16
@@ -449,7 +449,7 @@ fun AppRoot() {
                         .weight(1f)
                         .fillMaxHeight()
                         .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
-                    // 转场照 animeko 的 NavigationMotionScheme：新页滑入约 1/16 屏宽 + 淡入，
+                    // 转场：新页滑入约 1/16 屏宽 + 淡入，
                     // 旧页往反方向滑出同一幅度后淡出；进入动画延迟到旧页淡出结束，避免两页同时移动发糊。
                     // 一级页面之间按导航栏形态定方向：底栏横排时左右滑（往右切从右侧来），
                     // 侧栏竖排时上下滑（往下切从下方来）——方向必须和导航项在屏幕上的排布一致。
@@ -486,7 +486,7 @@ fun AppRoot() {
                         }
                     },
                     // 返回：一级页面之间也按导航栏方向滑（底栏横排左右、侧栏竖排上下），
-                    // 其余情况按 animeko 的 pop：上一页从左侧滑回来，当前页往右滑出
+                    // 其余情况按返回处理：上一页从左侧滑回来，当前页往右滑出
                     popEnterTransition = {
                         val from = topLevelIndex(initialState.destination.route)
                         val to = topLevelIndex(targetState.destination.route)

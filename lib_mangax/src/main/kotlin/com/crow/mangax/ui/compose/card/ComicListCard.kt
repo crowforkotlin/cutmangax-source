@@ -61,7 +61,7 @@ data class ComicCardUiState(
 /**
  * 漫画 / 小说列表卡片（Compose 版）。
  *
- * 封面比例对齐 Animeko 的 `COVER_WIDTH_TO_HEIGHT_RATIO`（849 / 1200），
+ * 封面比例取 849 / 1200（约 3 : 4），
  * 之前按屏幕算出的固定高度会把封面裁成偏方的比例，封面人物会被压扁。
  */
 @Composable

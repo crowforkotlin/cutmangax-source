@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 /**
  * 双栏布局的宽度阈值。
  *
- * 600dp 是 Material 3 / Animeko 的 compact → medium 分界，也是
+ * 600dp 是 Material 3 的 compact → medium 分界，也是
  * ListDetailPaneScaffold 默认从单页切成双页的位置：手机竖屏（360~430dp）留在单栏，
  * 手机横屏（640dp 以上）和平板进入双栏。
  */
@@ -45,7 +45,7 @@ private const val TWO_PANE_MIN_WIDTH_DP = 600
 /**
  * 设置根页（Compose 版）。
  *
- * 布局参考 Animeko 的设置页：
+ * 布局：
  * - 窄屏（< 600dp）：单栏列表，点条目跳到独立的二级页，导航方式与原来一致；
  * - 宽屏（>= 600dp）：左右两栏，左栏是一级菜单（可选中），右栏直接渲染选中的
  *   二级页，不再发生导航跳转；右栏是带左侧圆角的卡片，与左栏区分层次。

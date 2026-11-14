@@ -69,7 +69,7 @@ data class BookshelfCardUiState(
  * 书架卡片（Compose 版）。
  *
  * 对应原来的 `bookshelf_fragment_rv.xml`：封面卡片 + 未读角标 + 书名 + 更新时间。
- * 封面比例对齐 Animeko 的 `COVER_WIDTH_TO_HEIGHT_RATIO`（849 / 1200）；
+ * 封面比例取 849 / 1200（约 3 : 4）；
  * 颜色取 [MaterialTheme]，换主题色不需要 recreate；字号按 screenMatch 的 dimens 反算。
  */
 @Composable

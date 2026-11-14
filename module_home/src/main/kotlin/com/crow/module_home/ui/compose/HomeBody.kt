@@ -127,7 +127,7 @@ fun Body(
             textStyle = TextStyle(
                 fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
                 fontWeight = FontWeight.Bold,
-                // 分区标题用主题强调色，跟随调色板变化（与 Animeko 的分区标题一致）
+                // 分区标题用主题强调色，跟随调色板变化
                 color = MaterialTheme.colorScheme.primary
             )
         )
@@ -157,7 +157,7 @@ fun Body(
             textStyle = TextStyle(
                 fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
                 fontWeight = FontWeight.Bold,
-                // 分区标题用主题强调色，跟随调色板变化（与 Animeko 的分区标题一致）
+                // 分区标题用主题强调色，跟随调色板变化
                 color = MaterialTheme.colorScheme.primary
             )
         )

@@ -247,7 +247,7 @@ private fun InfoHeader(
  * 封面卡片。
  *
  * 宽度沿用 `appComicCardWidth`：这个值由屏幕宽高算出，直接写 dp 会在
- * 平板上和漫画卡片对不齐；高度按 Animeko 的封面比例（849 / 1200）从宽度推出。
+ * 平板上和漫画卡片对不齐；高度按封面比例（849 / 1200）从宽度推出。
  */
 @Composable
 private fun CoverImage(

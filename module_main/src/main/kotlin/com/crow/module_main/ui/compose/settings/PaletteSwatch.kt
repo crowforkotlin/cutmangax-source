@@ -29,11 +29,11 @@ import androidx.compose.ui.unit.dp
 /**
  * 调色板色块。
  *
- * 结构照搬 Animeko 的 ColorButton（`ui-settings/.../theme/ColorButton.kt`）：
+ * 结构：
  * 64dp 圆角方块（surfaceContainer）里嵌一个 48dp 圆，圆内是同一色相的三个明度块，
  * 选中时中心浮出 primaryContainer 圆 + 对勾，并用尺寸动画过渡。
  *
- * 三个明度块不是照抄 Animeko 的 HCT 数值（本仓库没有 materialkolor），
+ * 三个明度块不用 HCT 数值（本仓库没有 materialkolor），
  * 而是沿用本仓库的色相/明度关系，保证色块预览与选中后的主题观感一致。
  */
 @Composable
@@ -73,7 +73,7 @@ fun PaletteSwatch(
 /**
  * 自定义色入口。
  *
- * Animeko 没有自定义色，这里用同一个卡片外壳装一个完整色环，表示"任意色"；
+ * 自定义色用同一个卡片外壳装一个完整色环，表示"任意色"；
  * 外观与预设块一致，选中态也复用同一套勾选动画。
  */
 @Composable

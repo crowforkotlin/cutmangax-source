@@ -18,7 +18,7 @@ import com.crow.base.tools.extensions.windowSizeClass
  * 用 [LocalConfiguration] 而不是自己监听窗口尺寸：Activity 重建、分屏拖拽、
  * 折叠屏展开都会更新 Configuration，重组时这里自动拿到新值。
  *
- * 用法（与 animeko 一致）：
+ * 用法：
  * - 布局切换看 [WindowSizeClass.isWidthAtLeastMedium] / [WindowSizeClass.isHeightCompact]；
  * - 留白用下面的 `paneHorizontalPadding` / `cardHorizontalPadding`，不要再用 ScreenMatch 的缩放值。
  */

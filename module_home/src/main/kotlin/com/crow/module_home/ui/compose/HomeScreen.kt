@@ -202,7 +202,7 @@ private const val DEFAULT_BANNER_RATIO = 900f / 435f
 private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (BannerModel) -> Unit) {
     var bannerRatio by remember { mutableStateOf(DEFAULT_BANNER_RATIO) }
     // 宽屏上按比例算出来的高度会非常大（平板/横屏一屏就被 banner 吃掉），
-    // 所以这里按「比例高度」和「可用高度的 34%」取较小值，观感更紧凑、也更接近 animeko
+    // 所以这里按「比例高度」和「可用高度的 34%」取较小值，观感更紧凑
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val ratioHeight = maxWidth / bannerRatio
         val cappedHeight = minOf(ratioHeight, maxHeight * 0.34f)

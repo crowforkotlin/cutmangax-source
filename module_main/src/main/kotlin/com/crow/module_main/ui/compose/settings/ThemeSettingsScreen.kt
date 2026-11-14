@@ -48,7 +48,7 @@ import kotlin.math.sin
 /**
  * 主题与色彩（Compose 版）。
  *
- * 调色板 = 11 个预设色系（Animeko 同款色块）+ 1 个自定义入口（彩色圆盘）。
+ * 调色板 = 11 个预设色系 + 1 个自定义入口（彩色圆盘）。
  * 自定义色是**任意色值**：Compose 页面按该色的色相 + 饱和度现算整套配色
  * （见 MangaXTheme 的 useFullSeed）；XML 页面仍受编译期资源限制，
  * 由 MangaXThemeOverlay 按色相吸附到最近一档。
@@ -142,7 +142,7 @@ fun ThemeSettingsScreen(
 /**
  * 调色板：11 个预设 + 自定义入口。
  *
- * 用 FlowRow 而不是固定列数：色块尺寸固定 64dp（与 Animeko 一致），
+ * 用 FlowRow 而不是固定列数：色块尺寸固定 64dp，
  * 一行放几个交给屏幕宽度决定，窄屏不会把最后一个色块挤出屏幕。
  */
 @OptIn(ExperimentalLayoutApi::class)

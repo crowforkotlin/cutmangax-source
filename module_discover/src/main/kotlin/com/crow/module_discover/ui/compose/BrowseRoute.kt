@@ -363,7 +363,7 @@ private fun <T : Any> PaneGrid(
         ) {
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
             item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
-            // 与 animeko 一致：分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
+            // 分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
             // 这样内容宽度变化（例如宽屏侧栏出现）导致重新分行时，列表会以条目为锚点而不是下标。
             // PaneGrid 对条目类型是泛型，用数据类的 hashCode 当 key（同一条数据 hash 稳定）
             items(count = items.itemCount, key = { index -> items.peek(index)?.hashCode() ?: ("placeholder-" + index) }) { index ->

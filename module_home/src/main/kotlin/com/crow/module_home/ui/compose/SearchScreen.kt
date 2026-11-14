@@ -108,7 +108,7 @@ fun SearchScreen(
             ),
         ) {
             filters.forEach { filter ->
-                // 配色参照 Animeko 搜索页的筛选 chip：默认 M3 InputChip —— 未选中透明底 + outline 描边，
+                // 筛选 chip 用默认 M3 InputChip —— 未选中透明底 + outline 描边，
                 // 选中时描边消失并出现勾选标记，文字从 onSurfaceVariant 变成 onSurface
                 InputChip(
                     selected = filter == selected,
@@ -170,7 +170,7 @@ private fun SearchTips(tips: String?, modifier: Modifier = Modifier) {
  * 搜索结果卡片。
  *
  * 对应原来的 `home_fragment_search_rv.xml`：封面卡片 + 书名 + 作者 + 热度。
- * 封面比例对齐 Animeko 的 `COVER_WIDTH_TO_HEIGHT_RATIO`（849 / 1200），
+ * 封面比例取 849 / 1200（约 3 : 4），
  * 字号走 dimens 反算而不是写死 sp，否则 screenMatch 生成的各屏宽字号会对不上。
  */
 @Composable
