@@ -16,6 +16,9 @@ import com.crow.module_bookshelf.model.source.BookshelfComicDataSource
 import com.crow.module_bookshelf.model.source.BookshelfNovelDataSource
 import com.crow.module_bookshelf.network.BookShelfRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import com.crow.mangax.database.appMangaXDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 
@@ -28,6 +31,29 @@ import kotlinx.coroutines.flow.flowOn
  * @formatter:on
  **************************/
 class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel<BookshelfIntent>() {
+    /**
+     * 本地已读章节名（key = 作品 uuid）。
+     *
+     * 书架上的 NEW 角标要「读完最新话立刻消失」：阅读器把进度写进本地章节表后，
+     * 如果只看服务端的 last_browse_name，得等下一次拉收藏列表才更新。
+     */
+    var mLocalReadNames by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+
+    /** 刷新本地已读章节名；调用方给出当前列表里出现的作品 */
+    fun refreshLocalReadNames(items: List<MangaAdapterBean>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val names = HashMap<String, String>(items.size)
+            items.forEach { item ->
+                val uuid = item.mUuid ?: return@forEach
+                // 本地章节表的 book_type：1 = 漫画、2 = 轻小说（与阅读器写入时同一套取值）
+                val type = if (item.mIsComic == true) 1 else 2
+                appMangaXDatabase.mChapterDao.find(uuid, type)?.let { names[uuid] = it.mChapterName }
+            }
+            withContext(Dispatchers.Main) { mLocalReadNames = names }
+        }
+    }
 
     var mComicFlowPager : Flow<PagingData<MangaAdapterBean>>? by mutableStateOf(null)
         private set

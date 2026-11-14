@@ -98,6 +98,20 @@ fun BookshelfRoute(
     val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
     val currentItems = if (tabIndex == 0) comicItems else novelItems
+
+    // 列表数据变化、或从详情 / 阅读器返回时刷新本地已读章节名：
+    // NEW 角标依赖它，读完最新一卷后要立刻消失
+    LaunchedEffect(comicItems?.itemCount ?: 0, novelItems?.itemCount ?: 0, tabIndex) {
+        val loaded = buildList {
+            comicItems?.let { list ->
+                for (index in 0 until list.itemCount) list.peek(index)?.let { add(it) }
+            }
+            novelItems?.let { list ->
+                for (index in 0 until list.itemCount) list.peek(index)?.let { add(it) }
+            }
+        }
+        vm.refreshLocalReadNames(loaded)
+    }
     // 条目数写进 Compose 状态：空态判断在回包里读它，直接读局部 val 会永远拿到 0
     var itemCount by remember { mutableStateOf(0) }
     SideEffect { itemCount = currentItems?.itemCount ?: 0 }
@@ -202,6 +216,7 @@ fun BookshelfRoute(
             BookshelfList(
                 isComic = true,
                 items = comicItems,
+                localReadNames = vm.mLocalReadNames,
                 isRefreshing = isRefreshing,
                 onRefresh = { refresh() },
                 onComicInfo = onComicInfo,
@@ -212,6 +227,7 @@ fun BookshelfRoute(
             BookshelfList(
                 isComic = false,
                 items = novelItems,
+                localReadNames = vm.mLocalReadNames,
                 isRefreshing = isRefreshing,
                 onRefresh = { refresh() },
                 onComicInfo = onComicInfo,
@@ -225,6 +241,7 @@ fun BookshelfRoute(
 private fun BookshelfList(
     isComic: Boolean,
     items: LazyPagingItems<MangaAdapterBean>?,
+    localReadNames: Map<String, String>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
@@ -259,7 +276,7 @@ private fun BookshelfList(
                 items(count = items.itemCount, key = { index -> items.peek(index)?.mPathword ?: "placeholder-$index" }) { index ->
                     val item = items[index]
                     if (item != null) {
-                        BookshelfItem(item) {
+                        BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
                             openDetail(onComicInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
                         }
                     }
@@ -279,7 +296,7 @@ private fun BookshelfList(
                 items(count = items.itemCount, key = { index -> items.peek(index)?.mPathword ?: "placeholder-$index" }) { index ->
                     val item = items[index]
                     if (item != null) {
-                        BookshelfItem(item) {
+                        BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
                             openDetail(onNovelInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
                         }
                     }
@@ -292,9 +309,13 @@ private fun BookshelfList(
 
 /** 书架卡片：未登录没有「已读」信息，角标一律不显示；登录后读过最新话的也不显示 */
 @Composable
-private fun BookshelfItem(item: MangaAdapterBean, onClick: () -> Unit) {
+private fun BookshelfItem(item: MangaAdapterBean, localReadName: String, onClick: () -> Unit) {
+    // NEW = 「读过、但还没读到最新那一卷 / 话」。
+    // 本地进度优先：阅读器写进本地章节表后角标立刻消失，不必等下一次拉收藏列表。
+    val latest = item.mLastChapterName.orEmpty()
+    val readName = localReadName.ifEmpty { item.mLastBrowerName.orEmpty() }
     val showNew = MangaXPreferencesConfig.mCopyToken.isNotEmpty() &&
-        item.mLastBrowerName != item.mLastChapterName
+        latest.isNotEmpty() && readName.isNotEmpty() && readName != latest
     BookshelfCard(
         state = BookshelfCardUiState(
             name = item.mName.orEmpty(),
