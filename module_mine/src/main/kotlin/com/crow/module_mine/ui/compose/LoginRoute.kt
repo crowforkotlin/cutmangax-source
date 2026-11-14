@@ -84,6 +84,12 @@ fun LoginRoute(
 
     LaunchedEffect(vm) {
         vm.output { intent ->
+            // 账号信息回包（登录成功后补拉的那次）：仓库已把带头像的账号写进数据库，
+            // 这里重新读一次，顶栏头像就能立刻显示，不必再进「个人信息」页
+            if (intent is MineIntent.GetAccountUpdateInfo) {
+                intent.mViewState.doOnSuccess { globalVm.reloadAccount() }
+                return@output
+            }
             if (intent !is MineIntent.Login) return@output
             intent.mViewState
                 .doOnError { _, msg ->
@@ -102,7 +108,7 @@ fun LoginRoute(
                         globalVm.updateAccount(account)
                         // 登录回包里的账号可能没有头像地址，补拉一次账号信息（与「个人信息」页同一个请求）,
                         // 否则顶栏要等用户进过个人信息页才显示头像
-                        vm.input(MineIntent.GetMineInfo())
+                        vm.input(MineIntent.GetAccountUpdateInfo())
                         toast(context.getString(R.string.mine_login_ok))
                         onBack()
                     } else {

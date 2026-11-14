@@ -162,7 +162,11 @@
 行为回到系统默认（`rememberLazyGridState` 内部就是 `rememberSaveable`）+ 换排序回顶部；
 第 17 条按那里写的正经方案（两层导航栈 / 自研页面栈）再解，不要继续叠补丁。
 注意：漫画与轻小说共用一个排序状态，切到漫画改排序再切回轻小说 tab 也会走同一条路径。
-### 21. 登录后顶栏头像要进过「个人信息」页才更新
+### 21. ~~登录后顶栏头像要进过「个人信息」页才更新~~ **已修复**
+
+修复方式：`MineIntent.GetMineInfo` 的 dispatcher 是空实现，真正拉账号信息的是
+`MineIntent.GetAccountUpdateInfo`。登录成功后补发这个意图，回包成功时调用
+`MangaXViewModel.reloadAccount()`（优先读数据库账号）把带头像的账号写回 `mAccount`。
 
 现象：登录 / 注册成功后回到一级页面，顶栏仍显示默认头像（`base_icon_app`）或旧头像；
 进一次「个人信息」页（会拉一次账号信息）再返回，头像才变成真实头像。
