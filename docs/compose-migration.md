@@ -17,7 +17,7 @@
 | 项 | 状态 |
 | --- | --- |
 | 所有页面的 **UI** | 已经是 Compose（`*Screen.kt`），可原样保留 |
-| 一级页面宿主 | Compose 目的地：`HomeRoute`、`BrowseRoute`（漫画 + 轻小说合并）、`BookshelfRoute`、`AnimeRoute` |
+| 一级页面宿主 | Compose 目的地：`HomeRoute`、`BrowseRoute`（漫画 + 轻小说 + 番剧三个 tab）、`BookshelfRoute` |
 | 二级页面宿主 | 全部是 Compose 目的地：漫画/轻小说详情、下载管理、漫画下载、小说下载、历史、设置、我的、登录/注册、搜索、专题、番剧详情、图片预览、推荐漫画 |
 | 应用外壳 | Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }` |
 | 阅读器 / 播放器 | 独立 Activity（`ComicActivity`、`NovelReaderActivity`、`AnimeActivity`），**本次不迁** |

@@ -40,10 +40,19 @@ interface AnimeService {
     fun getAnimHome(
         @Query("ordering") order: String,
         @Query("year") year: String,
+        // 类别筛选：与漫画 / 轻小说同为 theme=<path_word>，空串表示"全部"
+        @Query("theme") theme: String = "",
         @Query("offset") offset: Int,
         @Query("limit") @IntRange(from = 1, to = 50) limit: Int,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mHotHeader,
     ): Flow<MangaXResultResp<DiscoverPageResp>>
+
+    /** 番剧筛选项：与漫画 / 轻小说的 h5/filter 同源，是否存在待实测 */
+    @GET(MangaXStrings.URL.DiscoverAnimeTag)
+    fun getAnimeTag(
+        @Query("type") type: Int = 1,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<JsonElement>>
 
     @POST(MangaXStrings.URL.HotManga_Reg)
     fun reg(

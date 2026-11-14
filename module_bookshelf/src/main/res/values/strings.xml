@@ -7,6 +7,8 @@
 	<string name="bookshelf_novel_count">轻小说数量（%d）</string>
 	<string name="bookshelf_comic">漫画</string>
 	<string name="bookshelf_novel">轻小说</string>
+    <string name="bookshelf_login">登录</string>
+    <string name="bookshelf_need_login">登录后可查看书架</string>
 	<string name="bookshelf_novel_bold"><b>轻小说</b></string>
 	<string name="bookshelf_comic_bold"><b>漫画</b></string>
 	<string name="bookshelf_filter">筛选</string>

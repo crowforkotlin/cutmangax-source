@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -27,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -69,10 +72,17 @@ fun BookshelfScreen(
     onSortSelect: (BookshelfSort) -> Unit,
     onToggleDirection: () -> Unit,
     isComicTab: Boolean,
+    /** 是否已登录：未登录时不显示"未收藏 / 加载失败"，只提示登录 */
+    isLoggedIn: Boolean = true,
     isEmpty: Boolean,
     isError: Boolean,
     onRetry: () -> Unit,
     onSearch: () -> Unit,
+    /** 顶栏右侧与主页同款的头像按钮（未登录显示"登录"文字），暂时仍用来呼出侧滑栏 */
+    avatar: android.graphics.drawable.Drawable? = null,
+    onOpenDrawer: () -> Unit = {},
+    /** 未登录时头像左边的"设置"入口，登录后不显示 */
+    onOpenSettings: () -> Unit = {},
     comicContent: @Composable () -> Unit,
     novelContent: @Composable () -> Unit,
 ) {
@@ -86,8 +96,43 @@ fun BookshelfScreen(
                 )
             },
             actions = {
-                IconButton(onClick = onSearch) {
-                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+                // 未登录才给设置入口（与主页一致）；登录后收起，头像直接贴右边
+                if (!isLoggedIn) {
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.bookshelf_name),
+                        )
+                    }
+                }
+                // 与主页顶栏同款：有头像就铺满按钮，未登录显示 primary 色的「登录」
+                IconButton(onClick = onOpenDrawer) {
+                    if (!isLoggedIn) {
+                        Text(
+                            text = stringResource(R.string.bookshelf_login),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    } else if (avatar == null) {
+                        // 已登录但头像还没下载好：先用应用图标当默认头像（与关于页同一个图）
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.crow.mangax.R.drawable.base_icon_app),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                    } else {
+                        AndroidView(
+                            factory = { ctx -> android.widget.ImageView(ctx) },
+                            update = { view ->
+                                view.setImageDrawable(avatar)
+                                view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(androidx.compose.foundation.shape.CircleShape),
+                        )
+                    }
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -162,7 +207,17 @@ fun BookshelfScreen(
             }
             // 空态与错误态叠在列表上，而不是替换列表：两个列表都要留在视图树里，
             // 否则切回漫画 / 小说时滚动位置和分页数据都会丢
-            if (isEmpty) {
+            if (!isLoggedIn) {
+                Text(
+                    text = stringResource(R.string.bookshelf_need_login),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                )
+            } else if (isEmpty) {
                 Text(
                     text = stringResource(
                         if (isComicTab) R.string.bookshelf_empty_comic else R.string.bookshelf_empty_novel,

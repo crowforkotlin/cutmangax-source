@@ -53,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_anime.R
+import com.crow.module_anime.model.entity.AnimeCategory
 import java.util.Calendar
 import com.crow.mangax.R as mangaR
 
@@ -76,6 +77,10 @@ data class AnimeDiscoverUiState(
     val searchTip: Boolean = false,
     val yearDialogVisible: Boolean = false,
     val yearSelected: Int = 0,
+    /** 类别筛选项：点一次「类别」按钮后从接口拉取并缓存 */
+    val categories: List<AnimeCategory> = emptyList(),
+    val categorySelected: Int = 0,
+    val categoryDialogVisible: Boolean = false,
 )
 
 /**
@@ -94,6 +99,8 @@ fun AnimeDiscoverScreen(
     state: AnimeDiscoverUiState,
     onRetry: () -> Unit,
     onYearClick: () -> Unit,
+    /** 类别：目前只用来探测筛选项接口是否存在 */
+    onCategoryClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSortByUpdate: () -> Unit,
     onSortByPopular: () -> Unit,
@@ -103,6 +110,8 @@ fun AnimeDiscoverScreen(
     onSearchBack: () -> Unit,
     onYearPick: (Int, String) -> Unit,
     onYearDismiss: () -> Unit,
+    onCategoryPick: (Int, AnimeCategory?) -> Unit,
+    onCategoryDismiss: () -> Unit,
     list: @Composable () -> Unit,
     searchList: @Composable () -> Unit,
 ) {
@@ -113,6 +122,7 @@ fun AnimeDiscoverScreen(
             AnimeTopBar(
                 subtitle = state.subtitle,
                 onYearClick = onYearClick,
+                onCategoryClick = onCategoryClick,
                 onSearchClick = onSearchClick,
                 onSortByUpdate = onSortByUpdate,
                 onSortByPopular = onSortByPopular,
@@ -153,6 +163,15 @@ fun AnimeDiscoverScreen(
             onDismiss = onYearDismiss,
         )
     }
+
+    if (state.categoryDialogVisible) {
+        CategoryDialog(
+            categories = state.categories,
+            selected = state.categorySelected,
+            onPick = onCategoryPick,
+            onDismiss = onCategoryDismiss,
+        )
+    }
 }
 
 /**
@@ -166,6 +185,7 @@ fun AnimeDiscoverScreen(
 private fun AnimeTopBar(
     subtitle: String,
     onYearClick: () -> Unit,
+    onCategoryClick: () -> Unit,
     onSearchClick: () -> Unit,
     onSortByUpdate: () -> Unit,
     onSortByPopular: () -> Unit,
@@ -192,6 +212,10 @@ private fun AnimeTopBar(
             }
         },
         actions = {
+            // 类别放在年份左边：现在只做接口探测，点一次看服务端有没有番剧筛选项
+            TextButton(onClick = { menuExpanded = false; onCategoryClick() }) {
+                Text(text = stringResource(R.string.anime_category), fontWeight = FontWeight.Bold)
+            }
             TextButton(onClick = { menuExpanded = false; onYearClick() }) {
                 Text(text = stringResource(R.string.anime_year), fontWeight = FontWeight.Bold)
             }
@@ -327,7 +351,7 @@ private fun SearchInputBar(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun YearDialog(
+internal fun YearDialog(
     selected: Int,
     onPick: (Int, String) -> Unit,
     onDismiss: () -> Unit,
@@ -381,6 +405,71 @@ private fun YearDialog(
                             selected = index == selected,
                             onClick = { onPick(index, label) },
                             label = { Text(text = label, fontWeight = FontWeight.Bold) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 类别选择弹窗。
+ *
+ * 选项来自筛选项接口（实测 20 项），第一项固定为「全部」；选中后按 path_word 传给列表接口的 theme 参数。
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CategoryDialog(
+    categories: List<AnimeCategory>,
+    selected: Int,
+    onPick: (Int, AnimeCategory?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val all = stringResource(mangaR.string.mangax_all)
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 2.dp,
+        ) {
+            Column(modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp10))) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.anime_category),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp10)),
+                    thickness = dimensionResource(baseR.dimen.base_dp1),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(dimensionResource(baseR.dimen.base_dp5)),
+                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                ) {
+                    FilterChip(
+                        selected = selected == 0,
+                        onClick = { onPick(0, null) },
+                        label = { Text(text = all, fontWeight = FontWeight.Bold) },
+                    )
+                    categories.forEachIndexed { index, category ->
+                        FilterChip(
+                            selected = selected == index + 1,
+                            onClick = { onPick(index + 1, category) },
+                            label = { Text(text = category.name, fontWeight = FontWeight.Bold) },
                         )
                     }
                 }

@@ -35,6 +35,21 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
         }
     }
 
+    /**
+     * 重新读取本地账号并同步到 [mAccount]。
+     *
+     * 登录 / 退出登录改的是 DataStore 与偏好；只改那两处时，AppRoot 手里的
+     * MangaXViewModel 收不到新值，顶栏头像与书架登录态都会停在旧状态。
+     * 外壳在回到一级页面时调用它重新同步。
+     */
+    fun reloadAccount() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val account = toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
+            MangaXPreferencesConfig.saveCopyToken(account?.mToken ?: "")
+            MangaXPreferencesConfig.saveCopyName(account?.mUsername ?: "")
+            withContext(Dispatchers.Main) { _mAccount.value = account }
+        }
+    }
     fun sendEvent(eventId: Int, value: Any? = null) {
         viewModelScope.launch { _mEvent.emit(eventId to value) }
     }

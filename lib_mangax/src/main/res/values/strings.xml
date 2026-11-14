@@ -25,6 +25,7 @@
     <string name="mangax_site_static">静态站点</string>
     <string name="mangax_site_dynamic">动态站点</string>
     <string name="mangax_all">全部</string>
+    <string name="mangax_no_result">该筛选条件下没有内容</string>
     <string name="mangax_restart_effect">重启APP后生效！</string>
     <string name="mangax_theme_system">跟随系统</string>
     <string name="mangax_theme_light">浅色</string>

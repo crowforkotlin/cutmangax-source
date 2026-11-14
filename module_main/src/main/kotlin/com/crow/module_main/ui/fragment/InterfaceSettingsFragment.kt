@@ -32,7 +32,6 @@ class InterfaceSettingsFragment : Fragment() {
             getString(R.string.main_start_page_home),
             getString(R.string.main_start_page_comic),
             getString(R.string.main_start_page_bookshelf),
-            getString(R.string.main_start_page_anime),
         )
 
     private val fontItems: List<String>
@@ -74,7 +73,7 @@ class InterfaceSettingsFragment : Fragment() {
     }
 
     private fun startPageIndex(): Int =
-        MangaXPreferencesConfig.mStartPage.coerceIn(0, 3)
+        MangaXPreferencesConfig.mStartPage.coerceIn(0, 2)
 
     private fun initStartPage() {
         val row = mBinding.rowStartPage.root

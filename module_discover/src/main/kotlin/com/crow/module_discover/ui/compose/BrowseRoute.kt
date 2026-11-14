@@ -95,6 +95,8 @@ fun BrowseRoute(
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
     onOpenSearch: () -> Unit,
+    /** 番剧 tab 的内容由 module_anime 提供：两个模块互不依赖，由外壳注入 */
+    animePane: (@Composable () -> Unit)? = null,
 ) {
     val vm: DiscoverViewModel = koinViewModel()
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -136,10 +138,20 @@ fun BrowseRoute(
                 onClick = { tab = 1 },
                 text = { Text(stringResource(R.string.discover_novel), fontWeight = FontWeight.Bold) },
             )
+            if (animePane != null) {
+                Tab(
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    text = { Text(stringResource(R.string.discover_anime), fontWeight = FontWeight.Bold) },
+                )
+            }
         }
-        // 两个标签页**都常驻组合**：数据各加载一次，切换只是横向平移。
-        // 用 AnimatedContent 会因为目标内容重新组合而重新收集分页流（表现为「先卡在旧内容再闪一下」），
-        // 这里改成两个始终存在的图层，切换时只动 translationX，列表与滚动位置都原样保留
+        // 三个标签页**访问过就常驻组合**：数据各加载一次，切换只是横向平移。
+        // 但不能一进来就把三个 pane 全组合起来 —— 每个 pane 都有自己的分页流、三行筛选和网格，
+        // 首次进入会同时布局三份列表（番剧 pane 还会拉类别、检查番剧账号），切页那一帧就卡。
+        // 所以用位掩码记录"访问过哪些 tab"，只组合访问过的：切回来仍是原来的组合，不会重建。
+        var visitedMask by rememberSaveable { mutableIntStateOf(1) }
+        LaunchedEffect(tab) { visitedMask = visitedMask or (1 shl tab) }
         val progress by animateFloatAsState(
             targetValue = tab.toFloat(),
             animationSpec = tween(240),
@@ -147,19 +159,32 @@ fun BrowseRoute(
         )
         val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationX = -progress * widthPx },
-            ) {
-                ComicPane(vm, onComicInfo)
+            if (visitedMask and 1 != 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = -progress * widthPx },
+                ) {
+                    ComicPane(vm, onComicInfo)
+                }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationX = (1f - progress) * widthPx },
-            ) {
-                NovelPane(vm, onNovelInfo)
+            if (visitedMask and 2 != 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = (1f - progress) * widthPx },
+                ) {
+                    NovelPane(vm, onNovelInfo)
+                }
+            }
+            if (animePane != null && visitedMask and 4 != 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = (2f - progress) * widthPx },
+                ) {
+                    animePane()
+                }
             }
         }
     }
@@ -347,10 +372,18 @@ private fun <T : Any> PaneGrid(
         Box(modifier = Modifier.fillMaxSize())
         return
     }
-    val refreshing = items.loadState.refresh is LoadState.Loading && items.itemCount == 0
+    // 只有"用户下拉"才显示顶部指示器：切换筛选 / 首屏加载走页内转圈，
+    // 否则下拉指示器会一闪（先出现再被列表撑回去），观感与番剧 tab 也不一致
+    var userRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(items.loadState.refresh) {
+        if (items.loadState.refresh is LoadState.NotLoading) userRefreshing = false
+    }
     PullToRefreshBox(
-        isRefreshing = refreshing,
-        onRefresh = onRefresh,
+        isRefreshing = userRefreshing,
+        onRefresh = {
+            userRefreshing = true
+            onRefresh()
+        },
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyVerticalGrid(
@@ -363,6 +396,39 @@ private fun <T : Any> PaneGrid(
         ) {
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
             item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
+            // 页内加载：首屏或换筛选时在列表里转圈（不用下拉指示器）
+            if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                        )
+                    }
+                }
+            }
+
+            // 0 条：筛选组合没有结果时给一句提示，否则页面只剩三行筛选、下方一片空白
+            if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(mangaR.string.mangax_no_result),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             // 分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
             // 这样内容宽度变化（例如宽屏侧栏出现）导致重新分行时，列表会以条目为锚点而不是下标。
             // PaneGrid 对条目类型是泛型，用数据类的 hashCode 当 key（同一条数据 hash 稳定）

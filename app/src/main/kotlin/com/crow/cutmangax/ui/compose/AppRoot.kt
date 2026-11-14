@@ -98,7 +98,7 @@ import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
-import com.crow.module_anime.ui.compose.AnimeRoute
+import com.crow.module_anime.ui.compose.AnimeBrowsePane
 import com.crow.module_anime.ui.compose.AnimeInfoRoute
 import com.crow.module_anime.ui.compose.PATTERN as ANIME_DETAIL_PATTERN
 import com.crow.module_anime.ui.compose.build as buildAnimeDetail
@@ -247,7 +247,6 @@ private val topLevelDestinations = listOf(
     TopLevelDestination(AppRoute.HOME, homeR.string.home_homepage, mainR.drawable.main_ic_home_24dp),
     TopLevelDestination(AppRoute.DISCOVER, homeR.string.home_browse, mainR.drawable.main_ic_discover_24dp),
     TopLevelDestination(AppRoute.BOOKSHELF, bookshelfR.string.bookshelf_name, mainR.drawable.main_ic_bookshelf_24dp),
-    TopLevelDestination(AppRoute.ANIME, animeR.string.anime_name, mainR.drawable.main_ic_anime_24dp),
 )
 
 /** 抽屉项：登录态不同，条目不同（与旧 MainFragment.initAdapter 的两种列表一致） */
@@ -303,6 +302,11 @@ fun AppRoot() {
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentEntry?.destination?.route
 
+    // 登录 / 退出登录改的是 DataStore，MangaXViewModel 的 mAccount 不会自动更新：
+    // 回到一级页面（登录页 pop 回来）时重新读一次，顶栏头像与书架登录态才会立刻变。
+    LaunchedEffect(currentRoute) {
+        if (topLevelDestinations.any { it.route == currentRoute }) mangaXVm.reloadAccount()
+    }
     // 首页顶栏按钮直接开抽屉；Service 等其它来源通过事件总线请求
     LaunchedEffect(mangaXVm) {
         mangaXVm.mEvent.collect { event ->
@@ -517,7 +521,9 @@ fun AppRoot() {
                     composable(AppRoute.HOME) {
                         HomeRoute(
                             avatar = avatar,
+                            loggedIn = account != null,
                             onOpenDrawer = openDrawer,
+                            onOpenSettings = { navController.navigate(AppRoute.SETTINGS) },
                             onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
                             onOpenSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
                             // 首页推荐「更多」：进独立的推荐列表页，和首页横滑共用同一份累积数据
@@ -541,28 +547,30 @@ fun AppRoot() {
                             onOpenSearch = {
                                 navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC))
                             },
+                            // 番剧 tab：内容由 module_anime 提供（两个模块互不依赖）
+                            animePane = {
+                                AnimeBrowsePane(
+                                    onAnimeInfo = { pathword, animeName ->
+                                        navController.navigate(buildAnimeDetail(pathword, animeName))
+                                    },
+                                )
+                            },
                         )
                     }
                     composable(AppRoute.BOOKSHELF) {
                         BookshelfRoute(
                             onSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
+                            // 顶栏头像按钮与主页同款，点击仍开侧滑栏
+                            avatar = avatar,
+                            onOpenDrawer = openDrawer,
+                            onOpenSettings = { navController.navigate(AppRoute.SETTINGS) },
+                            // 登录态用账号对象判断：token 可能残留，不能只看它
+                            isLoggedIn = account != null,
                             onComicInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                             },
                             onNovelInfo = { name, pathword ->
                                 navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
-                            },
-                        )
-                    }
-                    composable(AppRoute.ANIME) {
-                        AnimeRoute(
-                            // AnimeRoute 的参数序是 (pathword, name)，与其余入口相反
-                            onAnimeInfo = { pathword, name ->
-                                // 番剧详情有自己的页面（AnimeInfoScreen），不能再落到漫画详情页
-                                navController.navigate(buildAnimeDetail(pathword, name))
-                            },
-                            onOpenSearch = {
-                                navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_ANIME))
                             },
                         )
                     }
@@ -988,6 +996,11 @@ private fun rememberAvatar(icon: String?): Drawable? {
     val context = LocalContext.current
     var avatar by remember { mutableStateOf<Drawable?>(null) }
     LaunchedEffect(icon) {
+        // 退出登录后 icon 为空：必须清掉旧头像，否则顶栏还显示上一个账号的头像
+        if (icon.isNullOrBlank()) {
+            avatar = null
+            return@LaunchedEffect
+        }
         loadIcon(icon, context.resources.getDimension(baseR.dimen.base_dp76)) { drawable -> avatar = drawable }
     }
     return avatar
@@ -997,7 +1010,8 @@ private fun rememberAvatar(icon: String?): Drawable? {
 private fun startRoute(): String = when (MangaXPreferencesConfig.mStartPage) {
     1 -> AppRoute.DISCOVER
     2 -> AppRoute.BOOKSHELF
-    3 -> AppRoute.ANIME
+    // 番剧已并入浏览页的 tab，旧设置里的"番剧"起始页落到浏览页
+    3 -> AppRoute.DISCOVER
     else -> AppRoute.HOME
 }
 

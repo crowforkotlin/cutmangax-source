@@ -81,6 +81,12 @@ fun BookshelfRoute(
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
     onSearch: () -> Unit,
+    /** 顶栏头像按钮：与主页同款，点击仍打开侧滑栏（登录功能还没迁移） */
+    avatar: android.graphics.drawable.Drawable? = null,
+    onOpenDrawer: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    /** 登录态由外壳按账号对象传入（token 可能残留，不能只看 token） */
+    isLoggedIn: Boolean = false,
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
@@ -210,8 +216,12 @@ fun BookshelfRoute(
         isComicTab = tabIndex == 0,
         isEmpty = isEmpty,
         isError = isError,
+        isLoggedIn = isLoggedIn,
         onRetry = { retry() },
         onSearch = onSearch,
+        avatar = avatar,
+        onOpenDrawer = onOpenDrawer,
+        onOpenSettings = onOpenSettings,
         comicContent = {
             BookshelfList(
                 isComic = true,
@@ -263,9 +273,29 @@ private fun BookshelfList(
     )
     val listState = rememberLazyListState()
 
+    // 只有"用户下拉"才显示顶部指示器；切排序 / 首屏加载走页内转圈，
+    // 与其他列表页一致（下拉指示器会先出现再被列表撑回去，看起来像"闪一下"）
+    var userRefreshing by remember { mutableStateOf(false) }
+    // 刷新收尾：给一个最短显示时间，否则数据一帧就回来、指示器一闪而过像"没反馈"
+    LaunchedEffect(items.loadState.refresh) {
+        when (items.loadState.refresh) {
+            is LoadState.NotLoading -> {
+                if (userRefreshing) {
+                    delay(350)
+                    userRefreshing = false
+                }
+            }
+
+            is LoadState.Error -> userRefreshing = false
+            else -> Unit
+        }
+    }
     PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
+        isRefreshing = userRefreshing,
+        onRefresh = {
+            userRefreshing = true
+            onRefresh()
+        },
         modifier = Modifier.fillMaxSize(),
     ) {
         if (isComic) {
@@ -282,6 +312,21 @@ private fun BookshelfList(
                     if (item != null) {
                         BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
                             openDetail(onComicInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
+                        }
+                    }
+                }
+                // 页内加载：首屏 / 切排序时在列表里转圈
+                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                            )
                         }
                     }
                 }
@@ -302,6 +347,21 @@ private fun BookshelfList(
                     if (item != null) {
                         BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
                             openDetail(onNovelInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
+                        }
+                    }
+                }
+                // 页内加载：首屏 / 切排序时在列表里转圈
+                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                            )
                         }
                     }
                 }

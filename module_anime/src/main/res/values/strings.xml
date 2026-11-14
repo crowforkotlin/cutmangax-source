@@ -7,6 +7,10 @@
     <string name="anime_search">搜索番剧</string>
     <string name="anime_site_setting"><b>设置站点</b></string>
     <string name="anime_year"><b>年份</b></string>
+    <string name="anime_sort">排序</string>
+    <string name="anime_ascending">升序</string>
+    <string name="anime_descending">降序</string>
+    <string name="anime_category"><b>类别</b></string>
     <string name="anime_hot">热度：%s</string>
     <string name="anime_show_time">上映时间：%s</string>
     <string name="anime_update_time">更新时间：%s</string>

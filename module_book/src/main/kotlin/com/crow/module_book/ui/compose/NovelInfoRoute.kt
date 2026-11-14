@@ -228,11 +228,12 @@ fun NovelInfoRoute(
     }
 
     fun onCollectClick() {
-        if (novelInfoPage == null) return
+        // 未登录先给"请登录"，不要因为页面数据没到而静默返回、让人以为是加载失败
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.book_add_invalid))
             return
         }
+        if (novelInfoPage == null) return
         val uuid = vm.mUuid ?: return
         vm.input(BookIntent.AddNovelToBookshelf(uuid, if (actionState.isCollected) 0 else 1))
     }

@@ -135,6 +135,9 @@ object MangaXStrings {
         const val HotManga_Reg = "/api/v3/register"
         const val HotManga_Login = "/api/v3/login"
         const val HotManga_AnimePage = "/api/v3/cartoons?free_type=1"
+
+    /** 番剧筛选项（与漫画 / 轻小说的 h5/filter 接口同源，待验证是否存在） */
+    const val DiscoverAnimeTag = "/api/v3/h5/filter/cartoon/tags"
         const val HotManga_AnimeInfoPage = "/api/v3/cartoon2/{$PATH_WORD}"
         const val HotManga_AnimeChapterList = "/api/v3/cartoon/{$PATH_WORD}/chapters2"
         const val HotManga_AnimeVideo = "/api/v3/cartoon/{$PATH_WORD}/chapter/{chapter_uuid}?platform=1"

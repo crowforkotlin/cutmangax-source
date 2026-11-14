@@ -35,16 +35,21 @@ class AnimeRepository(val service: AnimeService) {
     fun getAnimeDiscoverPage(
         order: String,
         year: String,
+        theme: String,
         offset: Int,
         limit: Int
     ): Flow<MangaXResultResp<DiscoverPageResp>> {
         return service.getAnimHome(
             order = order,
             year = year,
+            theme = theme,
             offset = offset,
             limit = limit
         ).flowOn(Dispatchers.IO)
     }
+
+    /** 番剧筛选项（h5/filter）：探测「类别」接口是否存在时用 */
+    fun getAnimeTag(type: Int = 1) = service.getAnimeTag(type).flowOn(Dispatchers.IO)
 
     fun reg(regReq: RegReq): Flow<MangaXResultResp<JsonElement>> {
         // 只记主机与登录态，不记用户名：诊断需要的是"请求到哪、有没有 token"，不是账号。

@@ -37,13 +37,14 @@ fun InterfaceSettingsScreen(
     embedded: Boolean = false,
 ) {
     var chineseConvert by remember { mutableStateOf(MangaXPreferencesConfig.mChineseConvert) }
-    var startPage by remember { mutableIntStateOf(MangaXPreferencesConfig.mStartPage.coerceIn(0, 3)) }
+    var startPage by remember { mutableIntStateOf(MangaXPreferencesConfig.mStartPage.coerceIn(0, 2)) }
     var fontSettings by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleSettings) }
     var fontComic by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleComic) }
     var fontDetail by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleDetail) }
     var columns by remember { mutableIntStateOf(MangaXPreferencesConfig.mGridColumns) }
 
-    val startPageLabels = listOf("首页", "漫画", "书架", "番剧")
+    // 番剧已并入浏览页的 tab，起始页不再单独提供
+    val startPageLabels = listOf("首页", "漫画", "书架")
     val fontLabels = listOf("特小" to 0.85f, "小" to 1.00f, "标准" to 1.15f, "大" to 1.30f, "特大" to 1.45f)
 
     var updatePrefix by remember { mutableStateOf(MangaXPreferencesConfig.mUpdatePrefix) }

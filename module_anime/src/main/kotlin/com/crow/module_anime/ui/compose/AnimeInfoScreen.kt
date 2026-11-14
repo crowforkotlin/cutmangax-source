@@ -1,6 +1,7 @@
 package com.crow.module_anime.ui.compose
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -41,6 +43,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +74,9 @@ import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
+import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.annotation.DimenRes
 
 /**
  * 番剧详情页的显示内容。
@@ -128,24 +135,32 @@ fun AnimeInfoScreen(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = state.name,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+            // 顶栏与漫画 / 轻小说详情页同一套：10dp 内边距、主色书名、返回用 Material 的 ArrowBack
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(topBarWindowInsets)
+                    .padding(start = 10.dp, end = 10.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(21.dp),
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                colors = MangaXThemeDefaults.topAppBarColors(),
-                windowInsets = topBarWindowInsets,
-            )
+                }
+                Text(
+                    text = state.name,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = dimensionResource(baseR.dimen.base_sp17).value.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         },
     ) { padding ->
         PullToRefreshBox(
@@ -233,7 +248,7 @@ private fun InfoHeader(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = state.brief,
-                fontSize = 13.5.sp,
+                fontSize = screenMatchedSp(baseR.dimen.base_sp12),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 10,
@@ -321,28 +336,42 @@ private fun CoverImage(
 private fun InfoLine(text: String) {
     Text(
         text = text,
-        fontSize = 13.5.sp,
+        fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 2,
+        // 次级强调色：作者 / 热度 / 更新时间这类"读一眼"的信息不与书名抢焦点
+        color = MaterialTheme.colorScheme.secondary,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(bottom = 10.dp),
+        modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp10)),
     )
 }
 
 /** 题材标签：不可点击，只用来看 */
 @Composable
 private fun ThemeTag(name: String) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    // 与详情页的 tag 一致：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
+    // 标签是辅助信息，不该用填充色抢简介和书名的注意力
+    val shape = MaterialTheme.shapes.small
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .border(
+                width = dimensionResource(baseR.dimen.base_dp1),
+                color = MaterialTheme.colorScheme.outline,
+                shape = shape,
+            )
+            .padding(
+                horizontal = dimensionResource(baseR.dimen.base_dp10),
+                vertical = dimensionResource(baseR.dimen.base_dp5),
+            ),
     ) {
         Text(
             text = name,
-            fontSize = 13.5.sp,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -373,4 +402,16 @@ private fun ChapterButton(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+/**
+ * 把 XML 侧 screenMatch 生成的 sp 尺寸换算回 Compose 的 sp。
+ *
+ * detailScreenMatchedSp 是 module_book 里的私有函数，模块间不共享；这里按同一算法重算：
+ * 读资源像素值，再按当前 density（含 fontScale）反算成 sp，保证与漫画 / 轻小说详情页同字号。
+ */
+@Composable
+private fun screenMatchedSp(@DimenRes id: Int): TextUnit {
+    val px = LocalContext.current.resources.getDimension(id)
+    val density = LocalDensity.current
+    return with(density) { px.toSp() }
 }

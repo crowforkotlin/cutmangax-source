@@ -44,6 +44,9 @@ fun HomeRoute(
     onOpenDrawer: () -> Unit,
     onNotice: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenSettings: () -> Unit = {},
+    /** 登录态：顶栏按它决定显示"登录"文字还是头像 */
+    loggedIn: Boolean = false,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onOpenRecommend: () -> Unit,
     onTopic: (topic: Topices) -> Unit,
@@ -118,7 +121,7 @@ fun HomeRoute(
     }
 
     HomeScreen(
-        state = state.copy(avatar = avatar),
+        state = state.copy(avatar = avatar, loggedIn = loggedIn),
         scrollState = scrollState,
         banners = vm.mBanners,
         recommend = vm.mRecommend,
@@ -126,6 +129,7 @@ fun HomeRoute(
         onOpenDrawer = onOpenDrawer,
         onNotice = onNotice,
         onSearch = onOpenSearch,
+        onOpenSettings = onOpenSettings,
         onHomeRefresh = refreshHome,
         onRetry = refreshHome,
         onBannerClick = { banner ->

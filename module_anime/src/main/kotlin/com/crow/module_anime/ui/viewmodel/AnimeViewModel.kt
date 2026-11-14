@@ -17,6 +17,7 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.module_anime.model.entity.AccountEntity
+import com.crow.module_anime.model.entity.AnimeCategory
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.req.RegReq
 import com.crow.module_anime.model.resp.discover.DiscoverPageResult
@@ -27,6 +28,12 @@ import com.crow.module_anime.model.source.SearchPageDataSource
 import com.crow.module_anime.network.AnimeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
@@ -74,6 +81,9 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
      * 2023-10-10 01:52:48 周二 上午
      */
     private var mYear: String = ""
+
+    /** 类别筛选：筛选项接口返回的 path_word，空串表示"全部" */
+    private var mTheme: String = ""
 
     /**
      * 是否登录
@@ -226,6 +236,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
                         repository.getAnimeDiscoverPage(
                             order = mOrder,
                             year = mYear,
+                            theme = mTheme,
                             offset = position,
                             limit = pageSize
                         ), intent
@@ -330,8 +341,57 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         mOrder = order
     }
 
+    fun setTheme(theme: String) {
+        mTheme = theme
+    }
+
     fun setYear(year: String) {
         mYear = year
+    }
+
+    /**
+     * 拉取番剧「类别」筛选项。
+     *
+     * 站点对漫画 / 轻小说用的是 `/api/v3/h5/filter/{comic|book}/tags`，番剧对应
+     * `/api/v3/h5/filter/cartoon/tags`（已实测可用，20 项）。返回结构没有建模型，
+     * 这里从 JSON 里挑出「元素都是带 name 字段的对象」的数组，按 name / path_word 组装。
+     */
+    /** 番剧类别：放 VM 里，从详情页返回时不会重新拉一遍、也不会闪一下空 chips */
+    var mCategories by mutableStateOf<List<AnimeCategory>>(emptyList())
+        private set
+
+    suspend fun loadCategories(): List<AnimeCategory> {
+        if (mCategories.isNotEmpty()) return mCategories
+        val resp = repository.getAnimeTag(1).first()
+        mCategories = parseCategories(resp.mResults)
+        return mCategories
+    }
+
+    /** 从筛选项 JSON 里取出「类别」列表；结构不符时返回空表而不是抛异常 */
+    private fun parseCategories(element: JsonElement?): List<AnimeCategory> {
+        element ?: return emptyList()
+        val arrays = ArrayList<JsonArray>()
+        fun walk(node: JsonElement) {
+            when (node) {
+                is JsonArray -> {
+                    arrays.add(node)
+                    node.forEach { walk(it) }
+                }
+                is JsonObject -> node.values.forEach { walk(it) }
+                else -> Unit
+            }
+        }
+        walk(element)
+        val array = arrays.firstOrNull { list ->
+            list.isNotEmpty() && list.all { it is JsonObject && (it as JsonObject)["name"] is JsonPrimitive }
+        } ?: return emptyList()
+        return array.map { item ->
+            val obj = item as JsonObject
+            AnimeCategory(
+                name = obj["name"]!!.jsonPrimitive.content,
+                pathWord = obj["path_word"]?.jsonPrimitive?.content.orEmpty(),
+            )
+        }
     }
 
     fun genReg(): RegReq {

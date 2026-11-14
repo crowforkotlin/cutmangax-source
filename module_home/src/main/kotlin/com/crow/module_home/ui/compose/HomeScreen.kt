@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +58,8 @@ import com.crow.module_home.model.resp.homepage.Banner as BannerModel
  */
 data class HomeUiState(
     val avatar: Drawable? = null,
+    /** 登录态：未登录时顶栏显示"登录"文字与设置按钮 */
+    val loggedIn: Boolean = false,
     val homeRefreshing: Boolean = false,
     val contentVisible: Boolean = false,
     val errorVisible: Boolean = false,
@@ -78,6 +83,8 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onNotice: () -> Unit,
     onSearch: () -> Unit,
+    /** 未登录时顶栏的"设置"入口：登录后该按钮不显示 */
+    onOpenSettings: () -> Unit = {},
     onHomeRefresh: () -> Unit,
     onRetry: () -> Unit,
     onBannerClick: (BannerModel) -> Unit,
@@ -93,6 +100,8 @@ fun HomeScreen(
                 onOpenDrawer = onOpenDrawer,
                 onNotice = onNotice,
                 onSearch = onSearch,
+                onOpenSettings = onOpenSettings,
+                loggedIn = state.loggedIn,
             )
             PullToRefreshBox(
                 isRefreshing = state.homeRefreshing,
@@ -142,6 +151,9 @@ private fun HomeTopBar(
     onOpenDrawer: () -> Unit,
     onNotice: () -> Unit,
     onSearch: () -> Unit,
+    /** 未登录时顶栏的"设置"入口：登录后该按钮不显示 */
+    onOpenSettings: () -> Unit = {},
+    loggedIn: Boolean = false,
 ) {
     TopAppBar(
         title = {
@@ -151,16 +163,47 @@ private fun HomeTopBar(
                 style = MaterialTheme.typography.titleLarge,
             )
         },
-        navigationIcon = {
+        navigationIcon = {},
+        actions = {
+            IconButton(onClick = onNotice) {
+                // 公告用 Material 的 Notifications：与浏览页搜索图标同一套，换主题色时一起变
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = stringResource(R.string.home_notice),
+                )
+            }
+            IconButton(onClick = onSearch) {
+                // 与浏览页同一个搜索图标
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.home_search),
+                )
+            }
+            // 未登录才给设置入口；登录后收起，搜索按钮直接贴着头像
+            if (!loggedIn) {
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.home_settings),
+                    )
+                }
+            }
             IconButton(onClick = onOpenDrawer) {
                 // 未登录：文字入口；已登录：头像铺满按钮。两个分支的点击都是「打开侧滑栏」——
                 // 登录功能还没迁移，这里不做真正的登录跳转
-                if (avatar == null) {
+                if (!loggedIn) {
                     Text(
                         text = stringResource(R.string.home_login),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelLarge,
+                    )
+                } else if (avatar == null) {
+                    // 已登录但头像还没下载好：先用应用图标当默认头像（与关于页、失效时的个人信息页同一个图）
+                    Image(
+                        painter = painterResource(mangaR.drawable.base_icon_app),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().clip(CircleShape),
                     )
                 } else {
                     // 头像由 Coil 解成 Drawable（已做圆形与尺寸压缩），Compose 侧没有等价的同步入口，
@@ -176,20 +219,6 @@ private fun HomeTopBar(
                             .clip(CircleShape),
                     )
                 }
-            }
-        },
-        actions = {
-            IconButton(onClick = onNotice) {
-                Icon(
-                    painter = painterResource(R.drawable.home_ic_notice_24dp),
-                    contentDescription = stringResource(R.string.home_notice),
-                )
-            }
-            IconButton(onClick = onSearch) {
-                Icon(
-                    painter = painterResource(mangaR.drawable.base_ic_search_24dp),
-                    contentDescription = stringResource(R.string.home_search),
-                )
             }
         },
         colors = MangaXThemeDefaults.topAppBarColors(),
