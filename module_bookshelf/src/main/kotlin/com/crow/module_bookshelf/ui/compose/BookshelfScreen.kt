@@ -206,7 +206,8 @@ fun BookshelfScreen(
                 novelContent()
             }
             // 空态与错误态叠在列表上，而不是替换列表：两个列表都要留在视图树里，
-            // 否则切回漫画 / 小说时滚动位置和分页数据都会丢
+            // 否则切回漫画 / 小说时滚动位置和分页数据都会丢。
+            // 三者互斥：未登录 > 加载失败 > 未收藏，否则登录状态刚变化时两段文字会叠在一起。
             if (!isLoggedIn) {
                 Text(
                     text = stringResource(R.string.bookshelf_need_login),
@@ -215,6 +216,17 @@ fun BookshelfScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .align(Alignment.Center)
+                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                )
+            } else if (isError) {
+                Text(
+                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .clickable { onRetry() }
                         .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             } else if (isEmpty) {
@@ -227,18 +239,6 @@ fun BookshelfScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
-            }
-            if (isError) {
-                Text(
-                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable { onRetry() }
                         .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }

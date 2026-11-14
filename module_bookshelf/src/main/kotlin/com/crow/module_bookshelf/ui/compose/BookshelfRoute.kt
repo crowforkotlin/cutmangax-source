@@ -138,6 +138,17 @@ fun BookshelfRoute(
         }
     }
 
+    // 登录态刚变化时，旧的回包状态（401 造成的 isError、未收藏的 isEmpty）已经过期：
+    // 先清空再重新拉，否则会和"登录后可查看书架"同时画出来
+    LaunchedEffect(isLoggedIn) {
+        isError = false
+        isEmpty = false
+        if (isLoggedIn) {
+            isRefreshing = true
+            vm.input(BookshelfIntent.GetComic())
+            vm.input(BookshelfIntent.GetNovel())
+        }
+    }
     // 切标签时按当前收藏总数决定空态（另一半还没收集，拿不到条目数）
     LaunchedEffect(tabIndex) {
         val total = if (tabIndex == 0) vm.mComicTotal else vm.mNovelTotal
