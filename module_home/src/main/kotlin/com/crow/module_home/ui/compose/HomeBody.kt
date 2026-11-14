@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -106,31 +107,8 @@ fun Body(
     val context = LocalContext.current
     val dimen5 = dimensionResource(baseR.dimen.base_dp5)
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
-    val dimen48 = dimensionResource(baseR.dimen.base_dp48)
-    val dimen16 = dimensionResource(baseR.dimen.base_dp16)
-    val textMeasure = rememberTextMeasurer()
     Column {
-        HomeHeader(
-            title = context.getString(R.string.home_recommend_comic),
-            painterSize = Size(dimen16.dpToPx, dimen16.dpToPx),
-            textMeasurer = textMeasure,
-            modifier = Modifier
-                .padding(dimen5)
-                .fillMaxWidth()
-                .height(dimen48)
-                .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp99)))
-                .combinedClickable(
-                    onClick = {},
-                    onLongClick = null,
-                ),
-            titlePaddingStart = dimen5,
-            textStyle = TextStyle(
-                fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
-                fontWeight = FontWeight.Bold,
-                // 分区标题用主题强调色，跟随调色板变化
-                color = MaterialTheme.colorScheme.primary
-            )
-        )
+        HomeSectionTitle(text = stringResource(R.string.home_recommend_comic))
         Recommend(_recommend, dimen10, dimen5, onClickRecomend, onClickRecommendRefresh)
         // 与详情页「阅读」同款：填充主色容器 + Material3 默认圆角，颜色随主题变化
         Button(
@@ -140,27 +118,7 @@ fun Body(
             Text(text = context.getString(R.string.home_more), fontWeight = FontWeight.Bold)
         }
 
-        HomeHeader(
-            title = context.getString(R.string.home_topic_comic),
-            painterSize = Size(dimen16.dpToPx, dimen16.dpToPx),
-            textMeasurer = textMeasure,
-            modifier = Modifier
-                .padding(dimen5)
-                .fillMaxWidth()
-                .height(dimen48)
-                .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp99)))
-                .combinedClickable(
-                    onClick = { },
-                    onLongClick = null,
-                ),
-            titlePaddingStart = dimen5,
-            textStyle = TextStyle(
-                fontSize = dimensionResource(baseR.dimen.base_sp18).value.sp,
-                fontWeight = FontWeight.Bold,
-                // 分区标题用主题强调色，跟随调色板变化
-                color = MaterialTheme.colorScheme.primary
-            )
-        )
+        HomeSectionTitle(text = stringResource(R.string.home_topic_comic))
         Topic(_topics, dimen10, onClickTopic)
     }
 }
@@ -454,42 +412,28 @@ fun InfoCard(
     }
 }
 
+/**
+ * 分区标题：只作标识，不可点击。
+ * 字号与顶栏标题一致；左边距与页面内容对齐（与推荐横滑、专题网格的横向留白相同）。
+ */
 @Composable
-fun HomeHeader(
-    title: String,
-    painterSize: Size,
-    textMeasurer: TextMeasurer,
-    modifier: Modifier = Modifier,
-    titlePaddingStart: Dp = Dp.Hairline,
-    textStyle: TextStyle = TextStyle.Default
-) {
-    val dimen10 = dimensionResource(baseR.dimen.base_dp10).value
-    // 渐变色由主题派生，而不是写死蓝色：换色系后标题前的圆角标记一起变
-    val scheme = MaterialTheme.colorScheme
-    val gradientBlue10 = scheme.primaryContainer
-    val gradientBlue80 = scheme.primary
-    val gradientBlue90 = scheme.primary.copy(alpha = 0.85f)
-    Canvas(modifier = modifier) {
-        drawRoundRect(
-            cornerRadius = CornerRadius(99f, 99f),
-            size = painterSize,
-            topLeft = Offset(dimen10,  (size.height - painterSize.height) / 2f),
-            brush = Brush.linearGradient(
-                colors = listOf(gradientBlue90, gradientBlue80, gradientBlue10),
-                start = Offset(0f, 0f),
-                end = Offset(painterSize.width, painterSize.height)
-            )
-        )
-        drawText(
-            textMeasurer,
-            title,
-            style = textStyle,
-            topLeft = Offset(
-                dimen10 + titlePaddingStart.toPx() + painterSize.width,
-                (size.height / 2f) - textMeasurer.measure(text = title, style = textStyle).size.height / 2f
-            )
-        )
-    }
+fun HomeSectionTitle(text: String) {
+    val dimen10 = dimensionResource(baseR.dimen.base_dp10)
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            // 上下留白同值：标题与上方内容、下方内容的间距保持一致
+            .padding(
+                start = dimen10,
+                end = dimen10,
+                top = dimensionResource(baseR.dimen.base_dp10),
+                bottom = dimensionResource(baseR.dimen.base_dp10),
+            ),
+    )
 }
 
 @Preview
