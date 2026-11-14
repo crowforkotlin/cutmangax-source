@@ -46,7 +46,7 @@ fun StorageSettingsScreen(
         )
         SettingRow(
             title = ClearTarget.NOVEL.mTitle,
-            description = "清空本机记录的小说章节进度；服务端阅读历史不受影响",
+            description = "清空本机记录的轻小说章节进度；服务端阅读历史不受影响",
             value = if (isClearing) "清除中…" else null,
             showArrow = false,
             onClick = { if (!isClearing) confirming = ClearTarget.NOVEL },
@@ -99,7 +99,7 @@ private enum class ClearTarget(val mTitle: String, val mMessage: String) {
         mMessage = "将清除本机记录的漫画页级与章节进度，服务端历史不会受影响。",
     ),
     NOVEL(
-        mTitle = "清除本地小说缓存",
-        mMessage = "将清除本机记录的小说章节进度，服务端历史不会受影响。",
+        mTitle = "清除本地轻小说缓存",
+        mMessage = "将清除本机记录的轻小说章节进度，服务端历史不会受影响。",
     ),
 }

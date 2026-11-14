@@ -90,7 +90,7 @@ class StorageSettingsComposeFragment : Fragment(), SettingsDetailActions {
                 withContext(Dispatchers.IO) {
                     appMangaXDatabase.mChapterDao.clearByType(BookType.NOVEL)
                 }
-                toast("已清除本地小说缓存")
+                toast("已清除本地轻小说缓存")
             } finally {
                 mIsClearing = false
             }

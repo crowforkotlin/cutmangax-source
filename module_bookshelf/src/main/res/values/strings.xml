@@ -6,8 +6,8 @@
 	<string name="bookshelf_identity_expired">身份过期啦，请重新登录~</string>
 	<string name="bookshelf_novel_count">轻小说数量（%d）</string>
 	<string name="bookshelf_comic">漫画</string>
-	<string name="bookshelf_novel">小说</string>
-	<string name="bookshelf_novel_bold"><b>小说</b></string>
+	<string name="bookshelf_novel">轻小说</string>
+	<string name="bookshelf_novel_bold"><b>轻小说</b></string>
 	<string name="bookshelf_comic_bold"><b>漫画</b></string>
 	<string name="bookshelf_filter">筛选</string>
     <string name="bookshelf_sort">排序</string>

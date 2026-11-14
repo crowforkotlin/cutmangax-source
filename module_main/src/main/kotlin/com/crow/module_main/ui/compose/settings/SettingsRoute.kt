@@ -253,7 +253,7 @@ private class SettingsHostActions(
     override fun clearComicCache() = clearCache(comic = true, done = "已清除本地漫画缓存")
 
     /** 小说：阅读器不写页级表，只有章表记录 */
-    override fun clearNovelCache() = clearCache(comic = false, done = "已清除本地小说缓存")
+    override fun clearNovelCache() = clearCache(comic = false, done = "已清除本地轻小说缓存")
 
     private fun clearCache(comic: Boolean, done: String) {
         // 先置位再起协程：等协程调度到主线程再置位的话，连点两次会各起一个协程，

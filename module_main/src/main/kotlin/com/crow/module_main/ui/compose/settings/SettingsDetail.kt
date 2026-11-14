@@ -18,7 +18,7 @@ enum class SettingsTab(val mTitle: String) {
     INTERFACE("界面"),
     THEME("主题与色彩"),
     COMIC("漫画"),
-    NOVEL("小说"),
+    NOVEL("轻小说"),
     SITE("站点设置（节点）"),
     PROXY("代理设置（线路）"),
     STORAGE("本地阅读缓存"),

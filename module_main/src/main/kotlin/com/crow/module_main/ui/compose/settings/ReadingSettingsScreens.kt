@@ -48,7 +48,7 @@ fun NovelSettingsScreen(
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
 ) {
-    SettingPageScaffold(title = "小说", onBack = onBack, embedded = embedded) {
+    SettingPageScaffold(title = "轻小说", onBack = onBack, embedded = embedded) {
         SettingSectionTitle("阅读")
         Text(
             text = "暂无设置项",

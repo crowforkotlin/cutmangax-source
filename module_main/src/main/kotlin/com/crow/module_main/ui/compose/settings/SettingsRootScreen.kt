@@ -161,7 +161,7 @@ private fun buildSettingsMenu(
         mTitle = "阅读",
         mEntries = listOf(
             SettingsMenuEntry("漫画", SettingsTab.COMIC, onOpenComicSettings),
-            SettingsMenuEntry("小说", SettingsTab.NOVEL, onOpenNovelSettings),
+            SettingsMenuEntry("轻小说", SettingsTab.NOVEL, onOpenNovelSettings),
         ),
     ),
     SettingsMenuSection(
