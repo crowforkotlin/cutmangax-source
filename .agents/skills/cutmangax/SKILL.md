@@ -134,6 +134,21 @@ metadata:
 7. **AGP 9 内置 Kotlin**。任何模块都不再应用 `org.jetbrains.kotlin.android`，也不再使用 `kotlinOptions` / `composeOptions`；JVM 目标由 `compileOptions.targetCompatibility` 推导。应用 `org.jetbrains.kotlin.android` 会让构建直接失败。
 8. **私钥永不进 app、永不进仓库**。配置签名用 Ed25519，app 只有公钥；任何"把私钥编译进 so 以便本地解密"的做法都是错误的——那等于把签名权交给任何能反编译的人。
 9. **远程配置未验签就不可用**。`ConfigRepository` 只返回验签通过的结果；新增配置项必须走同一条链路，不允许为了"先跑起来"绕过验签或把验签改成可开关。
+10. **提交前必须确认改动是 LF，不能把整文件换成 CRLF**。本仓库的 Kotlin / Markdown 源文件是 LF；PowerShell 的 `WriteAllLines`、`Set-Content`、`Out-File` 默认写 `\r\n`，用它改一个文件会把每一行都变成"删除+新增"，提交里出现几百行假 diff，真正改动被淹没，review 与二分定位都会失效。
+
+  做法：
+
+  - 改文件用能保留原行尾的方式（按文本读写、明确用 `\n` 拼行），不要用 `WriteAllLines`；
+  - 写完后核对：`git ls-files --eol <file>` 看 `w/` 列，或 `git diff --numstat` 看行数是否符合预期；
+  - 已经写成 CRLF 的，转回 LF 再提交：
+
+     ```powershell
+     $p='<file>'
+     $t=[System.IO.File]::ReadAllText($p).Replace("`r`n","`n")
+     [System.IO.File]::WriteAllBytes($p, [System.Text.UTF8Encoding]::new($false).GetBytes($t))
+     ```
+
+  - 提交前的最终检查：`git show --stat HEAD` 里单个文件的行数应当与改动规模相符，出现"整文件重写"先查行尾，再查是否误改了缩进。
 
 ## 工作流
 
