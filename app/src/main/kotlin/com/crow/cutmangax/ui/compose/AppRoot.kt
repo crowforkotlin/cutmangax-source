@@ -407,6 +407,8 @@ fun AppRoot() {
             ) {
                 // 侧栏与底栏同理：与页面切换同时滑出/滑入，不做「先消失」的突变
                 AnimatedVisibility(
+                    // 宽屏侧栏常驻：它的显隐会改变内容区宽度，网格重排后列表位置就丢了（只在宽屏复现）
+                    // 侧栏与底栏一致：非一级页面隐藏。宽度变化导致的列表位置漂移由 StabilizeGridScrollOnResize 兜住
                     visible = useRail && showChrome,
                     enter = fadeIn(tween(ChromeDuration)) + expandHorizontally(tween(ChromeDuration)),
                     exit = fadeOut(tween(ChromeDuration)) + shrinkHorizontally(tween(ChromeDuration)),

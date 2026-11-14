@@ -75,6 +75,7 @@ import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import com.crow.mangax.tools.extensions.StabilizeGridScroll
 
 /**
  * 浏览页：漫画与轻小说合成一个一级页面，用顶部标签切换。
@@ -199,6 +200,11 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
 
     val pager = vm.mDiscoverComicHomeFlowPager
     val items = pager?.collectAsLazyPagingItems()
+    StabilizeGridScroll(
+        state = gridState,
+        itemCount = items?.itemCount ?: 0,
+        keyAt = { index -> items?.peek(index)?.hashCode() },
+    )
     PaneGrid(
         items = items,
         gridState = gridState,
@@ -274,6 +280,11 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
 
     val pager = vm.mDiscoverNovelHomeFlowPager
     val items = pager?.collectAsLazyPagingItems()
+    StabilizeGridScroll(
+        state = gridState,
+        itemCount = items?.itemCount ?: 0,
+        keyAt = { index -> items?.peek(index)?.hashCode() },
+    )
     PaneGrid(
         items = items,
         gridState = gridState,
@@ -352,7 +363,10 @@ private fun <T : Any> PaneGrid(
         ) {
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
             item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
-            items(count = items.itemCount) { index ->
+            // 与 animeko 一致：分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
+            // 这样内容宽度变化（例如宽屏侧栏出现）导致重新分行时，列表会以条目为锚点而不是下标。
+            // PaneGrid 对条目类型是泛型，用数据类的 hashCode 当 key（同一条数据 hash 稳定）
+            items(count = items.itemCount, key = { index -> items.peek(index)?.hashCode() ?: ("placeholder-" + index) }) { index ->
                 val item = items[index]
                 if (item != null) itemContent(item)
             }

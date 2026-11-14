@@ -85,9 +85,11 @@ fun NovelInfoRoute(
     var actionState by remember { mutableStateOf(BookActionState()) }
     var descState by remember { mutableStateOf(BookDescState()) }
     var volumeItems by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
-    var readChapter by remember { mutableStateOf<String?>(null) }
+    // 从阅读器返回本页会重建：用 rememberSaveable 记住正在读的那一卷/话，否则没有高亮
+    var readChapter by rememberSaveable { mutableStateOf<String?>(null) }
     var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
-    var chapterTabSelected by remember { mutableStateOf(0) }
+    // 从详情页返回/tab 切换都会重建本页：选中项必须可保存，否则总跳回第一卷
+    var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -298,9 +300,10 @@ fun NovelInfoRoute(
         )
     }
 
-    /** 从第一卷第一章开始阅读。章节列表就是卷列表，每项自带卷 id；阅读器再用该 id 去取本卷正文。 */
+    /** 接着上次读到的那一卷开始：先按名字在卷列表里找，找不到才回到第一卷。 */
     fun startReading() {
-        val volume = volumes.firstOrNull()
+        val resume = readChapter?.let { name -> volumes.firstOrNull { it.name == name } }
+        val volume = resume ?: volumes.firstOrNull()
         if (volume == null || volume.id.isNullOrBlank()) {
             toast(context.getString(mangaR.string.mangax_loading_error_need_refresh))
             return
@@ -400,18 +403,14 @@ fun NovelInfoRoute(
         }
     }
 
-    // 本地进度：mChapterEntity 非 null 时无条件覆盖按钮态 readChapter。
-    // 列表高亮仍尊重「已经设置过」标记与隐藏标记（与 Fragment initObserver 逻辑一致）。
+    // 本地进度：按钮态与列表高亮都以它为准，服务端历史只在没有本地进度时兜底
     val chapterEntity by vm.mChapterEntity.collectAsState()
     LaunchedEffect(chapterEntity) {
         val chapter = chapterEntity ?: return@LaunchedEffect
-        val fixed = fixEncodingIfNeeded(chapter.mChapterName)
-        actionState = actionState.copy(readChapter = fixed)
-        if (baseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) == null &&
-            baseEvent.getBoolean(HIDDEN_CHANED) != true
-        ) {
-            readChapter = chapter.mChapterName
-        }
+        actionState = actionState.copy(readChapter = fixEncodingIfNeeded(chapter.mChapterName))
+        // 刚读完的那一卷就是最新真相：列表高亮必须跟着走，
+        // 否则会被"服务端历史已设置"标记挡住，表现为按钮写本地、高亮停在服务端旧卷
+        readChapter = chapter.mChapterName
     }
 
     // ---- 首次进入（对应 onInitData）----

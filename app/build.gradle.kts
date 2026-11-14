@@ -254,7 +254,10 @@ gradle.taskGraph.whenReady {
 
 dependencies {
 
-    // 引入lib_base库
+    // Material3 adaptive 的导航套壳（底栏/侧栏切换由库统一处理，内容宽度稳定）
+implementation(compose.androidx.material3.adaptive.navigation.suite)
+
+// 引入lib_base库
     implementation(project(":lib_base"))
 
     // 引入lib_mangax库

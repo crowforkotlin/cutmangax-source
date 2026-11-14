@@ -79,8 +79,11 @@ fun CategoryRoute(
         return if (ascending) field else "-$field"
     }
 
-    // 参数或排序变化时重建分页流（首次进入也走这里）
+    // 只有类别/排序真的变了才重建分页流：从条目详情返回本页会重新组合，
+    // 无条件重建会让列表回到顶部并重新请求（表现为"返回 tag 页就刷新"）
     LaunchedEffect(theme, sortByHot, ascending, isNovel) {
+        val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering()
+        if (vm.mCategoryKey == key) return@LaunchedEffect
         if (isNovel) {
             vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering()))
         } else {

@@ -60,3 +60,41 @@
 - 小说按卷下载页（与漫画下载页同版式）；
 - 小说阅读器缓存优先（断网可读已缓存卷）；
 - 首页推荐横滑 + 「更多」页。
+
+---
+
+## 七、待修 Bug：宽屏/平板返回后列表位置偏移（2026-11-14 记录，交其他维护者）
+
+20. **平板（横屏与竖屏都复现）从条目详情返回后，列表位置偏移约一个条目高度。**
+    浏览页、书架页、番剧页都有；手机竖屏不复现（最初只在宽屏复现）。
+    复现步骤：平板滑到列表中段 → 点任意条目进详情 → 返回，可见内容相对离开时错开一行。
+
+    已确认的事实：
+    - 宽屏外壳用 `NavigationRail`，它的显隐（`showChrome`）会改变内容区宽度；
+      把套壳改成常驻（`visible = !useRail` / `visible = useRail`）时曾实测“不再回滚”，
+      但那样详情页也显示导航栏，体验上不可接受；恢复成“非一级页面隐藏导航栏”后偏移重现。
+    - 返回时目标页会重新组合，分页列表首帧 `itemCount` 为 0，`LazyGridState` 会丢掉滚动位置。
+
+    已试过且**均未解决**的方案（代码里保留的是最后一种）：
+    - `rememberLazyGridState` / `rememberSaveable(saver = LazyGridState.Saver)`；
+    - 进程内 `ListScrollMemory` + `DisposableEffect` 保存 + `delay` 二次校正；
+    - 按条目标识（pathword / 数据 hash）在数据回来后 `requestScrollToItem` 重定位；
+    - 按“条目 + 滚动比例（offset / itemHeight）”重定位并监听 `viewportSize` 变化；
+      见 `lib_mangax/src/main/kotlin/com/crow/mangax/tools/extensions/StabilizeGridScroll.kt`，
+      已接入浏览页两个 pane、书架页、番剧页。
+
+    建议方向：根因是「页面重建 + 内容区尺寸变化 + 按下标/像素定位」三者叠加。
+    彻底做法是把一级页面与二级页面拆成两层导航栈（一级层常驻、二级页面覆盖在上面），
+    这样返回时列表根本不重建；代价是外壳要重写返回键与 Tab 切换逻辑。
+    注意：这次曾按两层栈实现过一版，结果引入「tag 页返回重载」和「从二级页返回直接跳回主页」
+    两个回归，已整体回滚；重做时必须一并处理返回键归属（抽屉 > 二级栈 > 一级回起始页）。
+
+21. **主页（banner / 推荐 / 专题）从条目返回后归顶。**
+    `HomeRoute` 用的是 `rememberScrollState()`（像素滚动），已加 `savedScroll` 记忆 + 恢复，
+    实测仍归顶；更大可能是回到页面时内容高度还在变化。建议改成按内容锚点恢复，
+    或者把主页改成 `LazyColumn` 后用 `StabilizeListScroll`。
+
+22. **tag 页（分类结果页）返回后会重新加载。**
+    `CategoryRoute` 进入时重建分页流（已加 `mCategoryKey` 守卫，条件不满足才重建），
+    但仍观察到刷新。若要彻底消除，需要把分类页数据移出 Paging：
+    由 ViewModel 持有已加载列表并自管分页追加，返回时直接复用。

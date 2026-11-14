@@ -61,6 +61,8 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import com.crow.mangax.tools.extensions.StabilizeGridScroll
 
 /**
  * 番剧初始化自动重试上限。
@@ -587,6 +589,12 @@ private fun AnimeDiscoverList(
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
     ) {
+        val gridState = rememberLazyGridState()
+        StabilizeGridScroll(
+            state = gridState,
+            itemCount = lazyItems.itemCount,
+            keyAt = { index -> lazyItems.peek(index)?.mPathWord },
+        )
         LazyVerticalGrid(
             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             modifier = Modifier.fillMaxSize(),
@@ -594,7 +602,7 @@ private fun AnimeDiscoverList(
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            items(count = lazyItems.itemCount) { index ->
+            items(count = lazyItems.itemCount, key = { index -> lazyItems.peek(index)?.mPathWord ?: "placeholder-$index" }) { index ->
                 val item = lazyItems[index]
                 if (item != null) {
                     ComicListCard(
@@ -655,7 +663,7 @@ private fun AnimeSearchList(
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            items(count = lazyItems.itemCount) { index ->
+            items(count = lazyItems.itemCount, key = { index -> lazyItems.peek(index)?.mPathWord ?: "placeholder-$index" }) { index ->
                 val item = lazyItems[index]
                 if (item != null) {
                     ComicListCard(

@@ -4,6 +4,9 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +51,16 @@ fun HomeRoute(
     val vm: HomeViewModel = koinViewModel()
     val context = LocalContext.current
     val scrollState = rememberScrollState()
+    // 从详情返回时本页会重建、视口尺寸也会变，滚动偏移必须自己记住再放回去
+    var savedScroll by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(scrollState) {
+        snapshotFlow { scrollState.value }.collect { if (it > 0) savedScroll = it }
+    }
+    LaunchedEffect(scrollState.maxValue, savedScroll) {
+        if (savedScroll > 0 && scrollState.maxValue > 0 && scrollState.value != savedScroll) {
+            scrollState.scrollTo(savedScroll.coerceAtMost(scrollState.maxValue))
+        }
+    }
     var state by remember { mutableStateOf(HomeUiState()) }
 
     // 观察 ViewModel 输出：等价于 Fragment 里的 mVm.onOutput，协程随组合树起落

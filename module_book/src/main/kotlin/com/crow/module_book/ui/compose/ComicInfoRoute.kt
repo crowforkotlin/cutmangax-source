@@ -113,7 +113,8 @@ fun ComicInfoRoute(
     var actionState by remember { mutableStateOf(BookActionState(showComment = true)) }
     var descState by remember { mutableStateOf(BookDescState()) }
     var chapterItems by remember { mutableStateOf<List<ComicChapterResult>>(emptyList()) }
-    var readChapter by remember { mutableStateOf<String?>(null) }
+    // 从阅读器返回本页会重建：用 rememberSaveable 记住正在读的那一卷/话，否则没有高亮
+    var readChapter by rememberSaveable { mutableStateOf<String?>(null) }
     // 标签文案与 path 也要跨返回保存：否则重建后 labels 为空，标签行整行不渲染，
     // 而恢复出来的选中下标就成了孤儿（表现为「返回后标签消失」）
     var moreTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }

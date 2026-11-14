@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
+import com.crow.mangax.tools.extensions.StabilizeGridScroll
 
 /**
  * 书架目的地。
@@ -234,6 +235,11 @@ private fun BookshelfList(
         return
     }
     val gridState = rememberLazyGridState()
+    StabilizeGridScroll(
+        state = gridState,
+        itemCount = items?.itemCount ?: 0,
+        keyAt = { index -> items?.peek(index)?.mPathword },
+    )
     val listState = rememberLazyListState()
 
     PullToRefreshBox(
@@ -250,7 +256,7 @@ private fun BookshelfList(
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
-                items(count = items.itemCount) { index ->
+                items(count = items.itemCount, key = { index -> items.peek(index)?.mPathword ?: "placeholder-$index" }) { index ->
                     val item = items[index]
                     if (item != null) {
                         BookshelfItem(item) {
@@ -261,13 +267,16 @@ private fun BookshelfList(
                 item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }
             }
         } else {
-            LazyColumn(
-                state = listState,
+            // 小说与漫画用同一套网格规则：列数按窗口分档，避免小说页出现整屏单列的超大卡片
+            LazyVerticalGrid(
+                columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
-                items(count = items.itemCount) { index ->
+                items(count = items.itemCount, key = { index -> items.peek(index)?.mPathword ?: "placeholder-$index" }) { index ->
                     val item = items[index]
                     if (item != null) {
                         BookshelfItem(item) {
@@ -275,7 +284,7 @@ private fun BookshelfList(
                         }
                     }
                 }
-                item { BookshelfFooter(items) }
+                item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }
             }
         }
     }
