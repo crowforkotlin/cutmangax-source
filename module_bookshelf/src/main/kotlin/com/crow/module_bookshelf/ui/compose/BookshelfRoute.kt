@@ -217,6 +217,7 @@ fun BookshelfRoute(
                 isComic = true,
                 items = comicItems,
                 localReadNames = vm.mLocalReadNames,
+                sortKey = "${sort.name}|$ascending",
                 isRefreshing = isRefreshing,
                 onRefresh = { refresh() },
                 onComicInfo = onComicInfo,
@@ -228,6 +229,7 @@ fun BookshelfRoute(
                 isComic = false,
                 items = novelItems,
                 localReadNames = vm.mLocalReadNames,
+                sortKey = "${sort.name}|$ascending",
                 isRefreshing = isRefreshing,
                 onRefresh = { refresh() },
                 onComicInfo = onComicInfo,
@@ -242,6 +244,7 @@ private fun BookshelfList(
     isComic: Boolean,
     items: LazyPagingItems<MangaAdapterBean>?,
     localReadNames: Map<String, String>,
+    sortKey: String,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
@@ -256,6 +259,7 @@ private fun BookshelfList(
         state = gridState,
         itemCount = items?.itemCount ?: 0,
         keyAt = { index -> items?.peek(index)?.mPathword },
+        resetKey = sortKey,
     )
     val listState = rememberLazyListState()
 
