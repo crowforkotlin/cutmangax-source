@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -121,6 +122,8 @@ fun AnimeInfoScreen(
     onRefresh: () -> Unit,
     onCoverClick: () -> Unit,
     onChapterClick: (Int) -> Unit,
+    /** 点题材标签：与漫画 / 轻小说详情页一致，钻取到该题材的分类结果页 */
+    onThemeClick: (String) -> Unit = {},
     /**
      * 顶栏与内容各自的状态栏 / 导航栏内边距。
      *
@@ -179,7 +182,7 @@ fun AnimeInfoScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    InfoHeader(state = state, onCoverClick = onCoverClick)
+                    InfoHeader(state = state, onCoverClick = onCoverClick, onThemeClick = onThemeClick)
                 }
 
                 if (state.isError) {
@@ -213,6 +216,7 @@ fun AnimeInfoScreen(
 private fun InfoHeader(
     state: AnimeInfoUiState,
     onCoverClick: () -> Unit,
+    onThemeClick: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
@@ -239,7 +243,7 @@ private fun InfoHeader(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 state.themes.forEach { theme ->
-                    ThemeTag(theme)
+                    ThemeTag(name = theme, onClick = { onThemeClick(theme) })
                 }
             }
         }
@@ -348,13 +352,15 @@ private fun InfoLine(text: String) {
 
 /** 题材标签：不可点击，只用来看 */
 @Composable
-private fun ThemeTag(name: String) {
+private fun ThemeTag(name: String, onClick: () -> Unit) {
     // 与详情页的 tag 一致：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
     // 标签是辅助信息，不该用填充色抢简介和书名的注意力
     val shape = MaterialTheme.shapes.small
     Box(
         modifier = Modifier
             .clip(shape)
+            // 有 onClick 才有水波纹，标签从此可点（钻取到分类页）
+            .clickable(onClick = onClick)
             .border(
                 width = dimensionResource(baseR.dimen.base_dp1),
                 color = MaterialTheme.colorScheme.outline,
@@ -384,10 +390,12 @@ private fun ChapterButton(
 ) {
     Button(
         onClick = onClick,
-        shape = RoundedCornerShape(7.5.dp),
+        // 与浏览页 tab 里选中态 chip（「全部」这种）同色：FilterChip 选中态用的就是
+        // secondaryContainer / onSecondaryContainer，这里保持一致，不再自铺灰底
+        shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         ),
         contentPadding = PaddingValues(horizontal = 4.dp),
         modifier = Modifier
@@ -396,7 +404,8 @@ private fun ChapterButton(
     ) {
         Text(
             text = name,
-            fontSize = 11.sp,
+            // 字号与头部元数据一致
+            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

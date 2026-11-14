@@ -99,6 +99,7 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_anime.ui.compose.AnimeBrowsePane
+import com.crow.module_anime.ui.compose.AnimeCategoryRoute
 import com.crow.module_anime.ui.compose.AnimeInfoRoute
 import com.crow.module_anime.ui.compose.PATTERN as ANIME_DETAIL_PATTERN
 import com.crow.module_anime.ui.compose.build as buildAnimeDetail
@@ -218,6 +219,9 @@ private object AppRoute {
     const val CATEGORY_NOVEL = "category/novel"
     const val CATEGORY_NOVEL_PATTERN = "$CATEGORY_NOVEL?theme={theme}&title={title}"
     const val CATEGORY_COMIC_PATTERN = "$CATEGORY_COMIC?theme={theme}&title={title}"
+    // 番剧分类结果页：与两个漫画/小说分类页同构，参数同样是 theme + title
+    const val ANIME_CATEGORY = "category/anime"
+    const val ANIME_CATEGORY_PATTERN = "$ANIME_CATEGORY?theme={theme}&title={title}"
     const val ARG_THEME = "theme"
     const val ARG_TITLE = "title"
 
@@ -686,7 +690,30 @@ fun AppRoot() {
                             onCoverPreview = { imageUrl, name ->
                                 navController.navigateImagePreview(imageUrl, name)
                             },
-
+                            onTagClick = { tagName, tagPathword ->
+                                // 与漫画 / 轻小说详情页一致：钻取到独立分类结果页，返回仍回到详情
+                                navController.navigate(
+                                    "${AppRoute.ANIME_CATEGORY}?${AppRoute.ARG_THEME}=$tagPathword" +
+                                        "&${AppRoute.ARG_TITLE}=${Uri.encode(tagName)}"
+                                )
+                            },
+                        )
+                    }
+                    composable(
+                        route = AppRoute.ANIME_CATEGORY_PATTERN,
+                        arguments = listOf(
+                            navArgument(AppRoute.ARG_THEME) { type = NavType.StringType; defaultValue = "" },
+                            navArgument(AppRoute.ARG_TITLE) { type = NavType.StringType; defaultValue = "" },
+                        ),
+                    ) { entry ->
+                        AnimeCategoryRoute(
+                            title = entry.arguments?.getString(AppRoute.ARG_TITLE).orEmpty(),
+                            theme = entry.arguments?.getString(AppRoute.ARG_THEME).orEmpty(),
+                            onBack = { navController.popBackStack() },
+                            onAnimeInfo = { pathword, name ->
+                                // 从分类页进详情：保持分类页在返回栈里，返回直接回到列表
+                                navController.navigate(buildAnimeDetail(pathword, name))
+                            },
                         )
                     }
                     composable(AppRoute.RECOMMEND) {

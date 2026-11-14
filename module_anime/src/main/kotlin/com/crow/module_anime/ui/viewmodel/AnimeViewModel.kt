@@ -19,6 +19,8 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.module_anime.model.entity.AccountEntity
 import com.crow.module_anime.model.entity.AnimeCategory
 import com.crow.module_anime.model.intent.AnimeIntent
+import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
+import com.crow.module_anime.model.resp.info.AnimeInfoResp
 import com.crow.module_anime.model.req.RegReq
 import com.crow.module_anime.model.resp.discover.DiscoverPageResult
 import com.crow.module_anime.model.resp.login.UserLoginResp
@@ -211,6 +213,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
 
     private fun onChapterListIntent(intent: AnimeIntent.ChapterListIntent) {
         flowResult(intent, repository.getAnimeChapterList(intent.pathword)) { resp ->
+            mChaptersCache = resp.mResults.mList
             intent.copy(chapters = resp.mResults)
         }
     }
@@ -219,6 +222,12 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         flowResult(intent, repository.getAnimeInfoPage(intent.pathword)) { resp ->
             intent.copy(info = resp.mResults.also {
                 mCover = it.mCartoon.mCover
+                // 记住本页题材的 path_word：详情页点标签时要带到分类结果页去
+                mInfoPathword = intent.pathword
+                mInfoPage = resp.mResults
+                mAnimeThemePaths = it.mCartoon.mTheme
+                    .mapNotNull { theme -> theme.mPathWord?.let { p -> theme.mName to p } }
+                    .toMap()
             })
         }
     }
@@ -357,6 +366,17 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
      * 这里从 JSON 里挑出「元素都是带 name 字段的对象」的数组，按 name / path_word 组装。
      */
     /** 番剧类别：放 VM 里，从详情页返回时不会重新拉一遍、也不会闪一下空 chips */
+    /** 分类结果页当前的分页条件（theme|ordering|year）：返回本页时条件没变就不再重建分页源 */
+    var mCategoryKey: String = ""
+
+    /** 当前详情页的题材名 → path_word，供标签点击钻取 */
+    /** 详情回包缓存：从分类页 / tag 页返回时直接复用，不必再请求一次（否则页面会闪一下重建） */
+    var mInfoPathword: String? = null
+    var mInfoPage: AnimeInfoResp? = null
+    /** 章节列表缓存，配合 [mInfoPage] 一起复用 */
+    var mChaptersCache: List<AnimeChapterResult> = emptyList()
+    var mAnimeThemePaths: Map<String, String> = emptyMap()
+
     var mCategories by mutableStateOf<List<AnimeCategory>>(emptyList())
         private set
 

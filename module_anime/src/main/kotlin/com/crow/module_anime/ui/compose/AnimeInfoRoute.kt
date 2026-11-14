@@ -75,6 +75,8 @@ fun AnimeInfoRoute(
     pathword: String,
     name: String,
     onBack: () -> Unit,
+    /** 点题材标签：外壳负责跳到番剧分类结果页 */
+    onTagClick: (themeName: String, pathWord: String) -> Unit = { _, _ -> },
     onCoverPreview: (imageUrl: String, name: String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -214,9 +216,22 @@ fun AnimeInfoRoute(
         }
     }
 
-    // 首屏：路径词变了才重拉，回到本页时不会平白多一次请求
+    // 首屏：路径词变了才重拉，回到本页时不会平白多一次请求。
+    // VM 里已经缓存了同一条番剧的详情与章节：从分类页返回时直接用缓存铺满页面，
+    // 不再重发请求，否则会先闪一下加载态、再重建整页内容
     LaunchedEffect(pathword) {
-        vm.input(AnimeIntent.PageInfoIntent(pathword))
+        val cachedInfo = vm.mInfoPage
+        if (vm.mInfoPathword == pathword && cachedInfo != null) {
+            loadInfoPage(cachedInfo)
+            state = state.copy(
+                chapters = vm.mChaptersCache,
+                isLoadingInfo = false,
+                isRefreshing = false,
+                isError = false,
+            )
+        } else {
+            vm.input(AnimeIntent.PageInfoIntent(pathword))
+        }
     }
 
     AnimeInfoScreen(
@@ -225,6 +240,7 @@ fun AnimeInfoRoute(
         onRefresh = { refresh() },
         onCoverClick = { openCover() },
         onChapterClick = { playChapter(it) },
+    onThemeClick = { name -> onTagClick(name, vm.mAnimeThemePaths[name].orEmpty()) },
         // 本页在 NavHost 里：系统栏内边距由 AppRoot 的 Scaffold 统一加过，
         // 顶栏与内容再各加一次会白多一整条状态栏 / 导航栏高度
         topBarWindowInsets = WindowInsets(0, 0, 0, 0),
