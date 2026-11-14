@@ -193,6 +193,22 @@
 已尝试：给 `PullToRefreshBox` 的 `isRefreshing` 加最短显示时长（350ms），无效。
 待查方向：`PullToRefreshBox` 的 `onRefresh` 是否真的被触发（下拉手势是否被内层列表吃掉），
 以及 `LazyPagingItems.refresh()` 是否让 `loadState.refresh` 真的经历 `Loading` 状态。
+### 23. 番剧详情页的 tag 可点击（做到与漫画 / 轻小说一致）
+
+漫画 / 轻小说的做法：详情页点 tag → `AppRoot` 里 `navigate("category/comic?...theme=<pathword>&title=<名字>")`
+→ 打开独立的分类结果页（`CategoryRoute`），返回即回详情页。
+
+番剧目前没有对应的分类页，需要补一套同构的东西：
+
+1. `AppRoute` 增加 `ANIME_CATEGORY`（route + pattern + `theme` / `title` 两个参数）；
+2. `AnimeInfoScreen` 的 `ThemeTag` 加 `clickable`，`AnimeInfoRoute` 透传 `onThemeClick(themeName, pathWord)`
+   （`Cartoon.theme` 里已经有 `path_word`）；
+3. `AppRoot` 注册 `ANIME_CATEGORY` 目的地，`AnimeInfoRoute` 的 tag 点击走 `navigate(...)`；
+4. 新建 `AnimeCategoryScreen`：顶栏显示 tag 名 + 返回；列表复用 `AnimeBrowsePane` 里抽出的结果列表，
+   固定 `theme = 传入的 path_word`，保留排序（年份可选）；
+5. `AnimeService.getAnimHome` 的 `theme` 参数已就绪，`AnimeViewModel.setTheme` + 分页源可直接用。
+
+注意：不要用"切回浏览页 tab 并预选类别"的做法 —— 那会覆盖用户在浏览页选的筛选，返回语义也不清楚。
 ## 附：已完成但容易被误认为未完成的
 
 - 详情页两层吸附（按钮常驻 + 标签停在下方）、旋屏错位修复；

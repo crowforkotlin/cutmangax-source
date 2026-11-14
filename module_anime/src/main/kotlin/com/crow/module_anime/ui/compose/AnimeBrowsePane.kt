@@ -170,11 +170,12 @@ fun AnimeBrowsePane(
         if (MangaXPreferencesConfig.mHotToken.isEmpty()) {
             cancelTokenDialog = false
             tokenDialogVisible = true
-            if (!cancelTokenDialog && !vm.mHotInitInFlight) {
-                vm.mHotInitInFlight = true
-                retryCount = 0
-                vm.input(AnimeIntent.RegIntent(vm.genReg()))
-            }
+            // 上一次尝试可能没走完就离开了页面，标记还挂着；这里强制重来一轮，
+            // 否则弹窗会显示但不再发任何请求（表现为"一直初始化"）
+            vm.finishHotInit()
+            vm.mHotInitInFlight = true
+            retryCount = 0
+            vm.input(AnimeIntent.RegIntent(vm.genReg()))
             return
         }
         onAnimeInfo(pathword, name)
@@ -221,7 +222,23 @@ fun AnimeBrowsePane(
                         }
                 }
 
-                is AnimeIntent.RegIntent, is AnimeIntent.LoginIntent -> {
+                // 注册成功后必须接着登录：onRegIntent 只把凭据记在 VM 里，不会自己发登录请求，
+                // 少了这一步 token 永远为空，弹窗就停在"正在初始化"
+                is AnimeIntent.RegIntent -> {
+                    intent.mViewState
+                        .doOnSuccess {
+                            val username = vm.mRegisteredUsername
+                            val password = vm.mRegisteredPassword
+                            if (username != null && password != null) {
+                                vm.input(AnimeIntent.LoginIntent(username, password))
+                            } else {
+                                onRetryError()
+                            }
+                        }
+                        .doOnError { _, _ -> onRetryError() }
+                }
+
+                is AnimeIntent.LoginIntent -> {
                     intent.mViewState
                         .doOnSuccess {
                             if (!MangaXPreferencesConfig.mHotToken.isEmpty() && tokenDialogVisible) {

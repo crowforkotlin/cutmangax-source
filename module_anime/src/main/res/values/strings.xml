@@ -1,8 +1,9 @@
 <resources>
 
+    <string name="anime_token_close">关闭</string>
     <string name="anime_token_ok">初始化番剧用户成功！</string>
     <string name="anime_token_retry_tips">初始化失败！请确保网络已连接！</string>
-    <string name="anime_token_retrying">初始化失败！正在重新尝试！请确保网络已连接！</string>
+    <string name="anime_token_retrying">正在初始化番剧账号，请稍候…</string>
     <string name="anime_name">番剧</string>
     <string name="anime_search">搜索番剧</string>
     <string name="anime_site_setting"><b>设置站点</b></string>
@@ -18,7 +19,7 @@
     <string name="anime_new_chapter">最新一章：%s</string>
     <string name="anime_play_no_line">没有可选择的线路！</string>
     <string name="anime_token_error">您需要登录番剧特定用户才可进行预览！</string>
-    <string name="anime_token_tips">正在为您的应用程序初始化番剧用户数据，这可能需要一些时间。请您耐心等待，这个过程只需要进行一次。\n\n① : 如果您清除应用数据会导致下次需要重新初始化番剧用户数据\n\n② : 在时候可能需要重新初始化番剧用户数据，请耐心配合！</string>
+    <string name="anime_token_tips">首次使用番剧需要先创建一个番剧专用账号，应用会自动完成，通常十几秒内结束，只需做一次。\n\n· 换设备、清除应用数据后需要重新初始化\n· 若长时间停在这里，请点「设置站点」换一条线路再试\n· 初始化过程中可以关闭此窗口，不影响已经浏览过的内容</string>
     <string name="anime_search_tips">输入关键词查询预期的番剧吧！</string>
 
     <string name="anime_site_main">首选站点</string>

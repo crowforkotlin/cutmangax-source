@@ -464,7 +464,7 @@ private fun <T : Any> PaneGrid(
 
 /** 一行可横向滑动的标签：行首小字 + chips，与排序行同一套排布 */
 @Composable
-private fun FilterRow(
+internal fun FilterRow(
     titleRes: Int,
     allLabel: String,
     options: List<String>,

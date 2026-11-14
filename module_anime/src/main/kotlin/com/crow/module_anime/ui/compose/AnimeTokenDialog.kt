@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -42,8 +44,12 @@ fun AnimeTokenDialog(visible: Boolean, onClose: () -> Unit) {
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
+                    // 这里原来是"提示"两个字，与标题重复、看不出可点；改成明确的「关闭」
                     TextButton(onClick = onClose) {
-                        Text(text = stringResource(mangaR.string.mangax_tips))
+                        Text(
+                            text = stringResource(animeR.string.anime_token_close),
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -55,6 +61,23 @@ fun AnimeTokenDialog(visible: Boolean, onClose: () -> Unit) {
                         .fillMaxWidth()
                         .padding(top = 12.dp),
                 )
+                // 初始化要发注册 / 登录两个请求，没有指示器时弹窗看起来是"卡住"
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 16.dp),
+                ) {
+                    CircularProgressIndicator(
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(animeR.string.anime_token_retrying),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 10.dp),
+                    )
+                }
             }
         }
     }

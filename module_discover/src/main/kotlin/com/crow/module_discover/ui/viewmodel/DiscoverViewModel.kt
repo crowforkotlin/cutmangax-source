@@ -135,13 +135,13 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     var mCategoryFlowPager: Flow<PagingData<DiscoverComicHomeResult>>? by mutableStateOf(null)
 
     private fun getCategoryComic(intent: DiscoverIntent.GetCategoryComic) {
-        mCategoryKey = "c|${intent.theme}|${intent.ordering}"
+        mCategoryKey = "c|${intent.theme}|${intent.ordering}|${intent.region}"
         mCategoryFlowPager = Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
             pagingSourceFactory = {
                 DiscoverComicHomeDataSource { position, pageSize ->
                     flowResult(
-                        repository.getComicHome(position, pageSize, intent.ordering, intent.theme, ""),
+                        repository.getComicHome(position, pageSize, intent.ordering, intent.theme, intent.region),
                         intent,
                     ) { value -> intent.copy(pageResp = value.mResults) }.mResults
                 }
@@ -152,7 +152,7 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     var mCategoryNovelFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? by mutableStateOf(null)
 
     private fun getCategoryNovel(intent: DiscoverIntent.GetCategoryNovel) {
-        mCategoryKey = "n|${intent.theme}|${intent.ordering}"
+        mCategoryKey = "n|${intent.theme}|${intent.ordering}|"
         mCategoryNovelFlowPager = Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
             pagingSourceFactory = {

@@ -42,6 +42,8 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
     data class GetCategoryComic(
         val theme: String = "",
         val ordering: String = "-datetime_updated",
+        /** 地区（接口的 top 参数）：分类页可再按地区收窄 */
+        val region: String = "",
         val pageResp: DiscoverComicHomeResp? = null,
     ) : DiscoverIntent()
 

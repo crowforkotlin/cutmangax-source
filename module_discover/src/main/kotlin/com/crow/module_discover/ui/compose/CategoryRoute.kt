@@ -25,6 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +51,7 @@ import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
 
 /**
  * 分类结果页：详情页点 tag 后钻取进来。
@@ -73,21 +78,44 @@ fun CategoryRoute(
     // 排序：字段（更新时间 / 热度）与方向（升 / 降），与浏览页同一套语义
     var sortByHot by rememberSaveable { mutableStateOf(initialOrdering.contains("popular")) }
     var ascending by rememberSaveable { mutableStateOf(!initialOrdering.startsWith("-")) }
+    // 地区：与浏览页同款的一行 chips；轻小说接口没有地区参数，所以只在漫画分类页出现
+    var regionIndex by rememberSaveable { mutableIntStateOf(0) }
+
+    // 分类页是独立目的地、VM 也是独立实例：浏览页那份 tags 不在这里，
+    // 没拉过就先拉一次，否则地区候选只有「全部」
+    LaunchedEffect(vm) {
+        if (vm.mComicTagResp == null) vm.input(DiscoverIntent.GetComicTag())
+    }
+
+    // 地区候选与浏览页同源（comic/tags 的 top 列表），最多取 25 个
+    val rawRegions = remember(vm.mComicTagResp) { vm.mComicTagResp?.top.orEmpty().take(25) }
+    val regionPaths = remember(rawRegions) { rawRegions.map { it.mPathWord.orEmpty() } }
+    var regions by remember(rawRegions) { mutableStateOf(rawRegions.map { it.mName }) }
+    LaunchedEffect(rawRegions, MangaXPreferencesConfig.mChineseConvert) {
+        regions = if (MangaXPreferencesConfig.mChineseConvert) {
+            rawRegions.map { MangaXChineseConverter.convert(it.mName) }
+        } else {
+            rawRegions.map { it.mName }
+        }
+    }
 
     fun ordering(): String {
         val field = if (sortByHot) "popular" else "datetime_updated"
         return if (ascending) field else "-$field"
     }
 
-    // 只有类别/排序真的变了才重建分页流：从条目详情返回本页会重新组合，
+    fun regionPath(): String = regionPaths.getOrNull(regionIndex - 1).orEmpty()
+
+    // 只有类别/地区/排序真的变了才重建分页流：从条目详情返回本页会重新组合，
     // 无条件重建会让列表回到顶部并重新请求（表现为"返回 tag 页就刷新"）
-    LaunchedEffect(theme, sortByHot, ascending, isNovel) {
-        val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering()
+    LaunchedEffect(theme, sortByHot, ascending, isNovel, regionIndex) {
+        val region = if (isNovel) "" else regionPath()
+        val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering() + "|" + region
         if (vm.mCategoryKey == key) return@LaunchedEffect
         if (isNovel) {
             vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering()))
         } else {
-            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering()))
+            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering(), region = region))
         }
     }
 
@@ -110,6 +138,17 @@ fun CategoryRoute(
             // 状态栏内边距由外壳统一给
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
+
+        // 地区行：与漫画 tab 同款（轻小说接口没有地区参数，只在漫画分类页显示）
+        if (!isNovel) {
+            FilterRow(
+                titleRes = R.string.discover_location,
+                allLabel = stringResource(mangaR.string.mangax_all),
+                options = regions,
+                selectedIndex = regionIndex,
+                onSelect = { regionIndex = it },
+            )
+        }
 
         SortRow(
             byHot = sortByHot,
