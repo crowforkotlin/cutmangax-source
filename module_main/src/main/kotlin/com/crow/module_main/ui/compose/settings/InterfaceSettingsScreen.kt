@@ -47,8 +47,8 @@ fun InterfaceSettingsScreen(
     var fontDetail by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleDetail) }
     var columns by remember { mutableIntStateOf(MangaXPreferencesConfig.mGridColumns) }
 
-    // 番剧已并入浏览页的 tab，起始页不再单独提供
-    val startPageLabels = listOf("首页", "漫画", "书架")
+    // 与底栏 / 侧栏的命名保持一致；番剧已并入浏览页的 tab，不再单独提供
+    val startPageLabels = listOf("主页", "浏览", "书架")
     val fontLabels = listOf("特小" to 0.85f, "小" to 1.00f, "标准" to 1.15f, "大" to 1.30f, "特大" to 1.45f)
 
     var updatePrefix by remember { mutableStateOf(MangaXPreferencesConfig.mUpdatePrefix) }
