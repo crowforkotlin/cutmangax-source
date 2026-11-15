@@ -5,6 +5,8 @@ import com.crow.mangax.model.MangaXStrings
 /**
  * 内置字体清单。
  *
+ * 这里只放内置项；用户导入的字体由 [MangaXFontImports] 提供，[all] 把两边拼成设置页看到的清单。
+ *
  * 为什么先硬编码而不是一上来就走远程配置：远程 fonts.json 要私钥加配置仓库
  * （scripts/remote.sh 默认取 ../cut-remote 与 ../.cutmangax-secrets/wuya-2.seed），
  * 换一台开发机就发布不了。硬编码这一份保证功能随时能跑；之后要加远程覆盖时，
@@ -92,8 +94,21 @@ object MangaXFontCatalog {
         ),
     )
 
-    fun find(id: String): MangaXFont? = FONTS.firstOrNull { it.id == id }
+    /**
+     * 内置清单 + 用户导入，顺序是"跟随系统、内置、导入"。
+     *
+     * 导入项排在最后：用户自己加的那几款不该把内置项挤到看不见的位置。
+     * 每次调用重新拼一份，导入或删除之后不需要谁去通知失效。
+     */
+    fun all(): List<MangaXFont> = FONTS + MangaXFontImports.fonts()
 
-    /** 找不到 id 时回退到"跟随系统"，避免偏好里存了已下架的字体 id 后界面没有字体可用。 */
+    fun find(id: String): MangaXFont? = all().firstOrNull { it.id == id }
+
+    /**
+     * 找不到 id 时回退到"跟随系统"。
+     *
+     * 两种情形都会走到这里：偏好里存着已下架的字体 id，或者用户把某一款导入字体删掉了
+     * 而偏好里还留着它的 id。回退比让界面无字体可用好。
+     */
     fun findOrSystem(id: String): MangaXFont = find(id) ?: SYSTEM
 }

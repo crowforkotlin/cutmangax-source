@@ -1,5 +1,7 @@
 package com.crow.module_main.ui.compose.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.font.MangaXFont
+import com.crow.mangax.font.MangaXFontImports
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.font.MangaXFontStore
@@ -50,7 +53,8 @@ private const val FONT_PREVIEW_TEXT = "永和九年，岁在癸丑。ABC 0123"
  *
  * 字体文件不进 APK，用户在这里按需下载：清单见 [com.crow.mangax.font.MangaXFontCatalog]，
  * 下载地址来自清单里每个文件的 path：完整 URL 直连，裸路径才拼镜像前缀。下载进度、已下载集合、错误信息都在 [MangaXFontRepository.state]
- * 这一条流里，页面只订阅不自己维护副本。
+ * 这一条流里，页面只订阅不自己维护副本。内置清单之外，用户还可以从本机导入字体文件
+ * （[MangaXFontRepository.importFont]）：导入项与内置项在列表里长得一样，只是没有下载入口。
  *
  * 选中一款字体只改偏好与 Provider 缓存：Compose 页面靠 MangaXTheme 订阅同一条流自动重组，
  * XML 页面里已经创建好的 TextView 不会重新构造，所以选完要由宿主重建一次 Activity
@@ -75,16 +79,20 @@ fun FontSettingsScreen(
 
     var pendingDelete by remember { mutableStateOf<MangaXFont?>(null) }
 
+    // 文件选择器各 ROM 报的 mime 五花八门（ttf 常常是 application/octet-stream 甚至 null），
+    // 按具体 mime 过滤会把字体文件灰掉选不中，所以放开选，由导入时的校验拒掉非字体文件。
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                MangaXFontRepository.importFont(context, uri)
+                    .onSuccess { onNotify("已导入：" + it.name + "，点一下这一行就能启用") }
+                    .onFailure { onNotify("导入失败：" + (it.message ?: "未知错误")) }
+            }
+        }
+    }
+
     SettingPageScaffold(title = "字体", onBack = onBack, embedded = embedded) {
         SettingSectionTitle("字体")
-        Text(
-            text = "选中后全站生效：正文、标题、漫画阅读器与小说阅读器一起换。" +
-                "字体文件下载到本机后长期保留，换回来不必重新下载。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        )
-
         fontState.catalog.forEach { font ->
             FontRow(
                 font = font,
@@ -106,6 +114,12 @@ fun FontSettingsScreen(
                 onDelete = { pendingDelete = font },
             )
         }
+
+        SettingSectionTitle("导入字体")
+        TextButton(
+            onClick = { importLauncher.launch(arrayOf("*/*")) },
+            modifier = Modifier.padding(start = 8.dp),
+        ) { Text("选择字体文件") }
     }
 
     val target = pendingDelete
@@ -115,8 +129,11 @@ fun FontSettingsScreen(
             title = { Text("删除字体") },
             text = {
                 Text(
-                    "删除「" + target.name + "」在本机下载的字体文件？" +
-                        "正在使用它的话会自动切回跟随系统。",
+                    (if (MangaXFontImports.isImported(target.id)) {
+                        "删除「" + target.name + "」及其字体文件？"
+                    } else {
+                        "删除「" + target.name + "」在本机下载的字体文件？"
+                    }) + "正在使用它的话会自动切回跟随系统。",
                 )
             },
             confirmButton = {
@@ -155,6 +172,8 @@ private fun FontRow(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
+    // 导入项与内置项在列表里只有两处差别：没有下载入口，文案不写"下载"
+    val imported = MangaXFontImports.isImported(font.id)
     // 没下齐就不能选：选一个文件不存在的字体，主题层会加载失败，表现成"点了没反应"
     val usable = font.isSystem || ready
     // 预览用这款字体自己的 FontFamily，而不是全局那款，否则整个列表看起来是同一款字体
@@ -208,6 +227,8 @@ private fun FontRow(
                 progress != null -> TextButton(onClick = onCancel) { Text("取消") }
                 // 跟随系统没有文件可删，这一格留空，免得点了弹"没有找到可删除的字体文件"
                 font.isSystem -> Unit
+                // 导入项没有下载地址，文件要是丢了只能删掉记录重导一次
+                imported -> TextButton(onClick = onDelete) { Text("删除") }
                 !usable -> TextButton(onClick = onDownload) { Text("下载") }
                 else -> TextButton(onClick = onDelete) { Text("删除") }
             }
@@ -251,7 +272,8 @@ private fun FontRow(
             )
         } else if (size > 0L) {
             Text(
-                text = "已下载 " + formatFontSize(size),
+                // 导入的没有"下载"这一步，写"本机文件"才不会让人以为还得再下什么
+                text = (if (imported) "本机文件 " else "已下载 ") + formatFontSize(size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 4.dp),

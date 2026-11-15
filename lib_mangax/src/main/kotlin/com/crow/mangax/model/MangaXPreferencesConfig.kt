@@ -25,6 +25,7 @@ private const val APP_FONT_SETTINGS = "A-FONT-SETTINGS"
 private const val APP_FONT_COMIC = "A-FONT-COMIC"
 private const val APP_FONT_DETAIL = "A-FONT-DETAIL"
 private const val APP_FONT_FAMILY = "A-FONT-FAMILY"
+private const val APP_FONT_IMPORTS = "A-FONT-IMPORTS"
 private const val APP_GRID_COLUMNS = "A-GRID-COLUMNS"
 private const val APP_UPDATE_PREFIX = "A-UP"
 private const val APP_CHINESE_CONVERT = "A-CC"
@@ -165,6 +166,19 @@ object MangaXPreferencesConfig {
     fun saveFontFamilyId(value: String) {
         baseMMKV.putString(APP_FONT_FAMILY, value)
         mFontFamilyId = value
+    }
+
+    /**
+     * 用户自己导入的字体清单，一段 JSON，见 MangaXFontImports。
+     *
+     * 与 [mFontFamilyId] 分开存：这一项是"本机有哪些导入字体"，那一项是"现在用哪一款"；
+     * 删掉导入记录时要不要换字体，由 MangaXFontRepository.remove 判断，不在这里隐式决定。
+     */
+    var mFontImports: String = ""
+        private set
+    fun saveFontImports(value: String) {
+        baseMMKV.putString(APP_FONT_IMPORTS, value)
+        mFontImports = value
     }
 
     /**
@@ -369,6 +383,7 @@ object MangaXPreferencesConfig {
         mFontScaleComic = baseMMKV.getFloat(APP_FONT_COMIC, 1f)
         mFontScaleDetail = baseMMKV.getFloat(APP_FONT_DETAIL, 1f)
         mFontFamilyId = baseMMKV.getString(APP_FONT_FAMILY, MangaXFontCatalog.SYSTEM_ID) ?: MangaXFontCatalog.SYSTEM_ID
+        mFontImports = baseMMKV.getString(APP_FONT_IMPORTS, "") ?: ""
         // 默认头表可能已创建，这里把已恢复的 token 写回去；
         // token 为空时不放该头，避免发出 "Token " 被服务端判为非法凭证。
         applyAuthorizationHeader(_mCopyHeader, mCopyToken)

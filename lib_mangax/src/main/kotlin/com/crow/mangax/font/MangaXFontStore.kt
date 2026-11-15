@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 
 /**
- * 已下载字体的磁盘布局与增删查。
+ * 已下载与已导入字体的磁盘布局与增删查。
  *
  * 放在应用私有目录 filesDir/fonts/<id>/ 而不是缓存目录：字体是用户主动下载的资产，
  * 被系统在低存储时清掉、下次启动字体凭空失效，比占几十 MB 更糟。卸载应用会连目录

@@ -1,6 +1,9 @@
 package com.crow.mangax.font
 
 import android.content.Context
+import android.graphics.Typeface
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import com.crow.mangax.model.MangaXPreferencesConfig
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +33,7 @@ data class MangaXFontState(
 )
 
 /**
- * 字体的状态源与下载器。
+ * 字体的状态源、下载器与导入器。
  *
  * 只有一个 MutableStateFlow：设置页订阅它渲染列表，主题层订阅它拿 selectedId，
  * 进度也走同一条流 —— 拆成几条流之后，"刚下载完就选中"这种顺序问题会变得很难写。
@@ -55,13 +58,15 @@ object MangaXFontRepository {
 
     private val mCalls = ConcurrentHashMap<String, Call>()
 
-    /** 从磁盘与偏好重建状态。启动时、进入设置页时、删除字体后都要调。 */
+    /** 从磁盘与偏好重建状态。启动时、进入设置页时、导入或删除字体后都要调。 */
     fun refresh(context: Context) {
         val app = context.applicationContext
+        // 清单要连导入项一起取：只给内置清单的话，选中的导入字体在状态层里根本不存在
+        val catalog = MangaXFontCatalog.all()
         mState.value = mState.value.copy(
-            catalog = MangaXFontCatalog.FONTS,
+            catalog = catalog,
             selectedId = MangaXPreferencesConfig.mFontFamilyId,
-            readyIds = MangaXFontStore.readyIds(app, MangaXFontCatalog.FONTS),
+            readyIds = MangaXFontStore.readyIds(app, catalog),
         )
     }
 
@@ -146,17 +151,104 @@ object MangaXFontRepository {
             Result.success(Unit)
         }
 
-    /** 删除一款字体的文件。删的正好是当前选中的那款时，一并切回"跟随系统"。 */
+    /** 删除一款字体的文件；导入项连记录一起删。删的正好是当前选中的那款时，一并切回"跟随系统"。 */
     fun remove(context: Context, font: MangaXFont): Boolean {
         val app = context.applicationContext
         cancel(font.id)
         val deleted = MangaXFontStore.remove(app, font.id)
+        // 导入项的文件删了、记录还在的话，列表里会多出一行永远点不动的字体
+        if (MangaXFontImports.isImported(font.id)) MangaXFontImports.remove(font.id)
         if (MangaXPreferencesConfig.mFontFamilyId == font.id) {
             MangaXPreferencesConfig.saveFontFamilyId(MangaXFontCatalog.SYSTEM_ID)
         }
         MangaXFontProvider.invalidate()
         refresh(app)
         return deleted
+    }
+
+    /**
+     * 导入一个用户自己挑的字体文件。
+     *
+     * 必须把字节拷进应用私有目录：SAF 给的 Uri 只在这次授权内可读，把 Uri 记下来的话，
+     * 下次启动就只剩一条读不到文件的记录。
+     *
+     * 只认 sfnt 容器（ttf / otf / ttc），并且落地后真让系统解析一次：文件选择器交出来的东西
+     * 什么都有，光看后缀会全部放进来；而解析不了的字体是在渲染那一刻才炸的，表现成
+     * "选了某款字体之后一进首页就闪退"。任一步不过，就把刚写进去的目录删干净。
+     *
+     * 导入后不自动选中：这是列表里多了一款可选项，不是立刻全站换字；换字要用户自己点一次。
+     */
+    suspend fun importFont(context: Context, uri: Uri): Result<MangaXFont> = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val fileName = resolveFileName(app, uri)
+        val id = MangaXFontImports.ID_PREFIX + System.currentTimeMillis().toString(36)
+        val dir = MangaXFontStore.dirOf(app, id)
+        val target = MangaXFontStore.fileOf(app, id, fileName)
+        try {
+            if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建字体目录：" + dir.absolutePath)
+            val copied = app.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IOException("无法读取所选文件")
+            if (copied <= 0L) throw IOException("所选文件是空文件")
+            if (!looksLikeFont(target)) throw IOException("不是字体文件，只认 ttf / otf / ttc")
+            if (runCatching { Typeface.createFromFile(target) }.getOrNull() == null) {
+                throw IOException("字体文件无法解析")
+            }
+            MangaXFontImports.add(
+                MangaXFontImport(
+                    id = id,
+                    name = fileName.substringBeforeLast('.', fileName).take(24),
+                    fileName = fileName,
+                    size = copied,
+                    importedAt = System.currentTimeMillis(),
+                ),
+            )
+            refresh(app)
+            Result.success(MangaXFontCatalog.findOrSystem(id))
+        } catch (t: Throwable) {
+            target.delete()
+            dir.delete()
+            Log.w(TAG, "导入字体失败：" + (t.message ?: t.javaClass.simpleName))
+            Result.failure(IOException(t.message ?: "导入失败"))
+        }
+    }
+
+    /**
+     * 取所选文件的落盘名。
+     *
+     * DISPLAY_NAME 可能带路径分隔符（部分文件管理器给的是完整路径），直接拼进目录就是一次
+     * 目录穿越，所以只留最后一段，再剔掉文件系统不接受的字符。
+     */
+    private fun resolveFileName(context: Context, uri: Uri): String {
+        val raw = runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        }.getOrNull() ?: uri.lastPathSegment
+        val cleaned = raw.orEmpty()
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .filterNot { it.isISOControl() || it in "\\/:*?\"<>|" }
+            .trim()
+        val usable = cleaned.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+            ?: ("imported-" + System.currentTimeMillis().toString(36) + ".ttf")
+        // 文件名过长在个别文件系统上会创建失败，保留尾部以带上后缀
+        return if (usable.length <= 96) usable else usable.takeLast(96)
+    }
+
+    /**
+     * sfnt 容器的四种开头：0x00010000（TrueType 轮廓）、OTTO（CFF 轮廓）、true、ttcf（字体集合）。
+     *
+     * 这一层只是粗筛，真正的判据是随后的 [Typeface.createFromFile]：后缀可以随便改，
+     * 开头四字节也能伪造，但"系统能解析"造不了假。
+     */
+    private fun looksLikeFont(file: File): Boolean {
+        if (file.length() < 4L) return false
+        val head = ByteArray(4)
+        file.inputStream().use { if (it.read(head) != 4) return false }
+        val tag = String(head, Charsets.US_ASCII)
+        if (tag == "OTTO" || tag == "true" || tag == "ttcf") return true
+        return head[0].toInt() == 0x00 && head[1].toInt() == 0x01 &&
+            head[2].toInt() == 0x00 && head[3].toInt() == 0x00
     }
 
     private fun fail(fontId: String, message: String): Result<Unit> {
