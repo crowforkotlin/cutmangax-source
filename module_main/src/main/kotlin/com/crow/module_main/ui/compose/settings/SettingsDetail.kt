@@ -16,6 +16,7 @@ import com.crow.mangax.R as mangaR
  */
 enum class SettingsTab(val mTitle: String) {
     INTERFACE("界面"),
+    FONT("字体"),
     THEME("主题与色彩"),
     COMIC("漫画"),
     NOVEL("轻小说"),
@@ -98,6 +99,15 @@ fun SettingsDetailContent(
             onGridColumnsChange = { columns ->
                 MangaXPreferencesConfig.saveGridColumns(columns)
             },
+        )
+
+        SettingsTab.FONT -> FontSettingsScreen(
+            embedded = embedded,
+            onBack = onBack,
+            // 选完立刻重建 Activity：Compose 页面靠 MangaXTheme 订阅字体状态自动重组，
+            // XML 页面里已经建好的 TextView 不会重新构造，只有重建才会跟着换
+            onFontSelected = { actions.restartApp() },
+            onNotify = { actions.notify(it) },
         )
 
         SettingsTab.THEME -> ThemeSettingsScreen(

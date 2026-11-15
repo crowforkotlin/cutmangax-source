@@ -53,6 +53,7 @@ class SettingsComposeFragment : Fragment(), SettingsDetailActions {
                         // 回调里只调本类方法，不在组合作用域里直接用 Fragment 扩展
                         onBack = { goBack() },
                         onOpenInterface = { navigateTo(mangaR.id.appInterfaceSettingsFragment) },
+                        onOpenFont = { navigateTo(mangaR.id.appFontSettingsFragment) },
                         onOpenTheme = { navigateTo(mangaR.id.appThemeSettingsFragment) },
                         onOpenSite = { navigateTo(mangaR.id.appSiteSettingsFragment) },
                         onOpenProxy = { navigateTo(mangaR.id.appProxySettingsFragment) },

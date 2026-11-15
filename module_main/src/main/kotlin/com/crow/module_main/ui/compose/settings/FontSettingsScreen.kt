@@ -1,0 +1,269 @@
+package com.crow.module_main.ui.compose.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.crow.mangax.font.MangaXFont
+import com.crow.mangax.font.MangaXFontProvider
+import com.crow.mangax.font.MangaXFontRepository
+import com.crow.mangax.font.MangaXFontStore
+import kotlinx.coroutines.launch
+
+/**
+ * 预览句子。
+ *
+ * 挑的是常用字 + 数字 + 拉丁：圆体的转折、楷体的起收笔、等宽的方框字形，
+ * 差别在这三种字形上最容易一眼看出来；只放几个汉字的话换字体像没换。
+ */
+private const val FONT_PREVIEW_TEXT = "永和九年，岁在癸丑。ABC 0123"
+
+/**
+ * 字体（Compose 版）。
+ *
+ * 字体文件不进 APK，用户在这里按需下载：清单见 [com.crow.mangax.font.MangaXFontCatalog]，
+ * 下载地址来自清单里每个文件的 path：完整 URL 直连，裸路径才拼镜像前缀。下载进度、已下载集合、错误信息都在 [MangaXFontRepository.state]
+ * 这一条流里，页面只订阅不自己维护副本。
+ *
+ * 选中一款字体只改偏好与 Provider 缓存：Compose 页面靠 MangaXTheme 订阅同一条流自动重组，
+ * XML 页面里已经创建好的 TextView 不会重新构造，所以选完要由宿主重建一次 Activity
+ * （[onFontSelected]），这跟主题色改动走的是同一条路。
+ */
+@Composable
+fun FontSettingsScreen(
+    onBack: () -> Unit,
+    /** 选中生效后由宿主重建 Activity，让 XML 页面里已建好的控件也换字 */
+    onFontSelected: () -> Unit,
+    /** 短提示（下载失败、无可删文件） */
+    onNotify: (String) -> Unit,
+    /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
+    embedded: Boolean = false,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val fontState by MangaXFontRepository.state.collectAsState()
+
+    // 进页面重扫一遍磁盘：可能在别处删过字体，也可能上次下载没走完就退出了
+    LaunchedEffect(Unit) { MangaXFontRepository.refresh(context) }
+
+    var pendingDelete by remember { mutableStateOf<MangaXFont?>(null) }
+
+    SettingPageScaffold(title = "字体", onBack = onBack, embedded = embedded) {
+        SettingSectionTitle("字体")
+        Text(
+            text = "选中后全站生效：正文、标题、漫画阅读器与小说阅读器一起换。" +
+                "字体文件下载到本机后长期保留，换回来不必重新下载。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+
+        fontState.catalog.forEach { font ->
+            FontRow(
+                font = font,
+                selected = font.id == fontState.selectedId,
+                ready = fontState.readyIds.contains(font.id),
+                progress = fontState.progress[font.id],
+                error = fontState.errors[font.id],
+                onSelect = {
+                    MangaXFontRepository.select(context, font.id)
+                    onFontSelected()
+                },
+                onDownload = {
+                    scope.launch {
+                        MangaXFontRepository.download(context, font)
+                            .onFailure { onNotify("下载失败：" + (it.message ?: "未知错误")) }
+                    }
+                },
+                onCancel = { MangaXFontRepository.cancel(font.id) },
+                onDelete = { pendingDelete = font },
+            )
+        }
+    }
+
+    val target = pendingDelete
+    if (target != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除字体") },
+            text = {
+                Text(
+                    "删除「" + target.name + "」在本机下载的字体文件？" +
+                        "正在使用它的话会自动切回跟随系统。",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    if (MangaXFontRepository.remove(context, target)) {
+                        onFontSelected()
+                    } else {
+                        onNotify("没有找到可删除的字体文件")
+                    }
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+/**
+ * 一款字体。
+ *
+ * 整行可点（等于选中），右侧按状态给"下载 / 取消 / 删除"：
+ * 没下载过才有下载按钮，下载中换成取消，下好了才有删除。
+ */
+@Composable
+private fun FontRow(
+    font: MangaXFont,
+    selected: Boolean,
+    ready: Boolean,
+    progress: Float?,
+    error: String?,
+    onSelect: () -> Unit,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val context = LocalContext.current
+    // 没下齐就不能选：选一个文件不存在的字体，主题层会加载失败，表现成"点了没反应"
+    val usable = font.isSystem || ready
+    // 预览用这款字体自己的 FontFamily，而不是全局那款，否则整个列表看起来是同一款字体
+    // 没有字体文件的（跟随系统、还没下载的）显式给 FontFamily.Default：
+    // 主题层现在会把选中的字体族塞进 LocalTextStyle，传 null 等于回退到全局，那一行就会画成
+    // 当前选中的那款字体，看着像系统字体也被换掉了。
+    val preview: FontFamily? = remember(font.id, ready) {
+        if (ready) MangaXFontProvider.fontFamilyOf(context, font) else null
+    }
+    val size = remember(font.id, ready) {
+        if (font.isSystem) 0L else MangaXFontStore.usedBytes(context, font.id)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = usable, onClick = onSelect)
+            .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected, onClick = onSelect, enabled = usable)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = font.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (selected) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "使用中",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                val sub = listOfNotNull(
+                    font.author.takeIf { it.isNotBlank() },
+                    font.desc.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (sub.isNotEmpty()) {
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            when {
+                progress != null -> TextButton(onClick = onCancel) { Text("取消") }
+                // 跟随系统没有文件可删，这一格留空，免得点了弹"没有找到可删除的字体文件"
+                font.isSystem -> Unit
+                !usable -> TextButton(onClick = onDownload) { Text("下载") }
+                else -> TextButton(onClick = onDelete) { Text("删除") }
+            }
+        }
+
+        Text(
+            text = FONT_PREVIEW_TEXT,
+            style = MaterialTheme.typography.bodyLarge,
+            fontFamily = preview ?: FontFamily.Default,
+            color = if (usable) {
+                MaterialTheme.colorScheme.onSurface
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 48.dp, top = 2.dp),
+        )
+
+        if (progress != null) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .padding(start = 48.dp, top = 8.dp)
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+            )
+            Text(
+                text = "下载中 " + (progress * 100).toInt() + "%",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 48.dp, top = 4.dp),
+            )
+        } else if (error != null) {
+            Text(
+                text = "下载失败：" + error,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = 48.dp, top = 4.dp),
+            )
+        } else if (size > 0L) {
+            Text(
+                text = "已下载 " + formatFontSize(size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 48.dp, top = 4.dp),
+            )
+        }
+    }
+    SettingDivider()
+}
+
+/** 字节数按 MB / KB 二选一显示；字体普遍十几 MB，不需要更细的分档。 */
+private fun formatFontSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 KB"
+    val mb = bytes.toFloat() / 1024f / 1024f
+    return if (mb >= 1f) String.format("%.1f MB", mb) else (bytes / 1024L).toString() + " KB"
+}

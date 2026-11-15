@@ -4,6 +4,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontFamily
 
 /**
  * 全站排版阶梯。
@@ -40,29 +41,43 @@ private fun cnStyle(
     letterSpacing = 0.sp,
 )
 
-val MangaXTypography: Typography = Typography(
+/**
+ * 全站排版阶梯，套上指定字体族。
+ *
+ * [fontFamily] 传 null 表示"跟随系统"，与不传参的行为完全一致。
+ * 字体族不由业务代码指定：MangaXTheme 订阅字体状态后统一构造一次，
+ * 业务侧仍然只写 MaterialTheme.typography。
+ */
+fun mangaXTypography(fontFamily: FontFamily? = null): Typography {
+
+    // 13 个样式共用一次 copy，避免以后新增样式时漏写 fontFamily。
+    fun cn(size: Int, weight: FontWeight = FontWeight.Normal, lineHeight: Int? = null) =
+        cnStyle(size, weight, lineHeight).copy(fontFamily = fontFamily)
+
+    return Typography(
     // 展示级：封面标题、空态大标题
-    displayLarge = cnStyle(57, FontWeight.Normal, 64),
-    displayMedium = cnStyle(45, FontWeight.Normal, 52),
-    displaySmall = cnStyle(36, FontWeight.Normal, 44),
+    displayLarge = cn(57, FontWeight.Normal, 64),
+    displayMedium = cn(45, FontWeight.Normal, 52),
+    displaySmall = cn(36, FontWeight.Normal, 44),
 
     // 页面级标题
-    headlineLarge = cnStyle(30, FontWeight.Medium, 44),
-    headlineMedium = cnStyle(26, FontWeight.Medium, 38),
-    headlineSmall = cnStyle(22, FontWeight.Medium, 32),
+    headlineLarge = cn(30, FontWeight.Medium, 44),
+    headlineMedium = cn(26, FontWeight.Medium, 38),
+    headlineSmall = cn(22, FontWeight.Medium, 32),
 
     // 区块标题
-    titleLarge = cnStyle(20, FontWeight.Medium, 29),
-    titleMedium = cnStyle(16, FontWeight.Medium, 23),
-    titleSmall = cnStyle(14, FontWeight.Medium, 20),
+    titleLarge = cn(20, FontWeight.Medium, 29),
+    titleMedium = cn(16, FontWeight.Medium, 23),
+    titleSmall = cn(14, FontWeight.Medium, 20),
 
     // 正文
-    bodyLarge = cnStyle(16, FontWeight.Normal, 23),
-    bodyMedium = cnStyle(14, FontWeight.Normal, 20),
-    bodySmall = cnStyle(12, FontWeight.Normal, 17),
+    bodyLarge = cn(16, FontWeight.Normal, 23),
+    bodyMedium = cn(14, FontWeight.Normal, 20),
+    bodySmall = cn(12, FontWeight.Normal, 17),
 
     // 标签、按钮、角标
-    labelLarge = cnStyle(14, FontWeight.Medium, 20),
-    labelMedium = cnStyle(12, FontWeight.Medium, 17),
-    labelSmall = cnStyle(11, FontWeight.Normal, 16),
-)
+    labelLarge = cn(14, FontWeight.Medium, 20),
+    labelMedium = cn(12, FontWeight.Medium, 17),
+    labelSmall = cn(11, FontWeight.Normal, 16),
+    )
+}

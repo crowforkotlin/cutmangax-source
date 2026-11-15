@@ -5,11 +5,11 @@
 
 package com.crow.mangax.tools.extensions
 
+import com.crow.mangax.font.MangaXFontProvider
 import kotlinx.serialization.Serializable
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.SpannableString
 import android.text.Spanned
@@ -164,7 +164,7 @@ fun View.processTokenError(code: Int, msg: String?, onCancel: (MaterialAlertDial
                 textView.text = context.getString(R.string.mangax_token_error)
                 textView.textSize = 18f
                 textView.setPadding(context.resources.getDimensionPixelSize(baseR.dimen.base_dp20))
-                textView.typeface = Typeface.DEFAULT_BOLD
+                textView.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
                 textView.gravity = Gravity.CENTER or Gravity.CENTER_VERTICAL
                 linear.addView(divider)
                 linear.addView(textView)

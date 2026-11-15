@@ -8,6 +8,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.TopAppBarColors
@@ -19,12 +20,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.font.MangaXFontProvider
+import com.crow.mangax.font.MangaXFontRepository
 
 /**
  * 浅色配色。
@@ -187,12 +193,25 @@ fun MangaXTheme(
         )
     }
 
+    // 字体全局一份、立即生效：订阅字体状态，切换后这里重组，MaterialTheme 拿到新的 Typography。
+    // 不做成参数，是因为 MangaXTheme 有 6 个调用点，让每一处各传一遍字体族必然漏掉几个。
+    val fontState by MangaXFontRepository.state.collectAsState()
+    val fontFamily = MangaXFontProvider.rememberFontFamily(fontState.selectedId)
+    val typography = remember(fontFamily) { mangaXTypography(fontFamily) }
+
     MaterialTheme(
         colorScheme = colors,
-        typography = MangaXTypography,
+        typography = typography,
         content = {
             CompositionLocalProvider(
                 LocalContentColor provides colors.onBackground,
+                // MaterialTheme 只提供 LocalTypography，不提供 LocalTextStyle：
+                // Text 的默认样式就是 LocalTextStyle.current，出厂值是 TextStyle.Default。
+                // 于是只写 fontSize / fontWeight、不指定字体族的 Text 拿到的族是 null，
+                // 换字体时这些字不会跟着变（主页正文与分区标题就属于这一类）。
+                // 这里把选中的族补进默认样式；显式传了 fontFamily 的地方（设置页逐行预览）优先级更高，
+                // 因为 TextStyle.merge 的语义是非空参数胜出，不会被这里盖掉。
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontFamily),
                 // 水波纹沿用旧观感：半透明灰，深浅两套配色下都不刺眼
                 LocalRippleConfiguration provides RippleConfiguration(
                     color = MangaxGrey50,

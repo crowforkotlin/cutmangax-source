@@ -1,7 +1,6 @@
 package com.crow.module_main.ui.adapter
 
 import android.content.Context
-import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -24,6 +23,7 @@ import com.crow.base.application.app
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.setOnCheckedInterval
 import com.crow.base.tools.extensions.toast
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.module_main.model.entity.SettingContentEntity
 import com.crow.module_main.model.entity.SettingSelectionEntity
@@ -244,7 +244,7 @@ class SettingsAdapter(
 
         textView.layoutParams = layoutParams
         textView.gravity = Gravity.CENTER_VERTICAL
-        textView.typeface = Typeface.DEFAULT_BOLD
+        textView.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
         textView.maxLines = 2
         textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
         textView.setPadding(mDp5, mDp10, 0, 0)
@@ -285,7 +285,7 @@ class SettingsAdapter(
             it.gravity = Gravity.CENTER
         }
         textView.gravity = Gravity.CENTER_VERTICAL
-        textView.typeface = Typeface.DEFAULT_BOLD
+        textView.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
         textView.maxLines = 1
         textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
         textView.setTextColor(ContextCompat.getColor(context, mangaR.color.mangax_color_asc))
@@ -323,13 +323,13 @@ class SettingsAdapter(
         }
         textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
         textView.setTextColor(ContextCompat.getColor(context, mangaR.color.mangax_color_asc))
-        textView.typeface = Typeface.DEFAULT_BOLD
+        textView.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
         textView.maxLines = 1
         textView.ellipsize = TextUtils.TruncateAt.END
         switch.layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also {
             it.gravity = Gravity.CENTER
         }
-        switch.typeface = Typeface.DEFAULT_BOLD
+        switch.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
         switch.maxLines = 1
         switch.ellipsize = TextUtils.TruncateAt.END
         switch.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)
@@ -378,7 +378,7 @@ class SettingsAdapter(
             it.gravity = Gravity.CENTER
         }
         textView.gravity = Gravity.CENTER_VERTICAL
-        textView.typeface = Typeface.DEFAULT_BOLD
+        textView.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
         textView.maxLines = 1
         textView.ellipsize = TextUtils.TruncateAt.END
         textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, mSp12_5)

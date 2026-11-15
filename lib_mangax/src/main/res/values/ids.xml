@@ -18,6 +18,7 @@
 	<item name="mangax_tag_font_scale" type="id"/>
 	<item name="appThemeSettingsFragment" type="id"/>
 	<item name="appInterfaceSettingsFragment" type="id"/>
+	<item name="appFontSettingsFragment" type="id"/>
 	<item name="appSiteSettingsFragment" type="id"/>
 	<item name="appProxySettingsFragment" type="id"/>
 	<item name="appStorageSettingsFragment" type="id"/>

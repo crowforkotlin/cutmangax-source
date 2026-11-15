@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,8 @@ import coil3.request.allowHardware
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.tools.extensions.px2sp
+import com.crow.mangax.font.MangaXFontProvider
+import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.formatHotValue
@@ -289,6 +292,10 @@ fun TopicBannerCard(
                     onLongClick = null,
                 ),
         )
+        // 原生 TextView 不在 Compose 文字系统里，LayoutInflater 的字体钩子也抓不到 new 出来的实例：
+        // 订阅字体状态，换字体后本组件重组，下面的 update 才会把新的 Typeface 重新写进去
+        val fontSelectedId by MangaXFontRepository.state.collectAsState()
+        val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
         AndroidView(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
@@ -299,14 +306,23 @@ fun TopicBannerCard(
                     minLines = 2
                     gravity = Gravity.CENTER
                     textSize = ctx.px2sp(ctx.resources.getDimension(baseR.dimen.base_sp12))
+                    typeface = titleTypeface
                 }
             },
-            update = { it.text = name },
+            update = {
+                it.text = name
+                it.typeface = titleTypeface
+            },
         )
         Text(
             text = text,
             fontSize = dimen10.value.sp,
-            style = TextStyle(fontWeight = FontWeight.Bold),
+            // 显式传 style 时 LocalTextStyle 不参与合并，字体族必须自己补：
+            // 不补的话卡片下方的观看数（300.4W）永远走系统字体，主页看着就是「没换字体」
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
+            ),
             modifier = Modifier.align(Alignment.CenterHorizontally),
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
@@ -385,6 +401,9 @@ fun InfoCard(
                 )
             }
         }
+        // 同上：原生 TextView 要自己带字体族，并且靠字体重组把新 Typeface 写进去
+        val fontSelectedId by MangaXFontRepository.state.collectAsState()
+        val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
         AndroidView(
             modifier = Modifier
                 .align(Alignment.CenterHorizontally)
@@ -395,14 +414,23 @@ fun InfoCard(
                     minLines = 2
                     gravity = Gravity.CENTER
                     textSize = context.px2sp(context.resources.getDimension(baseR.dimen.base_sp12))
+                    typeface = titleTypeface
                 }
             },
-            update = { it.text = name }
+            update = {
+                it.text = name
+                it.typeface = titleTypeface
+            }
         )
         Text(
             text = text,
             fontSize = dimen10.value.sp,
-            style = TextStyle(fontWeight = FontWeight.Bold),
+            // 显式传 style 时 LocalTextStyle 不参与合并，字体族必须自己补：
+            // 不补的话卡片下方的观看数（300.4W）永远走系统字体，主页看着就是「没换字体」
+            style = TextStyle(
+                fontWeight = FontWeight.Bold,
+                fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
+            ),
             modifier = Modifier.align(Alignment.CenterHorizontally),
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
@@ -454,6 +482,19 @@ private fun DrawOutlineText(
     outlineStokeTextStyle: TextStyle = getOutlineStokeTextStyle(),
 ) {
     val textMeasureStoke = rememberTextMeasurer()
+    // 描边是 TextMeasurer 单独画的一遍，同样不继承 LocalTextStyle：
+    // 不补字体族，描边与填充就是两款字的字形，自定义字体下会错位发虚
+    val stokeStyle = if (outlineStokeTextStyle.fontFamily == null) {
+        outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+    } else {
+        outlineStokeTextStyle
+    }
+    // 填充那一遍由 Text 自己画，同样不吃 LocalTextStyle（style 传了显式值）
+    val fillStyle = if (outlineFillTextStyle.fontFamily == null) {
+        outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+    } else {
+        outlineFillTextStyle
+    }
     Text(
         text = text,
         maxLines = textMaxLine,
@@ -464,10 +505,10 @@ private fun DrawOutlineText(
                 textMeasurer = textMeasureStoke,
                 text = text,
                 overflow = textOverFlow,
-                style = outlineStokeTextStyle
+                style = stokeStyle
             )
         },
-        style = outlineFillTextStyle,
+        style = fillStyle,
     )
 }
 

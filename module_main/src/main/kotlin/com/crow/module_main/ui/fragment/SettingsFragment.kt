@@ -4,7 +4,6 @@ import android.animation.Animator
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
@@ -38,6 +37,7 @@ import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
@@ -607,7 +607,7 @@ class SettingsFragment : BaseMviFragment<MainFragmentSettingsBinding>() {
                     }
 
                     // 粗体
-                    button.typeface = Typeface.DEFAULT_BOLD
+                    button.typeface = MangaXFontProvider.viewTypeface(button.context, bold = true)
 
                     // 按钮名称 为 站点名称
                     button.text = site.name

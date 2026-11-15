@@ -20,6 +20,8 @@ import coil3.request.transitionFactory
 import coil3.transition.CrossfadeTransition
 import com.crow.base.application.BaseApp
 import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.base.ui.view.BaseViewTypefaceHook
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.cutmangax.model.integrity.AppIntegrity
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
@@ -31,6 +33,7 @@ import com.crow.cutmangax.model.di.networkModule
 import com.crow.cutmangax.model.di.servicesModule
 import com.crow.cutmangax.model.di.viewModelModule
 import com.crow.cutmangax.services.MainService
+import com.crow.mangax.font.MangaXFontRepository
 import com.tencent.mmkv.MMKV
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +79,14 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
 
         // mmkv store sync data
         MangaXPreferencesConfig.sync()
+
+        // 字体状态要等 applicationContext 能读 filesDir 之后才能算出来（哪些字体已经下载过），
+        // 所以放在这里，而不是塞进 MangaXPreferencesConfig.sync()。
+        MangaXFontRepository.refresh(this)
+
+        // View 侧的字体覆盖：LayoutInflater 只在构造控件时生效，所以要把"当前字体"挂到
+        // lib_base 的钩子上（lib_base 不能依赖 lib_mangax，只能由这边反向注册）。
+        BaseViewTypefaceHook.provider = { context, weight -> MangaXFontProvider.typeface(context, weight) }
 
         // init global exception handler
         MainExceptionHandler.initialize(applicationContext)

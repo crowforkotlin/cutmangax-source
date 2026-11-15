@@ -5,7 +5,6 @@ package com.crow.module_mine.ui.compose
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Typeface
 import android.net.Uri
 import android.view.Gravity
 import android.widget.ImageView
@@ -42,6 +41,7 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.appMangaXDatabase
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
@@ -184,7 +184,7 @@ fun MineRoute(onBack: () -> Unit) {
                 view.text = context.getString(R.string.mine_upload_icon_tips)
                 view.textSize = 18f
                 view.setPadding(context.resources.getDimensionPixelSize(baseR.dimen.base_dp20))
-                view.typeface = Typeface.defaultFromStyle(Typeface.BOLD)
+                view.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
                 view.gravity = Gravity.CENTER or Gravity.CENTER_VERTICAL
             }
             dialog.setView(textView)

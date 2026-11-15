@@ -2,7 +2,6 @@ package com.crow.module_mine.ui.fragment
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -33,6 +32,7 @@ import com.crow.base.ui.dialog.BaseLoadingFragment
 import com.crow.base.ui.fragment.BaseFragmentImpl
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.ui.compose.theme.MangaXTheme
@@ -193,7 +193,7 @@ class MineIconFragment : BaseFragmentImpl() {
                 textView.text = getString(R.string.mine_upload_icon_tips)
                 textView.textSize = 18f
                 textView.setPadding(resources.getDimensionPixelSize(com.crow.base.R.dimen.base_dp20))
-                textView.typeface = Typeface.defaultFromStyle(Typeface.BOLD)
+                textView.typeface = MangaXFontProvider.viewTypeface(textView.context, bold = true)
                 textView.gravity = Gravity.CENTER or Gravity.CENTER_VERTICAL
             })
             dialog.setTitle(getString(R.string.mine_upload_icon_tips_title))

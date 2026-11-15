@@ -267,6 +267,19 @@ private fun DrawOutlineText(
     outlineStokeTextStyle: TextStyle = getOutlineStokeTextStyle(),
 ) {
     val textMeasureStoke = rememberTextMeasurer()
+    // 描边同样要自己带字体族：TextMeasurer 不读 LocalTextStyle
+    val stokeStyle = if (outlineStokeTextStyle.fontFamily == null) {
+        outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+    } else {
+        outlineStokeTextStyle
+    }
+    // 填充那一遍是 Text 自己画的，显式 style 不吃 LocalTextStyle，也得补字体族：
+    // 只补描边的话，Banner 大标题的描边是新字体、填充还是系统字体，两层字形对不上
+    val fillStyle = if (outlineFillTextStyle.fontFamily == null) {
+        outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+    } else {
+        outlineFillTextStyle
+    }
     Text(
         text = text,
         maxLines = textMaxLine,
@@ -278,10 +291,10 @@ private fun DrawOutlineText(
                     textMeasurer = textMeasureStoke,
                     text = text,
                     overflow = textOverFlow,
-                    style = outlineStokeTextStyle
+                    style = stokeStyle
                 )
             },
-        style = outlineFillTextStyle,
+        style = fillStyle,
     )
 }
 

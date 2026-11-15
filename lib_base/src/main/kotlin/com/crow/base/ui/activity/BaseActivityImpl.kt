@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import com.crow.base.application.GlobalEvent
 import com.crow.base.application.type.BaseValue
 import com.crow.base.model.bean.BaseActivityContextBean
+import com.crow.base.ui.view.BaseViewTypefaceHook
 import com.crow.base.tools.coroutine.FlowBus
 import org.koin.android.ext.android.get
 import org.koin.core.parameter.parametersOf
@@ -72,6 +73,9 @@ abstract class BaseActivityImpl : AppCompatActivity(), IBaseActivity {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 必须抢在 super.onCreate 之前：AppCompat 在它自己的 onCreate 里装 LayoutInflater 工厂，
+        // 那时 factory 已经不为空，它就会跳过。装在之后 = 本次布局里所有 TextView 都漏掉。
+        BaseViewTypefaceHook.install(this)
         super.onCreate(savedInstanceState)
         setContentView(getView())
         initData(savedInstanceState)

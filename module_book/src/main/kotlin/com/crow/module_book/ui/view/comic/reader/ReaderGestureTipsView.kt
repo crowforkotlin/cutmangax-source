@@ -12,6 +12,7 @@ import android.graphics.Typeface
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.View
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.module_book.R
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 
@@ -50,7 +51,7 @@ class ReaderGestureTipsView : View {
         mTextPaint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(com.crow.base.R.dimen.base_sp24), resources.displayMetrics)
         mTextPaint.strokeWidth = resources.getDimension(com.crow.base.R.dimen.base_dp4)
         mTextPaint.letterSpacing = 0.2f
-        mTextPaint.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        mTextPaint.typeface = MangaXFontProvider.typeface(context, MangaXFontProvider.WEIGHT_BOLD) ?: Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
         mTextPaint.pathEffect = CornerPathEffect(dp3)
         mTextPaint.isFakeBoldText = true
     }

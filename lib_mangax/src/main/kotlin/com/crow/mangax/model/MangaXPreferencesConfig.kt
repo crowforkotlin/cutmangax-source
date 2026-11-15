@@ -7,6 +7,7 @@ package com.crow.mangax.model
 
 import android.os.Build
 import com.crow.base.tools.extensions.baseMMKV
+import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.tools.extensions.MODE_COPY
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -23,6 +24,7 @@ private const val APP_DYNAMIC_COLOR = "A-DYNAMIC-COLOR"
 private const val APP_FONT_SETTINGS = "A-FONT-SETTINGS"
 private const val APP_FONT_COMIC = "A-FONT-COMIC"
 private const val APP_FONT_DETAIL = "A-FONT-DETAIL"
+private const val APP_FONT_FAMILY = "A-FONT-FAMILY"
 private const val APP_GRID_COLUMNS = "A-GRID-COLUMNS"
 private const val APP_UPDATE_PREFIX = "A-UP"
 private const val APP_CHINESE_CONVERT = "A-CC"
@@ -150,6 +152,19 @@ object MangaXPreferencesConfig {
     fun saveFontScaleDetail(value: Float) {
         baseMMKV.putFloat(APP_FONT_DETAIL, value)
         mFontScaleDetail = value
+    }
+
+    /**
+     * 当前选中的字体 id，取值见 MangaXFontCatalog。
+     *
+     * 与上面三个字号倍率分开存：那三项决定"字多大"，这一项决定"什么字体"。
+     * 共用一个 key 会让切字体顺带把用户调好的字号抹掉。
+     */
+    var mFontFamilyId: String = MangaXFontCatalog.SYSTEM_ID
+        private set
+    fun saveFontFamilyId(value: String) {
+        baseMMKV.putString(APP_FONT_FAMILY, value)
+        mFontFamilyId = value
     }
 
     /**
@@ -353,6 +368,7 @@ object MangaXPreferencesConfig {
         mFontScaleSettings = baseMMKV.getFloat(APP_FONT_SETTINGS, 1.15f)
         mFontScaleComic = baseMMKV.getFloat(APP_FONT_COMIC, 1f)
         mFontScaleDetail = baseMMKV.getFloat(APP_FONT_DETAIL, 1f)
+        mFontFamilyId = baseMMKV.getString(APP_FONT_FAMILY, MangaXFontCatalog.SYSTEM_ID) ?: MangaXFontCatalog.SYSTEM_ID
         // 默认头表可能已创建，这里把已恢复的 token 写回去；
         // token 为空时不放该头，避免发出 "Token " 被服务端判为非法凭证。
         applyAuthorizationHeader(_mCopyHeader, mCopyToken)
