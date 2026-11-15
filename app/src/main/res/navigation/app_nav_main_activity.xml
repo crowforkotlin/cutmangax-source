@@ -128,10 +128,6 @@
         android:label="InterfaceSettingsFragment"
         tools:layout="@layout/main_fragment_interface_settings" />
     <fragment
-        android:id="@id/appFontSettingsFragment"
-        android:name="com.crow.module_main.ui.fragment.FontSettingsComposeFragment"
-        android:label="FontSettingsComposeFragment" />
-    <fragment
         android:id="@id/appSiteSettingsFragment"
         android:name="com.crow.module_main.ui.fragment.SiteSettingsComposeFragment"
         android:label="SiteSettingsComposeFragment" />

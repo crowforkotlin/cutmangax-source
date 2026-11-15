@@ -70,6 +70,25 @@ fun FontSettingsScreen(
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
 ) {
+    SettingPageScaffold(title = "字体", onBack = onBack, embedded = embedded) {
+        SettingSectionTitle("字体")
+        FontSettingsSection(onFontSelected = onFontSelected, onNotify = onNotify)
+    }
+}
+
+/**
+ * 字体设置的可复用段落：不含顶栏，也不画"字体"这一行小标题。
+ *
+ * 界面设置页把它排在原有设置项后面，独立入口页也直接用同一份内容，
+ * 两处行为因此只有一个实现。
+ *
+ * 支持导入的字体格式：ttf / otf / ttc
+ */
+@Composable
+fun FontSettingsSection(
+    onFontSelected: () -> Unit,
+    onNotify: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val fontState by MangaXFontRepository.state.collectAsState()
@@ -91,36 +110,34 @@ fun FontSettingsScreen(
         }
     }
 
-    SettingPageScaffold(title = "字体", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("字体")
-        fontState.catalog.forEach { font ->
-            FontRow(
-                font = font,
-                selected = font.id == fontState.selectedId,
-                ready = fontState.readyIds.contains(font.id),
-                progress = fontState.progress[font.id],
-                error = fontState.errors[font.id],
-                onSelect = {
-                    MangaXFontRepository.select(context, font.id)
-                    onFontSelected()
-                },
-                onDownload = {
-                    scope.launch {
-                        MangaXFontRepository.download(context, font)
-                            .onFailure { onNotify("下载失败：" + (it.message ?: "未知错误")) }
-                    }
-                },
-                onCancel = { MangaXFontRepository.cancel(font.id) },
-                onDelete = { pendingDelete = font },
-            )
-        }
-
-        SettingSectionTitle("导入字体")
-        TextButton(
-            onClick = { importLauncher.launch(arrayOf("*/*")) },
-            modifier = Modifier.padding(start = 8.dp),
-        ) { Text("选择字体文件") }
+    fontState.catalog.forEach { font ->
+        FontRow(
+            font = font,
+            selected = font.id == fontState.selectedId,
+            ready = fontState.readyIds.contains(font.id),
+            progress = fontState.progress[font.id],
+            error = fontState.errors[font.id],
+            onSelect = {
+                MangaXFontRepository.select(context, font.id)
+                onFontSelected()
+            },
+            onDownload = {
+                scope.launch {
+                    MangaXFontRepository.download(context, font)
+                        .onFailure { onNotify("下载失败：" + (it.message ?: "未知错误")) }
+                }
+            },
+            onCancel = { MangaXFontRepository.cancel(font.id) },
+            onDelete = { pendingDelete = font },
+        )
     }
+
+    SettingSectionTitle("导入字体")
+    // 支持导入的格式：ttf / otf / ttc（按文件头判定 sfnt 容器，不认扩展名）
+    TextButton(
+        onClick = { importLauncher.launch(arrayOf("*/*")) },
+        modifier = Modifier.padding(start = 8.dp),
+    ) { Text("选择字体文件（ttf / otf / ttc）") }
 
     val target = pendingDelete
     if (target != null) {

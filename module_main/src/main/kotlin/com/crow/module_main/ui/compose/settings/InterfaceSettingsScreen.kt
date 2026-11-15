@@ -33,6 +33,10 @@ fun InterfaceSettingsScreen(
     onStartPageChange: (Int) -> Unit,
     onFontScaleChange: (Float, Float, Float) -> Unit,
     onGridColumnsChange: (Int) -> Unit,
+    /** 字体选中后由宿主重建 Activity：XML 页面里已建好的控件不会自己换字 */
+    onFontSelected: () -> Unit = {},
+    /** 短提示（字体下载失败、无可删文件） */
+    onFontNotify: (String) -> Unit = {},
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
 ) {
@@ -115,6 +119,11 @@ fun InterfaceSettingsScreen(
                 onFontScaleChange(value, value, value)
             },
         )        */
+
+        // 字体设置排在原有设置项之后：之前是设置首页里的独立入口，
+        // 内容与"界面"高度相关，合到这一页可以减少一层跳转
+        SettingSectionTitle("字体")
+        FontSettingsSection(onFontSelected = onFontSelected, onNotify = onFontNotify)
     }
 }
 

@@ -192,7 +192,6 @@ fun SettingsRoute(
             onBack = onBack,
             // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
             onOpenInterface = { subTabName = SettingsTab.INTERFACE.name },
-            onOpenFont = { subTabName = SettingsTab.FONT.name },
             onOpenTheme = { subTabName = SettingsTab.THEME.name },
             onOpenSite = { subTabName = SettingsTab.SITE.name },
             onOpenProxy = { subTabName = SettingsTab.PROXY.name },

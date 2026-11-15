@@ -59,7 +59,6 @@ private const val TWO_PANE_MIN_WIDTH_DP = 600
 fun SettingsRootScreen(
     onBack: () -> Unit,
     onOpenInterface: () -> Unit,
-    onOpenFont: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenSite: () -> Unit,
     onOpenProxy: () -> Unit,
@@ -88,7 +87,6 @@ fun SettingsRootScreen(
 
     val sections = buildSettingsMenu(
         onOpenInterface = onOpenInterface,
-        onOpenFont = onOpenFont,
         onOpenTheme = onOpenTheme,
         onOpenComicSettings = onOpenComicSettings,
         onOpenNovelSettings = onOpenNovelSettings,
@@ -141,7 +139,6 @@ private data class SettingsMenuSection(
  */
 private fun buildSettingsMenu(
     onOpenInterface: () -> Unit,
-    onOpenFont: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenComicSettings: () -> Unit,
     onOpenNovelSettings: () -> Unit,
@@ -157,8 +154,7 @@ private fun buildSettingsMenu(
         mTitle = "应用与界面",
         mEntries = listOf(
             SettingsMenuEntry("界面", SettingsTab.INTERFACE, onOpenInterface),
-            SettingsMenuEntry("字体", SettingsTab.FONT, onOpenFont),
-            SettingsMenuEntry("主题与色彩", SettingsTab.THEME, onOpenTheme),
+                SettingsMenuEntry("主题与色彩", SettingsTab.THEME, onOpenTheme),
         ),
     ),
     SettingsMenuSection(
