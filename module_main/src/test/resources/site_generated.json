@@ -1,0 +1,20 @@
+{
+  "sites": [
+    {
+      "name": "api.copy202602.com",
+      "url": "https://api.copy202602.com",
+      "desc": "",
+      "level": 1,
+      "magic": false
+    }
+  ],
+  "detail_sites": [
+    {
+      "name": "mapi.hotmangasg.com",
+      "url": "https://mapi.hotmangasg.com",
+      "desc": "",
+      "level": 1,
+      "magic": false
+    }
+  ]
+}

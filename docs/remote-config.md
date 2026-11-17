@@ -25,7 +25,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `site.json` | 可用 API 主机列表、优先级、是否需要魔法 |
+| `site.json` | 两组 API 主机：`sites`（列表组）+ `detail_sites`（详情组）、优先级、是否需要魔法 |
 | `notice.json` | 公告 |
 | `update.json` | 最新版本与强制更新阈值 |
 | `changelog.json` | 历史版本 |
@@ -33,6 +33,61 @@
 | `header-hot.json` | 番剧站点请求头补丁 |
 | `group.json` | 交流群链接 |
 | `img/comic_error.png` | 章节空页占位图（不参与签名） |
+
+### site.json 的两组主机
+
+两组**不是主备**，是职责不同的两个后端。把详情主机写进 `sites` 会让首页整页空掉，
+把列表主机写进 `detail_sites` 会让详情永远 `results: null`。
+
+```json
+{
+  "sites": [
+    { "name": "api.copy202602.com", "url": "https://api.copy202602.com", "level": 1 }
+  ],
+  "detail_sites": [
+    { "name": "mapi.hotmangasg.com", "url": "https://mapi.hotmangasg.com", "level": 1 }
+  ]
+}
+```
+
+客户端只做语法校验（`CopySiteResolver.isValidHost`），是否真的可用由探测决定：
+启动时对每个候选请求 `/api/v3/system/network2`，返回 JSON 对象且带 `code` 才采用。
+所以远程下发**可以**引入新域名，不需要发版——但一个返回 HTML 的域名会被探测挡掉。
+
+### 请求头补丁
+
+`header-copy.json` / `header-hot.json` 的结构：
+
+```json
+{ "remove": ["news"], "append": { "version": "3.1.1" }, "region": null }
+```
+
+生效方式是**替换而非累加**：客户端按默认值重建头表再套用本文件。
+因此"上一次下发过、这次没再下发"的键等于被撤销，不需要额外补 `remove`。
+
+三个键不能被远程改写（会被静默忽略）：`authorization`（登录态）、`PmxApi`（拦截器分流标记）。
+
+### 用 QQ 指令改这两份配置
+
+不在电脑前时走 Bot 指令，写入的仍是同一套 `.json` + `.sig`：
+
+```
+/site list
+/site add list api.example.com
+/site add detail mapi.example.com
+/site level detail mapi.example.com 1
+/site del list api.example.com
+/site clear detail
+
+/header show copy
+/header set copy version 3.1.1
+/header del copy version
+/header region copy 1
+/header clear copy
+```
+
+`/site add` 的 `level` 自动排到末尾，避免未验证的新主机抢占现有优先级。
+
 
 ## 改配置
 

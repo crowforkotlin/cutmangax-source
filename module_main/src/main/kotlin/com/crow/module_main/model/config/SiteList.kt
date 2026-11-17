@@ -10,10 +10,14 @@ import kotlinx.serialization.Serializable
  * 字段名与仓库里的实际 JSON 一一对应，不再使用旧格式那种带尾空格的键
  * （`"webList  "` / `"name  "`），那是对着服务端抓包硬匹配的产物。
  * 现在仓库内容由本项目自己维护，键名统一小写下划线。
+ *
+ * @property sites 列表组（首页、分类、搜索、小说、账号）主机
+ * @property detailSites 详情组（详情、章节表、章节图片）主机
  */
 @Serializable
 data class SiteList(
-    @SerialName("sites") val sites: List<Site> = emptyList()
+    @SerialName("sites") val sites: List<Site> = emptyList(),
+    @SerialName("detail_sites") val detailSites: List<Site> = emptyList()
 )
 
 /**

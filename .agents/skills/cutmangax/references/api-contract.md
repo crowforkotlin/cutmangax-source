@@ -23,13 +23,21 @@
 
 常量与读取方式：
 
-- `URL.CANDIDATE_COPY_HOSTS` / `URL.CANDIDATE_COPY_DETAIL_HOSTS` 是两张白名单，
-  `setCopyMangaUrl` 与 `setCopyDetailUrl` 各自只接受自己那张。
+- `URL.CANDIDATE_COPY_HOSTS` / `URL.CANDIDATE_COPY_DETAIL_HOSTS` 是两张**回退**列表：
+  远程列表全部探不通时按顺序试它们，不是远程地址的准入白名单。
+- `URL.setCopyMangaUrl` 与 `setCopyDetailUrl` 只做**语法**校验
+  （`CopySiteResolver.isValidHost`），真正的准入判断是 `CopySiteResolver.resolve`
+  的探测：该主机 `/api/v3/system/network2` 是否返回带 `code` 的 JSON 对象。
+  白名单化的旧实现让远程配置永远改不了站点，服务端换域名只能发版。
 - `URL.CopyManga`（列表）与 `URL.CopyMangaDetail`（详情）是两个变量，
   偏好项分别是 `mCopyMangaSite` 与 `mCopyDetailSite`。**不要合并**：
   合并会把详情请求打到只提供列表的主机上。
 - 动态站点列表仍来自 `/api/v3/system/network2`，回写走 `saveCopyMangaSite()`。
 - 路径常量直接以 `/api/v3/...` 开头，不含查询串的主机冲突参数。
+
+探测头必须带全 `user-agent` + `platform` + `version` + `accept` + `webp`：
+2026-11-17 实测 `mapi.*` 缺 `webp` 即返回裸 `error`，
+少任何一个必需头都会让所有详情主机被判死、`URL.CopyMangaDetail` 永远停在旧值。
 
 ## 请求头
 
@@ -41,13 +49,36 @@
 
 | 头 | 值 | 说明 |
 | --- | --- | --- |
-| `user-agent` | `CopyMangaSigner.SAFARI_UA` | 浏览器串。实测 `Kotlin/...`、`COPY/3.1.1` 也能通过，但 Safari 串是有长期观测证据的取值 |
+| `user-agent` | `CopyMangaSigner.SAFARI_UA` | 浏览器串。实测 `COPY/3.1.1`、Android Chrome 串也能通过 |
 | `platform` | `1` | 见下节。`platform: 3` 会让首页区块全空 |
 | `version` | `CopyMangaSigner.CLIENT_VERSION` | 当前 `3.1.1`（官方 `appVersion/last` 下发值） |
-| `referer` | `com.copymanga.app-3.1.1` | 与 `version` 成对 |
+| `referer` | `com.copymanga.app-3.1.1` | 与 `version` 成对；实测可省略，保留为贴合官方包 |
+| `accept` | `*/*` | **mapi 侧的必需头**，缺失返回裸 `error` |
+| `webp` | `1` | **mapi 侧的必需头**。是否真的切成 WebP 取决于 UA，见下 |
 | `authorization` | `Token <mCopyToken>` | 登录后由 `saveCopyToken()` 写入 |
-| `region`、`webp`、`accept`、`deviceinfo`、`device`、`umstring`、`pseudoid` | 见源码 | 实测均可保留；`webp:1` 决定图片扩展名 |
+| `region`、`deviceinfo`、`device`、`umstring`、`pseudoid` | 见源码 | 不参与判定，保留为贴合官方包 |
 | `PmxApi` | `1` / `4` | 内部标记，由拦截器消费后删除，不会到达服务端 |
+
+2026-11-17 二分结果：`mapi.*` 上 **`accept` + `platform` + `version` + `webp` 缺一不可**，
+少任何一个都返回 HTTP 200 + 裸字符串 `error`（不是 JSON）。`api.*` 侧宽松得多，
+但两组共用同一份头表，所以这四项必须同时存在于默认头里。
+
+### webp 与 UA 的耦合
+
+图片 URL 末段的格式由 `webp` 决定，但只有在 UA 不被识别为"不支持 webp 的浏览器"时才生效：
+
+| UA | `webp: 0` | `webp: 1` |
+| --- | --- | --- |
+| `COPY/3.1.1` | `.jpg.h1500x.jpg` | `.jpg.h1500x.webp` |
+| `Mozilla/5.0 (Linux; Android 14) Chrome/120 …` | `.jpg.h1500x.jpg` | `.jpg.h1500x.webp` |
+| `CopyMangaSigner.SAFARI_UA`（iPhone Safari 串） | `.jpg.h1500x.jpg` | `.jpg.h1500x.jpg` |
+
+Safari 串拿不到 webp：服务端按 UA 判能力，iPhone Safari 被视为不支持。
+同一张图 `h1500x` 档实测 jpg 609,127 B / webp 537,312 B（省 12%），
+且 webp 那侧是从图片域直取的 RIFF 字节，不是返回的 URL 写错。
+
+当前默认 UA 是 Safari 串，因此实际拿 jpg。改成 `COPY/<version>` 或 Android Chrome 串
+可以让 `webp: 1` 生效，但那会改变服务端对整站的判定，换之前要重跑上面的头矩阵。
 
 `source=copyApp`、`dt=<yyyy.MM.dd>` 会导致所有接口返回 `{"code":"error"}`，已移除。
 

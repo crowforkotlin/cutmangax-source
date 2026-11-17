@@ -2,6 +2,8 @@
 
 package com.crow.mangax.model
 
+import com.crow.mangax.model.copy.CopySiteResolver
+
 object MangaXStrings {
 
     /** Argument that asks the discover screen to open its novel side. */
@@ -44,17 +46,16 @@ object MangaXStrings {
         const val CopyDetail06 = "mapi.hotmangasf.com"
 
         /**
-         * 实测 `/api/v3/h5/homeIndex2` 返回 JSON 的主机。
+         * 列表组的**回退**主机，按尝试顺序排列。
          *
          * 2026-11-17 复测（`code=200` 且 `results.recComics.total` 非空才算可用）：
-         * - 可用：`api.copy202602.com`、`api.copy202601.com`、`api.copy-manga.com`、
-         *   `api.copy2000.online`、`api.mangacopy.com`（五者内容一致，列表 `total` 都是 56503）
-         * - 已失效：`api.manga2026.xyz`（`/api/v3/h5/homeIndex2` 与小说路径返回 HTML；
-         *   它是 `mapi.*` 那一组的别名，只提供详情，不提供首页与列表）
+         * 五者内容一致，列表 `total` 都是 56503，所以任一可用时行为相同。
+         * `api.manga2026.xyz` 已失效：`/api/v3/h5/homeIndex2` 与小说路径返回 HTML，
+         * 它是 `mapi.*` 那一组的别名，只提供详情。
          *
-         * 之前踩过的坑：远程列表给过 `api.2025copy.com`，每个 `/api/v3` 路径都返回 HTML，
-         * 反序列化直接抛异常，首页显示错误占位。所以远程列表必须与本白名单求交集，
-         * 不能直接采信。
+         * 这不是准入白名单：远程 `site.json` 下发的新主机只要探测通过就会被采用。
+         * 之前踩过的坑（远程给过每个 `/api/v3` 路径都返回 HTML 的域名）现在由
+         * [com.crow.mangax.model.copy.CopySiteResolver] 的探测兜住，而不是靠静态列表。
          */
         val CANDIDATE_COPY_HOSTS = listOf(
             CopyManga01,
@@ -76,6 +77,9 @@ object MangaXStrings {
          * 2026-11-17 实测：六个 `mapi.*` 主机全部可用且内容一致，其中
          * `hotmangasg/d/f` 与 `elfgjfghkk` 系列是两批不同机房，任一不可达时可换另一批。
          * 因此这里留全部六个，按"先 Cloudflare 后腾讯云"排列（与番剧侧同序）。
+         *
+         * 与列表组一样，这是**回退**列表而非准入白名单：远程 `site.json` 的
+         * `detail_sites` 里探测通过的新主机同样会被采用。
          */
         val CANDIDATE_COPY_DETAIL_HOSTS = listOf(
             CopyDetail01,
@@ -106,11 +110,16 @@ object MangaXStrings {
             .trimEnd('/')
             .substringBefore('/')
 
-        /** 只接受实测能返回 JSON 的主机，见 [CANDIDATE_COPY_HOSTS]。 */
-        fun isUsableCopySite(url: String): Boolean {
-            val host = normalizeCopySite(url)
-            return host.isNotEmpty() && CANDIDATE_COPY_HOSTS.any { it.equals(host, ignoreCase = true) }
-        }
+        /**
+         * 只做语法校验，不再与内置白名单求交。
+         *
+         * 原来的实现要求主机必须出现在 [CANDIDATE_COPY_HOSTS] 里，等于"远程配置永远改不了
+         * 站点"——服务端换域名时只能发新版 APK。现在信任根是 `site.json` 的签名，
+         * 采用前由 [com.crow.mangax.model.copy.CopySiteResolver] 探测该主机是否真的按
+         * API 协议回 JSON，这比静态列表更能反映当下可用性。
+         */
+        fun isUsableCopySite(url: String): Boolean =
+            CopySiteResolver.isValidHost(normalizeCopySite(url))
 
         const val WUYA_API_ROUTE = "https://api.badwuya.top"
         const val WUYA_API_IMAGE = "image.badwuya.top"
@@ -128,12 +137,12 @@ object MangaXStrings {
         /**
          * 设置详情组主机。
          *
-         * 接受 `https://host` 或裸 `host`，并且只接受 [CANDIDATE_COPY_DETAIL_HOSTS]
-         * 白名单内的主机——远程配置下发过返回 HTML 的域名，采信它等于让详情页永久空白。
+         * 接受 `https://host` 或裸 `host`。与列表组同理：语法合法即可采用，
+         * 真正的准入判断是 [CopySiteResolver] 的探测（该主机是否按 API 协议回 JSON）。
          */
         fun setCopyDetailUrl(url: String) {
             val host = normalizeCopySite(url)
-            if (CANDIDATE_COPY_DETAIL_HOSTS.none { it.equals(host, ignoreCase = true) }) return
+            if (!CopySiteResolver.isValidHost(host)) return
             CopyMangaDetail = "https://$host"
             MangaXPreferencesConfig.saveCopyDetailSite(CopyMangaDetail)
         }

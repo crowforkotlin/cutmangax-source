@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.viewbinding.ViewBinding
 import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.application.GlobalEvent
+import com.crow.base.application.app
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.globalViewModel
@@ -27,6 +28,7 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.model.copy.CopySiteResolver
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.cutmangax.model.theme.MangaXThemeOverlay
@@ -40,8 +42,11 @@ import com.crow.module_main.ui.view.initRetryView
 import com.crow.module_main.ui.view.showNoticeDialog
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import com.crow.cutmangax.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class MainActivity : BaseMviActivity<ViewBinding>()  {
@@ -201,8 +206,32 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         mVm.onOutput { intent ->
             when (intent) {
                 is AppIntent.GetSite -> intent.mViewState
-                    .doOnError { _, _ -> MangaXStrings.URL.setCopyMangaUrl(MangaXStrings.URL.CopyManga01) }
-                    .doOnSuccess { intent.resp?.firstUsable()?.let { MangaXStrings.URL.setCopyMangaUrl(it) } }
+                    .doOnError { _, _ ->
+                        // 远程配置取不到时只回退到内置首项，不去探测：这条路径通常意味着网络
+                        // 本身不可用，再探测只会多等几秒才显示错误。
+                        MangaXStrings.URL.setCopyMangaUrl(MangaXStrings.URL.CopyManga01)
+                    }
+                    .doOnSuccess {
+                        val siteList = intent.resp ?: return@doOnSuccess
+                        // 探测是 IO，且不能在主线程做：放到协程里，失败就保留当前主机。
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val client = app.get<okhttp3.OkHttpClient>()
+                            val listHost = CopySiteResolver.resolve(
+                                client,
+                                siteList.sites.map { it.url to it.level },
+                                MangaXStrings.URL.CANDIDATE_COPY_HOSTS
+                            )
+                            val detailHost = CopySiteResolver.resolve(
+                                client,
+                                siteList.detailSites.map { it.url to it.level },
+                                MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS
+                            )
+                            withContext(Dispatchers.Main) {
+                                listHost?.let { MangaXStrings.URL.setCopyMangaUrl(it) }
+                                detailHost?.let { MangaXStrings.URL.setCopyDetailUrl(it) }
+                            }
+                        }
+                    }
 
                 is AppIntent.GetNotice -> intent.mViewState
                     .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
@@ -222,15 +251,6 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
             }
         }
     }
-
-    /**
-     * 选站点：按 level 升序的第一个白名单主机。
-     *
-     * 远程列表可能包含返回 HTML 的主机（旧实现踩过），所以仍然经过
-     * [MangaXStrings.URL.isUsableCopySite] 过滤，而不是无条件取第一个。
-     */
-    private fun com.crow.module_main.model.config.SiteList.firstUsable(): String? =
-        sites.sortedBy { it.level }.firstOrNull { MangaXStrings.URL.isUsableCopySite(it.url) }?.url
 
     /**
      * 记录"这条公告已经弹过"。

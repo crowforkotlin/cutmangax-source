@@ -42,7 +42,7 @@ class ComicDetailParseTest {
 
         val comic = parsed.mResults.mComic
         assertNotNull("results.comic 缺失", comic)
-        assertEquals("starttanxianduipian", comic!!.mPathWord)
+        assertEquals("zuiwenchuanshuojiuworendezuige", comic!!.mPathWord)
         assertTrue("作品名不应为空", comic.mName.isNotBlank())
         assertTrue("封面应是完整地址", comic.mCover.startsWith("https://"))
 

@@ -314,33 +314,43 @@ object MangaXPreferencesConfig {
         applyAuthorizationHeader(_mHotHeader, value)
     }
 
-    private val _mCopyHeader by lazy {
-        // 服务端逐字段实测的结论：source=copyApp 与 dt=<yyyy.MM.dd> 任一出现，
-        // 所有端点都会返回 {"code":"error"}，因此不再发送。
-        //
-        // platform 固定 1 而不是文档里的 3：`platform: 3` 的首页会把
-        // banners/recComics/hotComics/newComics 全部下发成空数组（`code` 仍是 200），
-        // 详情与章节在 api 主机上则退化成 `results: null`。`platform: 1` 在同一批
-        // 主机上取到完整内容，且不需要与旧 `version` 成对。
-        // version 用官方当前发布版 3.1.1（`appVersion/last` 下发值）；服务端只在
-        // platform=3 时对 >3.1.1 返回 `code:210` 强制升级。
-        mutableMapOf<String, String>(
-            "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
-            "platform" to "1",
-            "region" to mCopyRoute,
-            "webp" to "1",
-            "referer" to "com.copymanga.app-3.1.1",
-            "version" to com.crow.mangax.tools.digest.CopyMangaSigner.CLIENT_VERSION,
-            "accept" to "*/*",
-            "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
-            "device" to Build.ID,
-            "umstring" to "b4c89ca4104ea9a97750314d791520ac",
-            "pseudoid" to "eQcnVQUDUW08t8iH",
-//            "X-Forwarded-For" to "127.0.0.1",
-            MangaXStrings.PMXAPI to "1"
-        )
-    }
+    private val _mCopyHeader by lazy { defaultCopyHeader() }
     val mCopyHeader : Map<String, String> get() = _mCopyHeader
+
+    /**
+     * 拷贝站点的默认头表。
+     *
+     * 抽成函数是为了让 [applyCopyHeaderPatch] 能在应用新补丁前重建一次：
+     * 上一份补丁改过的键必须消失，否则两次下发会累加，撤销不掉的键会永久留在头表里。
+     *
+     * 这一组取值是 2026-11-17 在 `api.copy202602.com`（列表组）与
+     * `mapi.hotmangasg.com`（详情组）上逐项二分出来的，**两组共用同一份**：
+     *
+     * | 变量 | 观测 |
+     * | --- | --- |
+     * | `platform: 1` | 首页 10 个区块有内容；`3` 时 `/h5/homeIndex2` 全空（`code` 仍 200） |
+     * | `version` | `platform: 1` 下 2.9.9～2025.08.08 全放行；`3` 只在 3.0.0～3.1.1 放行且首页空 |
+     * | `Accept` + `platform` + `version` + `webp` | mapi 侧的四个必需头，缺任一返回裸 `error` |
+     * | `user-agent` | Safari 串拿 JPG；`webp:1` 只在非 Safari UA 下才真的切成 `.webp` |
+     * | `region` / `device*` / `umstring` / `pseudoid` | 不参与判定，保留只为贴合官方包 |
+     *
+     * 结论：不要为了"看起来更新"把 `platform` 调到 3——那会让首页整页空掉，
+     * 而 `platform: 1` 在详情组上同样能拿到完整 `comic`/`chapters`/`chapter`。
+     */
+    private fun defaultCopyHeader(): MutableMap<String, String> = mutableMapOf(
+        "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
+        "platform" to "1",
+        "region" to mCopyRoute,
+        "webp" to "1",
+        "referer" to "com.copymanga.app-3.1.1",
+        "version" to com.crow.mangax.tools.digest.CopyMangaSigner.CLIENT_VERSION,
+        "accept" to "*/*",
+        "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
+        "device" to Build.ID,
+        "umstring" to "b4c89ca4104ea9a97750314d791520ac",
+        "pseudoid" to "eQcnVQUDUW08t8iH",
+        MangaXStrings.PMXAPI to "1"
+    )
 
     /**
      * 详情组请求头：同一份头表，只把 [MangaXStrings.PMXAPI] 换成 `4`。
@@ -352,31 +362,72 @@ object MangaXPreferencesConfig {
     val mCopyDetailHeader: Map<String, String>
         get() = _mCopyHeader + (MangaXStrings.PMXAPI to "4")
 
-    fun updateCopyHeader(update: MutableMap<String, String>.() -> Unit) { update(_mCopyHeader) }
+    /**
+     * 把一份远程补丁应用到拷贝站点头表。
+     *
+     * 语义是**替换而非累加**：先按默认值重建头表，再套用本次的 remove/append。
+     * 旧实现直接在原表上 remove/append，于是"上一次下发把 version 改成 A、
+     * 这次改成 B"是安全的，但"上次新增的键、这次不再下发"就永远删不掉——
+     * 只能靠再发一份显式 remove，运维很容易漏。
+     *
+     * 不能删的键：
+     * - [MangaXStrings.PMXAPI] 是拦截器的分流标记，删掉请求会发到默认域名；
+     * - `authorization` 由登录态决定，补丁只允许清空（登录失效时），不允许注入。
+     */
+    fun applyCopyHeaderPatch(remove: Collection<String>, append: Map<String, String>) {
+        // 从默认值重建：上一份补丁改过的键不会留在这里，所以"这次不再下发"等于撤销。
+        val rebuilt = LinkedHashMap(
+            HeaderPatchRules.apply(defaultCopyHeader(), remove, append)
+        )
+        // 登录态与开发者模式是本地状态，最后重新落到头表上，保证补丁不会把它们覆盖掉
+        applyAuthorizationHeader(rebuilt, mCopyToken)
+        if (mDeveloperModeEnable) rebuilt["X-Forwarded-For"] = "127.0.0.1"
+        _mCopyHeader.clear()
+        _mCopyHeader.putAll(rebuilt)
+    }
+
     fun saveCopyHeader(value: String) { baseMMKV.putString(APP_COPY_HEADER, value) }
     fun readCopyHeader() : String { return baseMMKV.getString(APP_COPY_HEADER, "") ?: "" }
 
-    fun updateHotHeader(update: MutableMap<String, String>.() -> Unit) { update(_mHotHeader) }
     fun saveHotHeader(value: String) { baseMMKV.putString(APP_HOT_HEADER, value) }
     fun readHotHeader() : String { return baseMMKV.getString(APP_HOT_HEADER, "") ?: "" }
 
-    private val _mHotHeader by lazy {
-        mutableMapOf(
-            "user-agent" to "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
-            // platform=3 会被番剧后端整体拒绝：/api/v3/cartoons 与 /api/v3/system/network2
-            // 一律返回裸 {"error"}，表现是番剧页永远显示加载失败。实测同一请求换成
-            // platform=1 或 2 均返回 code=200，与逆向包 02 文档「platform 是接口白名单，
-            // 3 只对部分接口放行」一致。这里取 1（全部接口放行）。
-            "platform" to "1",
-            "authorization" to "Token $mHotToken",
-            "webp" to "0",
-            "version" to "2024.04.28",
-            "Accept-Language" to Locale.getDefault().toString(),
-            "region" to mHotRoute,
-            MangaXStrings.PMXAPI to "2"
-        )
-    }
+    private val _mHotHeader by lazy { defaultHotHeader() }
     val mHotHeader: Map<String, String> get() = _mHotHeader
+
+    /**
+     * 番剧站点的默认头表。
+     *
+     * UA 用浏览器串而不是 App 串：番剧后端按 UA 分流，`Kotlin/...` 会被当成未知客户端。
+     */
+    private fun defaultHotHeader(): MutableMap<String, String> = mutableMapOf(
+        "user-agent" to "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
+        // platform=3 会被番剧后端整体拒绝：/api/v3/cartoons 与 /api/v3/system/network2
+        // 一律返回裸 {"error"}，表现是番剧页永远显示加载失败。实测同一请求换成
+        // platform=1 或 2 均返回 code=200，与逆向包 02 文档「platform 是接口白名单，
+        // 3 只对部分接口放行」一致。这里取 1（全部接口放行）。
+        "platform" to "1",
+        "webp" to "0",
+        "version" to "2024.04.28",
+        "Accept-Language" to Locale.getDefault().toString(),
+        "region" to mHotRoute,
+        MangaXStrings.PMXAPI to "2"
+    )
+
+    /**
+     * 把一份远程补丁应用到番剧头表。
+     *
+     * 与 [applyCopyHeaderPatch] 同一套语义：从默认值重建后套用，撤销即"不再下发"。
+     * 番剧侧多一道限制——`authorization` 由登录态写入，`PmxApi` 决定主机改写，两者都不可被补丁改动。
+     */
+    fun applyHotHeaderPatch(remove: Collection<String>, append: Map<String, String>) {
+        val rebuilt = LinkedHashMap(
+            HeaderPatchRules.apply(defaultHotHeader(), remove, append)
+        )
+        applyAuthorizationHeader(rebuilt, mHotToken)
+        _mHotHeader.clear()
+        _mHotHeader.putAll(rebuilt)
+    }
 
     /** Developer mode */
     var mDeveloperModeEnable: Boolean = false

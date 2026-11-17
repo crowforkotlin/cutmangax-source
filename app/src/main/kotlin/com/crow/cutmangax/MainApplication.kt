@@ -115,21 +115,26 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
 
             // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，
             // 不重放会让冷启动的第一个请求用旧的默认头。
-            val copyHeader = runCatching { toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readCopyHeader().ifEmpty { return@launch }) }.getOrNull() ?: return@launch
-            val hotHeader = runCatching { toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readHotHeader().ifEmpty { return@launch }) }.getOrNull() ?: return@launch
+            //
+            // 两份补丁各自独立处理：某一侧为空/malformed 不能让另一侧也被跳过
+            // （番剧页与漫画页面包的是不同的后端，一个坏掉不该连累另一个）。
+            val copyHeader = runCatching {
+                toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readCopyHeader())
+            }.getOrNull()
+            val hotHeader = runCatching {
+                toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readHotHeader())
+            }.getOrNull()
             withContext(Dispatchers.Main) {
-                MangaXPreferencesConfig.updateCopyHeader {
-                    copyHeader.remove.forEach { remove(it) }
-                    copyHeader.append.forEach { (key, value) -> set(key, value) }
+                copyHeader?.let { patch ->
+                    MangaXPreferencesConfig.applyCopyHeaderPatch(patch.remove, patch.append)
+                    if (MangaXPreferencesConfig.mDynamicRoute) {
+                        patch.region?.let { MangaXPreferencesConfig.saveCopyRoute(it) }
+                    }
                 }
-                if (MangaXPreferencesConfig.mDynamicRoute) {
-                    copyHeader.region?.let { MangaXPreferencesConfig.saveCopyRoute(it) }
+                hotHeader?.let { patch ->
+                    MangaXPreferencesConfig.applyHotHeaderPatch(patch.remove, patch.append)
+                    patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
                 }
-                MangaXPreferencesConfig.updateHotHeader {
-                    hotHeader.remove.forEach { remove(it) }
-                    hotHeader.append.forEach { (key, value) -> set(key, value) }
-                }
-                hotHeader.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
             }
         }
 

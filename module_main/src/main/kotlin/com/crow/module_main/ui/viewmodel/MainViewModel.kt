@@ -78,10 +78,8 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
      */
     private suspend fun applyCopyHeader(patch: HeaderPatch) {
         withContext(Dispatchers.Main) {
-            MangaXPreferencesConfig.updateCopyHeader {
-                patch.remove.forEach { remove(it) }
-                patch.append.forEach { (key, value) -> set(key, value) }
-            }
+            // 走"重建 + 套用"：上一份补丁改过的键不会残留，撤销即"不再下发"。
+            MangaXPreferencesConfig.applyCopyHeaderPatch(patch.remove, patch.append)
             if (MangaXPreferencesConfig.mDynamicRoute) {
                 patch.region?.let { MangaXPreferencesConfig.saveCopyRoute(it) }
             }
@@ -91,10 +89,7 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
 
     private suspend fun applyHotHeader(patch: HeaderPatch) {
         withContext(Dispatchers.Main) {
-            MangaXPreferencesConfig.updateHotHeader {
-                patch.remove.forEach { remove(it) }
-                patch.append.forEach { (key, value) -> set(key, value) }
-            }
+            MangaXPreferencesConfig.applyHotHeaderPatch(patch.remove, patch.append)
             patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
         }
         withContext(Dispatchers.IO) { MangaXPreferencesConfig.saveHotHeader(toJson(patch)) }
