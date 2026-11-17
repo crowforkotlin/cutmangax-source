@@ -40,8 +40,15 @@ object CopyMangaSigner {
     /** Full 32-byte signing key. */
     val APP_KEY_VALUE: String = APP_KEY_PREFIX + APP_BUILD_TIME
 
-    /** The `version` header the official interceptor sends. */
-    const val CLIENT_VERSION = "2025.08.08"
+    /**
+     * The `version` header the official interceptor sends.
+     *
+     * Follows the current official release (`/api/v3/system/appVersion/last` reports
+     * 3.1.1). The server only enforces an upgrade window when `platform` is 3; on
+     * `platform: 1` this value is accepted as-is and older values still work, so it
+     * tracks "what the official client claims" rather than a strict gate.
+     */
+    const val CLIENT_VERSION = "3.1.1"
 
     /** Browser User-Agent; the value matters because the blacklist is case-sensitive. */
     const val SAFARI_UA =

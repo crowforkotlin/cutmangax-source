@@ -106,6 +106,13 @@ class ComicChapterLoader {
             mChapter.mWords = mutableListOf(0)
             mChapter.mContents = mutableListOf(Content(mImageUrl = MangaXStrings.Repository.IMAGE_ERROR))
         }
+        // `words` 是"这张图排第几"的索引表，只在服务端需要重排时下发。当前的
+        // `/chapter/{uuid}` 响应完全不带该字段，此时 `words.zip(contents)` 得到空列表，
+        // 阅读器会把一整章渲染成占位图。缺字段按自然顺序补 0..n-1：`contents` 本身
+        // 就是顺序的，补出来的序表与"不排序"等价，而带 `words` 的旧响应仍走重排。
+        if (mChapter.mWords.size != mChapter.mContents.size) {
+            mChapter.mWords = MutableList(mChapter.mContents.size) { it }
+        }
         val pages: List<Content> = mChapter.mWords
             .zip(mChapter.mContents)
             .sortedBy { it.first }

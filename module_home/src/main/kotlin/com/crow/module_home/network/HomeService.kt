@@ -47,7 +47,6 @@ interface HomeService {
         @Query("q_type") type: String,
         @Query("offset") start: Int,
         @Query("limit") limit: Int,
-        @Query("platform") platform: Int = 3,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<SearchComicResp>>
 
@@ -57,7 +56,6 @@ interface HomeService {
         @Query("q_type") type: String,
         @Query("offset") start: Int,
         @Query("limit") limit: Int,
-        @Query("platform") platform: Int = 3,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<SearchNovelResp>>
 

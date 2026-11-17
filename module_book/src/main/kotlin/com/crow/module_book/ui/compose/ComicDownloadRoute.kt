@@ -39,7 +39,6 @@ import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toast
-import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
 import com.crow.mangax.tools.download.ChapterDownloadState
@@ -217,9 +216,6 @@ fun ComicDownloadRoute(
             ?: return ChapterDownloadState(uuid, chapter.name, 0, 0, "本章解析失败")
 
         val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
-        if (urls.size <= 5 && MangaXPreferencesConfig.mCopyToken.isBlank()) {
-            toast("未登录：只能下载试读图，登录后可下载完整内容")
-        }
         return downloader.download(
             ChapterDownloadTask(bookUuid, pathword, bookName, uuid, chapter.name, urls)
         ) { state -> markState(uuid, state) }

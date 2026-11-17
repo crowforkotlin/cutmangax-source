@@ -65,5 +65,3 @@ data class Chapter(
     @SerialName("words")
     var mWords: MutableList<Int> = mutableListOf()
 )
-
-internal fun Chapter.getSortedContets() = mWords.zip(mContents).sortedBy { it.first }.map { it.second }.toMutableList()

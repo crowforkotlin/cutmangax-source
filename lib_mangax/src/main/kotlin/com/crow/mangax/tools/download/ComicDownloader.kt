@@ -48,7 +48,7 @@ data class ChapterDownloadState(
 /**
  * Saves a chapter's page images to [ComicDownloadStore] and writes the manifest.
  *
- * The page URLs come from `/api/v3/comic/{pathword}/chapter2download/{uuid}`
+ * The page URLs come from `/api/v3/comic/{pathword}/chapter/{uuid}`
  * (verified separately); this class only fetches and stores them, so a failure
  * here cannot be confused with a failure to read the chapter.
  *
@@ -222,8 +222,8 @@ class ComicDownloader(context: Context) {
      * Writes the page list next to the images.
      *
      * The service sometimes answers `contents` with a single URL for a whole page
-     * strip and sometimes with several, and the count can differ between
-     * `chapter2download` and `chapter`. Storing the page count with the URLs keeps
+     * strip and sometimes with several, and the count can differ between a
+     * guest read and a logged-in read. Storing the page count with the URLs keeps
      * the offline reader on the same numbering the images were saved under.
      */
     private fun writeManifest(task: ChapterDownloadTask, dir: File) {

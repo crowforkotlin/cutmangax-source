@@ -25,6 +25,7 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
 
     init {
         MangaXStrings.URL.CopyManga = MangaXPreferencesConfig.mCopyMangaSite
+        MangaXStrings.URL.CopyMangaDetail = MangaXPreferencesConfig.mCopyDetailSite
         MangaXStrings.URL.HotManga = MangaXPreferencesConfig.mHotMangaSite
     }
 

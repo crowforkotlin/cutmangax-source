@@ -42,6 +42,7 @@ private const val APP_HOT_SITE = "A-HOT-SITE"
 private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
 private const val APP_COPY_TOKEN = "A-COPY-TOKEN"
 private const val APP_COPY_SITE  = "A-COPY-SITE"
+private const val APP_COPY_DETAIL_SITE  = "A-COPY-DETAIL-SITE"
 private const val APP_COPY_ROUTE  = "A-COPY-ROUTE"
 private const val APP_HOT_ROUTE  = "A-HOT-ROUTE"
 private const val APP_COPY_DYNAMIC_ROUTE  = "A-COPY-DYNAMIC-ROUTE"
@@ -215,6 +216,10 @@ object MangaXPreferencesConfig {
     val mCopyMangaSite: String get() = baseMMKV.getString(APP_COPY_SITE, MangaXStrings.URL.CopyManga) ?: MangaXStrings.URL.CopyManga
     fun saveCopyMangaSite(value: String) { baseMMKV.putString(APP_COPY_SITE, value) }
 
+    /** 详情组站点（`mapi.*`），与列表站点分开存，见 [MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS] */
+    val mCopyDetailSite: String get() = baseMMKV.getString(APP_COPY_DETAIL_SITE, MangaXStrings.URL.CopyMangaDetail) ?: MangaXStrings.URL.CopyMangaDetail
+    fun saveCopyDetailSite(value: String) { baseMMKV.putString(APP_COPY_DETAIL_SITE, value) }
+
     val mDynamicSite: Boolean get() = baseMMKV.getBoolean(APP_COPY_DYNAMIC_SITE, true)
     fun saveDynamicSite(value: Boolean) { baseMMKV.putBoolean(APP_COPY_DYNAMIC_SITE, value) }
 
@@ -312,13 +317,19 @@ object MangaXPreferencesConfig {
     private val _mCopyHeader by lazy {
         // 服务端逐字段实测的结论：source=copyApp 与 dt=<yyyy.MM.dd> 任一出现，
         // 所有端点都会返回 {"code":"error"}，因此不再发送。
-        // 其余字段都以 /api/v3/h5/homeIndex2 单独验证过。
+        //
+        // platform 固定 1 而不是文档里的 3：`platform: 3` 的首页会把
+        // banners/recComics/hotComics/newComics 全部下发成空数组（`code` 仍是 200），
+        // 详情与章节在 api 主机上则退化成 `results: null`。`platform: 1` 在同一批
+        // 主机上取到完整内容，且不需要与旧 `version` 成对。
+        // version 用官方当前发布版 3.1.1（`appVersion/last` 下发值）；服务端只在
+        // platform=3 时对 >3.1.1 返回 `code:210` 强制升级。
         mutableMapOf<String, String>(
             "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
             "platform" to "1",
             "region" to mCopyRoute,
             "webp" to "1",
-            "referer" to "com.copymanga.app-2.5.0",
+            "referer" to "com.copymanga.app-3.1.1",
             "version" to com.crow.mangax.tools.digest.CopyMangaSigner.CLIENT_VERSION,
             "accept" to "*/*",
             "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
@@ -330,6 +341,16 @@ object MangaXPreferencesConfig {
         )
     }
     val mCopyHeader : Map<String, String> get() = _mCopyHeader
+
+    /**
+     * 详情组请求头：同一份头表，只把 [MangaXStrings.PMXAPI] 换成 `4`。
+     *
+     * 每次取用现拼而不是维护第二张可变的头表：`region`、`authorization`、远程头补丁
+     * 都只改 [mCopyHeader] 一处，派生一份就不会出现"详情请求还在用旧 token"这种
+     * 只在换账号后复现的偏差。一次请求多复制一个十来项的 map，代价低于多一处同步点。
+     */
+    val mCopyDetailHeader: Map<String, String>
+        get() = _mCopyHeader + (MangaXStrings.PMXAPI to "4")
 
     fun updateCopyHeader(update: MutableMap<String, String>.() -> Unit) { update(_mCopyHeader) }
     fun saveCopyHeader(value: String) { baseMMKV.putString(APP_COPY_HEADER, value) }

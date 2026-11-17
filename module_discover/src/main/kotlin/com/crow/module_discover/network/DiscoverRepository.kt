@@ -21,11 +21,25 @@ class DiscoverRepository(val service: DiscoverService) {
         order: String,
         theme: String,
         region: String,
-    ) = service.getComicHome(start, limit, order = order, theme = theme, region = region).flowOn(
+    ) = service.getComicHome(start, limit.coerceAtMost(COMIC_LIMIT_MAX), order = order, theme = theme, region = region).flowOn(
         Dispatchers.IO)
 
     fun getNovelTag() = service.getNovelTag().flowOn(Dispatchers.IO)
 
     fun getNovelHome(start: Int, limit: Int, order: String, theme: String = "") =
-        service.getNovelHome(start, limit, order, theme).flowOn(Dispatchers.IO)
+        service.getNovelHome(start, limit.coerceAtMost(NOVEL_LIMIT_MAX), order, theme).flowOn(Dispatchers.IO)
+
+    companion object {
+        /**
+         * `/api/v3/comics` 的 `limit` 上限。
+         *
+         * 超限时服务端**静默截到 50** 并保持 `code:200`，不会报错；后果是分页器按
+         * 请求条数推进 offset，每页少拿的部分被跳过，列表出现空洞。因此按实际返回条数
+         * 推进 offset 的 Paging 必须在这里收口。
+         */
+        const val COMIC_LIMIT_MAX = 50
+
+        /** `/api/v3/books` 同样是 50，超过静默截断。 */
+        const val NOVEL_LIMIT_MAX = 50
+    }
 }

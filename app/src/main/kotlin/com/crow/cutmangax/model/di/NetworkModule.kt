@@ -87,6 +87,36 @@ val networkModule = module {
                                 .build()
                         )
                     }
+                    "4" -> {
+                        // 详情组：详情、章节表、章节图片只有 mapi.* 提供，见 URL.CANDIDATE_COPY_DETAIL_HOSTS。
+                        // 与 "1" 一样先补签名头：这些请求同样走官方客户端的鉴权规则，
+                        // 只是主机不同；服务端当前不校验，但保留可以让启用校验时不必再改。
+                        request = request.newBuilder()
+                            .apply {
+                                com.crow.mangax.tools.digest.CopyMangaSigner.authHeaders()
+                                    .forEach { (key, value) -> header(key, value) }
+                            }
+                            .build()
+                        val httpUrl = URL.CopyMangaDetail
+                            .toHttpUrl()
+                            .newBuilder()
+                            .encodedPath(request.url.encodedPath)
+                            .encodedQuery(request.url.encodedQuery)
+                            .build()
+                        chain.proceed(
+                            request.newBuilder()
+                                .url(httpUrl)
+                                .headers(
+                                    request.headers
+                                        .newBuilder()
+                                        .set("Host", httpUrl.host)
+                                        .removeAll(PMXAPI)
+                                        .removeAll("x-api-key")
+                                        .build()
+                                )
+                                .build()
+                        )
+                    }
                     "3" -> {
                         val url = request.url
                         val _request = request.newBuilder()

@@ -1,7 +1,6 @@
 package com.crow.module_book.network
 
 import kotlinx.serialization.json.JsonElement
-import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.resp.MangaXResultResp
 import kotlinx.coroutines.flow.Flow
 
@@ -17,21 +16,25 @@ class BookRepository(private val service: ComicService) {
 
     fun getComicInfo(pathword: String) = service.getComicInfo(pathword)
 
+    /**
+     * 章节列表。
+     *
+     * `limit` 上限 500：超过时服务端返回 `code:210` + "請確認輸入值小於或等於 500"，
+     * 整个章节表变成错误信封；不传则默认 20。收口放在仓库层，调用点可以放心传大值。
+     */
     fun getComicChapter(pathword: String, group: String, start: Int, limit: Int = 100): Flow<MangaXResultResp<JsonElement>> {
-        val result = service.getComicChapter(pathword, group, start, limit)
+        val result = service.getComicChapter(pathword, group, start, limit.coerceIn(1, CHAPTER_LIMIT_MAX))
         return result
     }
 
     /**
      * 章节图片。
      *
-     * 登录态走 `chapter2download`（返回全部页）；未登录时该接口返回 401
-     * （`Authentication credentials were not provided.` / `Invalid token header...`），
-     * 因此游客分支改走 `chapter2`，能拿到 5 张试看图而不是报错。
+     * `/chapter/{uuid}` 对游客与登录用户都返回全部页面（实测 `size` 与 `contents`
+     * 等长），所以这里没有登录态分支：旧的两条路径 (`chapter2download` 需 token、
+     * `chapter2` 只给 5 张) 在详情组主机上都已 404。
      */
-    fun getComicPage(pathword: String, uuid: String) =
-        if (MangaXPreferencesConfig.mCopyToken.isNotBlank()) service.getComicPage(pathword, uuid)
-        else service.getComicPageAsGuest(pathword, uuid)
+    fun getComicPage(pathword: String, uuid: String) = service.getComicPage(pathword, uuid)
 
     fun getComicBrowserHistory(pathword: String) = service.getComicBrowserHistory(pathword)
 
@@ -58,4 +61,9 @@ class BookRepository(private val service: ComicService) {
     fun submitComment(chapterId: String, content: String) = service.submitComment(chapterId, content)
 
     fun submitComicTotalComment(comicId: String, content: String) = service.submitTotalComment(comicId, content)
+
+    companion object {
+        /** `/comic/{pw}/group/{g}/chapters` 的 `limit` 上限；超限是 `code:210`，不是截断。 */
+        const val CHAPTER_LIMIT_MAX = 500
+    }
 }

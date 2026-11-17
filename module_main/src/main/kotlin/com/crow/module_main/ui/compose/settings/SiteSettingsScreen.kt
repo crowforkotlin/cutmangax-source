@@ -42,11 +42,18 @@ fun SiteSettingsScreen(
 ) {
     var dynamicSite by remember { mutableStateOf(MangaXPreferencesConfig.mDynamicSite) }
     var current by remember { mutableStateOf(MangaXStrings.URL.CopyManga) }
+    var currentDetail by remember { mutableStateOf(MangaXStrings.URL.copyDetailHost()) }
 
     val statics = listOf(
         MangaXStrings.URL.CopyManga01 to "节点一",
         MangaXStrings.URL.CopyManga02 to "节点二",
+        MangaXStrings.URL.CopyManga03 to "节点三",
+        MangaXStrings.URL.CopyManga04 to "节点四",
+        MangaXStrings.URL.CopyManga05 to "节点五",
     )
+
+    /** 详情组候选：列表标签只显示主机名，值即主机名。 */
+    val details = MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS
 
     SettingPageScaffold(title = "站点设置", onBack = onBack, embedded = embedded) {
         SettingSectionTitle("节点来源")
@@ -122,5 +129,35 @@ fun SiteSettingsScreen(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
+
+        // 详情组与列表是两套后端：详情、章节表、章节图片只有 mapi.* 提供，
+        // 列表主机上这些路径会返回空 results。这里单列出来，用户遇到的"详情页空白"
+        // 多半就是这一组主机不可达，换一个即可。
+        SettingSectionTitle("详情与章节节点")
+        details.forEach { host ->
+            val selected = host.equals(currentDetail, ignoreCase = true)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = selected, onClick = {
+                        MangaXStrings.URL.setCopyDetailUrl(host)
+                        currentDetail = MangaXStrings.URL.copyDetailHost()
+                    })
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = selected, onClick = null)
+                Text(
+                    text = host,
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                )
+            }
+        }
     }
 }

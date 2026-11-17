@@ -39,7 +39,7 @@ interface ComicService {
     @GET(URL.ComicInfo)
     fun getComicInfo(
         @Path(PATH_WORD) pathword: String,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyDetailHeader,
     ): Flow<MangaXResultResp<ComicInfoResp>>
 
     // 获取漫画章节列表
@@ -49,26 +49,22 @@ interface ComicService {
         @Path("group") group: String,
         @Query("offset") start: Int,
         @Query("limit") limit: Int,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyDetailHeader,
     ): Flow<MangaXResultResp<JsonElement>>
 
-    // 获取漫画内容（登录态：全页）
+    // 获取漫画内容（`/chapter/{uuid}` 对游客返回全部页面，不再按登录态分支）
     @GET(URL.ComicPage)
     fun getComicPage(
         @Path(PATH_WORD) pathword: String,
         @Path("uuid") uuid: String,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
-    ): Flow<MangaXResultResp<JsonElement>>
-
-    // 获取漫画内容（游客：服务端只给 5 张试看图，但不会 401）
-    @GET(URL.ComicPageGuest)
-    fun getComicPageAsGuest(
-        @Path(PATH_WORD) pathword: String,
-        @Path("uuid") uuid: String,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyDetailHeader,
     ): Flow<MangaXResultResp<JsonElement>>
 
     // 获取当前漫画已浏览的记录
+    //
+    // 必须留在列表组主机（`mCopyHeader`）：详情组主机上的 `query` 不返回 `browse` 键，
+    // 而"继续阅读"要用 `browse.chapterId` 定位上次读到的章节。缺它会让按钮回退到
+    // "从第一章开始"，是静默的数据退化而不是报错。
     @GET(URL.ComicBrowserHistory)
     fun getComicBrowserHistory(
         @Path(PATH_WORD) pathword: String,

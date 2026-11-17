@@ -27,21 +27,30 @@ object MangaXStrings {
 
     object URL {
 
-        // (Top-Level Domain，TLD). Reported by the dynamic-site endpoint at
-        // startup; the two measured-good hosts are also the fallbacks.
+        // 列表组：实测 `/api/v3/h5/homeIndex2` 可用的五个主机，内容一致。
+        // 第一个也是默认值，远程列表全部失败时回退到它。
         const val CopyManga01 = "api.copy202602.com"
         const val CopyManga02 = "api.mangacopy.com"
+        const val CopyManga03 = "api.copy202601.com"
+        const val CopyManga04 = "api.copy-manga.com"
+        const val CopyManga05 = "api.copy2000.online"
+
+        // 详情组（mapi.*）：Cloudflare 三个 + 腾讯云三个，顺序即回退顺序。
+        const val CopyDetail01 = "mapi.elfgjfghkk.club"
+        const val CopyDetail02 = "mapi.fgjfghkkcenter.club"
+        const val CopyDetail03 = "mapi.fgjfghkk.club"
+        const val CopyDetail04 = "mapi.hotmangasg.com"
+        const val CopyDetail05 = "mapi.hotmangasd.com"
+        const val CopyDetail06 = "mapi.hotmangasf.com"
 
         /**
          * 实测 `/api/v3/h5/homeIndex2` 返回 JSON 的主机。
          *
-         * 2026-11-07 实测（`code=200`、`results` 非空才算可用）：
-         * - 可用：`api.copy202602.com`、`api.copy-manga.com`、`api.copy2000.online`、
-         *   `api.mangacopy.com`
-         * - 已失效：`api.manga2026.xyz`（根路径与 API 路径都返回 404 HTML）
-         *
-         * 只保留两个：静态站点选项就是这两个，多出来的域名只会让远程列表与设置页对不上，
-         * 而远程列表本来就要与这张白名单求交集。
+         * 2026-11-17 复测（`code=200` 且 `results.recComics.total` 非空才算可用）：
+         * - 可用：`api.copy202602.com`、`api.copy202601.com`、`api.copy-manga.com`、
+         *   `api.copy2000.online`、`api.mangacopy.com`（五者内容一致，列表 `total` 都是 56503）
+         * - 已失效：`api.manga2026.xyz`（`/api/v3/h5/homeIndex2` 与小说路径返回 HTML；
+         *   它是 `mapi.*` 那一组的别名，只提供详情，不提供首页与列表）
          *
          * 之前踩过的坑：远程列表给过 `api.2025copy.com`，每个 `/api/v3` 路径都返回 HTML，
          * 反序列化直接抛异常，首页显示错误占位。所以远程列表必须与本白名单求交集，
@@ -49,7 +58,32 @@ object MangaXStrings {
          */
         val CANDIDATE_COPY_HOSTS = listOf(
             CopyManga01,
-            CopyManga02
+            CopyManga02,
+            CopyManga03,
+            CopyManga04,
+            CopyManga05
+        )
+
+        /**
+         * 详情、章节表、章节图片的主机（`mapi.*` 组）。
+         *
+         * 与列表主机分成两组不是可选优化，而是当前服务端的数据裁切：
+         * `/api/v3/comic2/{pw}`、`.../group/default/chapters`、`.../chapter/{uuid}` 在
+         * `api.copy2026*` 上返回 `code:200` + `results:null`（或 `total:0`），同一路径在
+         * `mapi.*` 上才有 `comic`/`groups`/`contents`。反过来 `mapi.*` 不提供
+         * `/api/v3/h5/homeIndex2`、小说与所有 `member` 下的路径。
+         *
+         * 2026-11-17 实测：六个 `mapi.*` 主机全部可用且内容一致，其中
+         * `hotmangasg/d/f` 与 `elfgjfghkk` 系列是两批不同机房，任一不可达时可换另一批。
+         * 因此这里留全部六个，按"先 Cloudflare 后腾讯云"排列（与番剧侧同序）。
+         */
+        val CANDIDATE_COPY_DETAIL_HOSTS = listOf(
+            CopyDetail01,
+            CopyDetail02,
+            CopyDetail03,
+            CopyDetail04,
+            CopyDetail05,
+            CopyDetail06
         )
 
         /**
@@ -82,19 +116,57 @@ object MangaXStrings {
         const val WUYA_API_IMAGE = "image.badwuya.top"
 
         var CopyManga = "https://$CopyManga01"
-        const val MangaFuna = "https://hi77-overseas.mangafuna.xyz/"
+
+        /**
+         * 详情组当前主机。
+         *
+         * 与 [CopyManga] 独立：两者不是"同一站点的不同线路"，而是职责不同的两个后端，
+         * 用同一个变量会导致改站点时把详情请求打到只提供列表的主机上。
+         */
+        var CopyMangaDetail = "https://$CopyDetail05"
+
+        /**
+         * 设置详情组主机。
+         *
+         * 接受 `https://host` 或裸 `host`，并且只接受 [CANDIDATE_COPY_DETAIL_HOSTS]
+         * 白名单内的主机——远程配置下发过返回 HTML 的域名，采信它等于让详情页永久空白。
+         */
+        fun setCopyDetailUrl(url: String) {
+            val host = normalizeCopySite(url)
+            if (CANDIDATE_COPY_DETAIL_HOSTS.none { it.equals(host, ignoreCase = true) }) return
+            CopyMangaDetail = "https://$host"
+            MangaXPreferencesConfig.saveCopyDetailSite(CopyMangaDetail)
+        }
+
+        /** 详情组主机的可读名字，供日志与诊断使用。 */
+        fun copyDetailHost(): String = normalizeCopySite(CopyMangaDetail)
+
+        /**
+         * 静态资源基址：相对路径的头像等拼在它后面。
+         *
+         * 原来的 `hi77-overseas.mangafuna.xyz` 已失效（TLS 直接断开，2026-11 实测）。
+         * 当前 `network2` 下发的 `static` 字段是 `s3.mangafunb.fun`，评论里的
+         * `user_avatar` 也都指向它（`https://s3.mangafunb.fun/user/cover/...`），
+         * 所以相对路径拼这个主机。
+         */
+        const val MangaFuna = "https://s3.mangafunb.fun/"
         const val Login = "/api/v3/login"
         const val Reg = "/api/v3/register"
 
         const val ComicInfo = "/api/v3/comic2/{pathword}"
         const val ComicChapter = "/api/v3/comic/{pathword}/group/{group}/chapters"
-        // 章节图片有两个接口，按登录态二选一：
-        // - chapter2download 返回全部 size 张且 words 与 contents 等长，但必须带有效 token，
-        //   游客请求返回 401（实测：不带 authorization / "Token " / "Token null" 三种都是 401）。
-        // - chapter2 游客可用，但服务端只下发 5 张试看图（show_app=true、words=[0..4]）。
-        // 实测同一章节：chapter2 -> contents=5；chapter2download -> contents=13/words 13 项。
-        const val ComicPage = "/api/v3/comic/{pathword}/chapter2download/{uuid}"
-        const val ComicPageGuest = "/api/v3/comic/{pathword}/chapter2/{uuid}"
+
+        /**
+         * 章节图片。
+         *
+         * 只有一个端点：`/chapter/{uuid}`。它不要求 token，游客拿到的是完整的
+         * `size` 张（与 `contents` 等长），文件名里的 `h1500x` 由 `webp` 头决定扩展名。
+         *
+         * 之前用的是 `chapter2download`（需 token，否则 401）与 `chapter2`（游客只有
+         * 5 张试读）两条分支。2026-11 实测两者在详情组主机上都已 404，`chapter` 反而
+         * 对游客返回全部页面，所以分支取消，不再按登录态二选一。
+         */
+        const val ComicPage = "/api/v3/comic/{pathword}/chapter/{uuid}"
         const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query"
         const val ComicHistory = "/api/v3/member/browse/comics"
         const val ComicAddToBookshelf = "/api/v3/member/collect/comic"

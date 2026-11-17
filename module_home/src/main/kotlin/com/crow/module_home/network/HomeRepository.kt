@@ -26,13 +26,27 @@ class HomeRepository(private val service: HomeService) {
         service.getRecPage(start, limit).flowOn(Dispatchers.IO)
 
     fun getTopic(pathword: String, start: Int, limit: Int) =
-        service.getTopic(pathword, start, limit).flowOn(Dispatchers.IO)
+        service.getTopic(pathword, start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
     fun doSearchComic(keyword: String, type: String, start: Int, limit: Int) =
-        service.doSearchComic(keyword, type, start, limit).flowOn(Dispatchers.IO)
+        service.doSearchComic(keyword, type, start, limit.coerceAtMost(SEARCH_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
     fun doSearchNovel(keyword: String, type: String, start: Int, limit: Int) =
-        service.doSearchNovel(keyword, type, start, limit).flowOn(Dispatchers.IO)
+        service.doSearchNovel(keyword, type, start, limit.coerceAtMost(SEARCH_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
     fun getTopicInfo(pathword: String) = service.getTopicInfo(pathword).flowOn(Dispatchers.IO)
+
+    companion object {
+        /**
+         * 服务端上限：搜索类 `limit` 超过 30 直接返回 `code:210`（而不是静默截断），
+         * 表现成"搜索框一直转圈、拿不到任何结果"。
+         *
+         * Paging 的 `loadSize` 会随跳转增长，越过上限是必然的，所以在仓库层收口一次，
+         * 不依赖每个 PagingConfig 都刚好设小。
+         */
+        const val SEARCH_LIMIT_MAX = 30
+
+        /** 专题作品同样是 30 上限；`/comics` 是 50（静默截断，不报错）。 */
+        const val TOPIC_LIMIT_MAX = 30
+    }
 }

@@ -209,14 +209,46 @@ private fun String.toAbsoluteIconUrl(): String = when {
     else -> MangaXStrings.URL.MangaFuna.plus(this)
 }
 
-fun getImageUrlByResolution(imageUrl: String): String {
+/**
+ * 把图片 URL 的尺寸档位换成用户设置的分辨率。
+ *
+ * 服务端有两套档位前缀，来源不同：
+ * - `c800x/c1200x/c1500x`：封面与列表图（`.../cover/x.jpg.c800x.jpg`）；
+ * - `h800x/h1200x/h1500x`：章节图（`.../1672668991030003.jpg.h1500x.jpg`）。
+ *
+ * 只匹配 `c` 前缀时，漫画阅读器里的分辨率设置完全不生效——章节图永远是服务端默认的
+ * `h1500x`（实测 h800x 149KB / h1200x 203KB，差异真实存在）。
+ *
+ * 档位只允许 800/1200/1500：`h2048x`、`h300x`、`c2048x` 都是 404，
+ * 所以这里不按设置值直接拼任意数字，越界值回退到 1500。
+ */
+fun getImageUrlByResolution(imageUrl: String): String =
+    rewriteImageResolution(imageUrl, MangaXPreferencesConfig.mResolution)
+
+/**
+ * 档位改写的纯函数部分。
+ *
+ * 与读取偏好分开，是为了能在 JVM 单测里直接覆盖改写规则：`MangaXPreferencesConfig`
+ * 走 MMKV，单元测试里拿不到 Android 运行时。
+ */
+internal fun rewriteImageResolution(imageUrl: String, resolution: Int): String {
+    val target = resolution.takeIf { it in SUPPORTED_RESOLUTIONS } ?: DEFAULT_RESOLUTION
     return when {
-        imageUrl.contains("c800x.") -> imageUrl.replace("c800x.", "c${MangaXPreferencesConfig.mResolution}x.")
-        imageUrl.contains("c1200x.") -> imageUrl.replace("c1200x.", "c${MangaXPreferencesConfig.mResolution}x.")
-        imageUrl.contains("c1500x.") -> imageUrl.replace("c1500x.", "c${MangaXPreferencesConfig.mResolution}x.")
+        imageUrl.contains("c800x.") -> imageUrl.replace("c800x.", "c${target}x.")
+        imageUrl.contains("c1200x.") -> imageUrl.replace("c1200x.", "c${target}x.")
+        imageUrl.contains("c1500x.") -> imageUrl.replace("c1500x.", "c${target}x.")
+        imageUrl.contains("h800x.") -> imageUrl.replace("h800x.", "h${target}x.")
+        imageUrl.contains("h1200x.") -> imageUrl.replace("h1200x.", "h${target}x.")
+        imageUrl.contains("h1500x.") -> imageUrl.replace("h1500x.", "h${target}x.")
         else -> imageUrl
     }
 }
+
+/** 服务端默认档位；越界设置回退到它。 */
+internal const val DEFAULT_RESOLUTION = 1500
+
+/** 服务端实际存在的尺寸档位；其余值返回 404，见 API 契约文档。 */
+private val SUPPORTED_RESOLUTIONS = setOf(800, 1200, 1500)
 
 fun loadIcon(icon: String?, size: Float = 48f, onReady: (resource: Drawable) -> Unit) {
     app.imageLoader.enqueue(
