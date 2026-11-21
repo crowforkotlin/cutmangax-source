@@ -36,6 +36,10 @@ class ComicCategories(
         const val READER_MODE_PAGE_HORIZONTAL_RTL = 3
         const val READER_MODE_PAGE_VERTICAL_TTB = 4
         const val READER_MODE_PAGE_VERTICAL_BTT = 5
+        /** 双列（一面两页）：从左至右 */
+        const val READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR = 6
+        /** 双列（一面两页）：从右至左 */
+        const val READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL = 7
 
         const val CLOSE = 0
         const val ENABLE = 1
@@ -95,6 +99,18 @@ class ComicCategories(
                     navigate(
                         id = hostId,
                         fragment = ComicPageVerticalFragment() .also { it.arguments = bundleOf("REVERSE" to true) }
+                    )
+                }
+                READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR -> {
+                    navigate(
+                        id = hostId,
+                        fragment = ComicPageDoubleFragment().also { it.arguments = bundleOf("REVERSE" to false) }
+                    )
+                }
+                READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL -> {
+                    navigate(
+                        id = hostId,
+                        fragment = ComicPageDoubleFragment().also { it.arguments = bundleOf("REVERSE" to true) }
                     )
                 }
             }

@@ -24,8 +24,10 @@ import com.crow.base.ui.view.BaseViewTypefaceHook
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.cutmangax.model.integrity.AppIntegrity
+import com.crow.cutmangax.model.theme.MangaXThemeOverlay
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.ui.compose.theme.MangaXThemeHost
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_main.model.config.HeaderPatch
 import com.crow.cutmangax.model.di.factoryModule
@@ -87,6 +89,10 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         // View 侧的字体覆盖：LayoutInflater 只在构造控件时生效，所以要把"当前字体"挂到
         // lib_base 的钩子上（lib_base 不能依赖 lib_mangax，只能由这边反向注册）。
         BaseViewTypefaceHook.provider = { context, weight -> MangaXFontProvider.typeface(context, weight) }
+
+        // XML 主题的预设样式表在 :app，而需要跟随主题的控件在 :module_book（阅读器）。
+        // 同样只能反向注册：module_book 调 MangaXThemeHost.applyTo，解析器由这里注入。
+        MangaXThemeHost.install { context -> MangaXThemeOverlay.resolveTheme(context) }
 
         // init global exception handler
         MainExceptionHandler.initialize(applicationContext)

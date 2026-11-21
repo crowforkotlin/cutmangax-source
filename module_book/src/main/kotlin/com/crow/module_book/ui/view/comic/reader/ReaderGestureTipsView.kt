@@ -15,6 +15,7 @@ import android.view.View
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.module_book.R
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.helper.ReaderAreaBounds
 
 /**
  * ● GestureTipsView
@@ -68,13 +69,16 @@ class ReaderGestureTipsView : View {
                         ComicCategories.READER_MODE_STRIPT,
                         ComicCategories.READER_MODE_PAGE_VERTICAL_TTB -> { drawLShapeVerticalView(mPrevString, mNextString) }
                         ComicCategories.READER_MODE_PAGE_VERTICAL_BTT -> { drawLShapeVerticalView(mNextString, mPrevString) }
-                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_LTR -> { drawLeftRightHorizontalView(mPrevString, mNextString) }
-                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL -> { drawLeftRightHorizontalView(mNextString, mPrevString) }
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_LTR,
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR -> { drawLeftRightHorizontalView(mPrevString, mNextString) }
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL,
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL -> { drawLeftRightHorizontalView(mNextString, mPrevString) }
                     }
                 }
                 ComicCategories.AREA_LEFT_RIGHT -> {
                     when(ComicCategories.CURRENT_READER_MODE) {
                         ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL,
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL,
                         ComicCategories.READER_MODE_PAGE_VERTICAL_BTT -> {
                             drawLeftRightHorizontalView(mNextString, mPrevString)
                         }
@@ -86,11 +90,19 @@ class ReaderGestureTipsView : View {
                 ComicCategories.AREA_L_SHAPE -> {
                     when(ComicCategories.CURRENT_READER_MODE) {
                         ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL,
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL,
                         ComicCategories.READER_MODE_PAGE_VERTICAL_BTT -> {
                             drawLShapeVerticalView(mNextString, mPrevString)
                         }
                         ComicCategories.READER_MODE_PAGE_HORIZONTAL_LTR,
-                        ComicCategories.READER_MODE_PAGE_VERTICAL_TTB-> {
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR -> {
+                            drawLShapeHorizontalView(mPrevString, mNextString)
+                        }
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL,
+                        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL -> {
+                            drawLShapeHorizontalView(mNextString, mPrevString)
+                        }
+                        ComicCategories.READER_MODE_PAGE_VERTICAL_TTB -> {
                             drawLShapeVerticalView(mPrevString, mNextString)
                         }
                         else ->  {
@@ -105,10 +117,11 @@ class ReaderGestureTipsView : View {
     private fun Canvas.drawLShapeVerticalView(prev: String, next: String) {
         val width = measuredWidth
         val height = measuredHeight
-        val averageWidth = width / 3
-        val averageHeight = height / 3
+        // 横向边界取「中间区域宽度」算出来的中区，纵向仍三等分
+        val averageWidth = ReaderAreaBounds.centerLeft(width)
+        val averageHeight = ReaderAreaBounds.rowHeight(height)
         val y2 = averageHeight shl 1
-        val x2 = averageWidth shl 1
+        val x2 = ReaderAreaBounds.centerRight(width)
         val x2Float = x2.toFloat()
         val y2Float = y2.toFloat()
         val widthFloat = width.toFloat()
@@ -158,11 +171,103 @@ class ReaderGestureTipsView : View {
 
     }
 
+    /**
+     * 横向阅读的 L 型示意：左右两条整高的带子 + 中间一列上下三分。
+     *
+     * 与 [drawLShapeVerticalView] 是同一张图转 90°：纵向版是上下两条整宽的带子、
+     * 中间一行左右三分；横向版就是左右两条整高的带子、中间一列上下三分。
+     */
+    private fun Canvas.drawLShapeHorizontalView(prev: String, next: String) {
+        val width = measuredWidth
+        val height = measuredHeight
+        val centerLeft = ReaderAreaBounds.centerLeft(width)
+        val centerRight = ReaderAreaBounds.centerRight(width)
+        val rowHeight = ReaderAreaBounds.rowHeight(height)
+        val y1 = rowHeight.toFloat()
+        val y2 = (rowHeight shl 1).toFloat()
+        val x1 = centerLeft.toFloat()
+        val x2 = centerRight.toFloat()
+        val widthFloat = width.toFloat()
+        val heightFloat = height.toFloat()
+
+        // 上一页：左侧整高带子 + 中间列上三分之一
+        mPath.reset()
+        mPathPaint.color = mGreen
+        mPath.apply {
+            moveTo(0f, 0f)
+            lineTo(x1, 0f)
+            lineTo(x1, y1)
+            lineTo(x2, y1)
+            lineTo(x2, 0f)
+            lineTo(widthFloat, 0f)
+            lineTo(widthFloat, heightFloat)
+            lineTo(x2, heightFloat)
+            lineTo(x2, y1)
+            lineTo(x1, y1)
+            lineTo(x1, heightFloat)
+            lineTo(0f, heightFloat)
+            close()
+            drawPath(this, mPathPaint)
+        }
+
+        // 下一页：右侧整高带子 + 中间列下三分之一
+        mPath.reset()
+        mPathPaint.color = mBlue
+        mPath.apply {
+            moveTo(widthFloat, 0f)
+            lineTo(x2, 0f)
+            lineTo(x2, y2)
+            lineTo(x1, y2)
+            lineTo(x1, 0f)
+            lineTo(0f, 0f)
+            lineTo(0f, heightFloat)
+            lineTo(x1, heightFloat)
+            lineTo(x1, y2)
+            lineTo(x2, y2)
+            lineTo(x2, heightFloat)
+            lineTo(widthFloat, heightFloat)
+            close()
+            drawPath(this, mPathPaint)
+        }
+
+        // 中间：切工具栏
+        mPath.reset()
+        mPathPaint.color = mRed
+        mPath.apply {
+            moveTo(x1, y1)
+            lineTo(x2, y1)
+            lineTo(x2, y2)
+            lineTo(x1, y2)
+            close()
+            drawPath(this, mPathPaint)
+        }
+
+        // 白色分割线
+        drawLine(x1, 0f, x1, heightFloat, mLinePaint)
+        drawLine(x2, 0f, x2, heightFloat, mLinePaint)
+        drawLine(x1, y1, x2, y1, mLinePaint)
+        drawLine(x1, y2, x2, y2, mLinePaint)
+
+        // 文字：竖排，居中在各自区域
+        val baselineOffset = calculateBaselineOffsetY(mTextPaint.fontMetrics)
+        drawVerticalText(prev, x1 / 2f, heightFloat / 2f + baselineOffset)
+        drawVerticalText(mOptionString, (x1 + x2) / 2f, heightFloat / 2f + baselineOffset)
+        drawVerticalText(next, (x2 + widthFloat) / 2f, heightFloat / 2f + baselineOffset)
+    }
+
+    /** 竖排文字，按字符宽度居中在 [centerX]。 */
+    private fun Canvas.drawVerticalText(text: String, centerX: Float, centerY: Float) {
+        if (text.isEmpty()) return
+        val charHalfWidth = mTextPaint.measureText(text.first().toString()) / 2f
+        val textHeight = getVericalTextHeight(text, mTextPaint.fontMetrics)
+        drawTextOutline(text, centerX - charHalfWidth, centerY - textHeight / 2f, true)
+    }
     private fun Canvas.drawLeftRightHorizontalView(prev: String, next: String) {
         val width = measuredWidth
         val height = measuredHeight
-        val averageWidth = width / 3
-        val x2 = averageWidth shl 1
+        // 与点击判定同一套边界：中区宽度来自设置，左右两侧自动平分
+        val averageWidth = ReaderAreaBounds.centerLeft(width)
+        val x2 = ReaderAreaBounds.centerRight(width)
         val x2Float = x2.toFloat()
         val widthFloat = width.toFloat()
         val heightFloat = height.toFloat()

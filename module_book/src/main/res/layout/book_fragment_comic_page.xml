@@ -4,7 +4,7 @@
     android:id="@+id/comic_frame"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@android:color/black"
+    android:background="@color/mangax_page_background"
     tools:context=".ui.fragment.comic.reader.ComicPageHorizontalFragment">
 
     <com.crow.module_book.ui.view.comic.recyclerview.PagerRecyclerView

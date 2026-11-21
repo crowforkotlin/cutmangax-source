@@ -1,0 +1,123 @@
+package com.crow.module_book.reader.chrome
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.crow.base.tools.extensions.BASE_ANIM_300L
+
+/**
+ * 阅读器控件层。
+ *
+ * **这个根 Box 刻意不加任何 pointerInput / clickable**：一旦根节点消费触摸，
+ * ComposeView 作为 View 就会吃掉整屏事件，下层的 RecyclerView 再也收不到滑动与点击，
+ * 翻页与缩放手势会全部失效。可交互的只有子元素（按钮、滑块、缩略图）。
+ *
+ * 控件显隐由 [ReaderChromeController.visible] 驱动，动画复刻旧实现的
+ * `Slide(TOP) + Slide(BOTTOM) + Fade`，时长沿用 [BASE_ANIM_300L]。
+ */
+@Composable
+fun ReaderChrome(
+    controller: ReaderChromeController,
+    onBack: () -> Unit,
+    onComment: () -> Unit,
+    onSeek: (Int) -> Unit,
+    onBrightnessChange: (Int) -> Unit,
+    onModePick: (Int) -> Unit,
+    onDeviceDirectionPick: (Int) -> Unit,
+    onAreaRatioChange: (Int) -> Unit,
+    onFirstPageAloneChange: (Boolean) -> Unit,
+    onReaderThemeChange: (Int) -> Unit,
+    onPrefetchChange: (Int) -> Unit,
+    onAreaChange: (Int) -> Unit,
+    onAreaAnimationChange: (Boolean) -> Unit,
+    onScrollModeChange: (Int) -> Unit,
+    onScrollValueChange: (Int) -> Unit,
+    onSettingsDismissed: () -> Unit,
+) {
+    val duration = BASE_ANIM_300L.toInt()
+
+    // 控件隐藏时清掉命中矩形：否则隐藏后点击原工具栏位置仍会被判成"命中控件"，
+    // 表现为点击屏幕没有反应。
+    LaunchedEffect(controller.visible) {
+        if (!controller.visible) {
+            controller.updateTopRect(null)
+            controller.updateBottomRect(null)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = controller.visible,
+            enter = slideInVertically(animationSpec = tween(duration)) { -it } + fadeIn(tween(duration)),
+            exit = slideOutVertically(animationSpec = tween(duration)) { -it } + fadeOut(tween(duration)),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            ReaderTopBar(
+                title = controller.title,
+                subtitle = controller.subtitle,
+                onBack = onBack,
+                onComment = onComment,
+                onSettings = { controller.openSettings() },
+                onPositioned = { controller.updateTopRect(it) },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = controller.visible,
+            enter = slideInVertically(animationSpec = tween(duration)) { it } + fadeIn(tween(duration)),
+            exit = slideOutVertically(animationSpec = tween(duration)) { it } + fadeOut(tween(duration)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            ReaderBottomBar(
+                page = controller.page,
+                total = controller.total,
+                pageUrls = controller.pageUrls,
+                reverse = controller.reverse,
+                onSeek = onSeek,
+                onPositioned = { controller.updateBottomRect(it) },
+            )
+        }
+    }
+
+    // 设置页是 ModalBottomSheet，独立于上面两个 AnimatedVisibility：
+    // 它不参与控件层的命中矩形计算，开合也不影响阅读列表。
+    ReaderSettingsSheet(
+        visible = controller.settingsVisible,
+        readingMode = controller.readingMode,
+        brightness = controller.brightness,
+        deviceDirection = controller.deviceDirection,
+        areaRatio = controller.areaRatio,
+        firstPageAlone = controller.firstPageAlone,
+        readerTheme = controller.readerTheme,
+        prefetchCount = controller.prefetchCount,
+        area = controller.area,
+        areaAnimation = controller.areaAnimation,
+        scrollMode = controller.scrollMode,
+        scrollValue = controller.scrollValue,
+        onDismiss = {
+            controller.closeSettings()
+            // 弹层是独立窗口，盖住了 Activity 上的区域提示层；关掉后补放一次
+            onSettingsDismissed()
+        },
+        onModePick = onModePick,
+        onBrightnessChange = onBrightnessChange,
+        onDeviceDirectionPick = onDeviceDirectionPick,
+        onAreaRatioChange = onAreaRatioChange,
+        onFirstPageAloneChange = onFirstPageAloneChange,
+        onReaderThemeChange = onReaderThemeChange,
+        onPrefetchChange = onPrefetchChange,
+        onAreaChange = onAreaChange,
+        onAreaAnimationChange = onAreaAnimationChange,
+        onScrollModeChange = onScrollModeChange,
+        onScrollValueChange = onScrollValueChange,
+    )
+}

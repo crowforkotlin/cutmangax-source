@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.graphics.ColorUtils
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -64,6 +65,11 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.ui.compose.theme.MangaXThemeHost
+import com.crow.module_book.reader.chrome.ReaderChromeController
+import com.crow.module_book.reader.chrome.setReaderChromeContent
+import com.crow.mangax.tools.extensions.getImageUrlByProxy
+import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.mangax.tools.extensions.tryConvert
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.adapter.MangaXLoadStateAdapter
@@ -73,8 +79,8 @@ import com.crow.module_book.model.entity.comic.reader.ReaderEvent
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.ui.adapter.comic.ComicCommentRvAdapter
-import com.crow.module_book.ui.fragment.comic.ComicBottomSheetFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.fragment.comic.reader.ComicPageDoubleFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicPageHorizontalFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicStandardFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicStriptFragment
@@ -155,6 +161,18 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      */
     private var mCommentAdapter: ComicCommentRvAdapter? = null
 
+    /**
+     * 控件层是否走 Compose。
+     *
+     * 置 false 即回退：不挂 ComposeView、恢复旧 top_appbar / bottom_appbar，
+     * transitionBar 与 updateSliderValue 走原路径。旧控件与旧代码都保留着，
+     * 回退只需要改这一行。
+     */
+    private val mUseComposeChrome = true
+
+    /** Compose 控件层的状态通道：Activity 写，控件读。 */
+    private val mChrome = ReaderChromeController()
+
     override fun onDestroy() {
         MangaXProgressFactory.clear()
         mTipViewVisibilityJob?.cancel()
@@ -217,6 +235,71 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         val light = ReaderSetting.mLight
         mBinding.fullView.setBackgroundColor(ColorUtils.setAlphaComponent(Color.BLACK, (100 - light) * 190 / 100))
         mBinding.sliderLight.value = light.toFloat()
+
+        if (mUseComposeChrome) {
+            // 旧工具栏让位：控件由 Compose 层画，但 View 与监听都留着，回退时直接恢复可见
+            mBinding.topAppbar.isGone = true
+            mBinding.bottomAppbar.isGone = true
+            mChrome.setBrightness(light)
+            mChrome.setPage(1, 1)
+            mChrome.updateReadingMode(ReaderSetting.mReaderMode)
+            mChrome.updateDeviceDirection(ReaderSetting.mDeviceDirection)
+            mChrome.updateAreaRatio(ReaderSetting.mAreaRatio)
+            mChrome.updateFirstPageAlone(ReaderSetting.mDisplayFirstPageAlone)
+            mChrome.updateReverse(isRightToLeftMode(ReaderSetting.mReaderMode))
+            mChrome.updateReaderTheme(ReaderSetting.mReaderTheme)
+            mChrome.updatePrefetchCount(ReaderSetting.mReaderPrefetchCount)
+            mChrome.updateArea(ReaderSetting.mReaderArea)
+            mChrome.updateAreaAnimation(ReaderSetting.mReaderAreaAnimation)
+            mChrome.updateScrollMode(ReaderSetting.mReaderScrollMode)
+            mChrome.updateScrollValue(ReaderSetting.mReaderScrollValue)
+            mBinding.readerChrome.setReaderChromeContent(
+                controller = mChrome,
+                onBack = { finishActivity() },
+                onComment = { mBinding.root.open() },
+                // 与旧滑块同一条路：拖动过程中发 SLIDE，各模式 Fragment 自己定位
+                onSeek = { page -> supportFragmentManager.setFragmentResult(SLIDE, bundleOf(SLIDE to page)) },
+                onBrightnessChange = { value -> applyBrightness(value) },
+                onModePick = { mode -> pickReadingMode(mode) },
+                onDeviceDirectionPick = { value -> pickDeviceDirection(value) },
+                onAreaRatioChange = { value ->
+                    ReaderSetting.saveAreaRatio(value)
+                    mChrome.updateAreaRatio(ReaderSetting.mAreaRatio)
+                    // 提示层按新的中区宽度重画并淡入，拖动时能直接看到区域变化
+                    showGestureTipView()
+                },
+                onFirstPageAloneChange = { value -> pickFirstPageAlone(value) },
+                onReaderThemeChange = { value -> pickReaderTheme(value) },
+                darkTheme = isReaderDark(),
+                onPrefetchChange = { value ->
+                    ReaderSetting.saveReaderPrefetchCount(value)
+                    mChrome.updatePrefetchCount(ReaderSetting.mReaderPrefetchCount)
+                },
+                // 点击区域走与旧溢出菜单同一个 READER_AREA 事件：
+                // 保存、刷新 CURRENT_AREA、重放一次手势提示都由既有监听器负责
+                onAreaChange = { value ->
+                    supportFragmentManager.setFragmentResult(
+                        ACTIVITY_OPTION,
+                        bundleOf(EVENT to ReaderEvent.READER_AREA, VALUE to value),
+                    )
+                    mChrome.updateArea(value)
+                },
+                onAreaAnimationChange = { value ->
+                    ReaderSetting.saveReaderAreaAnimation(value)
+                    mChrome.updateAreaAnimation(value)
+                },
+                onScrollModeChange = { value ->
+                    ReaderSetting.saveReaderScrollMode(value)
+                    ReaderSetting.saveReaderScrollValue(mChrome.scrollValue)
+                    mChrome.updateScrollMode(value)
+                },
+                onScrollValueChange = { value ->
+                    ReaderSetting.saveReaderScrollValue(value)
+                    mChrome.updateScrollValue(value)
+                },
+                onSettingsDismissed = { showGestureTipView() },
+            )
+        }
     }
 
     /**
@@ -246,19 +329,10 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
             }
         })
 
-        mBinding.bottomToolbar.setOnMenuItemClickListener {
-            when(it.itemId) {
-                R.id.action_options -> {
-                    ComicBottomSheetFragment().show(supportFragmentManager, null)
-                }
-            }
-            true
-        }
 
         mBinding.sliderLight.addOnChangeListener { _, value, _ ->
-            val light = value.toInt()
-            ReaderSetting.saveLight(light)
-            mBinding.fullView.setBackgroundColor(ColorUtils.setAlphaComponent(Color.BLACK, (100 - light) * 190 / 100))
+            // 旧滑块与 Compose 亮度卡片共用一个入口：写偏好、改遮罩、同步控件显示
+            applyBrightness(value.toInt())
         }
 
         mBinding.light.setClickListener {
@@ -296,7 +370,8 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                             onPageLtr = { setChapterResult(pos, 0) },
                             onPageRtl = { setChapterResult(pos, 0) },
                             onPageTtb = { setChapterResult(pos, 0) },
-                            onPageBtt =  { setChapterResult(pos, 0) }
+                            onPageBtt =  { setChapterResult(pos, 0) },
+                            onPageDouble = { setChapterResult(pos, 0) }
                         )
                     }
                 }
@@ -378,8 +453,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
             mComicVm.mComicInfo = info
             mComicVm.mChapterNextUuid = info.mChapterNextUuid
             mComicVm.mChapterPrevUuid = info.mChapterPrevUuid
-            mBinding.topAppbar.title = info.mTitle
-            mBinding.topAppbar.subtitle = info.mSubTitle
+            setReaderTitle(info.mTitle, info.mSubTitle)
             mComicVm.input(BookIntent.GetComicPage(info.mPathword, info.mChapterCurrentUuid))
         } else {
             intent.removeExtra(ROTATE)
@@ -435,15 +509,27 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                         )
                     )
                     val chapterName = readerContent.mChapterInfo.mChapterName
+                    if (mUseComposeChrome) {
+                        // 预览条要的是当前章每一页的地址；改写规则与页面加载保持一致
+                        // （分辨率档位 + 图片代理），这样缩略图能命中同一份磁盘缓存。
+                        mChrome.setPages(
+                            readerContent.mChapterInfo.mChapterUuid,
+                            readerContent.mPages.map {
+                                getImageUrlByProxy(getImageUrlByResolution(it.mImageUrl))
+                            },
+                        )
+                    }
                     if (mChineseConvert) {
                         lifecycleScope.launch {
-                            if (mBinding.root.isOpen) { mBinding.commentTopbar.subtitle = MangaXChineseConverter.convert(chapterName.orEmpty()) }
-                            mBinding.topAppbar.title = MangaXChineseConverter.convert(readerContent.mComicName.orEmpty())
-                            mBinding.topAppbar.subtitle =  MangaXChineseConverter.convert(chapterName.orEmpty())
+                            val convertedChapter = MangaXChineseConverter.convert(chapterName.orEmpty())
+                            if (mBinding.root.isOpen) { mBinding.commentTopbar.subtitle = convertedChapter }
+                            setReaderTitle(
+                                MangaXChineseConverter.convert(readerContent.mComicName.orEmpty()),
+                                convertedChapter,
+                            )
                         }
                     } else {
-                        mBinding.topAppbar.subtitle =  chapterName
-                        mBinding.topAppbar.title = readerContent.mComicName
+                        setReaderTitle(readerContent.mComicName, chapterName)
                         if (mBinding.root.isOpen) { mBinding.commentTopbar.subtitle = chapterName }
                     }
 
@@ -473,10 +559,12 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                                     this.intent.putExtra("INIT", true)
                                     setChapterResult(-1, mComicVm.getPosOffset())
                                     if(mBinding.loading.isVisible) mBinding.loading.animateFadeOutGone()
-                                    lifecycleScope.tryConvert(page.mComic.mName, mBinding.topAppbar::setTitle)
+                                    lifecycleScope.tryConvert(page.mComic.mName) { name ->
+                                        setReaderTitle(name, mBinding.topAppbar.subtitle)
+                                    }
                                     lifecycleScope.tryConvert(page.mChapter.mName) {
-                                        mBinding.topAppbar.subtitle = it
                                         mBinding.commentTopbar.subtitle = it
+                                        setReaderTitle(mBinding.topAppbar.title, it)
                                     }
                                     updateSliderValue(1f, page.mChapter.mContents.size.toFloat())
                                     showGestureTipView()
@@ -558,14 +646,21 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      */
     @SuppressLint("SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 主题必须在 super.onCreate（内部 setContentView）之前定下来，否则已经 inflate
+        // 的 XML 控件不会重绘。Compose 控件不依赖这一层（它自己按偏好算色），但信息栏、
+        // 底部设置面板、错误页仍然走 XML 主题。
+        if (mUseComposeChrome) MangaXThemeHost.applyTo(this)
         ReaderSetting.sync()
+        // 阅读器自己的深浅主题：只改本 Activity 的 localNightMode，
+        // 不碰全局 AppCompatDelegate，所以设置页/书架等页面不受影响。
+        applyReaderNightMode()
         ComicCategories.CURRENT_AREA = ReaderSetting.mReaderArea
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
-            // 只有手机（屏幕最短边 < 600dp）才把阅读器锁成竖屏。
-            // 平板/折叠屏上锁竖屏会被系统信箱化：窗口按竖屏比例居中，左右留黑边。
+            // 方向读设置里的「屏幕方向」，默认竖屏，与迁移前一致。
+            // 平板/折叠屏不锁：请求与设备相反的方向会被系统信箱化，左右留黑边。
             if (!BaseWindowSize.isLargeScreen(this)) {
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                requestedOrientation = orientationOf(ReaderSetting.mDeviceDirection)
             }
         }
         immersionFullView(window)
@@ -592,7 +687,8 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      */
     override fun onTouch(area: Int, ev: MotionEvent) {
         if (mIsLock) return
-        transitionBar(mBinding.topAppbar.isVisible)
+        // Compose 控件下旧工具栏恒为 gone，不能再拿它的可见性当状态
+        transitionBar(if (mUseComposeChrome) mChrome.visible else mBinding.topAppbar.isVisible)
     }
 
     /**
@@ -640,6 +736,13 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      */
     private fun hasGlobalPoint(ev: MotionEvent): Boolean {
         if (mBinding.root.isOpen) return true
+        // Compose 控件层：命中顶栏/底栏时不喂给手势判定，否则点按钮会同时翻页。
+        // 控件记录的矩形是窗口坐标，rawX/rawY 是屏幕坐标，用根 View 的屏幕位置换算。
+        if (mUseComposeChrome) {
+            val location = IntArray(2)
+            mBinding.root.getLocationOnScreen(location)
+            if (mChrome.hitTest(ev.rawX - location[0], ev.rawY - location[1])) return true
+        }
         val rawX = ev.rawX.toInt()
         val rawY = ev.rawY.toInt()
         val hasToolbar = hasGlobalPoint(mBinding.topAppbar, rawX, rawY)
@@ -653,7 +756,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                 hasRetry = hasGlobalPoint(binding.retry, rawX, rawY)
             }
         }
-        if (fragment is ComicStandardFragment || fragment is ComicStriptFragment || fragment is ComicPageHorizontalFragment) {
+        if (fragment is ComicStandardFragment || fragment is ComicStriptFragment || fragment is ComicPageHorizontalFragment || fragment is ComicPageDoubleFragment) {
             val rv = ((fragment.view as FrameLayout)[0] as RecyclerView)
             val childView = rv.findChildViewUnder(ev.x, ev.y)
             if(childView is FrameLayout) {
@@ -697,7 +800,155 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      *
      * 2023-09-01 22:43:35 周五 下午
      */
+    /**
+     * 该模式是否右到左。
+     *
+     * 只有横向的右到左（单页 / 双列）需要把页码滑块与预览条反向；纵向从下到上
+     * 仍是页码递增，不参与反向。
+     */
+    private fun isRightToLeftMode(mode: Int): Boolean =
+        mode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL ||
+            mode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+    /** 阅读器当前是否深色：以本 Activity 的实际配置为准（localNightMode 已生效）。 */
+    private fun isReaderDark(): Boolean =
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * 把「阅读器主题」应用到本 Activity。
+     *
+     * `MODE_NIGHT_UNSPECIFIED` 表示沿用应用级设置（`AppCompatDelegate.setDefaultNightMode`
+     * 已经由设置页写过），所以「跟随应用」不需要另写判断。
+     */
+    private fun applyReaderNightMode() {
+        val target = when (ReaderSetting.mReaderTheme) {
+            ReaderSetting.THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            ReaderSetting.THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+        }
+        if (delegate.localNightMode != target) delegate.localNightMode = target
+    }
+
+    /**
+     * 设置页里切换阅读器主题。
+     *
+     * localNightMode 变更会让 Activity 重建，所以同样先写 ROTATE 标记，
+     * 让重建后的 initData 跳过重新请求、由数据库恢复位置。
+     */
+    private fun pickReaderTheme(value: Int) {
+        if (value == ReaderSetting.mReaderTheme) return
+        ReaderSetting.saveReaderTheme(value)
+        mChrome.updateReaderTheme(value)
+        val target = when (value) {
+            ReaderSetting.THEME_LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            ReaderSetting.THEME_DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_UNSPECIFIED
+        }
+        if (delegate.localNightMode == target) return
+        intent.putExtra(ROTATE, true)
+        delegate.localNightMode = target
+    }
+    /** 屏幕方向取值 → ActivityInfo 常量。 */
+    private fun orientationOf(direction: Int): Int = when (direction) {
+        ReaderSetting.DEVICE_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        ReaderSetting.DEVICE_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+
+    /**
+     * 设置页里切换阅读方案。
+     *
+     * 与旧溢出菜单走同一条路：把 READER_MODE 事件发给 Activity 自己，
+     * 由 initListener 里的监听器负责换 Fragment 并恢复位置。设置页因此不需要
+     * 知道 ComicCategories 与 Fragment 的存在。
+     */
+    private fun pickReadingMode(mode: Int) {
+        if (mode == ReaderSetting.mReaderMode) return
+        supportFragmentManager.setFragmentResult(
+            ACTIVITY_OPTION,
+            bundleOf(EVENT to ReaderEvent.READER_MODE, VALUE to mode),
+        )
+        mChrome.updateReadingMode(mode)
+        mChrome.updateReverse(isRightToLeftMode(mode))
+    }
+
+    /**
+     * 设置页里切换「首页单独显示」。
+     *
+     * 这个开关改变的是「一章展开成几面」，列表结构会变，所以必须重建 Fragment；
+     * 仍走 READER_MODE 事件，由既有监听器换 Fragment 并从数据库恢复位置——
+     * 不会回到章首。非双列模式下不触发重建，避免无谓的闪动。
+     */
+    private fun pickFirstPageAlone(value: Boolean) {
+        ReaderSetting.saveDisplayFirstPageAlone(value)
+        mChrome.updateFirstPageAlone(value)
+        val mode = ReaderSetting.mReaderMode
+        val isDouble = mode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR ||
+            mode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+        if (!isDouble) return
+        supportFragmentManager.setFragmentResult(
+            ACTIVITY_OPTION,
+            bundleOf(EVENT to ReaderEvent.READER_MODE, VALUE to mode),
+        )
+    }
+
+    /**
+     * 设置页里切换屏幕方向。
+     *
+     * 改 requestedOrientation 会让 Activity 重建，所以先把 ROTATE 标记写进 Intent：
+     * 重建后的 initData 看到它会跳过重新请求章节（否则会按 position = -1 回到章首），
+     * 位置交给 initComicReader 从数据库恢复。
+     */
+    private fun pickDeviceDirection(direction: Int) {
+        ReaderSetting.saveDeviceDirection(direction)
+        mChrome.updateDeviceDirection(direction)
+        // 大屏不锁方向，避免信箱化
+        if (BaseWindowSize.isLargeScreen(this)) return
+        val target = orientationOf(direction)
+        if (requestedOrientation == target) return
+        intent.putExtra(ROTATE, true)
+        requestedOrientation = target
+    }
+    /**
+     * 亮度统一入口。
+     *
+     * 遮罩公式沿用旧实现（`(100 - light) * 190 / 100` 的黑色 alpha），
+     * 不改成屏幕亮度：旧观感已经验证过，换实现会改变亮度曲线的形状。
+     */
+    private fun applyBrightness(value: Int) {
+        val light = value.coerceIn(0, 100)
+        ReaderSetting.saveLight(light)
+        mBinding.fullView.setBackgroundColor(ColorUtils.setAlphaComponent(Color.BLACK, (100 - light) * 190 / 100))
+        mChrome.setBrightness(light)
+    }
+
+    /**
+     * 顶栏文字的唯一写入口：同时写旧工具栏（回退用）与 Compose 控件。
+     *
+     * 简繁转换仍在调用点做，这里只负责分发——转换是挂起调用，放进来会改变调用时序。
+     */
+    private fun setReaderTitle(title: CharSequence?, subtitle: CharSequence?) {
+        mBinding.topAppbar.title = title
+        mBinding.topAppbar.subtitle = subtitle
+        mChrome.setTitle(title?.toString().orEmpty(), subtitle?.toString().orEmpty())
+    }
+
     private fun transitionBar(isHide: Boolean) {
+        if (mUseComposeChrome) {
+            // 显隐动画交给 Compose（Slide + Fade，300ms）；这里只负责系统栏。
+            // isHide 的语义沿用旧实现：true 表示"当前可见，要隐藏"。
+            if (isHide) mChrome.hide() else mChrome.show()
+            val isDarkMode = MangaXThemeExt.isDarkMode()
+            mWindowInsetsCompat.isAppearanceLightStatusBars = !isDarkMode
+            mWindowInsetsCompat.isAppearanceLightNavigationBars = !isDarkMode
+            if (isHide) {
+                immersionFullScreen(mWindowInsetsCompat)
+            } else {
+                window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                mWindowInsetsCompat.show(WindowInsetsCompat.Type.systemBars())
+            }
+            return
+        }
         val transition = TransitionSet()
             .setDuration(BASE_ANIM_300L)
             .addTransition(Slide(Gravity.TOP).addTarget(mBinding.topAppbar))
@@ -750,6 +1001,10 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
             pageFrom = 1f
         }
         pageValue = min(pageTotal, pageValue)
+        if (mUseComposeChrome) {
+            mChrome.setPage(pageValue.toInt(), pageTotal.toInt())
+            return
+        }
         mBinding.slider.valueFrom =pageFrom
         mBinding.slider.value = pageValue
         mBinding.slider.valueTo = pageTotal
@@ -762,6 +1017,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         crossinline onPageRtl: () -> Unit,
         crossinline onPageTtb: () -> Unit,
         crossinline onPageBtt: () -> Unit,
+        crossinline onPageDouble: () -> Unit,
         crossinline orElse: () -> Unit = {}
     ) {
         when(this) {
@@ -771,6 +1027,8 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
             ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL -> onPageRtl()
             ComicCategories.READER_MODE_PAGE_VERTICAL_TTB -> onPageTtb()
             ComicCategories.READER_MODE_PAGE_VERTICAL_BTT -> onPageBtt()
+            ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR,
+            ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL -> onPageDouble()
             else -> { orElse() }
         }
     }

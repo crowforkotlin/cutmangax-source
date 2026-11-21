@@ -9,7 +9,7 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@android:color/black"
+        android:background="@color/mangax_page_background"
         tools:visibility="visible">
 
         <androidx.fragment.app.FragmentContainerView
@@ -179,6 +179,20 @@
             </com.google.android.material.card.MaterialCardView>
 
         </LinearLayout>
+
+        <!--
+          控件层（Compose）。只负责工具栏与亮度卡片，覆盖在阅读内容之上。
+
+          放在 bottom_appbar 之后、loading 之前：控件层要盖住旧的工具栏位置，
+          但加载圈与亮度遮罩（full_view）仍在它之上，观感与迁移前一致。
+
+          旧 top_appbar / bottom_appbar 保留但恒为 gone：ComicActivity 里的
+          useComposeChrome 置 false 即可回退，不需要改布局。
+        -->
+        <androidx.compose.ui.platform.ComposeView
+            android:id="@+id/reader_chrome"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
 
         <com.google.android.material.progressindicator.CircularProgressIndicator
             android:id="@+id/loading"

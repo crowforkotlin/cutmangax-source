@@ -55,4 +55,21 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">false</item>
-    </style></resources>
+    </style>    <!--
+      纯黑（AMOLED）覆盖层，与 :app 的 App.Theme.Overlay.Black 同色值。
+
+      放在 lib_mangax 是为了让 :module_book 的阅读器也能叠这一层：
+      阅读器是独立 Activity，不会继承 MainActivity 上叠加的主题，
+      而它里面的 XML 控件（信息栏、底部设置面板）仍然走 XML 主题。
+    -->
+    <style name="MangaX.Theme.Overlay.Black" parent="">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:colorBackground">#FF000000</item>
+        <item name="colorSurface">#FF000000</item>
+        <item name="colorSurfaceContainerLowest">#FF000000</item>
+        <item name="colorOnSurface">#FFFFFFFF</item>
+        <item name="android:textColor">#FFFFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFFFF</item>
+    </style>
+
+</resources>

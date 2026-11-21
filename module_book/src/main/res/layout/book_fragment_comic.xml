@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/comic_frame"
     android:layout_width="match_parent"
-    android:background="@android:color/black"
+    android:background="@color/mangax_page_background"
     android:layout_height="match_parent"
     tools:context=".ui.fragment.comic.reader.ComicStandardFragment">
 
