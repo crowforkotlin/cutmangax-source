@@ -277,7 +277,7 @@ private fun ReaderPageSlider(
  * （长度减半、厚度加 50%），在深色底与密集的阅读界面上更好按、也更显眼。
  */
 @Composable
-internal fun ReaderSliderThumb(
+fun ReaderSliderThumb(
     color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
 ) {
     Box(

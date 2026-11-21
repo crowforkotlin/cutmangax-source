@@ -81,6 +81,7 @@ import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.ui.adapter.comic.ComicCommentRvAdapter
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.fragment.comic.reader.ComicPageDoubleFragment
+import com.crow.module_book.ui.fragment.comic.reader.ComicReaderFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicPageHorizontalFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicStandardFragment
 import com.crow.module_book.ui.fragment.comic.reader.ComicStriptFragment
@@ -239,6 +240,8 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         if (mUseComposeChrome) {
             // 旧工具栏让位：控件由 Compose 层画，但 View 与监听都留着，回退时直接恢复可见
             mBinding.topAppbar.isGone = true
+            // 信息栏改由 Compose 层绘制，旧的自绘 View 让位
+            mBinding.infobar.isGone = true
             mBinding.bottomAppbar.isGone = true
             mChrome.setBrightness(light)
             mChrome.setPage(1, 1)
@@ -253,6 +256,14 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
             mChrome.updateAreaAnimation(ReaderSetting.mReaderAreaAnimation)
             mChrome.updateScrollMode(ReaderSetting.mReaderScrollMode)
             mChrome.updateScrollValue(ReaderSetting.mReaderScrollValue)
+            mChrome.updateVolumeKeyPage(ReaderSetting.mVolumeKeyPage)
+            mChrome.updateInfoPosition(ReaderSetting.mInfoPosition)
+            mChrome.updateInfoContent(
+                ReaderSetting.mInfoShowPage,
+                ReaderSetting.mInfoShowTime,
+                ReaderSetting.mInfoShowProgress,
+                ReaderSetting.mInfoShowChapter,
+            )
             mBinding.readerChrome.setReaderChromeContent(
                 controller = mChrome,
                 onBack = { finishActivity() },
@@ -296,6 +307,21 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
                 onScrollValueChange = { value ->
                     ReaderSetting.saveReaderScrollValue(value)
                     mChrome.updateScrollValue(value)
+                },
+                onVolumeKeyPageChange = { value ->
+                    ReaderSetting.saveVolumeKeyPage(value)
+                    mChrome.updateVolumeKeyPage(value)
+                },
+                onInfoPositionChange = { value ->
+                    ReaderSetting.saveInfoPosition(value)
+                    mChrome.updateInfoPosition(value)
+                },
+                onInfoContentChange = { page, time, progress, chapter ->
+                    ReaderSetting.saveInfoShowPage(page)
+                    ReaderSetting.saveInfoShowTime(time)
+                    ReaderSetting.saveInfoShowProgress(progress)
+                    ReaderSetting.saveInfoShowChapter(chapter)
+                    mChrome.updateInfoContent(page, time, progress, chapter)
                 },
                 onSettingsDismissed = { showGestureTipView() },
             )
@@ -493,21 +519,33 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         lifecycleScope.launch {
             mComicVm.uiState.collect { state ->
                 state?.let { uiState ->
-                    if (mBinding.infobar.isGone) mBinding.infobar.animateFadeIn()
                     val readerContent = uiState.mReaderContent ?: return@let
                     val currentPage = uiState.mCurrentPagePos
                     val _currentPage = if (currentPage == -1) 1 else currentPage
                     val totalPage = uiState.mTotalPages
-                    mBinding.infobar.update(
-                        currentPage = _currentPage,
+                    val percent = mComicVm.computePercent(
+                        pageIndex = _currentPage,
                         totalPage = totalPage,
-                        info = readerContent.mChapterInfo ?: return@let,
-                        percent = mComicVm.computePercent(
-                            pageIndex = _currentPage,
-                            totalPage = totalPage,
-                            info = readerContent.mChapterInfo
-                        )
+                        info = readerContent.mChapterInfo
                     )
+                    if (mUseComposeChrome) {
+                        // 信息栏已迁到 Compose 层，旧的画布 View 保持隐藏
+                        mChrome.updateInfoValues(
+                            page = _currentPage,
+                            total = totalPage,
+                            percent = (percent * 100).toInt(),
+                            chapterIndex = readerContent.mChapterInfo.mChapterIndex,
+                            chapterCount = readerContent.mChapterInfo.mChapterCount,
+                        )
+                    } else {
+                        if (mBinding.infobar.isGone) mBinding.infobar.animateFadeIn()
+                        mBinding.infobar.update(
+                            currentPage = _currentPage,
+                            totalPage = totalPage,
+                            info = readerContent.mChapterInfo,
+                            percent = percent,
+                        )
+                    }
                     val chapterName = readerContent.mChapterInfo.mChapterName
                     if (mUseComposeChrome) {
                         // 预览条要的是当前章每一页的地址；改写规则与页面加载保持一致
@@ -705,27 +743,31 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         return super.dispatchTouchEvent(ev)
     }
 
+    /**
+     * 音量键翻页。
+     *
+     * 上键翻上一页、下键翻下一页；直接调当前 Fragment 已有的点击区方法，
+     * 各模式的翻页逻辑（翻页 / 滚动 / 换章）因此完全复用，不用改 Fragment。
+     *
+     * ACTION_UP 也一起吃掉：只吃 DOWN 会让系统在松开时按"音量已到顶"处理，响一声。
+     * 评论抽屉打开时把音量键还给系统，否则打字时没法调音量。
+     */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val action = event.action
         val code = event.keyCode
-        if (action == KeyEvent.ACTION_DOWN) {
-            if (code == KeyEvent.KEYCODE_VOLUME_UP) {
-                if (mBinding.root.isOpen) { mBinding.root.closeDrawers() } else { mBinding.root.open() }
-                return true
-            }
-            if (code == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                mIsLock = !mIsLock
-                toast(
-                    if (mIsLock) {
-                        getString(R.string.book_lock)
+        val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (isVolume && mUseComposeChrome && ReaderSetting.mVolumeKeyPage && !mBinding.root.isOpen) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                val fragment = supportFragmentManager.fragments.firstOrNull() as? ComicReaderFragment<*>
+                if (fragment != null) {
+                    if (code == KeyEvent.KEYCODE_VOLUME_UP) {
+                        fragment.onClickAreaLeft()
                     } else {
-                        getString(R.string.book_unlock)
+                        fragment.onClickAreaRight()
                     }
-                )
-                return true
+                }
             }
+            return true
         }
-
         return super.dispatchKeyEvent(event)
     }
 

@@ -30,6 +30,9 @@ fun ComposeView.setReaderChromeContent(
     onAreaAnimationChange: (Boolean) -> Unit,
     onScrollModeChange: (Int) -> Unit,
     onScrollValueChange: (Int) -> Unit,
+    onVolumeKeyPageChange: (Boolean) -> Unit,
+    onInfoPositionChange: (Int) -> Unit,
+    onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSettingsDismissed: () -> Unit,
     /** 阅读器当前是否深色（由 Activity 的 localNightMode 决定，不读全局设置） */
     darkTheme: Boolean,
@@ -52,6 +55,9 @@ fun ComposeView.setReaderChromeContent(
                 onAreaAnimationChange = onAreaAnimationChange,
                 onScrollModeChange = onScrollModeChange,
                 onScrollValueChange = onScrollValueChange,
+                onVolumeKeyPageChange = onVolumeKeyPageChange,
+                onInfoPositionChange = onInfoPositionChange,
+                onInfoContentChange = onInfoContentChange,
                 onSettingsDismissed = onSettingsDismissed,
             )
         }

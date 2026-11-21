@@ -1,46 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.crow.module_book.ui.view.comic.reader.DoublePageFrame xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/spreadFrame"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/mangax_page_background">
 
     <!--
-      一面两页：整行 wrap_content 且居中，两页各自按「半屏宽 × 屏高」等比缩放后
-      宽度相加正好贴合，所以两页之间没有空隙；只有一页时那一页自己居中。
-      整行是 DoublePageFrame 的第一个子 View——双击缩放作用于这一整行。
+      一面两页由同一个 View 一次画完：接缝在同一个画布里，不存在两页之间的缝。
+      缩放（双指 / 双击）也归它管，两页永远同步。
     -->
-    <LinearLayout
-        android:id="@+id/spreadRow"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:orientation="horizontal">
-
-        <com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
-            android:id="@+id/leftImage"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:contentDescription="@string/base_todo_textview"
-            app:panEnabled="false"
-            app:quickScaleEnabled="false"
-            app:restoreStrategy="deferred"
-            app:zoomEnabled="false" />
-
-        <com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
-            android:id="@+id/rightImage"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical"
-            android:contentDescription="@string/base_todo_textview"
-            app:panEnabled="false"
-            app:quickScaleEnabled="false"
-            app:restoreStrategy="deferred"
-            app:zoomEnabled="false" />
-    </LinearLayout>
+    <com.crow.module_book.ui.view.comic.reader.DoublePageImageView
+        android:id="@+id/spreadImage"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
     <com.google.android.material.progressindicator.CircularProgressIndicator
         android:id="@+id/loading"
@@ -55,4 +28,4 @@
         app:trackThickness="@dimen/base_dp3"
         tools:visibility="visible" />
 
-</com.crow.module_book.ui.view.comic.reader.DoublePageFrame>
+</FrameLayout>

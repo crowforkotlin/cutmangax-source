@@ -12,6 +12,13 @@ object ReaderSetting {
     const val DEVICE_LANDSCAPE = 1
     const val DEVICE_PORTRAIT = 2
 
+    /** 信息栏位置：0 左上、1 右上、2 左下、3 右下、4 关闭。 */
+    const val INFO_TOP_START = 0
+    const val INFO_TOP_END = 1
+    const val INFO_BOTTOM_START = 2
+    const val INFO_BOTTOM_END = 3
+    const val INFO_OFF = 4
+
     /** 阅读器内部深浅主题：0 跟随应用/系统、1 浅色、2 深色。 */
     /** 默认亮度 100 = 不加遮罩（屏幕自身最亮）。 */
     const val DEFAULT_LIGHT = 100
@@ -39,6 +46,12 @@ object ReaderSetting {
     private const val READER_AREA_RATIO = "B-AREA-RATIO"
     private const val READER_FIRST_PAGE_ALONE = "B-FIRST-PAGE-ALONE"
     private const val READER_THEME = "B-READER-THEME"
+    private const val READER_VOLUME_KEY_PAGE = "B-VOLUME-KEY-PAGE"
+    private const val READER_INFO_POSITION = "B-INFO-POSITION"
+    private const val READER_INFO_PAGE = "B-INFO-PAGE"
+    private const val READER_INFO_TIME = "B-INFO-TIME"
+    private const val READER_INFO_PROGRESS = "B-INFO-PROGRESS"
+    private const val READER_INFO_CHAPTER = "B-INFO-CHAPTER"
 
 
     /** 亮度 0..100。100 表示不加遮罩（屏幕自身最亮）。 */
@@ -115,10 +128,9 @@ object ReaderSetting {
     /**
      * 屏幕方向。
      *
-     * 0 = 跟随系统、1 = 横屏、2 = 竖屏。默认竖屏，与迁移前的行为一致
-     * （旧实现是"手机一律锁竖屏、平板不锁"）。
+     * 0 = 跟随系统、1 = 横屏、2 = 竖屏。默认跟随系统。
      */
-    var mDeviceDirection: Int = DEVICE_PORTRAIT
+    var mDeviceDirection: Int = DEVICE_FOLLOW_SYSTEM
         private set
     fun saveDeviceDirection(value: Int) {
         baseMMKV.putInt(READER_DEVICE_DIRECTION, value)
@@ -161,6 +173,59 @@ object ReaderSetting {
      * 也不该反过来影响别的页面。实现上只改本 Activity 的 localNightMode，
      * 不碰全局 AppCompatDelegate。
      */
+    /**
+     * 音量键翻页。
+     *
+     * 打开后音量上键翻上一页、音量下键翻下一页，并且不再改变系统音量。
+     * 默认开：阅读时音量键翻页比调音量更常用。
+     */
+    var mVolumeKeyPage: Boolean = true
+        private set
+    fun saveVolumeKeyPage(value: Boolean) {
+        baseMMKV.putBoolean(READER_VOLUME_KEY_PAGE, value)
+        mVolumeKeyPage = value
+    }
+
+    /** 信息栏位置，取值见 `INFO_*`。 */
+    var mInfoPosition: Int = INFO_TOP_START
+        private set
+    fun saveInfoPosition(value: Int) {
+        baseMMKV.putInt(READER_INFO_POSITION, value)
+        mInfoPosition = value
+    }
+
+    /** 信息栏显示页码。 */
+    var mInfoShowPage: Boolean = true
+        private set
+    fun saveInfoShowPage(value: Boolean) {
+        baseMMKV.putBoolean(READER_INFO_PAGE, value)
+        mInfoShowPage = value
+    }
+
+    /** 信息栏显示时间。 */
+    var mInfoShowTime: Boolean = true
+        private set
+    fun saveInfoShowTime(value: Boolean) {
+        baseMMKV.putBoolean(READER_INFO_TIME, value)
+        mInfoShowTime = value
+    }
+
+    /** 信息栏显示进度百分比。 */
+    var mInfoShowProgress: Boolean = true
+        private set
+    fun saveInfoShowProgress(value: Boolean) {
+        baseMMKV.putBoolean(READER_INFO_PROGRESS, value)
+        mInfoShowProgress = value
+    }
+
+    /** 信息栏显示章节。 */
+    var mInfoShowChapter: Boolean = true
+        private set
+    fun saveInfoShowChapter(value: Boolean) {
+        baseMMKV.putBoolean(READER_INFO_CHAPTER, value)
+        mInfoShowChapter = value
+    }
+
     var mReaderTheme: Int = THEME_FOLLOW
         private set
     fun saveReaderTheme(value: Int) {
@@ -179,11 +244,17 @@ object ReaderSetting {
         mReaderVolumeTopMode = baseMMKV.getInt(READER_VOLUME_TOP_MODE, 0)
         mReaderVolumeBottomMode = baseMMKV.getInt(READER_VOLUME_BOTTOM_MODE, 0)
         mReaderUpdateWhen = baseMMKV.getString(READER_UPDATE_WHEN, "") ?: ""
-        mDeviceDirection = baseMMKV.getInt(READER_DEVICE_DIRECTION, DEVICE_PORTRAIT)
+        mDeviceDirection = baseMMKV.getInt(READER_DEVICE_DIRECTION, DEVICE_FOLLOW_SYSTEM)
         mAreaRatio = baseMMKV.getInt(READER_AREA_RATIO, DEFAULT_AREA_RATIO)
             .coerceIn(MIN_AREA_RATIO, MAX_AREA_RATIO)
         mDisplayFirstPageAlone = baseMMKV.getBoolean(READER_FIRST_PAGE_ALONE, false)
         mReaderTheme = baseMMKV.getInt(READER_THEME, THEME_FOLLOW)
+        mVolumeKeyPage = baseMMKV.getBoolean(READER_VOLUME_KEY_PAGE, true)
+        mInfoPosition = baseMMKV.getInt(READER_INFO_POSITION, INFO_TOP_START)
+        mInfoShowPage = baseMMKV.getBoolean(READER_INFO_PAGE, true)
+        mInfoShowTime = baseMMKV.getBoolean(READER_INFO_TIME, true)
+        mInfoShowProgress = baseMMKV.getBoolean(READER_INFO_PROGRESS, true)
+        mInfoShowChapter = baseMMKV.getBoolean(READER_INFO_CHAPTER, true)
     }
 
 }

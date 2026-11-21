@@ -138,7 +138,7 @@ class ReaderInfoBarView @JvmOverloads constructor(
 
 	fun update(currentPage: Int, totalPage: Int, percent: Float, info: ReaderInfo) {
 		text = context.getString(
-			R.string.book_reader_info_bar,
+			R.string.book_reader_info_bar_legacy,
 			info.mChapterIndex + 1,
 			info.mChapterCount,
 			currentPage,

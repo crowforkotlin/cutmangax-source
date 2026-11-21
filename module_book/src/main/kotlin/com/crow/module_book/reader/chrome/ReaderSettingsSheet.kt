@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.base.R as baseR
@@ -71,6 +72,12 @@ fun ReaderSettingsSheet(
     areaAnimation: Boolean,
     scrollMode: Int,
     scrollValue: Int,
+    volumeKeyPage: Boolean,
+    infoPosition: Int,
+    infoShowPage: Boolean,
+    infoShowTime: Boolean,
+    infoShowProgress: Boolean,
+    infoShowChapter: Boolean,
     onDismiss: () -> Unit,
     onModePick: (Int) -> Unit,
     onBrightnessChange: (Int) -> Unit,
@@ -83,6 +90,9 @@ fun ReaderSettingsSheet(
     onAreaAnimationChange: (Boolean) -> Unit,
     onScrollModeChange: (Int) -> Unit,
     onScrollValueChange: (Int) -> Unit,
+    onVolumeKeyPageChange: (Boolean) -> Unit,
+    onInfoPositionChange: (Int) -> Unit,
+    onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
 ) {
     if (!visible) return
 
@@ -137,6 +147,13 @@ fun ReaderSettingsSheet(
                 valueText = prefetchCount.toString(),
                 range = 0f..10f,
                 onValueChange = { onPrefetchChange(it.toInt()) },
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_reader_volume_key_page),
+                hint = stringResource(R.string.book_reader_volume_key_page_hint),
+                checked = volumeKeyPage,
+                onCheckedChange = onVolumeKeyPageChange,
             )
 
             // ===== 点击与翻页 =====
@@ -278,6 +295,61 @@ fun ReaderSettingsSheet(
                     )
                 }
             }
+
+            ReaderSectionTitle(stringResource(R.string.book_reader_info_bar))
+            ReaderHint(stringResource(R.string.book_reader_info_bar_position_hint))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp2_5)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                infoPositions.forEach { (value, labelRes) ->
+                    FilterChip(
+                        selected = infoPosition == value,
+                        onClick = { onInfoPositionChange(value) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                    )
+                }
+            }
+            if (infoPosition != 4) {
+                ReaderSectionTitle(stringResource(R.string.book_reader_info_bar_content))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                    verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp2_5)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    infoContents.forEach { item ->
+                        val checked = when (item.index) {
+                            0 -> infoShowPage
+                            1 -> infoShowTime
+                            2 -> infoShowProgress
+                            else -> infoShowChapter
+                        }
+                        FilterChip(
+                            selected = checked,
+                            onClick = {
+                                onInfoContentChange(
+                                    if (item.index == 0) !checked else infoShowPage,
+                                    if (item.index == 1) !checked else infoShowTime,
+                                    if (item.index == 2) !checked else infoShowProgress,
+                                    if (item.index == 3) !checked else infoShowChapter,
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(item.labelRes),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -324,6 +396,25 @@ private val scrollModes = listOf(
     2 to R.string.book_screen_height_half,
     3 to R.string.book_page,
 )
+
+/** 信息栏位置：取值与 `ReaderSetting.INFO_*` 一致。 */
+private val infoPositions = listOf(
+    ReaderSetting.INFO_TOP_START to R.string.book_reader_info_top_start,
+    ReaderSetting.INFO_TOP_END to R.string.book_reader_info_top_end,
+    ReaderSetting.INFO_BOTTOM_START to R.string.book_reader_info_bottom_start,
+    ReaderSetting.INFO_BOTTOM_END to R.string.book_reader_info_bottom_end,
+    ReaderSetting.INFO_OFF to R.string.book_reader_close,
+)
+
+/** 信息栏内容四段，index 用于回调里区分。 */
+private val infoContents = listOf(
+    InfoContentItem(0, R.string.book_reader_info_page),
+    InfoContentItem(1, R.string.book_reader_info_time),
+    InfoContentItem(2, R.string.book_reader_info_progress),
+    InfoContentItem(3, R.string.book_reader_info_chapter),
+)
+
+private data class InfoContentItem(val index: Int, val labelRes: Int)
 
 /** 阅读器主题的可选项：取值与 `ReaderSetting.THEME_*` 一致。 */
 private val readerThemes = listOf(
@@ -501,23 +592,22 @@ private fun ReaderSliderRow(
     range: ClosedFloatingPointRange<Float>,
     onValueChange: (Float) -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Slider(
-            value = value.coerceIn(range.start, range.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = range,
-            thumb = { ReaderSliderThumb() },
-            modifier = Modifier.weight(1f),
-        )
+    // 数值单独一行靠右，滑块单独一行占满内容宽度：两端都与上面的条目文字对齐
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = valueText,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp10)),
+            textAlign = TextAlign.End,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            thumb = { ReaderSliderThumb() },
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

@@ -43,6 +43,34 @@ class ReaderChromeController {
     var firstPageAlone by mutableStateOf(false)
         private set
 
+    /** 音量键翻页开关（设置页展示用；实际拦截在 Activity）。 */
+    var volumeKeyPage by mutableStateOf(false)
+        private set
+
+    /** 信息栏位置：0 左上、1 右上、2 左下、3 右下、4 关闭。 */
+    var infoPosition by mutableStateOf(0)
+        private set
+    var infoShowPage by mutableStateOf(true)
+        private set
+    var infoShowTime by mutableStateOf(true)
+        private set
+    var infoShowProgress by mutableStateOf(true)
+        private set
+    var infoShowChapter by mutableStateOf(true)
+        private set
+
+    /** 信息栏数值，由 Activity 在进度回调里喂。 */
+    var infoPage by mutableStateOf(1)
+        private set
+    var infoTotal by mutableStateOf(0)
+        private set
+    var infoPercent by mutableStateOf(0)
+        private set
+    var infoChapterIndex by mutableStateOf(0)
+        private set
+    var infoChapterCount by mutableStateOf(0)
+        private set
+
     /** 翻页距离模式：1 自定义像素、2 屏幕高度一半、3 一页。 */
     var scrollMode by mutableStateOf(2)
         private set
@@ -168,6 +196,29 @@ class ReaderChromeController {
 
     fun updatePrefetchCount(value: Int) {
         prefetchCount = value
+    }
+
+    fun updateVolumeKeyPage(value: Boolean) {
+        volumeKeyPage = value
+    }
+
+    fun updateInfoPosition(value: Int) {
+        infoPosition = value
+    }
+
+    fun updateInfoContent(page: Boolean, time: Boolean, progress: Boolean, chapter: Boolean) {
+        infoShowPage = page
+        infoShowTime = time
+        infoShowProgress = progress
+        infoShowChapter = chapter
+    }
+
+    fun updateInfoValues(page: Int, total: Int, percent: Int, chapterIndex: Int, chapterCount: Int) {
+        infoPage = page
+        infoTotal = total
+        infoPercent = percent
+        infoChapterIndex = chapterIndex
+        infoChapterCount = chapterCount
     }
 
     fun updateScrollMode(value: Int) {

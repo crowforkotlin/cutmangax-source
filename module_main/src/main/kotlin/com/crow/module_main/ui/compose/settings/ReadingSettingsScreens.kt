@@ -1,22 +1,40 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.crow.module_main.ui.compose.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.R as bookR
 
 /**
  * 漫画阅读设置。
  *
- * 「分辨率」原本挂在设置的根页，实际只影响漫画图片的请求尺寸，所以收进漫画目录；
- * 小说目前没有可调项，页面先留空壳，避免以后加设置时再改导航。
+ * 这里的每一项都直接读写 [ReaderSetting]，与阅读器内的设置页共用同一份 MMKV 偏好，
+ * 所以两边永远一致：在应用设置里改了，下次进阅读器就生效；在阅读器里改了，
+ * 回到这里也会看到新值。
+ *
+ * 分组与阅读器内设置页保持同构（阅读 / 点击与翻页 / 显示），只是多了「图片」这一组
+ * 原本就挂在这里的分辨率。
  */
 @Composable
 fun ComicSettingsScreen(
@@ -25,21 +43,282 @@ fun ComicSettingsScreen(
     embedded: Boolean = false,
 ) {
     var resolution by remember { mutableIntStateOf(MangaXPreferencesConfig.mResolution) }
-    val options = listOf("800", "1200", "1500")
+    val resolutionOptions = listOf("800", "1200", "1500")
 
-    SettingPageScaffold(title = "漫画", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("图片")
+    // 阅读
+    var readingMode by remember { mutableIntStateOf(ReaderSetting.mReaderMode) }
+    var firstPageAlone by remember { mutableStateOf(ReaderSetting.mDisplayFirstPageAlone) }
+    var prefetchCount by remember { mutableIntStateOf(ReaderSetting.mReaderPrefetchCount) }
+    var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mVolumeKeyPage) }
+
+    // 点击与翻页
+    var area by remember { mutableIntStateOf(ReaderSetting.mReaderArea) }
+    var areaRatio by remember { mutableIntStateOf(ReaderSetting.mAreaRatio) }
+    var areaAnimation by remember { mutableStateOf(ReaderSetting.mReaderAreaAnimation) }
+    var scrollMode by remember { mutableIntStateOf(ReaderSetting.mReaderScrollMode) }
+    var scrollValue by remember { mutableIntStateOf(ReaderSetting.mReaderScrollValue) }
+
+    // 显示
+    var light by remember { mutableIntStateOf(ReaderSetting.mLight) }
+    var readerTheme by remember { mutableIntStateOf(ReaderSetting.mReaderTheme) }
+    var deviceDirection by remember { mutableIntStateOf(ReaderSetting.mDeviceDirection) }
+    var infoPosition by remember { mutableIntStateOf(ReaderSetting.mInfoPosition) }
+    var infoShowPage by remember { mutableStateOf(ReaderSetting.mInfoShowPage) }
+    var infoShowTime by remember { mutableStateOf(ReaderSetting.mInfoShowTime) }
+    var infoShowProgress by remember { mutableStateOf(ReaderSetting.mInfoShowProgress) }
+    var infoShowChapter by remember { mutableStateOf(ReaderSetting.mInfoShowChapter) }
+
+    val directions = readingDirectionEntries()
+    val areas = areaEntries()
+    val scrollModes = scrollModeEntries()
+    val themes = readerThemeEntries()
+    val devices = deviceDirectionEntries()
+    val infoPositions = infoPositionEntries()
+
+    SettingPageScaffold(title = stringResource(bookR.string.book_comic), onBack = onBack, embedded = embedded) {
+        // ---- 图片 ----
+        SettingSectionTitle(stringResource(bookR.string.book_image))
         SettingSelectRow(
-            title = "分辨率",
+            title = stringResource(bookR.string.book_resolution),
             value = "$resolution",
-            options = options,
+            options = resolutionOptions,
             onSelect = { index ->
-                resolution = options[index].toInt()
+                resolution = resolutionOptions[index].toInt()
                 MangaXPreferencesConfig.saveResolution(resolution)
             },
         )
+
+        // ---- 阅读 ----
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_read))
+        SettingSelectRow(
+            title = stringResource(bookR.string.book_read_direction),
+            value = stringResource(directions.getValue(readingMode)),
+            options = directions.values.map { stringResource(it) },
+            onSelect = { index ->
+                readingMode = directions.keys.elementAt(index)
+                ReaderSetting.saveReaderMode(readingMode)
+            },
+        )
+        if (readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR ||
+            readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+        ) {
+            SettingSwitchRow(
+                title = stringResource(bookR.string.book_reader_first_page_alone),
+                description = stringResource(bookR.string.book_reader_first_page_alone_hint),
+                checked = firstPageAlone,
+                onCheckedChange = {
+                    firstPageAlone = it
+                    ReaderSetting.saveDisplayFirstPageAlone(it)
+                },
+            )
+        }
+        SettingSliderRow(
+            title = stringResource(bookR.string.book_prefetch_count).trimStart('>', ' '),
+            valueText = prefetchCount.toString(),
+            value = prefetchCount.toFloat(),
+            range = 0f..10f,
+            onValueChange = {
+                prefetchCount = it.toInt()
+                ReaderSetting.saveReaderPrefetchCount(prefetchCount)
+            },
+        )
+        SettingSwitchRow(
+            title = stringResource(bookR.string.book_reader_volume_key_page),
+            description = stringResource(bookR.string.book_reader_volume_key_page_hint),
+            checked = volumeKeyPage,
+            onCheckedChange = {
+                volumeKeyPage = it
+                ReaderSetting.saveVolumeKeyPage(it)
+            },
+        )
+
+        // ---- 点击与翻页 ----
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_click))
+        SettingSelectRow(
+            title = stringResource(bookR.string.book_reader_area_mode),
+            value = stringResource(areas.getValue(area)),
+            options = areas.values.map { stringResource(it) },
+            onSelect = { index ->
+                area = areas.keys.elementAt(index)
+                ReaderSetting.saveReaderArea(area)
+            },
+        )
+        if (area != ComicCategories.CLOSE) {
+            SettingSliderRow(
+                title = stringResource(bookR.string.book_reader_area_center_width),
+                valueText = "$areaRatio%",
+                value = areaRatio.toFloat(),
+                range = ReaderSetting.MIN_AREA_RATIO.toFloat()..ReaderSetting.MAX_AREA_RATIO.toFloat(),
+                onValueChange = {
+                    areaRatio = it.toInt()
+                    ReaderSetting.saveAreaRatio(areaRatio)
+                },
+            )
+            SettingSwitchRow(
+                title = stringResource(bookR.string.book_reader_page_animation),
+                checked = areaAnimation,
+                onCheckedChange = {
+                    areaAnimation = it
+                    ReaderSetting.saveReaderAreaAnimation(it)
+                },
+            )
+            SettingSelectRow(
+                title = stringResource(bookR.string.book_reader_turn_page_distance),
+                value = stringResource(scrollModes.getValue(scrollMode)),
+                options = scrollModes.values.map { stringResource(it) },
+                onSelect = { index ->
+                    scrollMode = scrollModes.keys.elementAt(index)
+                    ReaderSetting.saveReaderScrollMode(scrollMode)
+                },
+            )
+            if (scrollMode == ComicCategories.SCROLL_CUSTOM) {
+                SettingSliderRow(
+                    title = stringResource(bookR.string.book_custom_pixel),
+                    valueText = "$scrollValue px",
+                    value = scrollValue.toFloat(),
+                    range = 0f..2000f,
+                    onValueChange = {
+                        scrollValue = it.toInt()
+                        ReaderSetting.saveReaderScrollValue(scrollValue)
+                    },
+                )
+            }
+        } else {
+            Text(
+                text = stringResource(bookR.string.book_reader_area_off_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+        }
+
+        // ---- 显示 ----
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_display))
+        SettingSliderRow(
+            title = stringResource(bookR.string.book_reader_brightness),
+            valueText = "$light%",
+            value = light.toFloat(),
+            range = 0f..100f,
+            onValueChange = {
+                light = it.toInt()
+                ReaderSetting.saveLight(light)
+            },
+        )
+        SettingSelectRow(
+            title = stringResource(bookR.string.book_reader_theme),
+            value = stringResource(themes.getValue(readerTheme)),
+            options = themes.values.map { stringResource(it) },
+            onSelect = { index ->
+                readerTheme = themes.keys.elementAt(index)
+                ReaderSetting.saveReaderTheme(readerTheme)
+            },
+        )
+        SettingSelectRow(
+            title = stringResource(bookR.string.book_reader_device_direction),
+            value = stringResource(devices.getValue(deviceDirection)),
+            options = devices.values.map { stringResource(it) },
+            onSelect = { index ->
+                deviceDirection = devices.keys.elementAt(index)
+                ReaderSetting.saveDeviceDirection(deviceDirection)
+            },
+        )
+        SettingSelectRow(
+            title = stringResource(bookR.string.book_reader_info_bar),
+            value = stringResource(infoPositions.getValue(infoPosition)),
+            options = infoPositions.values.map { stringResource(it) },
+            onSelect = { index ->
+                infoPosition = infoPositions.keys.elementAt(index)
+                ReaderSetting.saveInfoPosition(infoPosition)
+            },
+        )
+        if (infoPosition != ReaderSetting.INFO_OFF) {
+            // 与阅读器内设置页同款：可多选的格子按钮，居中并随屏幕宽度换行
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                InfoContentChip(stringResource(bookR.string.book_reader_info_page), infoShowPage) {
+                    infoShowPage = it
+                    ReaderSetting.saveInfoShowPage(it)
+                }
+                InfoContentChip(stringResource(bookR.string.book_reader_info_time), infoShowTime) {
+                    infoShowTime = it
+                    ReaderSetting.saveInfoShowTime(it)
+                }
+                InfoContentChip(stringResource(bookR.string.book_reader_info_progress), infoShowProgress) {
+                    infoShowProgress = it
+                    ReaderSetting.saveInfoShowProgress(it)
+                }
+                InfoContentChip(stringResource(bookR.string.book_reader_info_chapter), infoShowChapter) {
+                    infoShowChapter = it
+                    ReaderSetting.saveInfoShowChapter(it)
+                }
+            }
+        }
     }
 }
+
+/**
+ * 阅读方向选项。
+ *
+ * 用 [LinkedHashMap] 保证顺序：下拉里按「从上到下 → 从左到右 → 从右到左」排，
+ * 与阅读器内设置页同一顺序、同一文案。移除过的两个模式如果当前正被选中，
+ * 也放进来当兜底，否则下拉会显示成第一项。
+ */
+private fun readingDirectionEntries(): LinkedHashMap<Int, Int> {
+    val entries = linkedMapOf(
+        ComicCategories.READER_MODE_STRIPT to bookR.string.book_read_direction_top2bottom_continuous,
+        ComicCategories.READER_MODE_PAGE_VERTICAL_TTB to bookR.string.book_read_direction_top2bottom_page,
+        ComicCategories.READER_MODE_PAGE_HORIZONTAL_LTR to bookR.string.book_read_direction_left2right_single,
+        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR to bookR.string.book_read_direction_left2right_double,
+        ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL to bookR.string.book_read_direction_right2left_single,
+        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL to bookR.string.book_read_direction_right2left_double,
+    )
+    val current = ReaderSetting.mReaderMode
+    if (!entries.containsKey(current)) {
+        when (current) {
+            ComicCategories.READER_MODE_STANDARD -> entries[ComicCategories.READER_MODE_STANDARD] = bookR.string.book_comic_standard
+            ComicCategories.READER_MODE_PAGE_VERTICAL_BTT -> entries[ComicCategories.READER_MODE_PAGE_VERTICAL_BTT] = bookR.string.book_comic_page_vertical_btt
+        }
+    }
+    return entries
+}
+
+private fun areaEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
+    ComicCategories.CLOSE to bookR.string.book_reader_close,
+    ComicCategories.AREA_ADAPTIVE to bookR.string.book_reader_adaptive,
+    ComicCategories.AREA_LEFT_RIGHT to bookR.string.book_reader_left_right,
+    ComicCategories.AREA_L_SHAPE to bookR.string.book_reader_l_shape,
+)
+
+private fun scrollModeEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
+    ComicCategories.SCROLL_CUSTOM to bookR.string.book_custom_pixel,
+    ComicCategories.SCROLL_HALF to bookR.string.book_screen_height_half,
+    ComicCategories.PAGE to bookR.string.book_page,
+)
+
+private fun readerThemeEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
+    ReaderSetting.THEME_FOLLOW to bookR.string.book_reader_theme_follow,
+    ReaderSetting.THEME_LIGHT to bookR.string.book_reader_theme_light,
+    ReaderSetting.THEME_DARK to bookR.string.book_reader_theme_dark,
+)
+
+private fun deviceDirectionEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
+    ReaderSetting.DEVICE_FOLLOW_SYSTEM to bookR.string.book_reader_follow_system,
+    ReaderSetting.DEVICE_LANDSCAPE to bookR.string.book_reader_landscape,
+    ReaderSetting.DEVICE_PORTRAIT to bookR.string.book_reader_portrait,
+)
+
+private fun infoPositionEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
+    ReaderSetting.INFO_TOP_START to bookR.string.book_reader_info_top_start,
+    ReaderSetting.INFO_TOP_END to bookR.string.book_reader_info_top_end,
+    ReaderSetting.INFO_BOTTOM_START to bookR.string.book_reader_info_bottom_start,
+    ReaderSetting.INFO_BOTTOM_END to bookR.string.book_reader_info_bottom_end,
+    ReaderSetting.INFO_OFF to bookR.string.book_reader_close,
+)
 
 /** 小说阅读设置：暂无设置项 */
 @Composable
@@ -48,8 +327,8 @@ fun NovelSettingsScreen(
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
 ) {
-    SettingPageScaffold(title = "轻小说", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("阅读")
+    SettingPageScaffold(title = stringResource(bookR.string.book_novel_section), onBack = onBack, embedded = embedded) {
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_read))
         Text(
             text = "暂无设置项",
             style = MaterialTheme.typography.bodyMedium,
@@ -57,4 +336,23 @@ fun NovelSettingsScreen(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
         )
     }
+}
+
+/** 信息栏内容的一段：与阅读器内设置页的格子按钮同款。 */
+@Composable
+private fun InfoContentChip(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    FilterChip(
+        selected = checked,
+        onClick = { onCheckedChange(!checked) },
+        label = {
+            Text(
+                text = label,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+    )
 }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.crow.module_main.ui.compose.settings
 
 import androidx.compose.foundation.background
@@ -18,14 +20,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.crow.module_book.reader.chrome.ReaderSliderThumb
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXUiScale
 
@@ -188,7 +192,7 @@ fun SettingSwitchRow(
 
 @Composable
 fun SettingDivider() {
-    Divider(
+    HorizontalDivider(
         modifier = Modifier.padding(horizontal = 24.dp),
         color = MaterialTheme.colorScheme.outlineVariant,
     )
@@ -255,6 +259,59 @@ fun SettingSelectRow(
                 }
             }
         }
+    }
+}
+
+/**
+ * 带数值显示的滑块行。
+ *
+ * 数值放右侧而不是用 Slider 的浮标：设置页里连续几根滑块时浮标会互相遮挡，
+ * 而且用户想确认当前值时不该再拖一次。
+ */
+@Composable
+fun SettingSliderRow(
+    title: String,
+    valueText: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    // 标题与数值一行、滑块单独一行：滑块要占满可用宽度才好拖，
+    // 和标题挤一行只剩半截。把手用与阅读器内设置页同一个 ReaderSliderThumb。
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 4.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        // 左右与其它行同一内边距：滑块两端要和上面的标题、右侧数值对齐，
+        // 不能顶到屏幕边缘
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = range,
+            thumb = { ReaderSliderThumb() },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+        )
     }
 }
 

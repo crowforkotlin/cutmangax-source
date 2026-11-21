@@ -1,10 +1,10 @@
 package com.crow.module_book.ui.adapter.comic.reader
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
@@ -31,11 +31,8 @@ import com.crow.module_book.databinding.BookComicDoublePageRvBinding
 import com.crow.module_book.databinding.BookComicLoadingHorizontalPageRvBinding
 import com.crow.module_book.model.entity.comic.reader.DoublePageItem
 import com.crow.module_book.model.entity.comic.reader.ReaderPageLoading
-import com.davemorrissey.labs.subscaleview.ImageSource
-import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.min
 
 /**
  * 双列模式适配器。
@@ -46,8 +43,8 @@ import kotlin.math.min
  * 「半屏宽 × 屏高」等比缩放，宽度相加正好贴合，所以两页之间没有黑缝、整行居中。
  * 这也是 JHenTai 用 `applyBoxFit` 逐张算尺寸的同一个思路。
  *
- * 缩放交给 [com.crow.module_book.ui.view.comic.reader.DoublePageFrame] 整体做，
- * 两页里的 `SubsamplingScaleImageView` 都关掉自己的缩放与平移。
+ * 绘制与缩放都交给 [com.crow.module_book.ui.view.comic.reader.DoublePageImageView]：
+ * 一个 View 一次画两张图，所以两页之间不可能出现接缝，缩放也永远同步。
  */
 class ComicPageDoubleAdapter(
     private val mLifecycleOwner: LifecycleOwner,
@@ -120,19 +117,19 @@ class ComicPageDoubleAdapter(
         private var mRightJob: Job? = null
         /** 本面还有几页没加载完；归零才收起转圈。 */
         private var mPending = 0
+        private var mLeftBitmap: Bitmap? = null
+        private var mRightBitmap: Bitmap? = null
 
         fun onBind(item: DoublePageItem) {
             mLeftJob?.cancel()
             mRightJob?.cancel()
-            binding.spreadFrame.reset()
-            binding.leftImage.recycle()
-            binding.rightImage.recycle()
-            binding.leftImage.isVisible = false
-            binding.rightImage.isVisible = false
+            mLeftBitmap = null
+            mRightBitmap = null
+            binding.spreadImage.resetZoom()
+            binding.spreadImage.setBitmaps(null, null)
             binding.loading.isVisible = true
 
             val pages = item.mPages
-            mPending = pages.size
             val first = pages.firstOrNull()
             val second = pages.getOrNull(1)
             // 右到左时靠前那页在右；只有一页时：首页单独显示的那一页放左边，
@@ -146,25 +143,15 @@ class ComicPageDoubleAdapter(
                 pages.size >= 2 -> if (isReverse) first else second
                 else -> if (singleOnLeft) null else first
             }
+            mPending = pages.size
 
-            bindSlot(binding.leftImage, leftPage?.mImageUrl, pages.size, isLeft = true)
-            bindSlot(binding.rightImage, rightPage?.mImageUrl, pages.size, isLeft = false)
+            loadSlot(leftPage?.mImageUrl, isLeft = true)
+            loadSlot(rightPage?.mImageUrl, isLeft = false)
         }
 
-        /**
-         * 加载一页并按真实比例定尺寸。
-         *
-         * 尺寸必须等拿到位图之后才能算（要知道原始宽高），所以放在解码回调里：
-         * 两页各自按「半屏宽 × 屏高」等比缩放，两张宽度相加就是整行宽度，中间不留缝。
-         */
-        private fun bindSlot(
-            image: SubsamplingScaleImageView,
-            url: String?,
-            pageCount: Int,
-            isLeft: Boolean,
-        ) {
+        /** 解出一页的位图，两张都到齐后交给 DoublePageImageView 一次画完。 */
+        private fun loadSlot(url: String?, isLeft: Boolean) {
             if (url.isNullOrEmpty()) {
-                image.isVisible = false
                 finishOne()
                 return
             }
@@ -187,29 +174,12 @@ class ComicPageDoubleAdapter(
                             .build(),
                     )
                     val bitmap = result.image?.toBitmap() ?: return@runCatching
-                    image.layoutParams = computeLayoutParams(bitmap.width, bitmap.height, pageCount)
-                    // 尺寸是整数像素、图片是等比缩放，两者差最多 1px；
-                    // 默认 CENTER_INSIDE 会按较小比例居中绘制，那 1px 就变成两页之间的黑缝。
-                    // CENTER_CROP 让图片铺满 view，误差变成边缘不到 1px 的裁切，看不见。
-                    image.minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_CENTER_CROP
-                    image.setImage(ImageSource.Bitmap(bitmap, isCached = true))
-                    image.isVisible = true
+                    if (isLeft) mLeftBitmap = bitmap else mRightBitmap = bitmap
+                    binding.spreadImage.setBitmaps(mLeftBitmap, mRightBitmap)
                 }
                 finishOne()
             }
             if (isLeft) mLeftJob = job else mRightJob = job
-        }
-
-        private fun computeLayoutParams(bitmapWidth: Int, bitmapHeight: Int, pageCount: Int): LinearLayout.LayoutParams {
-            val containerWidth = binding.spreadFrame.width.takeIf { it > 0 }
-                ?: itemView.resources.displayMetrics.widthPixels
-            val containerHeight = binding.spreadFrame.height.takeIf { it > 0 }
-                ?: itemView.resources.displayMetrics.heightPixels
-            val boxWidth = if (pageCount >= 2) containerWidth / 2f else containerWidth.toFloat()
-            val scale = min(boxWidth / bitmapWidth, containerHeight.toFloat() / bitmapHeight)
-            val width = (bitmapWidth * scale).toInt().coerceAtLeast(1)
-            val height = (bitmapHeight * scale).toInt().coerceAtLeast(1)
-            return LinearLayout.LayoutParams(width, height)
         }
 
         /** 一页收尾：计数归零时收起转圈。 */
@@ -221,11 +191,11 @@ class ComicPageDoubleAdapter(
         fun recycle() {
             mLeftJob?.cancel()
             mRightJob?.cancel()
-            binding.leftImage.recycle()
-            binding.rightImage.recycle()
+            mLeftBitmap = null
+            mRightBitmap = null
+            binding.spreadImage.setBitmaps(null, null)
         }
     }
-
     private val mDiffCallback: DiffUtil.ItemCallback<Any> = object : DiffUtil.ItemCallback<Any>() {
         override fun areItemsTheSame(oldItem: Any, newItem: Any): Boolean {
             return if (oldItem is ReaderPageLoading && newItem is ReaderPageLoading) {

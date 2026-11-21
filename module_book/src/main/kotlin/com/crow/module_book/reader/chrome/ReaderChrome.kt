@@ -41,6 +41,9 @@ fun ReaderChrome(
     onAreaAnimationChange: (Boolean) -> Unit,
     onScrollModeChange: (Int) -> Unit,
     onScrollValueChange: (Int) -> Unit,
+    onVolumeKeyPageChange: (Boolean) -> Unit,
+    onInfoPositionChange: (Int) -> Unit,
+    onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSettingsDismissed: () -> Unit,
 ) {
     val duration = BASE_ANIM_300L.toInt()
@@ -55,6 +58,31 @@ fun ReaderChrome(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // 信息栏：四个角可选，关闭时不绘制。
+        // 控件层展开时藏起来——顶栏会盖住顶部两个位置，底部滑块会盖住下面两个。
+        if (!controller.visible) {
+            ReaderInfoBar(
+                position = controller.infoPosition,
+                showPage = controller.infoShowPage,
+                showTime = controller.infoShowTime,
+                showProgress = controller.infoShowProgress,
+                showChapter = controller.infoShowChapter,
+                page = controller.infoPage,
+                total = controller.infoTotal,
+                percent = controller.infoPercent,
+                chapterIndex = controller.infoChapterIndex,
+                chapterCount = controller.infoChapterCount,
+                modifier = Modifier.align(
+                    when (controller.infoPosition) {
+                        1 -> Alignment.TopEnd
+                        2 -> Alignment.BottomStart
+                        3 -> Alignment.BottomEnd
+                        else -> Alignment.TopStart
+                    },
+                ),
+            )
+        }
+
         AnimatedVisibility(
             visible = controller.visible,
             enter = slideInVertically(animationSpec = tween(duration)) { -it } + fadeIn(tween(duration)),
@@ -103,6 +131,12 @@ fun ReaderChrome(
         areaAnimation = controller.areaAnimation,
         scrollMode = controller.scrollMode,
         scrollValue = controller.scrollValue,
+        volumeKeyPage = controller.volumeKeyPage,
+        infoPosition = controller.infoPosition,
+        infoShowPage = controller.infoShowPage,
+        infoShowTime = controller.infoShowTime,
+        infoShowProgress = controller.infoShowProgress,
+        infoShowChapter = controller.infoShowChapter,
         onDismiss = {
             controller.closeSettings()
             // 弹层是独立窗口，盖住了 Activity 上的区域提示层；关掉后补放一次
@@ -119,5 +153,8 @@ fun ReaderChrome(
         onAreaAnimationChange = onAreaAnimationChange,
         onScrollModeChange = onScrollModeChange,
         onScrollValueChange = onScrollValueChange,
+        onVolumeKeyPageChange = onVolumeKeyPageChange,
+        onInfoPositionChange = onInfoPositionChange,
+        onInfoContentChange = onInfoContentChange,
     )
 }
