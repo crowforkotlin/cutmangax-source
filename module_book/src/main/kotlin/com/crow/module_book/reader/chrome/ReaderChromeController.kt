@@ -43,6 +43,7 @@ class ReaderChromeController {
     var firstPageAlone by mutableStateOf(false)
         private set
 
+
     /** 音量键翻页开关（设置页展示用；实际拦截在 Activity）。 */
     var volumeKeyPage by mutableStateOf(false)
         private set
@@ -165,6 +166,7 @@ class ReaderChromeController {
     fun openSettings() {
         settingsVisible = true
     }
+
 
     fun closeSettings() {
         settingsVisible = false

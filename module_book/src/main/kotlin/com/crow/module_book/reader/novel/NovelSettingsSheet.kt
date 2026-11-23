@@ -2,6 +2,9 @@
 
 package com.crow.module_book.reader.novel
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +14,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
+import com.crow.module_book.ui.helper.NovelBackgroundStore
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -31,12 +48,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,13 +68,14 @@ import com.crow.module_book.reader.chrome.ReaderGroupTitle
 import com.crow.module_book.reader.chrome.ReaderHint
 import com.crow.module_book.reader.chrome.ReaderSectionTitle
 import com.crow.module_book.reader.chrome.ReaderSliderRow
-import androidx.compose.ui.platform.LocalContext
+import com.crow.module_book.reader.chrome.ReaderSwitchRow
 
 /**
  * 小说阅读设置。
  *
  * 结构与漫画阅读器的设置页保持一致（分组标题 + 条目标题 + 小字说明 + 两行滑块），
- * 只是把条目换成小说自己的：背景、阅读器主题、字体、字号。
+ * 条目换成小说自己的：背景（色板 / 背景图 / 遮罩 / 阅读主题）、排版（字体 / 字号 /
+ * 行高 / 段间距 / 留白 / 缩进 / 对齐）、阅读行为（点击翻页 / 音量键）。
  *
  * 用 [ModalBottomSheet] 而不是新页面：设置页只在阅读器内部开合，关掉时正文列表不重建、
  * 滚动位置不动。所有改动直接写 [ReaderSetting]，Activity 侧的 Compose 状态一改就重排，
@@ -70,25 +89,94 @@ fun NovelSettingsSheet(
     fontSize: Int,
     background: Int,
     readerTheme: Int,
+    lineHeight: Int,
+    paragraphSpacing: Int,
+    sidePadding: Int,
+    firstLineIndent: Boolean,
+    justify: Boolean,
+    backgroundUri: String,
+    backgroundDim: Int,
+    tapPage: Boolean,
+    volumeKeyPage: Boolean,
+    pageLines: Int,
+    backgroundCustom: Int,
+    textColor: Int,
     onDismiss: () -> Unit,
     onFontIdChange: (String) -> Unit,
     onFontSizeChange: (Int) -> Unit,
     onBackgroundChange: (Int) -> Unit,
     onReaderThemeChange: (Int) -> Unit,
+    onLineHeightChange: (Int) -> Unit,
+    onParagraphSpacingChange: (Int) -> Unit,
+    onSidePaddingChange: (Int) -> Unit,
+    onFirstLineIndentChange: (Boolean) -> Unit,
+    onJustifyChange: (Boolean) -> Unit,
+    onBackgroundUriChange: (String) -> Unit,
+    onBackgroundDimChange: (Int) -> Unit,
+    onTapPageChange: (Boolean) -> Unit,
+    onVolumeKeyPageChange: (Boolean) -> Unit,
+    onPageLinesChange: (Int) -> Unit,
+    onBackgroundCustomChange: (Int) -> Unit,
+    onTextColorChange: (Int) -> Unit,
 ) {
     if (!visible) return
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 固定占六成屏高：不随内容滑动改变，也不会因为拖拽意外全屏
+    val screenHeight = LocalConfiguration.current.screenHeightDp
     val context = LocalContext.current
+    // 取色器当前在调背景还是字体颜色；null 表示没打开
+    var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
 
+    // 两条取图路径都留：Photo Picker 直接进相册（Android 13+ 原生，低版本由 Play 服务提供），
+    // SAF 的 OpenDocument 进「文件」。
+    // 两者拿到的授权都不足以长期使用（相册只给一次性读权限，拿不到可持久化的那种），
+    // 所以选完统一拷进应用私有目录再存路径，见 NovelBackgroundStore。
+    val importPicked: (android.net.Uri?) -> Unit = { uri ->
+        if (uri != null) {
+            val path = NovelBackgroundStore.import(context, uri)
+            if (path != null) onBackgroundUriChange(path)
+        }
+    }
+    val pickFromGallery = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> importPicked(uri) }
+    val pickFromFiles = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> importPicked(uri) }
+
+    // 三段式：打开时停在半屏（便于边改边看），上拉可占满整屏，回拉回到半屏，
+    // 再往下才收回。这靠 Material 的「半展开 + 全展开」两个锚点实现，
+    // 所以不能再用 heightIn 卡死高度。
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        // 抽屉固定高度、只有顶部手柄能拖：内容区怎么滑都不会把面板顶上去
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dimensionResource(baseR.dimen.base_dp32)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(dimensionResource(baseR.dimen.base_dp32))
+                        .height(dimensionResource(baseR.dimen.base_dp4))
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
+                        ),
+                )
+            }
+        },
+        scrimColor = Color.Transparent,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = (screenHeight * 0.6f).dp)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(
@@ -119,9 +207,87 @@ fun NovelSettingsSheet(
                     NovelBackgroundSwatch(
                         index = index,
                         selected = background == index,
+                        customArgb = backgroundCustom,
                         onClick = { onBackgroundChange(index) },
                     )
                 }
+            }
+
+            // 点「自定义」那一格时先打开取色器，选完再切到自定义
+            LaunchedEffect(background) {
+                if (background == NovelAppearance.CUSTOM) pickerTarget = PickerTarget.Background
+            }
+
+            ReaderSectionTitle(stringResource(R.string.book_novel_text_color))
+            ReaderHint(stringResource(R.string.book_novel_text_color_hint))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilterChip(
+                    selected = textColor == -1,
+                    onClick = { onTextColorChange(-1) },
+                    label = { Text(text = "跟随背景", fontWeight = FontWeight.Bold) },
+                )
+                FilterChip(
+                    selected = textColor != -1,
+                    onClick = { pickerTarget = PickerTarget.Text },
+                    label = { Text(text = "自定义", fontWeight = FontWeight.Bold) },
+                )
+                if (textColor != -1) {
+                    Box(
+                        modifier = Modifier
+                            .size(dimensionResource(baseR.dimen.base_dp24))
+                            .background(
+                                NovelAppearance.colorOfArgb(textColor),
+                                androidx.compose.foundation.shape.CircleShape,
+                            )
+                            .border(
+                                width = dimensionResource(baseR.dimen.base_dp1),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                                shape = androidx.compose.foundation.shape.CircleShape,
+                            ),
+                    )
+                }
+            }
+
+            ReaderSectionTitle(stringResource(R.string.book_novel_background_image))
+            ReaderHint(stringResource(R.string.book_novel_background_image_hint))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TextButton(
+                    onClick = {
+                        pickFromGallery.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                ) {
+                    Text(text = "从相册选择", fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = { pickFromFiles.launch(arrayOf("image/*")) }) {
+                    Text(text = "从文件选择", fontWeight = FontWeight.Bold)
+                }
+                if (backgroundUri.isNotEmpty()) {
+                    TextButton(
+                        onClick = {
+                            NovelBackgroundStore.clear(context)
+                            onBackgroundUriChange("")
+                        },
+                    ) {
+                        Text(text = "清除", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            if (backgroundUri.isNotEmpty()) {
+                ReaderSliderRow(
+                    value = backgroundDim.toFloat(),
+                    valueText = stringResource(R.string.book_reader_percent, backgroundDim),
+                    range = ReaderSetting.NOVEL_BG_DIM_MIN.toFloat()..ReaderSetting.NOVEL_BG_DIM_MAX.toFloat(),
+                    onValueChange = { onBackgroundDimChange(it.toInt()) },
+                )
             }
 
             ReaderSectionTitle(stringResource(R.string.book_novel_theme))
@@ -155,32 +321,127 @@ fun NovelSettingsSheet(
             ReaderHint(stringResource(R.string.book_novel_font_hint))
 
             ReaderSectionTitle(stringResource(R.string.book_novel_font_size))
-            ReaderHint(
-                stringResource(
-                    R.string.book_novel_font_size_hint,
-                    fontSize,
-                ),
-            )
+            ReaderHint(stringResource(R.string.book_novel_font_size_hint, fontSize))
             ReaderSliderRow(
                 value = fontSize.toFloat(),
                 valueText = "$fontSize",
                 range = ReaderSetting.NOVEL_FONT_MIN.toFloat()..ReaderSetting.NOVEL_FONT_MAX.toFloat(),
                 onValueChange = { onFontSizeChange(it.toInt()) },
             )
+
+            ReaderSectionTitle(stringResource(R.string.book_novel_line_height))
+            ReaderHint(stringResource(R.string.book_novel_line_height_hint, lineHeight))
+            ReaderSliderRow(
+                value = lineHeight.toFloat(),
+                valueText = stringResource(R.string.book_novel_times_value, lineHeight),
+                range = ReaderSetting.NOVEL_LINE_HEIGHT_MIN.toFloat()..ReaderSetting.NOVEL_LINE_HEIGHT_MAX.toFloat(),
+                onValueChange = { onLineHeightChange(it.toInt()) },
+            )
+
+            ReaderSectionTitle(stringResource(R.string.book_novel_paragraph_spacing))
+            ReaderHint(stringResource(R.string.book_novel_paragraph_spacing_hint, paragraphSpacing))
+            ReaderSliderRow(
+                value = paragraphSpacing.toFloat(),
+                valueText = "$paragraphSpacing",
+                range = ReaderSetting.NOVEL_PARA_SPACING_MIN.toFloat()..ReaderSetting.NOVEL_PARA_SPACING_MAX.toFloat(),
+                onValueChange = { onParagraphSpacingChange(it.toInt()) },
+            )
+
+            ReaderSectionTitle(stringResource(R.string.book_novel_side_padding))
+            ReaderHint(stringResource(R.string.book_novel_side_padding_hint, sidePadding))
+            ReaderSliderRow(
+                value = sidePadding.toFloat(),
+                valueText = "$sidePadding",
+                range = ReaderSetting.NOVEL_SIDE_PADDING_MIN.toFloat()..ReaderSetting.NOVEL_SIDE_PADDING_MAX.toFloat(),
+                onValueChange = { onSidePaddingChange(it.toInt()) },
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_novel_first_line_indent),
+                hint = stringResource(R.string.book_novel_first_line_indent_hint),
+                checked = firstLineIndent,
+                onCheckedChange = onFirstLineIndentChange,
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_novel_justify),
+                hint = stringResource(R.string.book_novel_justify_hint),
+                checked = justify,
+                onCheckedChange = onJustifyChange,
+            )
+
+            // ===== 阅读行为 =====
+            ReaderGroupTitle(stringResource(R.string.book_novel_group_behavior))
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_novel_tap_page),
+                hint = stringResource(R.string.book_novel_tap_page_hint),
+                checked = tapPage,
+                onCheckedChange = onTapPageChange,
+            )
+
+            ReaderSectionTitle(stringResource(R.string.book_novel_page_distance))
+            ReaderHint(stringResource(R.string.book_novel_page_distance_hint))
+            ReaderSliderRow(
+                value = pageLines.toFloat(),
+                valueText = if (pageLines <= 0) {
+                    stringResource(R.string.book_novel_page_distance_screen)
+                } else {
+                    stringResource(R.string.book_novel_page_distance_lines, pageLines)
+                },
+                range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
+                onValueChange = { onPageLinesChange(it.toInt()) },
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_novel_volume_key),
+                hint = stringResource(R.string.book_novel_volume_key_hint),
+                checked = volumeKeyPage,
+                onCheckedChange = onVolumeKeyPageChange,
+            )
+        }
+
+        // 取色器是 AlertDialog（独立窗口），放在可滚动 Column 的**兄弟**位置：
+        // 放进 Column 会被 sheet 的滚动区域裁切
+        val target = pickerTarget
+        if (target != null) {
+            NovelColorPickerDialog(
+                title = if (target == PickerTarget.Background) {
+                    stringResource(R.string.book_novel_background_custom)
+                } else {
+                    stringResource(R.string.book_novel_text_color)
+                },
+                initialArgb = if (target == PickerTarget.Background) backgroundCustom else textColor,
+                onDismiss = { pickerTarget = null },
+                onConfirm = { argb ->
+                    if (target == PickerTarget.Background) {
+                        onBackgroundCustomChange(argb)
+                        onBackgroundChange(NovelAppearance.CUSTOM)
+                    } else {
+                        onTextColorChange(argb)
+                    }
+                    pickerTarget = null
+                },
+            )
         }
     }
 }
 
-/** 背景色块：圆形，选中时套一圈主色边框；「跟随主题」用对角斜纹表示"不是固定色"。 */
+/** 取色器当前在调哪一项。 */
+private enum class PickerTarget { Background, Text }
+
+/** 背景色块：圆形，选中时套一圈主色边框；「跟随主题」用字母 T 表示"不是固定色"。 */
 @Composable
 private fun NovelBackgroundSwatch(
     index: Int,
     selected: Boolean,
+    customArgb: Int,
     onClick: () -> Unit,
 ) {
+    val isCustom = index == NovelAppearance.CUSTOM
     val color = NovelAppearance.colorOf(index)
-    val isFollowTheme = color == null
-    val fill = NovelAppearance.backgroundColor(index)
+    val isFollowTheme = color == null && !isCustom
+    val fill = NovelAppearance.backgroundColor(index, customArgb)
 
     Box(
         contentAlignment = Alignment.Center,
@@ -209,6 +470,13 @@ private fun NovelBackgroundSwatch(
             isFollowTheme -> Text(
                 text = "T",
                 style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // 自定义：画一个"+"，点开取色器
+            isCustom -> Text(
+                text = "+",
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

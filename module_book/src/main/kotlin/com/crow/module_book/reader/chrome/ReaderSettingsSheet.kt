@@ -2,13 +2,20 @@
 
 package com.crow.module_book.reader.chrome
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -97,15 +104,40 @@ fun ReaderSettingsSheet(
     if (!visible) return
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 固定占六成屏高：不随内容滑动改变，也不会因为拖拽意外全屏
+    val screenHeight = LocalConfiguration.current.screenHeightDp
 
+    // 三段式：打开时停在半屏（便于边改边看画面），上拉可占满整屏，回拉回到半屏，
+    // 再往下才收回。靠 Material 的「半展开 + 全展开」两个锚点实现，不能再用 heightIn 卡高度。
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        // 抽屉固定高度、只有顶部手柄能拖：内容区怎么滑都不会把面板顶上去
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dimensionResource(baseR.dimen.base_dp32)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(dimensionResource(baseR.dimen.base_dp32))
+                        .height(dimensionResource(baseR.dimen.base_dp4))
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
+                        ),
+                )
+            }
+        },
+        scrimColor = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = (screenHeight * 0.6f).dp)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(

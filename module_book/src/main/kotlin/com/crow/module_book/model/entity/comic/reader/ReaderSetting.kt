@@ -17,6 +17,25 @@ object ReaderSetting {
     const val NOVEL_FONT_MAX = 32
     const val NOVEL_FONT_DEFAULT = 18
 
+    /** 小说行高（百分比，180 = 1.8 倍字号）、段间距（dp）、两侧留白（dp）的取值范围。 */
+    const val NOVEL_LINE_HEIGHT_MIN = 100
+    const val NOVEL_LINE_HEIGHT_MAX = 300
+    const val NOVEL_LINE_HEIGHT_DEFAULT = 180
+    const val NOVEL_PARA_SPACING_MIN = 0
+    const val NOVEL_PARA_SPACING_MAX = 32
+    const val NOVEL_PARA_SPACING_DEFAULT = 10
+    const val NOVEL_SIDE_PADDING_MIN = 8
+    const val NOVEL_SIDE_PADDING_MAX = 48
+    const val NOVEL_SIDE_PADDING_DEFAULT = 18
+    const val NOVEL_BG_DIM_MIN = 0
+    const val NOVEL_BG_DIM_MAX = 80
+    const val NOVEL_BG_DIM_DEFAULT = 40
+
+    /** 翻页距离：0 表示整屏，其余按行数（1..40）。 */
+    const val NOVEL_PAGE_LINES_MIN = 0
+    const val NOVEL_PAGE_LINES_MAX = 40
+    const val NOVEL_PAGE_LINES_DEFAULT = 0
+
     /** 信息栏位置：0 左上、1 右上、2 左下、3 右下、4 关闭。 */
     const val INFO_TOP_START = 0
     const val INFO_TOP_END = 1
@@ -61,6 +80,18 @@ object ReaderSetting {
     private const val NOVEL_FONT_SIZE = "B-NOVEL-FONT-SIZE"
     private const val NOVEL_BACKGROUND = "B-NOVEL-BACKGROUND"
     private const val NOVEL_THEME = "B-NOVEL-THEME"
+    private const val NOVEL_LINE_HEIGHT = "B-NOVEL-LINE-HEIGHT"
+    private const val NOVEL_PARAGRAPH_SPACING = "B-NOVEL-PARA-SPACING"
+    private const val NOVEL_SIDE_PADDING = "B-NOVEL-SIDE-PADDING"
+    private const val NOVEL_FIRST_LINE_INDENT = "B-NOVEL-INDENT"
+    private const val NOVEL_JUSTIFY = "B-NOVEL-JUSTIFY"
+    private const val NOVEL_BG_URI = "B-NOVEL-BG-URI"
+    private const val NOVEL_BG_DIM = "B-NOVEL-BG-DIM"
+    private const val NOVEL_TAP_PAGE = "B-NOVEL-TAP-PAGE"
+    private const val NOVEL_VOLUME_KEY_PAGE = "B-NOVEL-VOLUME-KEY"
+    private const val NOVEL_PAGE_LINES = "B-NOVEL-PAGE-LINES"
+    private const val NOVEL_BG_CUSTOM = "B-NOVEL-BG-CUSTOM"
+    private const val NOVEL_TEXT_COLOR = "B-NOVEL-TEXT-COLOR"
 
 
     /** 亮度 0..100。100 表示不加遮罩（屏幕自身最亮）。 */
@@ -266,6 +297,112 @@ object ReaderSetting {
     }
 
     /** 小说阅读器深浅主题，取值与 THEME_* 一致。 */
+    /** 行高百分比：180 表示行高为字号的 1.8 倍。 */
+    var mNovelLineHeight: Int = NOVEL_LINE_HEIGHT_DEFAULT
+        private set
+    fun saveNovelLineHeight(value: Int) {
+        val safe = value.coerceIn(NOVEL_LINE_HEIGHT_MIN, NOVEL_LINE_HEIGHT_MAX)
+        baseMMKV.putInt(NOVEL_LINE_HEIGHT, safe)
+        mNovelLineHeight = safe
+    }
+
+    /** 段间距（dp）。 */
+    var mNovelParagraphSpacing: Int = NOVEL_PARA_SPACING_DEFAULT
+        private set
+    fun saveNovelParagraphSpacing(value: Int) {
+        val safe = value.coerceIn(NOVEL_PARA_SPACING_MIN, NOVEL_PARA_SPACING_MAX)
+        baseMMKV.putInt(NOVEL_PARAGRAPH_SPACING, safe)
+        mNovelParagraphSpacing = safe
+    }
+
+    /** 两侧留白（dp）。 */
+    var mNovelSidePadding: Int = NOVEL_SIDE_PADDING_DEFAULT
+        private set
+    fun saveNovelSidePadding(value: Int) {
+        val safe = value.coerceIn(NOVEL_SIDE_PADDING_MIN, NOVEL_SIDE_PADDING_MAX)
+        baseMMKV.putInt(NOVEL_SIDE_PADDING, safe)
+        mNovelSidePadding = safe
+    }
+
+    /** 首行缩进两字。 */
+    var mNovelFirstLineIndent: Boolean = true
+        private set
+    fun saveNovelFirstLineIndent(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_FIRST_LINE_INDENT, value)
+        mNovelFirstLineIndent = value
+    }
+
+    /** 两端对齐。 */
+    var mNovelJustify: Boolean = true
+        private set
+    fun saveNovelJustify(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_JUSTIFY, value)
+        mNovelJustify = value
+    }
+
+    /** 背景图 URI，空串表示不用图。 */
+    var mNovelBackgroundUri: String = ""
+        private set
+    fun saveNovelBackgroundUri(value: String) {
+        baseMMKV.putString(NOVEL_BG_URI, value)
+        mNovelBackgroundUri = value
+    }
+
+    /** 背景图遮罩不透明度（0..80 百分比）。 */
+    var mNovelBackgroundDim: Int = NOVEL_BG_DIM_DEFAULT
+        private set
+    fun saveNovelBackgroundDim(value: Int) {
+        val safe = value.coerceIn(NOVEL_BG_DIM_MIN, NOVEL_BG_DIM_MAX)
+        baseMMKV.putInt(NOVEL_BG_DIM, safe)
+        mNovelBackgroundDim = safe
+    }
+
+    /** 点击/音量键翻页的距离：0 = 整屏，1..40 = 按行数。 */
+    var mNovelPageLines: Int = NOVEL_PAGE_LINES_DEFAULT
+        private set
+    fun saveNovelPageLines(value: Int) {
+        val safe = value.coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
+        baseMMKV.putInt(NOVEL_PAGE_LINES, safe)
+        mNovelPageLines = safe
+    }
+
+    /**
+     * 自定义背景色（ARGB）。只有 [mNovelBackground] 选到「自定义」时才用。
+     * 默认米黄纸色，避免用户刚点开自定义时是纯黑。
+     */
+    var mNovelBackgroundCustom: Int = 0xFFF7F1E3.toInt()
+        private set
+    fun saveNovelBackgroundCustom(value: Int) {
+        baseMMKV.putInt(NOVEL_BG_CUSTOM, value)
+        mNovelBackgroundCustom = value
+    }
+
+    /**
+     * 正文字体颜色（ARGB）。-1 表示跟随背景亮度自动取深/浅。
+     */
+    var mNovelTextColor: Int = -1
+        private set
+    fun saveNovelTextColor(value: Int) {
+        baseMMKV.putInt(NOVEL_TEXT_COLOR, value)
+        mNovelTextColor = value
+    }
+
+    /** 点击屏幕左右三分之一翻页。 */
+    var mNovelTapPage: Boolean = true
+        private set
+    fun saveNovelTapPage(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_TAP_PAGE, value)
+        mNovelTapPage = value
+    }
+
+    /** 音量键翻页。 */
+    var mNovelVolumeKeyPage: Boolean = true
+        private set
+    fun saveNovelVolumeKeyPage(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_VOLUME_KEY_PAGE, value)
+        mNovelVolumeKeyPage = value
+    }
+
     var mNovelTheme: Int = THEME_FOLLOW
         private set
     fun saveNovelTheme(value: Int) {
@@ -307,6 +444,23 @@ object ReaderSetting {
             .coerceIn(NOVEL_FONT_MIN, NOVEL_FONT_MAX)
         mNovelBackground = baseMMKV.getInt(NOVEL_BACKGROUND, 0)
         mNovelTheme = baseMMKV.getInt(NOVEL_THEME, THEME_FOLLOW)
+        mNovelLineHeight = baseMMKV.getInt(NOVEL_LINE_HEIGHT, NOVEL_LINE_HEIGHT_DEFAULT)
+            .coerceIn(NOVEL_LINE_HEIGHT_MIN, NOVEL_LINE_HEIGHT_MAX)
+        mNovelParagraphSpacing = baseMMKV.getInt(NOVEL_PARAGRAPH_SPACING, NOVEL_PARA_SPACING_DEFAULT)
+            .coerceIn(NOVEL_PARA_SPACING_MIN, NOVEL_PARA_SPACING_MAX)
+        mNovelSidePadding = baseMMKV.getInt(NOVEL_SIDE_PADDING, NOVEL_SIDE_PADDING_DEFAULT)
+            .coerceIn(NOVEL_SIDE_PADDING_MIN, NOVEL_SIDE_PADDING_MAX)
+        mNovelFirstLineIndent = baseMMKV.getBoolean(NOVEL_FIRST_LINE_INDENT, true)
+        mNovelJustify = baseMMKV.getBoolean(NOVEL_JUSTIFY, true)
+        mNovelBackgroundUri = baseMMKV.getString(NOVEL_BG_URI, "") ?: ""
+        mNovelBackgroundDim = baseMMKV.getInt(NOVEL_BG_DIM, NOVEL_BG_DIM_DEFAULT)
+            .coerceIn(NOVEL_BG_DIM_MIN, NOVEL_BG_DIM_MAX)
+        mNovelTapPage = baseMMKV.getBoolean(NOVEL_TAP_PAGE, true)
+        mNovelVolumeKeyPage = baseMMKV.getBoolean(NOVEL_VOLUME_KEY_PAGE, true)
+        mNovelBackgroundCustom = baseMMKV.getInt(NOVEL_BG_CUSTOM, 0xFFF7F1E3.toInt())
+        mNovelTextColor = baseMMKV.getInt(NOVEL_TEXT_COLOR, -1)
+        mNovelPageLines = baseMMKV.getInt(NOVEL_PAGE_LINES, NOVEL_PAGE_LINES_DEFAULT)
+            .coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
     }
 
 }

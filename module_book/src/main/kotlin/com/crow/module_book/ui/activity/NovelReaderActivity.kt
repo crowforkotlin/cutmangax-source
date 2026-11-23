@@ -1,6 +1,7 @@
 package com.crow.module_book.ui.activity
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -8,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -25,8 +27,13 @@ import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.reader.novel.NovelAppearance
+import com.crow.module_book.reader.novel.NovelChapterSheet
+import com.crow.module_book.reader.novel.NovelPalette
 import com.crow.module_book.reader.novel.NovelReaderScreen
 import com.crow.module_book.reader.novel.NovelSettingsSheet
+import com.crow.module_book.reader.novel.NovelTypography
+import com.crow.module_book.reader.novel.scrollByDistance
+import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -34,7 +41,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 /**
  * 小说阅读器。
  *
- * 整屏 Compose：正文、工具栏、设置页都在一棵组合树里，所以改字号/字体/背景时
+ * 整屏 Compose：正文、工具栏、目录、设置页都在一棵组合树里，所以改字号/字体/背景时
  * 只重组、不重建 Activity、不重新请求正文，滚动位置由 `LazyListState` 自己保持。
  *
  * 数据侧与旧实现一致：一个「卷」= 一个 txt 文件，目录接口给出每卷的行区间，
@@ -63,10 +70,32 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mCurrentIndex by mutableIntStateOf(0)
     private var mLoading by mutableStateOf(true)
     private var mSettingsVisible by mutableStateOf(false)
+    private var mChaptersVisible by mutableStateOf(false)
     private var mFontId by mutableStateOf(ReaderSetting.mNovelFontId)
     private var mFontSize by mutableIntStateOf(ReaderSetting.mNovelFontSize)
     private var mBackground by mutableIntStateOf(ReaderSetting.mNovelBackground)
     private var mReaderTheme by mutableIntStateOf(ReaderSetting.mNovelTheme)
+    private var mLineHeight by mutableIntStateOf(ReaderSetting.mNovelLineHeight)
+    private var mParagraphSpacing by mutableIntStateOf(ReaderSetting.mNovelParagraphSpacing)
+    private var mSidePadding by mutableIntStateOf(ReaderSetting.mNovelSidePadding)
+    private var mFirstLineIndent by mutableStateOf(ReaderSetting.mNovelFirstLineIndent)
+    private var mJustify by mutableStateOf(ReaderSetting.mNovelJustify)
+    private var mBackgroundUri by mutableStateOf(ReaderSetting.mNovelBackgroundUri)
+    private var mBackgroundDim by mutableIntStateOf(ReaderSetting.mNovelBackgroundDim)
+    private var mTapPage by mutableStateOf(ReaderSetting.mNovelTapPage)
+    private var mVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelVolumeKeyPage)
+    private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
+    private var mBackgroundCustom by mutableIntStateOf(ReaderSetting.mNovelBackgroundCustom)
+    private var mTextColor by mutableIntStateOf(ReaderSetting.mNovelTextColor)
+
+    /** 视口高度：Compose 侧测量后回填。 */
+    private var mViewportHeight: Int = 0
+
+    /** 翻页像素距离：按整屏或按行数算好后由 Compose 侧回填，音量键共用。 */
+    private var mScrollDistance: Float = 0f
+
+    /** 待恢复的段内位置，由首帧的 LazyListState 消费一次。 */
+    private var mPendingRestore by mutableStateOf<NovelProgressStore.Progress?>(null)
 
     private data class ChapterSlice(
         val mName: String,
@@ -89,6 +118,18 @@ class NovelReaderActivity : BaseActivityImpl() {
         mFontSize = ReaderSetting.mNovelFontSize
         mBackground = ReaderSetting.mNovelBackground
         mReaderTheme = ReaderSetting.mNovelTheme
+        mLineHeight = ReaderSetting.mNovelLineHeight
+        mParagraphSpacing = ReaderSetting.mNovelParagraphSpacing
+        mSidePadding = ReaderSetting.mNovelSidePadding
+        mFirstLineIndent = ReaderSetting.mNovelFirstLineIndent
+        mJustify = ReaderSetting.mNovelJustify
+        mBackgroundUri = ReaderSetting.mNovelBackgroundUri
+        mBackgroundDim = ReaderSetting.mNovelBackgroundDim
+        mTapPage = ReaderSetting.mNovelTapPage
+        mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
+        mPageLines = ReaderSetting.mNovelPageLines
+        mBackgroundCustom = ReaderSetting.mNovelBackgroundCustom
+        mTextColor = ReaderSetting.mNovelTextColor
 
         return ComposeView(this).apply {
             setContent {
@@ -100,8 +141,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                 MangaXTheme(darkTheme = darkTheme) {
                     // 背景色/文字色都由「背景」设置决定，且文字色按背景亮度选深浅，
                     // 所以浅底不会出现白字
-                    val backgroundColor = NovelAppearance.backgroundColor(mBackground)
-                    val textColor = NovelAppearance.textColor(mBackground)
+                    val backgroundColor = NovelAppearance.backgroundColor(mBackground, mBackgroundCustom)
+                    val textColor = NovelAppearance.textColor(mBackground, mBackgroundCustom, mTextColor)
                     val fontFamily = remember(mFontId) {
                         MangaXFontProvider.fontFamilyOf(
                             this@NovelReaderActivity,
@@ -109,6 +150,18 @@ class NovelReaderActivity : BaseActivityImpl() {
                         )
                     }
                     val chapter = mChapters.getOrNull(mCurrentIndex)
+                    val scope = rememberCoroutineScope()
+                    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+                    // 把「翻一屏」的滚动入口交给 Activity：音量键在 dispatchKeyEvent 里
+                    // 只负责翻译方向，真正的滚动要拿 Compose 的 LazyListState
+                    androidx.compose.runtime.LaunchedEffect(listState, mViewportHeight) {
+                        mKeyScroll = { direction ->
+                            scope.launch { scrollByDistance(listState, mScrollDistance, direction) }
+                        }
+                    }
+
+
 
                     Surface(modifier = Modifier.fillMaxSize()) {
                         NovelReaderScreen(
@@ -118,14 +171,60 @@ class NovelReaderActivity : BaseActivityImpl() {
                             chapterCount = mChapters.size,
                             paragraphs = chapter?.mParagraphs.orEmpty(),
                             loading = mLoading,
-                            fontFamily = fontFamily,
-                            fontSize = mFontSize,
-                            backgroundColor = backgroundColor,
-                            textColor = textColor,
+                            typography = NovelTypography(
+                                fontFamily = fontFamily,
+                                fontSize = mFontSize,
+                                lineHeightPercent = mLineHeight,
+                                paragraphSpacing = mParagraphSpacing,
+                                sidePadding = mSidePadding,
+                                firstLineIndent = mFirstLineIndent,
+                                justify = mJustify,
+                            ),
+                            palette = NovelPalette(
+                                background = backgroundColor,
+                                text = textColor,
+                                imageUri = mBackgroundUri,
+                                imageDim = mBackgroundDim,
+                            ),
+                            isNight = darkTheme,
+                            tapToPage = mTapPage,
+                            pageLines = mPageLines,
                             onBack = { finish() },
-                            onPrev = { move(-1) },
-                            onNext = { move(1) },
+                            onPrevChapter = { move(-1) },
+                            onNextChapter = { move(1) },
+                            onOpenChapters = { mChaptersVisible = true },
                             onOpenSettings = { mSettingsVisible = true },
+                            onToggleNight = { mReaderTheme = toggleNight(mReaderTheme, darkTheme) },
+                            onViewportHeightChanged = { mViewportHeight = it },
+                            onScrollDistanceChanged = { mScrollDistance = it },
+                            // 章内位置由 Screen 在换章那一次统一处理（恢复或回段首），
+                            // 这里只把值递进去，避免两个 effect 抢着滚动
+                            restore = mPendingRestore
+                                ?.takeIf { it.chapterIndex == mCurrentIndex }
+                                ?.let { com.crow.module_book.reader.novel.NovelRestore(it.paragraphIndex, it.offset) },
+                            onRestoreConsumed = { mPendingRestore = null },
+                            onScrollSettled = { itemIndex, offset ->
+                                // 还没恢复完就别记：首帧的 settle 回调会把位置写成 0|0，
+                                // 万一进程在这之间被杀，上次的进度就被清零了
+                                if (mPendingRestore == null) {
+                                    NovelProgressStore.save(
+                                        mPathWord,
+                                        mVolumeId,
+                                        NovelProgressStore.Progress(mCurrentIndex, itemIndex, offset),
+                                    )
+                                }
+                            },
+                            listState = listState,
+                        )
+
+                        NovelChapterSheet(
+                            visible = mChaptersVisible,
+                            chapters = mChapters.map { it.mName },
+                            currentIndex = mCurrentIndex,
+                            onDismiss = { mChaptersVisible = false },
+                            onPick = { index ->
+                                mCurrentIndex = index.coerceIn(0, mChapters.lastIndex.coerceAtLeast(0))
+                            },
                         )
 
                         NovelSettingsSheet(
@@ -134,6 +233,18 @@ class NovelReaderActivity : BaseActivityImpl() {
                             fontSize = mFontSize,
                             background = mBackground,
                             readerTheme = mReaderTheme,
+                            lineHeight = mLineHeight,
+                            paragraphSpacing = mParagraphSpacing,
+                            sidePadding = mSidePadding,
+                            firstLineIndent = mFirstLineIndent,
+                            justify = mJustify,
+                            backgroundUri = mBackgroundUri,
+                            backgroundDim = mBackgroundDim,
+                            tapPage = mTapPage,
+                            volumeKeyPage = mVolumeKeyPage,
+                            pageLines = mPageLines,
+                            backgroundCustom = mBackgroundCustom,
+                            textColor = mTextColor,
                             onDismiss = { mSettingsVisible = false },
                             onFontIdChange = { value ->
                                 ReaderSetting.saveNovelFontId(value)
@@ -151,6 +262,54 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 ReaderSetting.saveNovelTheme(value)
                                 mReaderTheme = value
                             },
+                            onLineHeightChange = { value ->
+                                ReaderSetting.saveNovelLineHeight(value)
+                                mLineHeight = ReaderSetting.mNovelLineHeight
+                            },
+                            onParagraphSpacingChange = { value ->
+                                ReaderSetting.saveNovelParagraphSpacing(value)
+                                mParagraphSpacing = ReaderSetting.mNovelParagraphSpacing
+                            },
+                            onSidePaddingChange = { value ->
+                                ReaderSetting.saveNovelSidePadding(value)
+                                mSidePadding = ReaderSetting.mNovelSidePadding
+                            },
+                            onFirstLineIndentChange = { value ->
+                                ReaderSetting.saveNovelFirstLineIndent(value)
+                                mFirstLineIndent = value
+                            },
+                            onJustifyChange = { value ->
+                                ReaderSetting.saveNovelJustify(value)
+                                mJustify = value
+                            },
+                            onBackgroundUriChange = { value ->
+                                ReaderSetting.saveNovelBackgroundUri(value)
+                                mBackgroundUri = value
+                            },
+                            onBackgroundDimChange = { value ->
+                                ReaderSetting.saveNovelBackgroundDim(value)
+                                mBackgroundDim = ReaderSetting.mNovelBackgroundDim
+                            },
+                            onTapPageChange = { value ->
+                                ReaderSetting.saveNovelTapPage(value)
+                                mTapPage = value
+                            },
+                            onVolumeKeyPageChange = { value ->
+                                ReaderSetting.saveNovelVolumeKeyPage(value)
+                                mVolumeKeyPage = value
+                            },
+                            onPageLinesChange = { value ->
+                                ReaderSetting.saveNovelPageLines(value)
+                                mPageLines = ReaderSetting.mNovelPageLines
+                            },
+                            onBackgroundCustomChange = { value ->
+                                ReaderSetting.saveNovelBackgroundCustom(value)
+                                mBackgroundCustom = value
+                            },
+                            onTextColorChange = { value ->
+                                ReaderSetting.saveNovelTextColor(value)
+                                mTextColor = value
+                            },
                         )
                     }
                 }
@@ -164,9 +323,41 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     override fun initListener() = Unit
 
+    /**
+     * 音量键翻页。
+     *
+     * 只在开关打开且工具栏没被设置页挡住时接管；ACTION_UP 一起吃，避免系统响"音量已到顶"。
+     * 滚动动作交给 Compose 的 LazyListState，所以这里只是把按键转成一次"翻一屏"。
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (isVolume && mVolumeKeyPage && !mSettingsVisible && !mChaptersVisible && mScrollDistance > 0f) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                // 上键往回翻、下键往后翻，与系统音量键的方向一致
+                val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) -1 else 1
+                mKeyScroll?.invoke(direction)
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** 由 Compose 侧注册的滚动入口；Activity 只负责把按键翻译成方向。 */
+    private var mKeyScroll: ((Int) -> Unit)? = null
+
     private fun isSystemDark(): Boolean =
         (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    /** 夜间快捷按钮：跟随系统时按当前实际明暗取反，已明确指定时直接切换。 */
+    private fun toggleNight(theme: Int, currentDark: Boolean): Int =
+        when {
+            theme == ReaderSetting.THEME_FOLLOW ->
+                if (currentDark) ReaderSetting.THEME_LIGHT else ReaderSetting.THEME_DARK
+            currentDark -> ReaderSetting.THEME_LIGHT
+            else -> ReaderSetting.THEME_DARK
+        }
 
     /** Fetches the volume, decodes its text file and slices every chapter. */
     private fun load() {
@@ -264,8 +455,15 @@ class NovelReaderActivity : BaseActivityImpl() {
             toast(getString(com.crow.mangax.R.string.mangax_loading_error))
             return
         }
+
+        // 章内进度优先于 intent 里的章序号：从详情页点「继续阅读」时两者通常一致，
+        // 但直接点某一卷进来时应该落在上次读到的位置
+        val saved = NovelProgressStore.load(mPathWord, mVolumeId)
+        val target = saved?.chapterIndex?.coerceIn(0, chapters.lastIndex)
+            ?: mInitialIndex.coerceIn(0, chapters.lastIndex)
         mChapters = chapters
-        mCurrentIndex = mInitialIndex.coerceIn(0, chapters.lastIndex)
+        mCurrentIndex = target
+        mPendingRestore = saved?.takeIf { it.chapterIndex == target }
     }
 
     private fun move(delta: Int) {
@@ -276,6 +474,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             return
         }
         mCurrentIndex = target
+        mPendingRestore = null
     }
 
     /** Debug-only trace; the device harness filters on this tag. */
