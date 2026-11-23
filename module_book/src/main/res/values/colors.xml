@@ -8,4 +8,6 @@
     <color name="book_ant_10">#141414</color>
     <color name="book_classic_prenext">#e6fffb</color>
     <color name="book_classic_text">#000000</color>
+    <!-- 加载圈的底环：0% 时只有它可见，太淡等于没圈 -->
+    <color name="mangax_progress_track">#33000000</color>
 </resources>

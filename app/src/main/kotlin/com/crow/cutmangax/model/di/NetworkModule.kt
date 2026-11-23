@@ -159,6 +159,11 @@ val networkModule = module {
                         }
                         val urlString = request.url.toString()
                         val progressFactory = MangaXProgressFactory.getProgressFactory(urlString)
+                        // 图片下载进度是否生效，取决于这里能否按 URL 查到工厂：
+                        // 查不到就不会包装 response body，界面上的百分比会一直停在 0%。
+                        if (BuildConfig.DEBUG) {
+                            Log.d("CutmangaxHttp", "img progress factory for $urlString -> ${progressFactory != null}")
+                        }
                         val response = chain.proceed(request)
                         if (progressFactory == null) {
                             response

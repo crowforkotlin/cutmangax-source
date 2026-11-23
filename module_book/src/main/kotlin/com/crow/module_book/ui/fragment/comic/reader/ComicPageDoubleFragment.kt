@@ -81,7 +81,7 @@ class ComicPageDoubleFragment : ComicReaderFragment<BookFragmentComicPageBinding
 
     private fun clickAreaAndScrollTo(isPros: Boolean) {
         mBinding.pager.post {
-            if (isDetached) return@post
+            if (isDetached || mAdapter == null) return@post
             val position = if (isPros) {
                 mBinding.pager.findCenterViewPosition() + 1
             } else {
@@ -94,7 +94,7 @@ class ComicPageDoubleFragment : ComicReaderFragment<BookFragmentComicPageBinding
                 mBinding.pager.scrollToPosition(position)
             }
             mBinding.pager.post {
-                if (isDetached) return@post
+                if (isDetached || mAdapter == null) return@post
                 if (!ReaderSetting.mReaderAreaAnimation) {
                     getPosItem(position) { _, pagePos, pageId, _ -> updateUiState(pagePos, 0, pageId) }
                     mComicVm.onScroll(if (isPros) 1 else -1, position * 2, 1)
@@ -159,10 +159,10 @@ class ComicPageDoubleFragment : ComicReaderFragment<BookFragmentComicPageBinding
                     }
                     if (realPosition >= (mAdapter?.itemCount ?: 0) || realPosition < 0) return
                     mBinding.pager.post {
-                        if (isDetached) return@post
+                        if (isDetached || mAdapter == null) return@post
                         mBinding.pager.scrollToPosition(realPosition)
                         mBinding.pager.post {
-                            if (isDetached) return@post
+                            if (isDetached || mAdapter == null) return@post
                             getPosItem(realPosition) { _, pagePos, pageId, _ ->
                                 updateUiState(pagePos, positionOffset, pageId)
                             }
@@ -187,7 +187,7 @@ class ComicPageDoubleFragment : ComicReaderFragment<BookFragmentComicPageBinding
                     if (realPosition >= (mAdapter?.itemCount ?: 0) || realPosition < 0) return
                     mBinding.pager.scrollToPosition(realPosition)
                     mBinding.pager.post {
-                        if (isDetached) return@post
+                        if (isDetached || mAdapter == null) return@post
                         getPosItem(realPosition) { _, pagePos, pageId, _ ->
                             updateUiState(pagePos, 0, pageId)
                         }
@@ -211,7 +211,7 @@ class ComicPageDoubleFragment : ComicReaderFragment<BookFragmentComicPageBinding
                 if (newState != RecyclerView.SCROLL_STATE_IDLE) return
                 if (isDetached) return
                 mBinding.pager.post {
-                    if (isDetached) return@post
+                    if (isDetached || mAdapter == null) return@post
                     getPosItem { _, pagePos, pageId, _ -> updateUiState(pagePos, 0, pageId) }
                 }
             }
@@ -278,7 +278,11 @@ class ComicPageDoubleFragment : ComicReaderFragment<BookFragmentComicPageBinding
     }
 
     private inline fun getPosItem(itemPos: Int? = null, invoke: (Int, Int, Int, Int?) -> Unit) {
-        val pager = (mAdapter ?: error("Adapter is null!")).getCurrentList()
+        // mAdapter 在 onDestroyView 里被置空，而本函数是从 post{} / 滚动回调里调用的：
+        // 换阅读模式或退出阅读器时，这些回调可能晚于视图销毁才执行，
+        // 原来这里 error(...) 会直接把进程崩掉（线上日志：IllegalStateException: Adapter is null!）。
+        val adapter = mAdapter ?: return
+        val pager = adapter.getCurrentList()
         if (pager.size <= 4) return
         val item: Any
         var index: Int? = null

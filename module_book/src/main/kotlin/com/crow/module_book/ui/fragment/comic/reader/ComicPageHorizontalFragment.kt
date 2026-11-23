@@ -108,7 +108,7 @@ class ComicPageHorizontalFragment : ComicReaderFragment<BookFragmentComicPageBin
                 mBinding.pager.scrollToPosition(position)
             }
             mBinding.pager.post {
-                if (isDetached) return@post
+                if (isDetached || mAdapter == null) return@post
                 if (!ReaderSetting.mReaderAreaAnimation) {
                     getPosItem(position) { index, pagePos, pageId, itemPos -> updateUiState(pagePos, 0, pageId) }
                     mComicVm.onScroll(if(isPros) 1 else -1, position, 1)
@@ -212,7 +212,7 @@ class ComicPageHorizontalFragment : ComicReaderFragment<BookFragmentComicPageBin
                             override fun run() {
                                 mBinding.pager.scrollToPosition(position)
                                 mBinding.pager.post {
-                                    if (isDetached) return@post
+                                    if (isDetached || mAdapter == null) return@post
                                     getPosItem(position) { index, pagePos, pageId, itemPos ->
                                         updateUiState(pagePos, positionOffset, pageId)
                                     }
@@ -292,7 +292,11 @@ class ComicPageHorizontalFragment : ComicReaderFragment<BookFragmentComicPageBin
     }
 
     private inline fun getPosItem(itemPos: Int? = null, invoke: (Int, Int, Int, Int?) -> Unit) {
-        val pager = (mAdapter ?: error("Adapter is null!")).getCurrentList()
+        // mAdapter 在 onDestroyView 里被置空，而本函数是从 post{} / 滚动回调里调用的：
+        // 换阅读模式或退出阅读器时，这些回调可能晚于视图销毁才执行，
+        // 原来这里 error(...) 会直接把进程崩掉（线上日志：IllegalStateException: Adapter is null!）。
+        val adapter = mAdapter ?: return
+        val pager = adapter.getCurrentList()
         if (pager.size <= 4) return
         val item: Any
         var index: Int? = null

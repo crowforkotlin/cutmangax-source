@@ -152,7 +152,6 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
     private var mBaseErrorViewStub by BaseNotNullVar<BaseErrorViewStub>(true)
 
     private var mIsSliding = false
-    private var mIsLock = false
     private var mTipViewVisibilityJob: Job? = null
 
     /**
@@ -193,7 +192,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         // 初始化viewstub
         mBaseErrorViewStub = baseErrorViewStub(mBinding.error, lifecycle) {
             mBaseErrorViewStub.loadLayout(visible = false, animation = true)
-            mBinding.loading.animateFadeIn()
+            // 进入阅读器不再显示全屏加载圈：交给第一页自己的加载样式（与其他页一致）
             launchDelay(BASE_ANIM_300L) {
                 mComicVm.input(BookIntent.GetComicPage(mComicVm.mPathword, mComicVm.mCurrentChapterUuid))
             }
@@ -227,10 +226,7 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
         immersionBarStyle()
 
         // 内存重启 后 savedInstanceState不为空 防止重复添加Fragment
-        if (savedInstanceState == null) {
-
-            mBinding.loading.isVisible = true
-        }
+        // 全屏加载圈已弃用：进入后直接等第一页的页面级加载样式，避免出现一个与页面不一致的圈
 
         // 记忆亮度
         val light = ReaderSetting.mLight
@@ -724,7 +720,6 @@ class ComicActivity : BaseComicActivity(), GestureHelper.GestureListener {
      * 2023-07-07 23:56:56 周五 下午
      */
     override fun onTouch(area: Int, ev: MotionEvent) {
-        if (mIsLock) return
         // Compose 控件下旧工具栏恒为 gone，不能再拿它的可见性当状态
         transitionBar(if (mUseComposeChrome) mChrome.visible else mBinding.topAppbar.isVisible)
     }

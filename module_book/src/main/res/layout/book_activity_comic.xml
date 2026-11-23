@@ -201,8 +201,9 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:visibility="gone"
-            app:indicatorColor="@color/base_white"
-            app:trackCornerRadius="@dimen/base_dp10"
+            app:indicatorColor="?attr/colorPrimary"
+            app:indicatorSize="@dimen/base_dp36"
+            app:trackCornerRadius="@dimen/base_dp99"
             app:trackThickness="@dimen/base_dp3"
             tools:visibility="visible" />
 

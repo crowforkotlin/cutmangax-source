@@ -327,7 +327,11 @@ class ComicStriptFragment : ComicReaderFragment<BookFragmentComicBinding>() {
     }
 
     private inline fun getPosItem(itemPos: Int? = null, invoke: (Int, Int, Int, Int?) -> Unit) {
-        val list = (mAdapter ?: error("Adapter is null!")).getCurrentList()
+        // mAdapter 在 onDestroyView 里被置空，而本函数是从 post{} / 滚动回调里调用的：
+        // 换阅读模式或退出阅读器时，这些回调可能晚于视图销毁才执行，
+        // 原来这里 error(...) 会直接把进程崩掉（线上日志：IllegalStateException: Adapter is null!）。
+        val adapter = mAdapter ?: return
+        val list = adapter.getCurrentList()
         if (list.size <= 4) return
         val item: Any
         var index: Int? = null

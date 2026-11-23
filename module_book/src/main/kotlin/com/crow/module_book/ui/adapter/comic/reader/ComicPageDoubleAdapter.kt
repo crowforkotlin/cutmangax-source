@@ -25,6 +25,7 @@ import com.crow.base.tools.extensions.animateFadeIn
 import com.crow.base.tools.extensions.animateFadeOut
 import com.crow.base.tools.extensions.animateFadeOutGone
 import com.crow.base.tools.extensions.setClickListener
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.module_book.databinding.BookComicDoublePageRvBinding
@@ -32,6 +33,7 @@ import com.crow.module_book.databinding.BookComicLoadingHorizontalPageRvBinding
 import com.crow.module_book.model.entity.comic.reader.DoublePageItem
 import com.crow.module_book.model.entity.comic.reader.ReaderPageLoading
 import kotlinx.coroutines.Job
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlinx.coroutines.launch
 
 /**
@@ -120,14 +122,51 @@ class ComicPageDoubleAdapter(
         private var mLeftBitmap: Bitmap? = null
         private var mRightBitmap: Bitmap? = null
 
+        /**
+         * 每次绑定自增。异步加载回来时先比对世代号，不是当前这一面就丢弃。
+         *
+         * 原来只靠 mPending 计数：快速翻页时上一面的任务还在跑，它们的 finishOne()
+         * 会把当前面的计数减掉，于是要么转圈提前消失、要么永远不消失
+         * （图片已经画出来了、圈还挂在上面）。
+         */
+        private var mGeneration = 0
+
+        /**
+         * 本面各页已下载字节 / 总字节。
+         *
+         * 百分比按两页**总字节**合并算（Σ已读 / Σ总长），而不是各页百分比取最小：
+         * 两页大小差很多时（一页 200KB、一页 2MB），取最小会让数字长时间停在 0 附近，
+         * 与实际还剩多少不符。合并后单调递增，也不会在两页之间来回跳。
+         */
+        private val mBytes: MutableMap<String, LongArray> = mutableMapOf()
+
+        /** 各页是否已下载完成；只有两页都完成才允许显示 100%。 */
+        private val mDone: MutableMap<String, Boolean> = mutableMapOf()
+
+        /**
+         * 已经显示出去的百分比。
+         *
+         * 只增不减：两页的进度事件是交错到达的，分母（总字节）会先小后大，
+         * 直接显示算出来的值就会出现 100% → 80% → 100% 这种回跳。
+         */
+        private var mDisplayed = 0
+
+        /** 已注册的进度监听，换面/回收时要逐个摘掉，否则工厂表会越积越大。 */
+        private val mFactories: MutableList<MangaXProgressFactory> = mutableListOf()
+
         fun onBind(item: DoublePageItem) {
+            mGeneration++
             mLeftJob?.cancel()
             mRightJob?.cancel()
             mLeftBitmap = null
             mRightBitmap = null
+            releaseProgress()
             binding.spreadImage.resetZoom()
             binding.spreadImage.setBitmaps(null, null)
             binding.loading.isVisible = true
+            binding.loadingText.isVisible = true
+            binding.loadingText.text = MangaXProgressFactory.PERCENT_0
+            mDisplayed = 0
 
             val pages = item.mPages
             val first = pages.firstOrNull()
@@ -143,20 +182,31 @@ class ComicPageDoubleAdapter(
                 pages.size >= 2 -> if (isReverse) first else second
                 else -> if (singleOnLeft) null else first
             }
-            mPending = pages.size
-
-            loadSlot(leftPage?.mImageUrl, isLeft = true)
-            loadSlot(rightPage?.mImageUrl, isLeft = false)
+            // 只统计真的要去下载的那几页。
+            //
+            // 原来写的是 mPending = pages.size，但 loadSlot 一定会被调用两次
+            // （另一侧传 null），null 那侧也会走一次 finishOne：单页展开时
+            // pages.size 是 1，null 侧一收就把计数清零，于是圈和百分比立刻被收掉，
+            // 真正那一页还在下载——表现就是"首页单独显示时没有进度条"。
+            val slotCount = (if (leftPage != null) 1 else 0) + (if (rightPage != null) 1 else 0)
+            mPending = slotCount
+            if (slotCount == 0) {
+                binding.loading.isGone = true
+                binding.loadingText.isGone = true
+            } else {
+                loadSlot(leftPage?.mImageUrl, isLeft = true)
+                loadSlot(rightPage?.mImageUrl, isLeft = false)
+            }
         }
 
         /** 解出一页的位图，两张都到齐后交给 DoublePageImageView 一次画完。 */
         private fun loadSlot(url: String?, isLeft: Boolean) {
-            if (url.isNullOrEmpty()) {
-                finishOne()
-                return
-            }
+            val generation = mGeneration
+            // 这一侧没有页：不参与计数（计数只加在真正要下载的页上）
+            if (url.isNullOrEmpty()) return
+            val link = getImageUrlByProxy(getImageUrlByResolution(url))
+            registerProgress(link)
             val job = mLifecycleOwner.lifecycleScope.launch {
-                val link = getImageUrlByProxy(getImageUrlByResolution(url))
                 runCatching {
                     val result = SingletonImageLoader.get(app).execute(
                         ImageRequest.Builder(itemView.context)
@@ -174,21 +224,66 @@ class ComicPageDoubleAdapter(
                             .build(),
                     )
                     val bitmap = result.image?.toBitmap() ?: return@runCatching
+                    // 回来时这一面可能已经被翻走/回收，别把旧图盖到新面上
+                    if (generation != mGeneration) return@runCatching
                     if (isLeft) mLeftBitmap = bitmap else mRightBitmap = bitmap
-                    binding.spreadImage.setBitmaps(mLeftBitmap, mRightBitmap)
                 }
-                finishOne()
+                finishOne(generation)
             }
             if (isLeft) mLeftJob = job else mRightJob = job
         }
 
-        /** 一页收尾：计数归零时收起转圈。 */
-        private fun finishOne() {
+        /**
+         * 一页收尾：两页都到齐才一次性画出来并收圈。
+         *
+         * 原来每页到达就 setBitmaps，于是半面已经画出来、圈还挂在图中间；
+         * 现在两页齐了才画，圈与内容不会同时出现在画面上。
+         */
+        private fun finishOne(generation: Int) {
+            if (generation != mGeneration) return
             mPending = (mPending - 1).coerceAtLeast(0)
-            if (mPending == 0) binding.loading.isGone = true
+            if (mPending > 0) return
+            binding.spreadImage.setBitmaps(mLeftBitmap, mRightBitmap)
+            binding.loading.isGone = true
+            binding.loadingText.isGone = true
+            releaseProgress()
+        }
+
+        /** 给一页注册下载进度；圈里的数字由两页合并得出。 */
+        private fun registerProgress(link: String) {
+            val key = runCatching { link.toHttpUrl().toString() }.getOrDefault(link)
+            mBytes[key] = longArrayOf(0L, 0L)
+            mDone[key] = false
+            mFactories += MangaXProgressFactory.createProgressListener(key) { url, isComplete, _, bytesRead, totalBytes ->
+                mBytes[url] = longArrayOf(bytesRead, if (totalBytes > 0L) totalBytes else bytesRead)
+                mDone[url] = isComplete
+                val allDone = mDone.isNotEmpty() && mDone.values.all { it }
+                val total = mBytes.values.sumOf { it[1] }
+                val read = mBytes.values.sumOf { it[0] }
+                val raw = when {
+                    allDone -> 100
+                    total > 0L -> (read * 100 / total).toInt().coerceIn(0, 99)
+                    else -> 0
+                }
+                if (raw > mDisplayed) {
+                    mDisplayed = raw
+                    binding.loading.setProgressCompat(mDisplayed, true)
+                    binding.loadingText.text = MangaXProgressFactory.formateProgress(mDisplayed)
+                }
+            }
+        }
+
+        /** 摘掉本面注册的进度监听，避免工厂表里留下指向已回收 ViewHolder 的引用。 */
+        private fun releaseProgress() {
+            mFactories.forEach { it.removeProgressListener().remove() }
+            mFactories.clear()
+            mBytes.clear()
+            mDone.clear()
         }
 
         fun recycle() {
+            mGeneration++
+            releaseProgress()
             mLeftJob?.cancel()
             mRightJob?.cancel()
             mLeftBitmap = null

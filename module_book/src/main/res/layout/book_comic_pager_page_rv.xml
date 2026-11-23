@@ -8,12 +8,15 @@
 
     <com.google.android.material.progressindicator.CircularProgressIndicator
         android:id="@+id/loading"
+        app:trackColor="@color/mangax_progress_track"
         app:trackThickness="@dimen/base_dp3"
         style="@style/Widget.Material3.CircularProgressIndicator.Small"
+        android:indeterminate="false"
+        android:max="100"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        app:indicatorColor="@color/base_white"
+        app:indicatorColor="?attr/colorPrimary"
         app:indicatorSize="@dimen/base_dp36"
         app:trackCornerRadius="@dimen/base_dp99" />
 

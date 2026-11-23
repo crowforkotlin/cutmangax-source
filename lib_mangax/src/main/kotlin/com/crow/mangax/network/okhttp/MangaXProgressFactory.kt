@@ -41,6 +41,11 @@ class MangaXProgressFactory private constructor (val mUrl: String) {
          */
         @MainThread
         fun createProgressListener(url: String, progressListener: MangaXProgressListener): MangaXProgressFactory {
+            // 与拦截器里那条 "img progress factory for ... -> bool" 对照：
+            // 这里打印注册时用的 key，那边打印查询用的 key，两边不一致就是查不到的原因。
+            if (com.crow.mangax.BuildConfig.DEBUG) {
+                android.util.Log.d("CutmangaxProgress", "register $url")
+            }
             val progressFactory = MangaXProgressFactory(url).setProgressListener(progressListener)
             mProgressManagerMap[url] = progressFactory
             return progressFactory

@@ -55,7 +55,7 @@ class ComicPageHorizontalAdapter(
                         .withEndAction(object : Runnable {
                             override fun run() {
                                 binding.retryLeft.isGone = true
-                                binding.loadingLeft.animateFadeIn() .withEndAction { onRetry(item.mPrevUuid ?: return@withEndAction, false) }
+                                binding.loadingLeft.animateFadeIn() .withEndAction { onRetry(item.mPrevUuid, false) }
                             }
                         })
                 }
@@ -67,7 +67,7 @@ class ComicPageHorizontalAdapter(
                         .withEndAction(object : Runnable {
                             override fun run() {
                                 binding.retryRight.isGone = true
-                                binding.loadingRight.animateFadeIn() .withEndAction { onRetry(item.mNextUuid ?: return@withEndAction, false) }
+                                binding.loadingRight.animateFadeIn() .withEndAction { onRetry(item.mNextUuid, true) }
                             }
                         })
                 }
@@ -79,7 +79,8 @@ class ComicPageHorizontalAdapter(
             val next = item.mNextMessage
             if (binding.loadingLeft.isVisible) binding.loadingLeft.animateFadeOutGone()
             if (binding.loadingRight.isVisible) binding.loadingRight.animateFadeOutGone()
-            if (prev == null) {
+            // 空串 = 这一侧加载失败（见 PagerLoader.obtainErrorPages）；非空就是正常文字。
+            if (prev.isEmpty()) {
                 if (binding.retryLeft.isGone) binding.retryLeft.animateFadeIn().withEndAction {
                     if (binding.textLeft.isVisible) binding.textLeft.animateFadeOutInVisibility()
                 }
@@ -90,7 +91,7 @@ class ComicPageHorizontalAdapter(
                 }
             }
 
-            if (next == null) {
+            if (next.isEmpty()) {
                 if (binding.retryRight.isGone) binding.retryRight.animateFadeIn().withEndAction {
                     if (binding.textRight.isVisible) binding.textRight.animateFadeOutInVisibility()
                 }
