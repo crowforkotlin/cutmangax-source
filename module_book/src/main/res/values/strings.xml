@@ -147,7 +147,7 @@
 	<string name="book_novel_page_distance_hint">点击或音量键翻页时移动的距离，选 0 为整屏</string>
 	<string name="book_novel_page_distance_screen">整屏</string>
 	<string name="book_novel_page_distance_lines">%1$d 行</string>
-	<string name="book_novel_tap_page_hint">点中间切换工具栏；点其余位置按方向翻一屏（上下左右都可以）</string>
+	<string name="book_novel_tap_page_hint">点中间切换工具栏；点其余位置按方向翻页（上下左右），翻页距离见下方设置</string>
 	<string name="book_novel_volume_key">音量键翻页</string>
 	<string name="book_novel_volume_key_hint">音量上键往回翻、音量下键往后翻，且不再改变系统音量</string>
 	<string name="book_novel_background">阅读背景</string>
