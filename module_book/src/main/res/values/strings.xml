@@ -123,6 +123,17 @@
 	<string name="book_reader_theme_follow">跟随系统</string>
 	<string name="book_reader_theme_light">浅色</string>
 	<string name="book_reader_theme_dark">深色</string>
+	<string name="book_novel_group_background">背景</string>
+	<string name="book_novel_group_typography">排版</string>
+	<string name="book_novel_background">阅读背景</string>
+	<string name="book_novel_background_hint">阅读器的底色；文字颜色按底色自动取深或浅</string>
+	<string name="book_novel_theme">阅读主题</string>
+	<string name="book_novel_theme_hint">阅读页单独的深浅主题，不影响其它页面</string>
+	<string name="book_novel_font">字体</string>
+	<string name="book_novel_font_hint">列表里只显示已安装的字体；更多字体请到 设置 → 字体 里下载或导入</string>
+	<string name="book_novel_font_missing">%1$s（未安装）</string>
+	<string name="book_novel_font_size">字号</string>
+	<string name="book_novel_font_size_hint">小说阅读器使用的文字大小 · %1$d 点</string>
 	<string name="book_reader_brightness">亮度</string>
 	<string name="book_reader_device_direction">屏幕方向</string>
 	<string name="book_reader_follow_system">跟随系统</string>

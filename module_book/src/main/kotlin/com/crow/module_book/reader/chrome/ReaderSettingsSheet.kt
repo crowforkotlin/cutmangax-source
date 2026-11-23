@@ -498,7 +498,7 @@ private fun ReaderDirectionRow(
 
 /** 带说明文字与开关的一行。 */
 @Composable
-private fun ReaderSwitchRow(
+internal fun ReaderSwitchRow(
     title: String,
     hint: String,
     checked: Boolean,
@@ -536,7 +536,7 @@ private fun ReaderSwitchRow(
  * 大分类有颜色，条目只是说明性文字，避免一页全是彩色标题、层级糊在一起。
  */
 @Composable
-private fun ReaderGroupTitle(text: String) {
+internal fun ReaderGroupTitle(text: String) {
     HorizontalDivider(
         modifier = Modifier.padding(top = dimensionResource(baseR.dimen.base_dp15)),
         color = MaterialTheme.colorScheme.outlineVariant,
@@ -552,7 +552,7 @@ private fun ReaderGroupTitle(text: String) {
 
 /** 组内条目标题：不上色，只比正文重一点。 */
 @Composable
-private fun ReaderSectionTitle(text: String) {
+internal fun ReaderSectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
@@ -567,7 +567,7 @@ private fun ReaderSectionTitle(text: String) {
 
 /** 条目下方的小字说明。 */
 @Composable
-private fun ReaderHint(
+internal fun ReaderHint(
     text: String,
     modifier: Modifier = Modifier,
 ) {
@@ -586,7 +586,7 @@ private fun ReaderHint(
  * 浮标会互相遮挡，而且用户改完想确认当前值时不希望再拖一次。
  */
 @Composable
-private fun ReaderSliderRow(
+internal fun ReaderSliderRow(
     value: Float,
     valueText: String,
     range: ClosedFloatingPointRange<Float>,

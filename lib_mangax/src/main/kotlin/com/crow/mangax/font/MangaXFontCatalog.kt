@@ -29,6 +29,16 @@ object MangaXFontCatalog {
     /** 霞鹜文楷。 */
     const val LXGW_WENKAI_ID = "lxgw-wenkai"
 
+    /**
+     * 字体文件托管基址（gitee release 附件）。
+     *
+     * 2026-11-23 迁移：原来挂在 llzzppFlash/font 的 release 上，那个地址已不可用；
+     * 现在换成 natsuki486/fonts 的 v1.0.0。三个文件与旧地址**逐字节一致**
+     * （size 与 sha256 已按新地址重新下载核对过），所以只换了前缀。
+     * 下次换托管只改这一行，不用碰下面的条目。
+     */
+    private const val FONT_RELEASE_BASE = "https://gitee.com/natsuki486/fonts/releases/download/v1.0.0/"
+
     /** 跟随系统的实体。私有是因为它只该通过 [FONTS] 或 [findOrSystem] 拿到。 */
     private val SYSTEM = MangaXFont(
         id = SYSTEM_ID,
@@ -52,10 +62,10 @@ object MangaXFontCatalog {
             author = "寒蝉字库",
             desc = "笔画收圆、字面偏窄，正文耐看",
             files = listOf(
-                // 托管在 gitee release 附件（llzzppFlash/font）；size 与 sha256 按 2026-11-15 下回来的实体文件核对
+                // size 与 sha256 按 2026-11-23 从新托管地址下回来的实体文件核对（与旧文件一致）
                 MangaXFontFile(
                     fileName = "ChillRoundM.ttf",
-                    path = "https://gitee.com/llzzppFlash/font/releases/download/1/ChillRoundM.ttf",
+                    path = FONT_RELEASE_BASE + "ChillRoundM.ttf",
                     size = 6515060L,
                     sha256 = "a7d2fb200b7336cbf7171c2205b7e4d75fdcf11f936da8a8e645cb061e7f0024",
                 ),
@@ -67,10 +77,10 @@ object MangaXFontCatalog {
             author = "寒蝉字库",
             desc = "笔画与转折全部收圆，圆润度更高",
             files = listOf(
-                // 托管在 gitee release 附件（llzzppFlash/font）；size 与 sha256 按 2026-11-15 下回来的实体文件核对
+                // size 与 sha256 按 2026-11-23 从新托管地址下回来的实体文件核对（与旧文件一致）
                 MangaXFontFile(
                     fileName = "ChillRoundF.ttf",
-                    path = "https://gitee.com/llzzppFlash/font/releases/download/1/ChillRoundF.ttf",
+                    path = FONT_RELEASE_BASE + "ChillRoundF.ttf",
                     size = 9611828L,
                     sha256 = "ebeb471ae9778a26012a18136f8a9ae99450832cd8bb259265684720d60839f0",
                 ),
@@ -82,10 +92,10 @@ object MangaXFontCatalog {
             author = "LXGW",
             desc = "楷体风格，笔画带书写感",
             files = listOf(
-                // 托管在 gitee release 附件（llzzppFlash/font）；只有 Medium 一档字重，粗体由系统合成
+                // 只有 Medium 一档字重，粗体由系统合成
                 MangaXFontFile(
                     fileName = "LXGWWenKaiLite-Medium.ttf",
-                    path = "https://gitee.com/llzzppFlash/font/releases/download/1/LXGWWenKaiLite-Medium.ttf",
+                    path = FONT_RELEASE_BASE + "LXGWWenKaiLite-Medium.ttf",
                     weight = 500,
                     size = 13801408L,
                     sha256 = "9282063131640c9558a102560cf6d6f8ecc4bb441e74f2bcff032ce4786238d0",

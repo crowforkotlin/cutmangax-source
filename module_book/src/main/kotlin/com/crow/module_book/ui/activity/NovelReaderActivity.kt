@@ -2,39 +2,45 @@ package com.crow.module_book.ui.activity
 
 import android.os.Bundle
 import android.view.View
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import com.crow.base.tools.extensions.immersionPadding
-import com.crow.base.tools.extensions.navigateIconClickGap
 import com.crow.base.tools.extensions.toast
-import com.crow.base.tools.extensions.toTypeEntity
-import com.crow.base.tools.extensions.updatePadding
 import com.crow.base.tools.extensions.toDataNullable
-import com.crow.base.ui.activity.BaseMviActivity
-import com.crow.mangax.network.okhttp.ModelTreeCoercer
+import com.crow.base.ui.activity.BaseActivityImpl
+import com.crow.mangax.font.MangaXFontCatalog
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.download.NovelDownloadStore
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.mangax.ui.compose.theme.MangaXThemeHost
 import com.crow.module_book.R
-import com.crow.module_book.databinding.BookActivityNovelReaderBinding
-import com.crow.module_book.model.resp.NovelCatelogueResp
+import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.model.resp.novel_catelogue.Volume
-import com.crow.module_book.ui.adapter.novel.NovelTextRvAdapter
+import com.crow.module_book.reader.novel.NovelAppearance
+import com.crow.module_book.reader.novel.NovelReaderScreen
+import com.crow.module_book.reader.novel.NovelSettingsSheet
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
- * Plain novel reader.
+ * 小说阅读器。
  *
- * The framework had no reader for novels: tapping a chapter showed
- * "很抱歉暂未开发完成…". The content is a single text file per volume, sliced by the
- * line range each chapter declares, so this activity fetches that file once, keeps
- * every chapter's slice in memory, and pages through them with prev/next.
+ * 整屏 Compose：正文、工具栏、设置页都在一棵组合树里，所以改字号/字体/背景时
+ * 只重组、不重建 Activity、不重新请求正文，滚动位置由 `LazyListState` 自己保持。
  *
- * The text file is served from a CDN with a legacy encoding (GBK for most volumes);
- * decoding is therefore done by the same helper the rest of the app uses.
+ * 数据侧与旧实现一致：一个「卷」= 一个 txt 文件，目录接口给出每卷的行区间，
+ * 进入时先读本地缓存（离线可读），未命中才下载并在首次阅读后落盘。
  */
-class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
+class NovelReaderActivity : BaseActivityImpl() {
 
     /** 序列化卷信息写入缓存；与 baseJson 一致地忽略未知字段，避免服务端加字段时写失败。 */
     private val volumeJson = kotlinx.serialization.json.Json {
@@ -43,55 +49,129 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
     }
 
     private val mVm by viewModel<BookViewModel>()
-    private var mAdapter: NovelTextRvAdapter? = null
+
     private var mPathWord: String = ""
     private var mBookName: String = ""
     private var mVolumeId: String = ""
-    private var mCurrentIndex: Int = 0
-    private var mChapters: MutableList<ChapterSlice> = mutableListOf()
+    private var mInitialIndex: Int = 0
 
     /** Plain HTTP for the volume text file; the API client cannot reach CDN hosts. */
     private val textFetcher by lazy { ComicDownloader(applicationContext) }
 
-    override fun getViewBinding(): BookActivityNovelReaderBinding =
-        BookActivityNovelReaderBinding.inflate(layoutInflater)
+    // ---- Compose 状态 ----
+    private var mChapters by mutableStateOf<List<ChapterSlice>>(emptyList())
+    private var mCurrentIndex by mutableIntStateOf(0)
+    private var mLoading by mutableStateOf(true)
+    private var mSettingsVisible by mutableStateOf(false)
+    private var mFontId by mutableStateOf(ReaderSetting.mNovelFontId)
+    private var mFontSize by mutableIntStateOf(ReaderSetting.mNovelFontSize)
+    private var mBackground by mutableIntStateOf(ReaderSetting.mNovelBackground)
+    private var mReaderTheme by mutableIntStateOf(ReaderSetting.mNovelTheme)
 
     private data class ChapterSlice(
         val mName: String,
-        val mIndex: Int,
-        val mParagraphs: List<String>
+        val mParagraphs: List<String>,
     )
 
-    override fun initData(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // 主题要在 super.onCreate（内部 setContentView）之前定下来
+        ReaderSetting.sync()
+        MangaXThemeHost.applyTo(this)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun getView(): View {
         mPathWord = intent.getStringExtra(EXTRA_PATH_WORD).orEmpty()
         mBookName = intent.getStringExtra(EXTRA_BOOK_NAME).orEmpty()
         mVolumeId = intent.getStringExtra(EXTRA_VOLUME_ID).orEmpty()
-        mCurrentIndex = intent.getIntExtra(EXTRA_CHAPTER_INDEX, 0)
-        mBinding.topAppbar.title = mBookName
-        load()
+        mInitialIndex = intent.getIntExtra(EXTRA_CHAPTER_INDEX, 0)
+        mFontId = ReaderSetting.mNovelFontId
+        mFontSize = ReaderSetting.mNovelFontSize
+        mBackground = ReaderSetting.mNovelBackground
+        mReaderTheme = ReaderSetting.mNovelTheme
+
+        return ComposeView(this).apply {
+            setContent {
+                val darkTheme = when (mReaderTheme) {
+                    ReaderSetting.THEME_LIGHT -> false
+                    ReaderSetting.THEME_DARK -> true
+                    else -> isSystemDark()
+                }
+                MangaXTheme(darkTheme = darkTheme) {
+                    // 背景色/文字色都由「背景」设置决定，且文字色按背景亮度选深浅，
+                    // 所以浅底不会出现白字
+                    val backgroundColor = NovelAppearance.backgroundColor(mBackground)
+                    val textColor = NovelAppearance.textColor(mBackground)
+                    val fontFamily = remember(mFontId) {
+                        MangaXFontProvider.fontFamilyOf(
+                            this@NovelReaderActivity,
+                            MangaXFontCatalog.findOrSystem(mFontId),
+                        )
+                    }
+                    val chapter = mChapters.getOrNull(mCurrentIndex)
+
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        NovelReaderScreen(
+                            bookName = mBookName,
+                            chapterTitle = chapter?.mName.orEmpty(),
+                            chapterIndex = mCurrentIndex,
+                            chapterCount = mChapters.size,
+                            paragraphs = chapter?.mParagraphs.orEmpty(),
+                            loading = mLoading,
+                            fontFamily = fontFamily,
+                            fontSize = mFontSize,
+                            backgroundColor = backgroundColor,
+                            textColor = textColor,
+                            onBack = { finish() },
+                            onPrev = { move(-1) },
+                            onNext = { move(1) },
+                            onOpenSettings = { mSettingsVisible = true },
+                        )
+
+                        NovelSettingsSheet(
+                            visible = mSettingsVisible,
+                            fontId = mFontId,
+                            fontSize = mFontSize,
+                            background = mBackground,
+                            readerTheme = mReaderTheme,
+                            onDismiss = { mSettingsVisible = false },
+                            onFontIdChange = { value ->
+                                ReaderSetting.saveNovelFontId(value)
+                                mFontId = value
+                            },
+                            onFontSizeChange = { value ->
+                                ReaderSetting.saveNovelFontSize(value)
+                                mFontSize = ReaderSetting.mNovelFontSize
+                            },
+                            onBackgroundChange = { value ->
+                                ReaderSetting.saveNovelBackground(value)
+                                mBackground = value
+                            },
+                            onReaderThemeChange = { value ->
+                                ReaderSetting.saveNovelTheme(value)
+                                mReaderTheme = value
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 
-    override fun initView(savedInstanceState: Bundle?) {
-        immersionPadding(mBinding.root) { view, insets, _ ->
-            view.updatePadding(top = insets.top, bottom = insets.bottom)
-        }
-        mAdapter = NovelTextRvAdapter()
-        mBinding.recycler.apply {
-            layoutManager = LinearLayoutManager(this@NovelReaderActivity)
-            adapter = mAdapter
-        }
-    }
+    override fun initData(savedInstanceState: Bundle?) = load()
 
-    override fun initListener() {
-        mBinding.topAppbar.navigateIconClickGap { finish() }
-        mBinding.previous.setOnClickListener { move(-1) }
-        mBinding.next.setOnClickListener { move(1) }
-    }
+    override fun initView(savedInstanceState: Bundle?) = Unit
+
+    override fun initListener() = Unit
+
+    private fun isSystemDark(): Boolean =
+        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
 
     /** Fetches the volume, decodes its text file and slices every chapter. */
     private fun load() {
         lifecycleScope.launch {
-            mBinding.loading.visibility = View.VISIBLE
+            mLoading = true
             // 先看本地：已缓存的卷连目录接口都不用请求，断网也能读。
             // 章节行区间随正文一起存在 meta 里（NovelDownloadStore.save 时写入），所以这里能离线还原
             val cachedText = NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, mVolumeId)
@@ -112,17 +192,10 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
                         ?: getString(com.crow.mangax.R.string.mangax_loading_error))
                     return@launch
                 }
-                // The converter already typed this field (`MangaXResultResp<NovelCatelogueResp>`),
-                // so `mResults` is the model itself, not a tree to coerce again.
-                val parsed = resp.mResults
-                trace(
-                    "catalogue parsed=${parsed != null} volume=${parsed?.volume?.report()} " +
-                        "resultsClass=${resp.mResults::class.java.simpleName}"
-                )
-                parsed
+                resp.mResults
             }.getOrNull() ?: run {
                 trace("catalogue unavailable")
-                mBinding.loading.visibility = View.GONE
+                mLoading = false
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error))
                 return@launch
             }
@@ -130,14 +203,14 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
             val volume = catalogue.volume
             if (volume == null) {
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                mBinding.loading.visibility = View.GONE
+                mLoading = false
                 return@launch
             }
 
             val address = volume.txtAddr.orEmpty()
             if (address.isBlank()) {
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                mBinding.loading.visibility = View.GONE
+                mLoading = false
                 return@launch
             }
 
@@ -154,7 +227,7 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
             trace("text length=${text?.length ?: -1} reason=$reason address=$address")
             if (text.isNullOrEmpty()) {
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                mBinding.loading.visibility = View.GONE
+                mLoading = false
                 return@launch
             }
 
@@ -174,25 +247,25 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
     }
 
     /** 把卷正文按各章行区间切片并渲染。 */
-    private fun renderVolume(volume: com.crow.module_book.model.resp.novel_catelogue.Volume, text: String) {
+    private fun renderVolume(volume: Volume, text: String) {
         val lines = text.split('\n')
-        mChapters = volume.contents.mapNotNull { entry ->
+        val chapters = volume.contents.mapNotNull { entry ->
             val start = (entry.startLines ?: 0).coerceIn(0, lines.size)
             val end = entry.endLines.coerceIn(start, lines.size)
             val body = lines.subList(start, end)
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
-            if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), entry.contentType, body)
-        }.toMutableList()
+            if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), body)
+        }
 
-        mBinding.loading.visibility = View.GONE
-        if (mChapters.isEmpty()) {
+        mLoading = false
+        if (chapters.isEmpty()) {
             trace("no chapters after slicing: lines=${lines.size} contents=${volume.contents.size}")
             toast(getString(com.crow.mangax.R.string.mangax_loading_error))
             return
         }
-        mCurrentIndex = mCurrentIndex.coerceIn(0, mChapters.lastIndex)
-        render()
+        mChapters = chapters
+        mCurrentIndex = mInitialIndex.coerceIn(0, chapters.lastIndex)
     }
 
     private fun move(delta: Int) {
@@ -203,31 +276,6 @@ class NovelReaderActivity : BaseMviActivity<BookActivityNovelReaderBinding>() {
             return
         }
         mCurrentIndex = target
-        render()
-    }
-
-    private fun render() {
-        val chapter = mChapters[mCurrentIndex]
-        mBinding.topAppbar.subtitle = chapter.mName
-        mBinding.recycler.scrollToPosition(0)
-        mAdapter?.submit(chapter.mName, chapter.mParagraphs)
-        // 首次进入时 RecyclerView 还没完成测量，提交后同一帧内刷新会显示空白；
-        // 等一帧再强制刷新一次，避免「切到下一章才出现正文」
-        mBinding.recycler.post {
-            mBinding.recycler.scrollToPosition(0)
-            mAdapter?.notifyDataSetChanged()
-        }
-        mBinding.progress.text = getString(
-            R.string.book_reader_progress, mCurrentIndex + 1, mChapters.size
-        )
-        mBinding.previous.isEnabled = mCurrentIndex > 0
-        mBinding.next.isEnabled = mCurrentIndex < mChapters.lastIndex
-    }
-
-
-    private fun Any?.report(): String = when (this) {
-        null -> "null"
-        else -> this::class.java.simpleName
     }
 
     /** Debug-only trace; the device harness filters on this tag. */

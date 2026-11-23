@@ -12,6 +12,11 @@ object ReaderSetting {
     const val DEVICE_LANDSCAPE = 1
     const val DEVICE_PORTRAIT = 2
 
+    /** 小说字号可选范围与默认值（sp）。 */
+    const val NOVEL_FONT_MIN = 12
+    const val NOVEL_FONT_MAX = 32
+    const val NOVEL_FONT_DEFAULT = 18
+
     /** 信息栏位置：0 左上、1 右上、2 左下、3 右下、4 关闭。 */
     const val INFO_TOP_START = 0
     const val INFO_TOP_END = 1
@@ -52,6 +57,10 @@ object ReaderSetting {
     private const val READER_INFO_TIME = "B-INFO-TIME"
     private const val READER_INFO_PROGRESS = "B-INFO-PROGRESS"
     private const val READER_INFO_CHAPTER = "B-INFO-CHAPTER"
+    private const val NOVEL_FONT_ID = "B-NOVEL-FONT-ID"
+    private const val NOVEL_FONT_SIZE = "B-NOVEL-FONT-SIZE"
+    private const val NOVEL_BACKGROUND = "B-NOVEL-BACKGROUND"
+    private const val NOVEL_THEME = "B-NOVEL-THEME"
 
 
     /** 亮度 0..100。100 表示不加遮罩（屏幕自身最亮）。 */
@@ -226,6 +235,44 @@ object ReaderSetting {
         mInfoShowChapter = value
     }
 
+    /**
+     * 小说阅读器独立的字体 id，取值见 MangaXFontCatalog。
+     *
+     * 与全站字体分开：漫画/详情页用一套字体、小说正文用另一套是很常见的偏好，
+     * 混在一起改一个地方全站都变，用户没法调。
+     */
+    var mNovelFontId: String = "system"
+        private set
+    fun saveNovelFontId(value: String) {
+        baseMMKV.putString(NOVEL_FONT_ID, value)
+        mNovelFontId = value
+    }
+
+    /** 小说正文字号（sp）。 */
+    var mNovelFontSize: Int = NOVEL_FONT_DEFAULT
+        private set
+    fun saveNovelFontSize(value: Int) {
+        val safe = value.coerceIn(NOVEL_FONT_MIN, NOVEL_FONT_MAX)
+        baseMMKV.putInt(NOVEL_FONT_SIZE, safe)
+        mNovelFontSize = safe
+    }
+
+    /** 小说阅读器背景：0 跟随主题，其余为预设色板下标。 */
+    var mNovelBackground: Int = 0
+        private set
+    fun saveNovelBackground(value: Int) {
+        baseMMKV.putInt(NOVEL_BACKGROUND, value)
+        mNovelBackground = value
+    }
+
+    /** 小说阅读器深浅主题，取值与 THEME_* 一致。 */
+    var mNovelTheme: Int = THEME_FOLLOW
+        private set
+    fun saveNovelTheme(value: Int) {
+        baseMMKV.putInt(NOVEL_THEME, value)
+        mNovelTheme = value
+    }
+
     var mReaderTheme: Int = THEME_FOLLOW
         private set
     fun saveReaderTheme(value: Int) {
@@ -255,6 +302,11 @@ object ReaderSetting {
         mInfoShowTime = baseMMKV.getBoolean(READER_INFO_TIME, true)
         mInfoShowProgress = baseMMKV.getBoolean(READER_INFO_PROGRESS, true)
         mInfoShowChapter = baseMMKV.getBoolean(READER_INFO_CHAPTER, true)
+        mNovelFontId = baseMMKV.getString(NOVEL_FONT_ID, "system") ?: "system"
+        mNovelFontSize = baseMMKV.getInt(NOVEL_FONT_SIZE, NOVEL_FONT_DEFAULT)
+            .coerceIn(NOVEL_FONT_MIN, NOVEL_FONT_MAX)
+        mNovelBackground = baseMMKV.getInt(NOVEL_BACKGROUND, 0)
+        mNovelTheme = baseMMKV.getInt(NOVEL_THEME, THEME_FOLLOW)
     }
 
 }
