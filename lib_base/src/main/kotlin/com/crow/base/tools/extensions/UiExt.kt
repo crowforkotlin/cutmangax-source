@@ -208,7 +208,10 @@ fun Canvas.doOnCanvas(iBaseUiCanvasEvent: IBaseUiCanvasEvent) {
 }
 
 /**
- * Copy from Kotatsu
+ * 判断某个全局坐标是否落在控件可见区域内。
+ *
+ * 与控件自身的点击判定不同：这里同时要求控件可见，且坐标落在它的全局可见矩形里。
+ * 手势层用它判断这一下点到了哪个子控件，避免被遮挡或已滚出屏幕的控件误判。
  */
 fun hasGlobalPoint(view: View, x: Int, y: Int): Boolean {
     if (!view.isVisible) return false

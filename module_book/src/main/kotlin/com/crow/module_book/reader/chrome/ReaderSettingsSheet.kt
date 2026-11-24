@@ -389,11 +389,11 @@ fun ReaderSettingsSheet(
 /**
  * 阅读方向的可选项：取值必须与 `ComicCategories` 的常量一致。
  *
- * 文案照 JHenTai 的 `readDirection` 命名（「方向(形态)」），按翻页方向分组排列：
+ * 文案统一写成「方向(形态)」，按翻页方向分组排列：
  * 从上到下（连续 / 翻页）、从左到右（单页 / 双列）、从右到左（单页 / 双列）。
  *
  * 「经典」（竖向列表 + 上一话/下一话按钮）与「从下至上(翻页)」没有列进来；
- * JHenTai 的「适配宽度」「横向连续」需要改各模式 Fragment 的排版逻辑，不在本次范围。
+ * 「适配宽度」「横向连续」需要改各模式 Fragment 的排版逻辑，不在本次范围。
  */
 private val readingDirections = listOf(
     0 to R.string.book_read_direction_top2bottom_continuous,
@@ -465,7 +465,7 @@ private val deviceDirections = listOf(
 /**
  * 阅读方向一行：左侧标题、右侧下拉。
  *
- * 形式照 JHenTai 的 `ListTile(title: 'readDirection', trailing: DropdownButton)`：
+ * 形式是「左侧标题 + 右侧下拉」：
  * 只在需要时展开一个菜单，比六七个常驻 chip 更省空间。
  */
 @Composable

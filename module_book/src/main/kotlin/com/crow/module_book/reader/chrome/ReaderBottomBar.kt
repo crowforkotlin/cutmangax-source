@@ -47,7 +47,7 @@ import coil3.compose.AsyncImage
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.base.R as baseR
 
-/** 预览图尺寸：沿用 JHenTai 的 3:2 比例，按手机高度收窄一档。 */
+/** 缩略图尺寸：按常见单页的 3:2 比例，并相对屏幕高度收窄一档，保证一屏能排下十来张。 */
 private val ThumbnailWidth = 64.dp
 private val ThumbnailHeight = 96.dp
 
@@ -104,8 +104,8 @@ fun ReaderBottomBar(
 /**
  * 页码预览条。
  *
- * 每个条目是「缩略图 + 页码」，当前页的页码带一层高亮底色。点缩略图直接跳页，
- * 与 JHenTai 的 `_buildThumbnails` 行为一致：点一下就把阅读位置挪到那一页。
+ * 每个条目是「缩略图 + 页码」，当前页的页码带一层高亮底色。点缩略图直接跳页：
+ * 一次点击就把阅读位置挪到那一页，不需要先选中再确认。
  *
  * 当前页变化时把列表滚到可见位置——否则翻过几页之后，预览条还停在开头，
  * 用户看不到自己现在在哪一页。
@@ -190,7 +190,7 @@ private fun ReaderPageThumbnails(
  * 页码滑块。
  *
  * 取值范围与旧 `updateSliderValue` 一致：总页数 <= 1 时用 0..1，否则 1..总页数，步长 1 页。
- * 两端各显示一个页码（左当前、右总数），与 JHenTai 的 `_buildSlider` 同一排布。
+ * 两端各显示一个页码（左当前、右总数），把滑块夹在中间，读数不必来回找。
  * 拖动中的页码用浮标显示——旧布局是 `app:labelBehavior="floating"`，Compose 的 Slider
  * 没有内置浮标，所以用 `collectIsDraggedAsState` 自己判断拖动状态再画一个。
  */

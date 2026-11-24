@@ -462,7 +462,7 @@ fun NovelReaderScreen(
     }
 }
 
-/** 底部工具栏的一个动作：图标在上、文字在下，与参考图的三个入口一致。 */
+/** 底部工具栏的一个动作：图标在上、文字在下，三个入口等宽排布。 */
 @Composable
 private fun ReaderBarAction(
     icon: @Composable (Color) -> Unit,

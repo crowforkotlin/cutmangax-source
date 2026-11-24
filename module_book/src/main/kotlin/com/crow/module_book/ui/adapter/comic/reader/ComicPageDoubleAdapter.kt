@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
  *
  * 尺寸不是「各占一半屏宽」，而是**按图片真实比例算出来再摆**：两页各自按
  * 「半屏宽 × 屏高」等比缩放，宽度相加正好贴合，所以两页之间没有黑缝、整行居中。
- * 这也是 JHenTai 用 `applyBoxFit` 逐张算尺寸的同一个思路。
  *
  * 绘制与缩放都交给 [com.crow.module_book.ui.view.comic.reader.DoublePageImageView]：
  * 一个 View 一次画两张图，所以两页之间不可能出现接缝，缩放也永远同步。

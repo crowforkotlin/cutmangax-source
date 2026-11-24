@@ -58,16 +58,16 @@
 **不要**给 Activity 加 `android:configChanges="orientation|screenSize"`。本项目是
 View + Compose 混合，网格列数、导航形态都在视图创建时算一次，禁止重建就不会重算。
 
-## 三、参考：animeko（D:\animeko-main）的做法
+## 三、与通行做法的对照
 
-| 主题 | animeko | 本项目取舍 |
+| 主题 | 通行做法 | 本项目取舍 |
 | --- | --- | --- |
 | 方向锁 | 手机 Activity 无方向声明，只有 TV flavor 锁横屏 | 同样解除；手机改为运行时请求 |
 | `resizeableActivity` / `maxAspectRatio` | 都不声明 | 显式写 `resizeableActivity="true"` 表意 |
 | `configChanges` | 纯 Compose，声明 `screenSize|smallestScreenSize|screenLayout|orientation` 避免重建 | **不照抄**：View 布局与列数需要重建重算 |
 | 尺寸分类 | `currentWindowAdaptiveInfo()` + `WindowSizeClass` | 轻量版 `BaseWindowSize`（600dp 断点） |
-| 导航形态 | `AniNavigationSuiteDefaults.calculateLayoutType()`：高度 compact 且宽度 ≥ medium → Rail | `BaseWindowSize.isWide()` → Rail |
-| Insets | `AniWindowInsets.forTopAppBar()` 把 `displayCutout` union 进来 | `immersionSafePadding` |
+| 导航形态 | 高度 compact 且宽度 ≥ medium 时改用侧边栏 | `BaseWindowSize.isWide()` → Rail |
+| Insets | 把 `displayCutout` union 进系统栏 insets | `immersionSafePadding` |
 | 播放器方向 | 只有进出全屏才 `requestedOrientation`，退出回 `UNSPECIFIED` | 手机进播放器请求横屏，大屏不请求 |
 | 折叠屏 | `WindowPosture.isTabletop` 时播放器上下分栏 | 未实现（需要 `androidx.window` 依赖） |
 | 内容最大宽度 | 列表内容 `widthIn(max = 1300.dp)` 居中 | 未实现：列表靠列数自适应 |
@@ -102,14 +102,14 @@ gradlew.bat :app:assembleDebug
 4. 番剧播放器：跟随设备方向，全屏按钮不改变方向。
 5. 带挖孔的设备横屏：内容不被挖孔遮挡，也不出现挖孔侧的黑边。
 
-## 六、尺寸分档：WindowSizeClass（参考 animeko）
+## 六、尺寸分档：WindowSizeClass
 
 ### 为什么不用 ScreenMatch 等比缩放
 
 ScreenMatch 按屏幕最小宽度等比放大所有 dimen 和 sp：sw600dp 时 `base_dp20` = 33.3dp、
 `base_sp15` = 25sp，整屏控件和字号一起放大。Material 的推荐做法是尺寸保持不变，
-靠分档改变留白和布局结构 —— animeko 就是这么做的（仓库里没有 screenMatch.properties、
-没有 `values-sw*dp`、没有 `dimens.xml`，只有 Compose 固定 dp + WindowSizeClass）。
+靠分档改变留白和布局结构：尺寸值保持一套固定 dp，由分档决定留白与列数，
+不再按屏幕最小宽度等比放大（仓库里没有 screenMatch.properties、没有 `values-sw*dp`、没有 `dimens.xml`）。
 
 **已做的处理**：删掉 `lib_base/src/main/res/values-sw{533,592,600,640}dp`，
 并在 `screenMatch.properties` 的 `ignore_dp` 里排除这些档位（防止插件再生成）。
@@ -121,7 +121,7 @@ ScreenMatch 按屏幕最小宽度等比放大所有 dimen 和 sp：sw600dp 时 `
   断点与 Material 3 一致：宽 600 / 840 / 1200 / 1600，高 480 / 900。
 - View 层：`context.windowSizeClass()`；Compose 层：`rememberWindowSizeClass()`。
 - 留白：`paneHorizontalPadding`（手机 16dp、宽窗口 24dp）、`cardHorizontalPadding` 等，
-  与 animeko 的 `WindowSizeClasses.kt` 取值一致。
+  断点取值与 Material 3 一致。
 - `BaseWindowSize` 保留原有函数名，内部全部委托给 `WindowSizeClass`，避免阈值散落。
 
 判定示例：
