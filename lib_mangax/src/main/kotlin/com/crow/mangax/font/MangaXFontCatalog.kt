@@ -29,6 +29,9 @@ object MangaXFontCatalog {
     /** 霞鹜文楷。 */
     const val LXGW_WENKAI_ID = "lxgw-wenkai"
 
+    /** 仓耳今楷。 */
+    const val CANGER_JIN_KAI_ID = "canger-jin-kai"
+
     /**
      * 字体文件托管基址（gitee release 附件）。
      *
@@ -99,6 +102,21 @@ object MangaXFontCatalog {
                     weight = 500,
                     size = 13801408L,
                     sha256 = "9282063131640c9558a102560cf6d6f8ecc4bb441e74f2bcff032ce4786238d0",
+                ),
+            ),
+        ),
+        MangaXFont(
+            id = CANGER_JIN_KAI_ID,
+            name = "仓耳今楷",
+            author = "仓耳字库",
+            desc = "楷体字形，笔画粗重、收笔带顿挫，标题和正文都压得住",
+            files = listOf(
+                // 只有 W04 一档字重（OS/2 usWeightClass = 400），粗体由系统合成
+                MangaXFontFile(
+                    fileName = "CangerJinKai01-W04.ttf",
+                    path = FONT_RELEASE_BASE + "CangerJinKai01-W04.ttf",
+                    size = 18830960L,
+                    sha256 = "40f10ed5310d69207b008eb3688fe2a5ae7483584998c637ee3207948aaa7836",
                 ),
             ),
         ),
