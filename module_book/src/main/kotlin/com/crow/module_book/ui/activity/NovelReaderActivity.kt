@@ -86,6 +86,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelVolumeKeyPage)
     private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
     private var mPaged by mutableStateOf(ReaderSetting.mNovelPaged)
+    private var mDualColumn by mutableStateOf(ReaderSetting.mNovelDualColumn)
     /** 逐页模式的当前页与总页数，由正文组件回填 */
     private var mPageIndex by mutableIntStateOf(0)
     private var mPageCount by mutableIntStateOf(0)
@@ -136,6 +137,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
         mPageLines = ReaderSetting.mNovelPageLines
         mPaged = ReaderSetting.mNovelPaged
+        mDualColumn = ReaderSetting.mNovelDualColumn
         mBackgroundCustom = ReaderSetting.mNovelBackgroundCustom
         mTextColor = ReaderSetting.mNovelTextColor
 
@@ -199,6 +201,10 @@ class NovelReaderActivity : BaseActivityImpl() {
                             pageLines = mPageLines,
                             paged = mPaged,
                             initialPage = mPendingRestore?.takeIf { it.chapterIndex == mCurrentIndex }?.index ?: 0,
+                            dualColumn = mDualColumn,
+                            // 相邻章正文用于空闲预分页与换章页预渲染
+                            prevParagraphs = mChapters.getOrNull(mCurrentIndex - 1)?.mParagraphs.orEmpty(),
+                            nextParagraphs = mChapters.getOrNull(mCurrentIndex + 1)?.mParagraphs.orEmpty(),
                             onPageChanged = { page, total ->
                                 mPageIndex = page
                                 mPageCount = total
@@ -327,10 +333,16 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 ReaderSetting.saveNovelPageLines(value)
                                 mPageLines = ReaderSetting.mNovelPageLines
         mPaged = ReaderSetting.mNovelPaged
+        mDualColumn = ReaderSetting.mNovelDualColumn
                             },
                             onPagedChange = { value ->
                                 ReaderSetting.saveNovelPaged(value)
                                 mPaged = value
+                            },
+                            dualColumn = mDualColumn,
+                            onDualColumnChange = { value ->
+                                ReaderSetting.saveNovelDualColumn(value)
+                                mDualColumn = value
                             },
                             onBackgroundCustomChange = { value ->
                                 ReaderSetting.saveNovelBackgroundCustom(value)
@@ -512,7 +524,18 @@ class NovelReaderActivity : BaseActivityImpl() {
             return
         }
         mCurrentIndex = target
-        mPendingRestore = null
+        // 往回翻落在上一章末尾：读者是从下一章开头退回来的，接着读的应该是上一章的结尾。
+        // 往后翻则从头开始，不需要恢复位置。
+        mPendingRestore = if (delta < 0) {
+            NovelProgressStore.Progress(
+                chapterIndex = target,
+                index = NovelProgressStore.AT_END,
+                offset = 0,
+                mode = if (mPaged) NovelProgressStore.MODE_PAGED else NovelProgressStore.MODE_SCROLL,
+            )
+        } else {
+            null
+        }
     }
 
     /** Debug-only trace; the device harness filters on this tag. */

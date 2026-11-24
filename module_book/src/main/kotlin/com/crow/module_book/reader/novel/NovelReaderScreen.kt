@@ -104,6 +104,11 @@ fun NovelReaderScreen(
     paged: Boolean = false,
     /** 逐页模式下进入本章要落到的页 */
     initialPage: Int = 0,
+    /** 逐页模式下是否允许分两栏（宽屏才真正生效） */
+    dualColumn: Boolean = true,
+    /** 相邻章正文：逐页模式用它空闲预分页，并把换章页画成相邻章的真实页面 */
+    prevParagraphs: List<String> = emptyList(),
+    nextParagraphs: List<String> = emptyList(),
     onPageChanged: (page: Int, total: Int) -> Unit = { _, _ -> },
     /** 逐页模式把「翻一页」注册回 Activity（音量键复用同一条路径） */
     onRegisterKeyHandler: ((Int) -> Unit) -> Unit = {},
@@ -136,7 +141,12 @@ fun NovelReaderScreen(
     LaunchedEffect(chapterIndex, chapterTitle) {
         val pending = restore
         if (pending != null) {
-            listState.scrollToItem(pending.paragraphIndex, pending.offset)
+            // 负索引表示「本章末尾」：往回翻章时落在上一章结尾，而不是它的开头
+            if (pending.paragraphIndex < 0) {
+                listState.scrollToItem(paragraphs.lastIndex.coerceAtLeast(0))
+            } else {
+                listState.scrollToItem(pending.paragraphIndex, pending.offset)
+            }
             onRestoreConsumed()
         } else {
             listState.scrollToItem(0, 0)
@@ -207,6 +217,9 @@ fun NovelReaderScreen(
                 typography = typography,
                 palette = palette,
                 initialPage = initialPage,
+                dualColumn = dualColumn,
+                prevParagraphs = prevParagraphs,
+                nextParagraphs = nextParagraphs,
                 onPageChanged = { page, total ->
                     pagedPage = page
                     pagedTotal = total

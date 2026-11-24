@@ -100,6 +100,7 @@ fun NovelSettingsSheet(
     volumeKeyPage: Boolean,
     pageLines: Int,
     paged: Boolean,
+    dualColumn: Boolean,
     backgroundCustom: Int,
     textColor: Int,
     onDismiss: () -> Unit,
@@ -118,6 +119,7 @@ fun NovelSettingsSheet(
     onVolumeKeyPageChange: (Boolean) -> Unit,
     onPageLinesChange: (Int) -> Unit,
     onPagedChange: (Boolean) -> Unit,
+    onDualColumnChange: (Boolean) -> Unit,
     onBackgroundCustomChange: (Int) -> Unit,
     onTextColorChange: (Int) -> Unit,
 ) {
@@ -400,6 +402,16 @@ fun NovelSettingsSheet(
                 checked = tapPage,
                 onCheckedChange = onTapPageChange,
             )
+
+            // 双栏只对逐页模式有意义，且宽屏才真正生效
+            if (paged) {
+                ReaderSwitchRow(
+                    title = stringResource(R.string.book_novel_dual_column),
+                    hint = stringResource(R.string.book_novel_dual_column_hint),
+                    checked = dualColumn,
+                    onCheckedChange = onDualColumnChange,
+                )
+            }
 
             // 翻页距离只对滚动模式有意义：逐页模式一页就是一屏，没有"移动多远"这回事
             if (!paged) {

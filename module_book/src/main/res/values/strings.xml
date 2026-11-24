@@ -146,6 +146,8 @@
 	<string name="book_novel_read_mode_hint">逐页：一页一屏，左右滑动或点屏幕两侧翻页，页码在右下角；滚动：上下连续阅读，可设置每次翻动的距离</string>
 	<string name="book_novel_read_mode_scroll">滚动</string>
 	<string name="book_novel_read_mode_paged">逐页</string>
+	<string name="book_novel_dual_column">双栏</string>
+	<string name="book_novel_dual_column_hint">逐页模式下横屏时排成两栏，一屏显示双倍内容；竖屏或窄屏仍为单栏</string>
 	<string name="book_novel_tap_page">点击翻页</string>
 	<string name="book_novel_page_distance">翻页距离</string>
 	<string name="book_novel_page_distance_hint">仅滚动模式生效：点击或音量键每次移动的距离，选 0 为整屏</string>

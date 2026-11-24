@@ -22,6 +22,12 @@ object NovelProgressStore {
     const val MODE_SCROLL = 0
     const val MODE_PAGED = 1
 
+    /**
+     * 「该章末尾」哨兵：位置字段取这个值时表示要落到本章最后一页（滚动模式是最后一段）。
+     * 往回翻章时用它，读者是从下一章开头退回来的，自然想接着上一章的结尾往下读。
+     */
+    const val AT_END = -1
+
     private fun key(pathword: String, volumeId: String) = "N-PROGRESS-$pathword-$volumeId"
 
     /** 读到哪一章、哪个位置（滚动=段序号 / 逐页=页号）、段内偏移、模式。 */

@@ -91,6 +91,7 @@ object ReaderSetting {
     private const val NOVEL_VOLUME_KEY_PAGE = "B-NOVEL-VOLUME-KEY"
     private const val NOVEL_PAGE_LINES = "B-NOVEL-PAGE-LINES"
     private const val NOVEL_PAGED = "B-NOVEL-PAGED"
+    private const val NOVEL_DUAL_COLUMN = "B-NOVEL-DUAL-COLUMN"
     private const val NOVEL_BG_CUSTOM = "B-NOVEL-BG-CUSTOM"
     private const val NOVEL_TEXT_COLOR = "B-NOVEL-TEXT-COLOR"
 
@@ -396,6 +397,19 @@ object ReaderSetting {
         mNovelPaged = value
     }
 
+    /**
+     * 逐页模式下是否允许分两栏。
+     *
+     * 只是"允许"：真正分不分还要看屏幕够不够宽、够不够高、每列能放几个字，
+     * 竖屏或窄屏即使开着也是单栏。
+     */
+    var mNovelDualColumn: Boolean = true
+        private set
+    fun saveNovelDualColumn(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_DUAL_COLUMN, value)
+        mNovelDualColumn = value
+    }
+
     /** 点击屏幕左右三分之一翻页。 */
     var mNovelTapPage: Boolean = true
         private set
@@ -469,6 +483,7 @@ object ReaderSetting {
         mNovelBackgroundCustom = baseMMKV.getInt(NOVEL_BG_CUSTOM, 0xFFF7F1E3.toInt())
         mNovelTextColor = baseMMKV.getInt(NOVEL_TEXT_COLOR, -1)
         mNovelPaged = baseMMKV.getBoolean(NOVEL_PAGED, false)
+        mNovelDualColumn = baseMMKV.getBoolean(NOVEL_DUAL_COLUMN, true)
         mNovelPageLines = baseMMKV.getInt(NOVEL_PAGE_LINES, NOVEL_PAGE_LINES_DEFAULT)
             .coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
     }
