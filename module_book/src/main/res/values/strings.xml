@@ -142,9 +142,13 @@
 	<string name="book_novel_justify">两端对齐</string>
 	<string name="book_novel_justify_hint">调整字间距，使正文左右边缘对齐</string>
 	<string name="book_novel_group_behavior">阅读行为</string>
+	<string name="book_novel_read_mode">阅读模式</string>
+	<string name="book_novel_read_mode_hint">逐页：一页一屏，左右滑动或点屏幕两侧翻页，页码在右下角；滚动：上下连续阅读，可设置每次翻动的距离</string>
+	<string name="book_novel_read_mode_scroll">滚动</string>
+	<string name="book_novel_read_mode_paged">逐页</string>
 	<string name="book_novel_tap_page">点击翻页</string>
 	<string name="book_novel_page_distance">翻页距离</string>
-	<string name="book_novel_page_distance_hint">点击或音量键翻页时移动的距离，选 0 为整屏</string>
+	<string name="book_novel_page_distance_hint">仅滚动模式生效：点击或音量键每次移动的距离，选 0 为整屏</string>
 	<string name="book_novel_page_distance_screen">整屏</string>
 	<string name="book_novel_page_distance_lines">%1$d 行</string>
 	<string name="book_novel_tap_page_hint">点中间切换工具栏；点其余位置按方向翻页（上下左右），翻页距离见下方设置</string>

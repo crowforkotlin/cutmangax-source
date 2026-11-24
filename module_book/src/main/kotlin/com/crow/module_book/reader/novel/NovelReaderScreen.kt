@@ -100,9 +100,19 @@ fun NovelReaderScreen(
     /** 待恢复的章内位置；非空时由本组件消费并回调整清 */
     restore: NovelRestore? = null,
     onRestoreConsumed: () -> Unit = {},
+    /** 逐页模式：正文走 HorizontalPager，滚动模式走 LazyColumn */
+    paged: Boolean = false,
+    /** 逐页模式下进入本章要落到的页 */
+    initialPage: Int = 0,
+    onPageChanged: (page: Int, total: Int) -> Unit = { _, _ -> },
+    /** 逐页模式把「翻一页」注册回 Activity（音量键复用同一条路径） */
+    onRegisterKeyHandler: ((Int) -> Unit) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
     var toolbarVisible by remember { mutableStateOf(true) }
+    // 逐页模式的页码：副标题要显示「第 n / m 页」，与滚动模式的百分比区分
+    var pagedPage by remember { mutableIntStateOf(0) }
+    var pagedTotal by remember { mutableIntStateOf(0) }
     var viewportHeight by remember { mutableIntStateOf(0) }
     var viewportWidth by remember { mutableIntStateOf(0) }
     // 翻页要滚动动画，而 detectTapGestures 的 onTap 不是挂起函数，所以借一个作用域
@@ -134,7 +144,10 @@ fun NovelReaderScreen(
     }
 
     // 滚动停下时把位置交给上层落盘（章内进度记忆）
-    LaunchedEffect(listState) {
+    // 逐页模式下 listState 永远不动，但首帧仍会发出一次"未在滚动"，
+    // 那会把滚动模式的进度写成 0 并覆盖掉逐页进度，所以这里要按模式隔开
+    LaunchedEffect(listState, paged) {
+        if (paged) return@LaunchedEffect
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
             if (!scrolling) {
                 onScrollSettled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
@@ -185,81 +198,104 @@ fun NovelReaderScreen(
             }
         }
 
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(
-                start = typography.sidePadding.dp,
-                end = typography.sidePadding.dp,
-                top = dimensionResource(baseR.dimen.base_dp10),
-                // 底部给工具栏留出高度，否则最后一段会被挡住
-                bottom = dimensionResource(baseR.dimen.base_dp96),
-            ),
-            modifier = Modifier
-                .fillMaxSize()
-                .onSizeChanged {
-                    viewportHeight = it.height
-                    viewportWidth = it.width
-                    onViewportHeightChanged(it.height)
-                }
-                // 点击分区。LazyColumn 只消费拖动、不消费点击，所以这个外层手势能拿到单击事件。
-                // scrollDistance 必须进 key：pointerInput 的块只在 key 变化时重建，
-                // 漏了它的话，改完翻页距离后点击仍在用旧的捕获值。
-                .pointerInput(tapToPage, viewportHeight, viewportWidth, scrollDistance) {
-                    detectTapGestures { offset ->
-                        val width = viewportWidth.toFloat()
-                        val height = viewportHeight.toFloat()
-                        val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
-                        val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
-                        when {
-                            !tapToPage || (inCenterColumn && inCenterRow) ->
-                                toolbarVisible = !toolbarVisible
-                            else -> {
-                                // 九宫格里除中心格外，按「离中心更远的那条轴」决定方向：
-                                // 左右大半屏 → 左右翻页，上下大半屏 → 上下翻页，
-                                // 四个角按各自占优的轴走，不会出现点了没反应的位置。
-                                val dx = offset.x - width / 2f
-                                val dy = offset.y - height / 2f
-                                val forward = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
-                                    dx > 0
-                                } else {
-                                    dy > 0
-                                }
-                                scope.launch {
-                                    listState.animateScrollBy((if (forward) 1 else -1) * scrollDistance)
+        // 逐页模式：正文交给 HorizontalPager；滚动模式仍是下面这个 LazyColumn。
+        // 两条路径共用背景、工具栏与设置页，只换正文容器。
+        if (paged) {
+            NovelPagedContent(
+                paragraphs = paragraphs,
+                chapterIndex = chapterIndex,
+                typography = typography,
+                palette = palette,
+                initialPage = initialPage,
+                onPageChanged = { page, total ->
+                    pagedPage = page
+                    pagedTotal = total
+                    onPageChanged(page, total)
+                },
+                onRegisterKeyHandler = onRegisterKeyHandler,
+                onPrevChapter = onPrevChapter,
+                onNextChapter = onNextChapter,
+                onToggleToolbar = { toolbarVisible = !toolbarVisible },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(
+                        start = typography.sidePadding.dp,
+                        end = typography.sidePadding.dp,
+                        top = dimensionResource(baseR.dimen.base_dp10),
+                        // 底部给工具栏留出高度，否则最后一段会被挡住
+                        bottom = dimensionResource(baseR.dimen.base_dp96),
+                    ),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onSizeChanged {
+                            viewportHeight = it.height
+                            viewportWidth = it.width
+                            onViewportHeightChanged(it.height)
+                        }
+                        // 点击分区。LazyColumn 只消费拖动、不消费点击，所以这个外层手势能拿到单击事件。
+                        // scrollDistance 必须进 key：pointerInput 的块只在 key 变化时重建，
+                        // 漏了它的话，改完翻页距离后点击仍在用旧的捕获值。
+                        .pointerInput(tapToPage, viewportHeight, viewportWidth, scrollDistance) {
+                            detectTapGestures { offset ->
+                                val width = viewportWidth.toFloat()
+                                val height = viewportHeight.toFloat()
+                                val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
+                                val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
+                            when {
+                                !tapToPage || (inCenterColumn && inCenterRow) ->
+                                    toolbarVisible = !toolbarVisible
+                                else -> {
+                                    // 九宫格里除中心格外，按「离中心更远的那条轴」决定方向：
+                                    // 左右大半屏 → 左右翻页，上下大半屏 → 上下翻页，
+                                    // 四个角按各自占优的轴走，不会出现点了没反应的位置。
+                                    val dx = offset.x - width / 2f
+                                    val dy = offset.y - height / 2f
+                                    val forward = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
+                                        dx > 0
+                                    } else {
+                                        dy > 0
+                                    }
+                                    scope.launch {
+                                        listState.animateScrollBy((if (forward) 1 else -1) * scrollDistance)
+                                    }
                                 }
                             }
                         }
-                    }
-                },
-        ) {
-            item(key = "title") {
-                Text(
-                    text = chapterTitle,
-                    style = TextStyle(
-                        fontFamily = typography.fontFamily,
-                        fontSize = (typography.fontSize + 3).sp,
-                        // 自定义字体往往只装了常规字重；这里强制 Bold 会让 Compose
-                        // 回退到系统字体，看起来像"换了字体没反应"。有自定义字体时用常规字重。
-                        fontWeight = if (typography.fontFamily == null) FontWeight.Bold else FontWeight.Normal,
-                        color = palette.text,
-                    ),
-                    modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp12)),
-                )
-            }
-            itemsIndexed(paragraphs) { index, paragraph ->
-                Text(
-                    text = if (typography.firstLineIndent) "\u3000\u3000$paragraph" else paragraph,
-                    style = TextStyle(
-                        fontFamily = typography.fontFamily,
-                        fontSize = typography.fontSize.sp,
-                        lineHeight = typography.lineHeightSp.sp,
-                        color = palette.text,
-                        textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
-                    ),
-                    modifier = Modifier.padding(bottom = typography.paragraphSpacing.dp),
-                )
+                    },
+            ) {
+                item(key = "title") {
+                    Text(
+                        text = chapterTitle,
+                        style = TextStyle(
+                            fontFamily = typography.fontFamily,
+                            fontSize = (typography.fontSize + 3).sp,
+                            // 自定义字体往往只装了常规字重；这里强制 Bold 会让 Compose
+                            // 回退到系统字体，看起来像"换了字体没反应"。有自定义字体时用常规字重。
+                            fontWeight = if (typography.fontFamily == null) FontWeight.Bold else FontWeight.Normal,
+                            color = palette.text,
+                        ),
+                        modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp12)),
+                    )
+                }
+                itemsIndexed(paragraphs) { index, paragraph ->
+                    Text(
+                        text = if (typography.firstLineIndent) "\u3000\u3000$paragraph" else paragraph,
+                        style = TextStyle(
+                            fontFamily = typography.fontFamily,
+                            fontSize = typography.fontSize.sp,
+                            lineHeight = typography.lineHeightSp.sp,
+                            color = palette.text,
+                            textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
+                        ),
+                        modifier = Modifier.padding(bottom = typography.paragraphSpacing.dp),
+                    )
+                }
             }
         }
+
 
         if (loading) {
             Text(
@@ -335,7 +371,11 @@ fun NovelReaderScreen(
                                 )
                             }
                             Text(
-                                text = "已读 $percent%",
+                                text = if (paged && pagedTotal > 0) {
+                                    "第 ${pagedPage + 1} / $pagedTotal 页"
+                                } else {
+                                    "已读 $percent%"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,

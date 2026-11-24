@@ -90,6 +90,7 @@ object ReaderSetting {
     private const val NOVEL_TAP_PAGE = "B-NOVEL-TAP-PAGE"
     private const val NOVEL_VOLUME_KEY_PAGE = "B-NOVEL-VOLUME-KEY"
     private const val NOVEL_PAGE_LINES = "B-NOVEL-PAGE-LINES"
+    private const val NOVEL_PAGED = "B-NOVEL-PAGED"
     private const val NOVEL_BG_CUSTOM = "B-NOVEL-BG-CUSTOM"
     private const val NOVEL_TEXT_COLOR = "B-NOVEL-TEXT-COLOR"
 
@@ -387,6 +388,14 @@ object ReaderSetting {
         mNovelTextColor = value
     }
 
+    /** 逐页模式：true 走左右翻页，false 走上下滚动。 */
+    var mNovelPaged: Boolean = false
+        private set
+    fun saveNovelPaged(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_PAGED, value)
+        mNovelPaged = value
+    }
+
     /** 点击屏幕左右三分之一翻页。 */
     var mNovelTapPage: Boolean = true
         private set
@@ -459,6 +468,7 @@ object ReaderSetting {
         mNovelVolumeKeyPage = baseMMKV.getBoolean(NOVEL_VOLUME_KEY_PAGE, true)
         mNovelBackgroundCustom = baseMMKV.getInt(NOVEL_BG_CUSTOM, 0xFFF7F1E3.toInt())
         mNovelTextColor = baseMMKV.getInt(NOVEL_TEXT_COLOR, -1)
+        mNovelPaged = baseMMKV.getBoolean(NOVEL_PAGED, false)
         mNovelPageLines = baseMMKV.getInt(NOVEL_PAGE_LINES, NOVEL_PAGE_LINES_DEFAULT)
             .coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
     }

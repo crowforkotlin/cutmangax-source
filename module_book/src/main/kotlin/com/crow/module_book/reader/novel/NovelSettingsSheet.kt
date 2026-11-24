@@ -99,6 +99,7 @@ fun NovelSettingsSheet(
     tapPage: Boolean,
     volumeKeyPage: Boolean,
     pageLines: Int,
+    paged: Boolean,
     backgroundCustom: Int,
     textColor: Int,
     onDismiss: () -> Unit,
@@ -116,6 +117,7 @@ fun NovelSettingsSheet(
     onTapPageChange: (Boolean) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
     onPageLinesChange: (Int) -> Unit,
+    onPagedChange: (Boolean) -> Unit,
     onBackgroundCustomChange: (Int) -> Unit,
     onTextColorChange: (Int) -> Unit,
 ) {
@@ -373,6 +375,25 @@ fun NovelSettingsSheet(
             // ===== 阅读行为 =====
             ReaderGroupTitle(stringResource(R.string.book_novel_group_behavior))
 
+            ReaderSectionTitle(stringResource(R.string.book_novel_read_mode))
+            ReaderHint(stringResource(R.string.book_novel_read_mode_hint))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                FilterChip(
+                    selected = !paged,
+                    onClick = { onPagedChange(false) },
+                    label = { Text(text = stringResource(R.string.book_novel_read_mode_scroll), fontWeight = FontWeight.Bold) },
+                )
+                FilterChip(
+                    selected = paged,
+                    onClick = { onPagedChange(true) },
+                    label = { Text(text = stringResource(R.string.book_novel_read_mode_paged), fontWeight = FontWeight.Bold) },
+                )
+            }
+
             ReaderSwitchRow(
                 title = stringResource(R.string.book_novel_tap_page),
                 hint = stringResource(R.string.book_novel_tap_page_hint),
@@ -380,18 +401,21 @@ fun NovelSettingsSheet(
                 onCheckedChange = onTapPageChange,
             )
 
-            ReaderSectionTitle(stringResource(R.string.book_novel_page_distance))
-            ReaderHint(stringResource(R.string.book_novel_page_distance_hint))
-            ReaderSliderRow(
-                value = pageLines.toFloat(),
-                valueText = if (pageLines <= 0) {
-                    stringResource(R.string.book_novel_page_distance_screen)
-                } else {
-                    stringResource(R.string.book_novel_page_distance_lines, pageLines)
-                },
-                range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
-                onValueChange = { onPageLinesChange(it.toInt()) },
-            )
+            // 翻页距离只对滚动模式有意义：逐页模式一页就是一屏，没有"移动多远"这回事
+            if (!paged) {
+                ReaderSectionTitle(stringResource(R.string.book_novel_page_distance))
+                ReaderHint(stringResource(R.string.book_novel_page_distance_hint))
+                ReaderSliderRow(
+                    value = pageLines.toFloat(),
+                    valueText = if (pageLines <= 0) {
+                        stringResource(R.string.book_novel_page_distance_screen)
+                    } else {
+                        stringResource(R.string.book_novel_page_distance_lines, pageLines)
+                    },
+                    range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
+                    onValueChange = { onPageLinesChange(it.toInt()) },
+                )
+            }
 
             ReaderSwitchRow(
                 title = stringResource(R.string.book_novel_volume_key),

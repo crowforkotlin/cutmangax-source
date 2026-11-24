@@ -85,11 +85,18 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mTapPage by mutableStateOf(ReaderSetting.mNovelTapPage)
     private var mVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelVolumeKeyPage)
     private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
+    private var mPaged by mutableStateOf(ReaderSetting.mNovelPaged)
+    /** 逐页模式的当前页与总页数，由正文组件回填 */
+    private var mPageIndex by mutableIntStateOf(0)
+    private var mPageCount by mutableIntStateOf(0)
     private var mBackgroundCustom by mutableIntStateOf(ReaderSetting.mNovelBackgroundCustom)
     private var mTextColor by mutableIntStateOf(ReaderSetting.mNovelTextColor)
 
     /** 视口高度：Compose 侧测量后回填。 */
     private var mViewportHeight: Int = 0
+
+    /** 逐页模式下由正文组件注册的翻页动作；音量键复用同一条路径。 */
+    private var mPagedKeyHandler: ((Int) -> Unit)? = null
 
     /** 翻页像素距离：按整屏或按行数算好后由 Compose 侧回填，音量键共用。 */
     private var mScrollDistance: Float = 0f
@@ -128,6 +135,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mTapPage = ReaderSetting.mNovelTapPage
         mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
         mPageLines = ReaderSetting.mNovelPageLines
+        mPaged = ReaderSetting.mNovelPaged
         mBackgroundCustom = ReaderSetting.mNovelBackgroundCustom
         mTextColor = ReaderSetting.mNovelTextColor
 
@@ -189,6 +197,20 @@ class NovelReaderActivity : BaseActivityImpl() {
                             isNight = darkTheme,
                             tapToPage = mTapPage,
                             pageLines = mPageLines,
+                            paged = mPaged,
+                            initialPage = mPendingRestore?.takeIf { it.chapterIndex == mCurrentIndex }?.index ?: 0,
+                            onPageChanged = { page, total ->
+                                mPageIndex = page
+                                mPageCount = total
+                                NovelProgressStore.save(
+                                    mPathWord,
+                                    mVolumeId,
+                                    NovelProgressStore.Progress(
+                                        mCurrentIndex, page, 0, NovelProgressStore.MODE_PAGED,
+                                    ),
+                                )
+                            },
+                            onRegisterKeyHandler = { handler -> mPagedKeyHandler = handler },
                             onBack = { finish() },
                             onPrevChapter = { move(-1) },
                             onNextChapter = { move(1) },
@@ -201,7 +223,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             // 这里只把值递进去，避免两个 effect 抢着滚动
                             restore = mPendingRestore
                                 ?.takeIf { it.chapterIndex == mCurrentIndex }
-                                ?.let { com.crow.module_book.reader.novel.NovelRestore(it.paragraphIndex, it.offset) },
+                                ?.let { com.crow.module_book.reader.novel.NovelRestore(it.index, it.offset) },
                             onRestoreConsumed = { mPendingRestore = null },
                             onScrollSettled = { itemIndex, offset ->
                                 // 还没恢复完就别记：首帧的 settle 回调会把位置写成 0|0，
@@ -210,7 +232,9 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     NovelProgressStore.save(
                                         mPathWord,
                                         mVolumeId,
-                                        NovelProgressStore.Progress(mCurrentIndex, itemIndex, offset),
+                                        NovelProgressStore.Progress(
+                                        mCurrentIndex, itemIndex, offset, NovelProgressStore.MODE_SCROLL,
+                                    ),
                                     )
                                 }
                             },
@@ -243,6 +267,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             tapPage = mTapPage,
                             volumeKeyPage = mVolumeKeyPage,
                             pageLines = mPageLines,
+                            paged = mPaged,
                             backgroundCustom = mBackgroundCustom,
                             textColor = mTextColor,
                             onDismiss = { mSettingsVisible = false },
@@ -301,6 +326,11 @@ class NovelReaderActivity : BaseActivityImpl() {
                             onPageLinesChange = { value ->
                                 ReaderSetting.saveNovelPageLines(value)
                                 mPageLines = ReaderSetting.mNovelPageLines
+        mPaged = ReaderSetting.mNovelPaged
+                            },
+                            onPagedChange = { value ->
+                                ReaderSetting.saveNovelPaged(value)
+                                mPaged = value
                             },
                             onBackgroundCustomChange = { value ->
                                 ReaderSetting.saveNovelBackgroundCustom(value)
@@ -332,11 +362,17 @@ class NovelReaderActivity : BaseActivityImpl() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
-        if (isVolume && mVolumeKeyPage && !mSettingsVisible && !mChaptersVisible && mScrollDistance > 0f) {
+        val canTurn = if (mPaged) mPagedKeyHandler != null else mScrollDistance > 0f
+        if (isVolume && mVolumeKeyPage && !mSettingsVisible && !mChaptersVisible && canTurn) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 // 上键往回翻、下键往后翻，与系统音量键的方向一致
                 val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) -1 else 1
-                mKeyScroll?.invoke(direction)
+                if (mPaged) {
+                    // 直接调用：翻页动画必须跑在组合作用域里，那里才有 MonotonicFrameClock
+                    mPagedKeyHandler?.invoke(direction)
+                } else {
+                    mKeyScroll?.invoke(direction)
+                }
             }
             return true
         }
@@ -463,7 +499,9 @@ class NovelReaderActivity : BaseActivityImpl() {
             ?: mInitialIndex.coerceIn(0, chapters.lastIndex)
         mChapters = chapters
         mCurrentIndex = target
-        mPendingRestore = saved?.takeIf { it.chapterIndex == target }
+        // 换过阅读模式就不要再拿旧模式的字段去定位：滚动模式的段序号当页号用会落到错误位置
+        val sameMode = saved != null && saved.mode == if (mPaged) NovelProgressStore.MODE_PAGED else NovelProgressStore.MODE_SCROLL
+        mPendingRestore = saved?.takeIf { it.chapterIndex == target && sameMode }
     }
 
     private fun move(delta: Int) {

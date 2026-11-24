@@ -5,8 +5,12 @@ import com.crow.base.tools.extensions.baseMMKV
 /**
  * 小说阅读器的章内进度。
  *
- * 按 (pathword, volumeId) 存一段 `章序号|段序号|段内偏移`：卷是阅读器的定位单位，
+ * 按 (pathword, volumeId) 存一段 `章序号|位置|偏移|模式`：卷是阅读器的定位单位，
  * 同一个人可能同时读几本书，所以键里必须带书与卷。
+ *
+ * 第四段是阅读模式（0 滚动 / 1 逐页）：滚动模式的位置是「段序号 + 段内偏移」，
+ * 逐页模式的位置是「页号」，两者含义不同，换模式后必须按各自的字段解释，
+ * 否则用滚动模式的段序号去当页号会落到错误的位置。旧数据只有三段，按滚动模式处理。
  *
  * 不放进 ReaderSetting：那里是一组固定的偏好键，这里是"每个卷一条"的动态键，
  * 混进去会让偏好类变成半个数据库。也不用 Room：一条几十字的字符串，MMKV 足够，
@@ -14,16 +18,25 @@ import com.crow.base.tools.extensions.baseMMKV
  */
 object NovelProgressStore {
 
+    /** 阅读模式：决定「位置」字段怎么解释。 */
+    const val MODE_SCROLL = 0
+    const val MODE_PAGED = 1
+
     private fun key(pathword: String, volumeId: String) = "N-PROGRESS-$pathword-$volumeId"
 
-    /** 读到哪一章、哪一段、段内偏移。 */
-    data class Progress(val chapterIndex: Int, val paragraphIndex: Int, val offset: Int)
+    /** 读到哪一章、哪个位置（滚动=段序号 / 逐页=页号）、段内偏移、模式。 */
+    data class Progress(
+        val chapterIndex: Int,
+        val index: Int,
+        val offset: Int,
+        val mode: Int,
+    )
 
     fun save(pathword: String, volumeId: String, progress: Progress) {
         if (pathword.isEmpty() || volumeId.isEmpty()) return
         baseMMKV.putString(
             key(pathword, volumeId),
-            "${progress.chapterIndex}|${progress.paragraphIndex}|${progress.offset}",
+            "${progress.chapterIndex}|${progress.index}|${progress.offset}|${progress.mode}",
         )
     }
 
@@ -32,11 +45,12 @@ object NovelProgressStore {
         val raw = baseMMKV.getString(key(pathword, volumeId), "") ?: return null
         if (raw.isEmpty()) return null
         val parts = raw.split('|')
-        if (parts.size != 3) return null
+        if (parts.size < 3) return null
         val chapter = parts[0].toIntOrNull() ?: return null
-        val paragraph = parts[1].toIntOrNull() ?: return null
+        val index = parts[1].toIntOrNull() ?: return null
         val offset = parts[2].toIntOrNull() ?: return null
-        return Progress(chapter, paragraph, offset)
+        val mode = parts.getOrNull(3)?.toIntOrNull() ?: MODE_SCROLL
+        return Progress(chapter, index, offset, mode)
     }
 
     fun clear(pathword: String, volumeId: String) {
