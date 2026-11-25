@@ -14,6 +14,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Update
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,6 +129,8 @@ fun SettingsRootScreen(
 private data class SettingsMenuEntry(
     val mTitle: String,
     val mTab: SettingsTab?,
+    /** 标题左侧图标；为空则该行不占图标位，缩进与原来一致 */
+    val mIcon: ImageVector?,
     val mOnClick: () -> Unit,
 )
 
@@ -148,23 +160,23 @@ private fun buildSettingsMenu(
     SettingsMenuSection(
         mTitle = "应用与界面",
         mEntries = listOf(
-            SettingsMenuEntry("界面", SettingsTab.INTERFACE, onOpenInterface),
-                SettingsMenuEntry("主题与色彩", SettingsTab.THEME, onOpenTheme),
+            SettingsMenuEntry("界面", SettingsTab.INTERFACE, Icons.Filled.Tune, onOpenInterface),
+            SettingsMenuEntry("主题与色彩", SettingsTab.THEME, Icons.Filled.Palette, onOpenTheme),
         ),
     ),
     SettingsMenuSection(
         mTitle = "阅读",
         mEntries = listOf(
-            SettingsMenuEntry("漫画", SettingsTab.COMIC, onOpenComicSettings),
-            SettingsMenuEntry("轻小说", SettingsTab.NOVEL, onOpenNovelSettings),
+            SettingsMenuEntry("漫画", SettingsTab.COMIC, Icons.Filled.MenuBook, onOpenComicSettings),
+            SettingsMenuEntry("轻小说", SettingsTab.NOVEL, Icons.Filled.AutoStories, onOpenNovelSettings),
         ),
     ),
     SettingsMenuSection(
         mTitle = "网络与存储",
         mEntries = listOf(
-            SettingsMenuEntry("站点设置（节点）", SettingsTab.SITE, onOpenSite),
-            SettingsMenuEntry("代理设置（线路）", SettingsTab.PROXY, onOpenProxy),
-            SettingsMenuEntry("本地阅读缓存", SettingsTab.STORAGE, onOpenStorage),
+            SettingsMenuEntry("站点设置（节点）", SettingsTab.SITE, Icons.Filled.Dns, onOpenSite),
+            SettingsMenuEntry("代理设置（线路）", SettingsTab.PROXY, Icons.Filled.AltRoute, onOpenProxy),
+            SettingsMenuEntry("本地阅读缓存", SettingsTab.STORAGE, Icons.Filled.Storage, onOpenStorage),
         ),
     ),
     SettingsMenuSection(
@@ -172,8 +184,8 @@ private fun buildSettingsMenu(
         mEntries = listOf(
             // 检查更新与版本历史合成一页：一个问"有没有新版"，一个看"这版改了什么"，
             // 拆成两个同级条目只会让人分不清该点哪个
-            SettingsMenuEntry("软件更新", SettingsTab.UPDATE, onOpenUpdate),
-            SettingsMenuEntry("关于", null, onOpenAbout),
+            SettingsMenuEntry("软件更新", SettingsTab.UPDATE, Icons.Filled.Update, onOpenUpdate),
+            SettingsMenuEntry("关于", null, Icons.Filled.Info, onOpenAbout),
         ),
     ),
 )
@@ -214,7 +226,7 @@ private fun SettingsSinglePaneLayout(sections: List<SettingsMenuSection>, onBack
             sections.forEach { section ->
                 SettingSectionTitle(section.mTitle)
                 section.mEntries.forEach { entry ->
-                    SettingRow(title = entry.mTitle, showArrow = false, onClick = entry.mOnClick)
+                    SettingRow(title = entry.mTitle, showArrow = false, icon = entry.mIcon, onClick = entry.mOnClick)
                 }
             }
         }
@@ -281,10 +293,11 @@ private fun SettingsTwoPaneLayout(
                     section.mEntries.forEach { entry ->
                         val tab = entry.mTab
                         if (tab == null) {
-                            SettingRow(title = entry.mTitle, showArrow = false, onClick = entry.mOnClick)
+                            SettingRow(title = entry.mTitle, showArrow = false, icon = entry.mIcon, onClick = entry.mOnClick)
                         } else {
                             SettingNavRow(
                                 title = entry.mTitle,
+                                icon = entry.mIcon,
                                 selected = tab == selectedTab,
                                 onClick = { onSelectTab(tab) },
                             )

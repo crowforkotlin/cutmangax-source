@@ -80,6 +80,15 @@ fun SettingsDetailContent(
     onCheckUpdate: () -> Unit = {},
     /** 软件更新页里的「版本历史」 */
     onOpenUpdateHistory: () -> Unit = {},
+    /** 当前安装版本，形如 `1.0.1 (2)` */
+    currentVersion: String = "",
+    /** 版本历史（与版本历史页同一份数据） */
+    releases: List<com.crow.module_main.model.config.Release> = emptyList(),
+    isLoadingReleases: Boolean = false,
+    autoCheckUpdate: Boolean = true,
+    onAutoCheckUpdateChange: (Boolean) -> Unit = {},
+    inAppUpdate: Boolean = true,
+    onInAppUpdateChange: (Boolean) -> Unit = {},
 ) {
     // 文案先取出来：下面的回调不是 @Composable，取不到 stringResource
     val restartMessage = stringResource(mangaR.string.mangax_restart_effect)
@@ -160,8 +169,14 @@ fun SettingsDetailContent(
         SettingsTab.UPDATE -> UpdateSettingsScreen(
             embedded = embedded,
             onBack = onBack,
+            currentVersion = currentVersion,
+            releases = releases,
+            isLoadingReleases = isLoadingReleases,
+            autoCheckUpdate = autoCheckUpdate,
+            onAutoCheckUpdateChange = onAutoCheckUpdateChange,
+            inAppUpdate = inAppUpdate,
+            onInAppUpdateChange = onInAppUpdateChange,
             onCheckUpdate = onCheckUpdate,
-            onOpenUpdateHistory = onOpenUpdateHistory,
         )
 
         SettingsTab.STORAGE -> StorageSettingsScreen(

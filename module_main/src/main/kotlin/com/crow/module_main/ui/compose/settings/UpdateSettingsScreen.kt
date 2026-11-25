@@ -1,8 +1,11 @@
 package com.crow.module_main.ui.compose.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,27 +16,47 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.crow.module_main.model.config.Release
 
 /**
  * 软件更新页。
  *
- * 「检查更新」和「版本历史」原本是根页上的两个独立条目：一个是动作、一个是独立页面，
- * 摆在同一层里读者要判断"这两个有什么区别"。合成一页之后，前者是"看看有没有新版"，
- * 后者是"这个版本改了什么"，顺序也符合先检查、再回看的习惯。
+ * 结构从上到下：
+ * 1. 当前版本；
+ * 2. 更新内容（可展开，样式与版本历史页一致：一个版本一张卡）；
+ * 3. 靠右的「检查更新」文字按钮；
+ * 4. 自动检查更新、应用内更新两个开关。
+ *
+ * 为什么把「检查更新」放在更新内容下面而不是顶部：进这一页最常看的是"我现在是什么版本、
+ * 这版改了什么"，确认完才决定要不要去查新版本，动作跟在内容后面更顺手。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdateSettingsScreen(
     embedded: Boolean = false,
     onBack: () -> Unit = {},
+    /** 当前安装的版本，形如 `1.0.1 (2)` */
+    currentVersion: String = "",
+    /** 版本历史：最新的在前，与版本历史页同一份数据 */
+    releases: List<Release> = emptyList(),
+    isLoadingReleases: Boolean = false,
+    autoCheckUpdate: Boolean = true,
+    onAutoCheckUpdateChange: (Boolean) -> Unit = {},
+    inAppUpdate: Boolean = true,
+    onInAppUpdateChange: (Boolean) -> Unit = {},
     onCheckUpdate: () -> Unit = {},
-    onOpenUpdateHistory: () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (!embedded) {
@@ -68,7 +91,16 @@ fun UpdateSettingsScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 24.dp),
                 ) {
-                    UpdateRows(onCheckUpdate, onOpenUpdateHistory)
+                    UpdateContent(
+                        currentVersion = currentVersion,
+                        releases = releases,
+                        isLoadingReleases = isLoadingReleases,
+                        autoCheckUpdate = autoCheckUpdate,
+                        onAutoCheckUpdateChange = onAutoCheckUpdateChange,
+                        inAppUpdate = inAppUpdate,
+                        onInAppUpdateChange = onInAppUpdateChange,
+                        onCheckUpdate = onCheckUpdate,
+                    )
                 }
             }
         } else {
@@ -78,22 +110,165 @@ fun UpdateSettingsScreen(
                     .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
             ) {
-                UpdateRows(onCheckUpdate, onOpenUpdateHistory)
+                UpdateContent(
+                    currentVersion = currentVersion,
+                    releases = releases,
+                    isLoadingReleases = isLoadingReleases,
+                    autoCheckUpdate = autoCheckUpdate,
+                    onAutoCheckUpdateChange = onAutoCheckUpdateChange,
+                    inAppUpdate = inAppUpdate,
+                    onInAppUpdateChange = onInAppUpdateChange,
+                    onCheckUpdate = onCheckUpdate,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun UpdateRows(onCheckUpdate: () -> Unit, onOpenUpdateHistory: () -> Unit) {
+private fun UpdateContent(
+    currentVersion: String,
+    releases: List<Release>,
+    isLoadingReleases: Boolean,
+    autoCheckUpdate: Boolean,
+    onAutoCheckUpdateChange: (Boolean) -> Unit,
+    inAppUpdate: Boolean,
+    onInAppUpdateChange: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
+) {
+    // 更新内容默认收起：这一页的主线是"看版本 → 决定要不要查新版本"，
+    // 一进来就铺满历史版本会把检查更新挤到屏幕外
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
     SettingRow(
-        title = "检查更新",
-        description = "向服务器确认是否有新版本",
-        onClick = onCheckUpdate,
+        title = "当前版本",
+        value = currentVersion,
+        showArrow = false,
+        onClick = null,
     )
+
+    UpdateHistorySection(
+        releases = releases,
+        isLoading = isLoadingReleases,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+    )
+
+    // 靠右的文字按钮：主色，不带背景，与页面里其它"动作"区分开
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+    ) {
+        TextButton(onClick = onCheckUpdate) {
+            Text(
+                text = "检查更新",
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+
+    SettingSwitchRow(
+        title = "自动检查更新",
+        description = "有新版本时主动提示，关闭后仍可手动检查",
+        checked = autoCheckUpdate,
+        onCheckedChange = onAutoCheckUpdateChange,
+    )
+
+    SettingSwitchRow(
+        title = "应用内更新",
+        // 当前只有 GitHub 发布一条源；以后加镜像站时，源列表随 update.json 一起下发，
+        // 这个开关的语义不变：关掉就只给浏览器跳转，不在应用里下载
+        description = "允许在应用内直接下载并安装新版本（目前仅 GitHub 发布）",
+        checked = inAppUpdate,
+        onCheckedChange = onInAppUpdateChange,
+    )
+}
+
+/**
+ * 更新内容：可展开的历史版本列表。
+ *
+ * 样式与版本历史页一致（一个版本一张卡、点箭头展开改动内容），
+ * 差别只在于这里是"就地展开一列"，不占一整页。
+ */
+@Composable
+private fun UpdateHistorySection(
+    releases: List<Release>,
+    isLoading: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     SettingRow(
-        title = "版本历史",
-        description = "查看每个版本改了什么",
-        onClick = onOpenUpdateHistory,
+        title = "更新内容",
+        description = if (releases.isEmpty()) {
+            if (isLoading) "正在获取版本历史…" else "暂无版本历史"
+        } else {
+            "共 ${releases.size} 个版本"
+        },
+        value = if (expanded) "收起" else "展开",
+        showArrow = false,
+        onClick = if (releases.isEmpty()) null else onToggle,
     )
+    if (expanded && releases.isNotEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
+        ) {
+            releases.forEach { release ->
+                Spacer(Modifier.size(8.dp))
+                ReleaseCardForSettings(release)
+            }
+        }
+    }
+}
+
+/**
+ * 与版本历史页同款的版本卡片。
+ *
+ * 复用同一套视觉（图标 + 版本号 + 时间 + 可展开的改动内容），
+ * 但展开状态各自记住，避免与历史页互相影响。
+ */
+@Composable
+private fun ReleaseCardForSettings(release: Release) {
+    var expanded by rememberSaveable(release.versionCode) { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = release.versionName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            release.time?.let { time ->
+                Text(
+                    text = time,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(
+                    text = if (expanded) "收起" else "展开",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        if (expanded) {
+            Text(
+                text = release.content.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+        }
+    }
 }

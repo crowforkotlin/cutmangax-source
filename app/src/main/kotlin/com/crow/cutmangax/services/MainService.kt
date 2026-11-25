@@ -91,7 +91,9 @@ class MainService : LifecycleService() {
                         .postViewScope(BaseValue(MangaXStrings.NoticeDialog, notice))
                 }
             }
-            repository.update().onSuccess { update ->
+            // 关掉"自动检查更新"就不轮询版本：公告仍照常拉，只是不再主动弹更新窗。
+            // 设置页里的「检查更新」走另一条路径，不受这个开关影响。
+            if (MangaXPreferencesConfig.mAutoCheckUpdate) repository.update().onSuccess { update ->
                 // 后台每分钟轮询一次：用户点过"暂不更新"就跳过该版本，
                 // 否则同一个版本会每分钟弹一次，直到用户被逼着更新。
                 // 用户主动在设置页点"检查更新"走的是另一条路径，不受这里的过滤影响。

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -79,6 +80,8 @@ fun SettingRow(
     description: String? = null,
     value: String? = null,
     showArrow: Boolean = true,
+    /** 标题左侧的图标；为空时不占位，行的缩进与原来完全一致 */
+    icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -88,6 +91,17 @@ fun SettingRow(
             .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 图标与文字之间留半个字宽：标题是 bodyLarge（16sp），半个字就是 8dp。
+        // 图标本身按 20dp 画，视觉上比标题的字身略小，不会压住文字
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+        }
         // 标题与副标题共用一个 Column 并占满剩余宽度：副标题会换行，
         // 直接塞在 Row 里会把行尾的值/箭头挤出去
         Column(Modifier.weight(1f)) {
@@ -134,6 +148,8 @@ fun SettingRow(
 fun SettingNavRow(
     title: String,
     selected: Boolean,
+    /** 标题左侧的图标；为空时不占位，缩进与原来一致 */
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -149,6 +165,15 @@ fun SettingNavRow(
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.size(8.dp))
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge,

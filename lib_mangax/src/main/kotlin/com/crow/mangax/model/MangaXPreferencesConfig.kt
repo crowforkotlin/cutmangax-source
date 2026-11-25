@@ -39,6 +39,8 @@ private const val APP_API_PROXY = "A-AP"
 private const val APP_API_PROXY_KEY = "A-AP-KEY"
 private const val APP_NOTICE_VERSION = "A-NV"
 private const val APP_SKIP_UPDATE_VERSION = "A-SKIP-UV"
+private const val APP_AUTO_CHECK_UPDATE = "A-AUTO-UP"
+private const val APP_IN_APP_UPDATE = "A-INAPP-UP"
 private const val APP_HOT_ACCURATE_DISPLAY = "A-HAD"
 private const val APP_HOT_SITE = "A-HOT-SITE"
 private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
@@ -310,6 +312,23 @@ object MangaXPreferencesConfig {
      * 只记录版本号而不是"永久不再提示"：远端下发更大的 versionCode 时比较自然失效，
      * 新版本该弹还是要弹，否则用户一旦点过暂不更新就再也收不到任何升级提示。
      */
+    /**
+     * 自动检查更新：后台轮询到新版本时是否主动弹窗。
+     *
+     * 关掉只是不再"主动打扰"，设置页里的「检查更新」仍然可用。
+     */
+    val mAutoCheckUpdate: Boolean get() = baseMMKV.getBoolean(APP_AUTO_CHECK_UPDATE, true)
+    fun saveAutoCheckUpdate(value: Boolean) { baseMMKV.putBoolean(APP_AUTO_CHECK_UPDATE, value) }
+
+    /**
+     * 应用内更新：允许在应用里直接下载并安装新版本。
+     *
+     * 当前只有 GitHub Releases 一条源（`urls` 里 `online = true` 的条目）。
+     * 以后要加镜像站时，源列表会跟着 `update.json` 一起下发，这里的开关语义不变：
+     * 关掉就只给浏览器跳转，不开应用内下载。
+     */
+    val mInAppUpdate: Boolean get() = baseMMKV.getBoolean(APP_IN_APP_UPDATE, true)
+    fun saveInAppUpdate(value: Boolean) { baseMMKV.putBoolean(APP_IN_APP_UPDATE, value) }
     val mSkipUpdateVersion: Int get() = baseMMKV.getInt(APP_SKIP_UPDATE_VERSION, 0)
     fun saveSkipUpdateVersion(value: Int) { baseMMKV.putInt(APP_SKIP_UPDATE_VERSION, value) }
 

@@ -37,6 +37,7 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_main.R
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -116,6 +117,22 @@ fun SettingsRoute(
     // 没有这个一次性标记，重放会把用户再弹一次更新窗。
     var updatePending by remember { mutableStateOf(false) }
 
+    // 当前版本：从包信息读，避免依赖各模块自己的 BuildConfig
+    val currentVersion = remember(context) {
+        runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            "${info.versionName} (${info.longVersionCode})"
+        }.getOrDefault("")
+    }
+
+    // 版本历史：与版本历史页同一份 changelog.json，这里只用来在更新页里就地展开
+    var releases by remember { mutableStateOf<List<com.crow.module_main.model.config.Release>>(emptyList()) }
+    var releasesLoading by remember { mutableStateOf(false) }
+
+    // 两个开关直接读写偏好：改动即刻生效，不需要"保存"按钮
+    var autoCheckUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mAutoCheckUpdate) }
+    var inAppUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mInAppUpdate) }
+
 
     fun checkUpdate() {
         updatePending = true
@@ -123,10 +140,20 @@ fun SettingsRoute(
         vm.input(AppIntent.GetUpdate())
     }
 
+    // 进设置页时顺手拉一次版本历史：更新页要用，失败就保持空列表（页面会显示"暂无版本历史"）
+    LaunchedEffect(vm) {
+        releasesLoading = true
+        vm.input(AppIntent.GetChangelog())
+    }
+
     // 意图输出分发（对应旧 SettingsFragment 的 initObserver）
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
+
+                is AppIntent.GetChangelog -> intent.mViewState
+                    .doOnSuccess { releases = intent.resp?.releases.orEmpty(); releasesLoading = false }
+                    .doOnError { _, _ -> releasesLoading = false }
 
                 is AppIntent.GetUpdate -> intent.mViewState
                     .doOnError { _, _ ->
@@ -196,6 +223,19 @@ fun SettingsRoute(
                     onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
                     onCheckUpdate = { checkUpdate() },
                     onOpenUpdateHistory = onOpenUpdateHistory,
+                    currentVersion = currentVersion,
+                    releases = releases,
+                    isLoadingReleases = releasesLoading,
+                    autoCheckUpdate = autoCheckUpdate,
+                    onAutoCheckUpdateChange = { value ->
+                        MangaXPreferencesConfig.saveAutoCheckUpdate(value)
+                        autoCheckUpdate = value
+                    },
+                    inAppUpdate = inAppUpdate,
+                    onInAppUpdateChange = { value ->
+                        MangaXPreferencesConfig.saveInAppUpdate(value)
+                        inAppUpdate = value
+                    },
                 )
             },
         )
@@ -210,6 +250,19 @@ fun SettingsRoute(
             onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
             onCheckUpdate = { checkUpdate() },
             onOpenUpdateHistory = onOpenUpdateHistory,
+            currentVersion = currentVersion,
+            releases = releases,
+            isLoadingReleases = releasesLoading,
+            autoCheckUpdate = autoCheckUpdate,
+            onAutoCheckUpdateChange = { value ->
+                MangaXPreferencesConfig.saveAutoCheckUpdate(value)
+                autoCheckUpdate = value
+            },
+            inAppUpdate = inAppUpdate,
+            onInAppUpdateChange = { value ->
+                MangaXPreferencesConfig.saveInAppUpdate(value)
+                inAppUpdate = value
+            },
         )
     }
     }
