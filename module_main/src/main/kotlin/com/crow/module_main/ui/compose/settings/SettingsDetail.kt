@@ -22,6 +22,7 @@ enum class SettingsTab(val mTitle: String) {
     SITE("站点设置（节点）"),
     PROXY("代理设置（线路）"),
     STORAGE("本地阅读缓存"),
+    UPDATE("软件更新"),
 }
 
 /**
@@ -75,6 +76,10 @@ fun SettingsDetailContent(
      * 同样要宿主发 UPDATE_ROUTE，外壳据此重新拉线路请求头；不发的话选了也不会立刻生效。
      */
     onDynamicRouteSelected: () -> Unit = {},
+    /** 软件更新页里的「检查更新」 */
+    onCheckUpdate: () -> Unit = {},
+    /** 软件更新页里的「版本历史」 */
+    onOpenUpdateHistory: () -> Unit = {},
 ) {
     // 文案先取出来：下面的回调不是 @Composable，取不到 stringResource
     val restartMessage = stringResource(mangaR.string.mangax_restart_effect)
@@ -150,6 +155,13 @@ fun SettingsDetailContent(
             embedded = embedded,
             onBack = onBack,
             onDynamicRouteSelected = onDynamicRouteSelected,
+        )
+
+        SettingsTab.UPDATE -> UpdateSettingsScreen(
+            embedded = embedded,
+            onBack = onBack,
+            onCheckUpdate = onCheckUpdate,
+            onOpenUpdateHistory = onOpenUpdateHistory,
         )
 
         SettingsTab.STORAGE -> StorageSettingsScreen(

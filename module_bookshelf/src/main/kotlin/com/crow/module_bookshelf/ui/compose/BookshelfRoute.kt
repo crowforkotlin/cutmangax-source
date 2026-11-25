@@ -85,6 +85,10 @@ fun BookshelfRoute(
     avatar: android.graphics.drawable.Drawable? = null,
     onOpenDrawer: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    /** 顶栏的下载入口 */
+    onOpenDownload: () -> Unit = {},
+    /** 顶栏的历史入口 */
+    onOpenHistory: () -> Unit = {},
     /** 登录态由外壳按账号对象传入（token 可能残留，不能只看 token） */
     isLoggedIn: Boolean = false,
 ) {
@@ -235,6 +239,8 @@ fun BookshelfRoute(
         avatar = avatar,
         onOpenDrawer = onOpenDrawer,
         onOpenSettings = onOpenSettings,
+        onOpenDownload = onOpenDownload,
+        onOpenHistory = onOpenHistory,
         comicContent = {
             BookshelfList(
                 isComic = true,

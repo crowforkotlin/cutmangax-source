@@ -58,17 +58,19 @@ class SettingsComposeFragment : Fragment(), SettingsDetailActions {
                         onOpenProxy = { navigateTo(mangaR.id.appProxySettingsFragment) },
                         onOpenStorage = { navigateTo(mangaR.id.appStorageSettingsFragment) },
                         onOpenAbout = { navigateTo(mangaR.id.appAboutFragment) },
-                        onOpenUpdateHistory = { navigateTo(mangaR.id.appUpdateHistoryFragment) },
                         onOpenComicSettings = { navigateTo(mangaR.id.appComicSettingsFragment) },
                         onOpenNovelSettings = { navigateTo(mangaR.id.appNovelSettingsFragment) },
-                        onCheckUpdate = { checkUpdate() },
-                        onJoinGroup = { joinGroup() },
+                        // 软件更新页在这里只是切到右栏（宽屏），窄屏下没有对应 XML 目的地，
+                        // 所以直接发起检查更新，行为与点「检查更新」一致
+                        onOpenUpdate = { checkUpdate() },
                         detailContent = { tab ->
                             SettingsDetailContent(
                                 tab = tab,
                                 actions = this@SettingsComposeFragment,
                                 embedded = true,
                                 isClearing = mIsClearing,
+                                onCheckUpdate = { checkUpdate() },
+                                onOpenUpdateHistory = { navigateTo(mangaR.id.appUpdateHistoryFragment) },
                             )
                         },
                     )

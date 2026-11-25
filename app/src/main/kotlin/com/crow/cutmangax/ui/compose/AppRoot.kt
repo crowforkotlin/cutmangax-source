@@ -30,6 +30,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -50,6 +52,10 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -289,6 +295,9 @@ private fun drawerDestinations(loggedIn: Boolean): List<DrawerDestination> {
  *
  * 施工说明第 1 步只接了首页，其余目的地是占位 Composable；详情 / 搜索等页面在后续步骤逐个迁入。
  */
+/** 侧栏图标按钮的尺寸：顶部/底部留白都以它为单位 */
+private val RAIL_ICON = 24.dp
+
 @Composable
 fun AppRoot() {
     val navController = rememberNavController()
@@ -423,7 +432,23 @@ fun AppRoot() {
                     enter = fadeIn(tween(ChromeDuration)) + expandHorizontally(tween(ChromeDuration)),
                     exit = fadeOut(tween(ChromeDuration)) + shrinkHorizontally(tween(ChromeDuration)),
                 ) {
-                    NavigationRail(containerColor = MangaXThemeDefaults.navigationContainer) {
+                    NavigationRail(
+                        containerColor = MangaXThemeDefaults.navigationContainer,
+                        // 顶部：先让出一个图标的高度（侧栏贴屏幕顶，不加就会压到状态栏），
+                        // 再放搜索，下面空半个图标与导航项隔开
+                        header = {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Spacer(Modifier.height(WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + RAIL_ICON))
+                                IconButton(onClick = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Search,
+                                        contentDescription = stringResource(homeR.string.home_search),
+                                    )
+                                }
+                                Spacer(Modifier.height(RAIL_ICON / 2))
+                            }
+                        },
+                    ) {
                         topLevelDestinations.forEach { destination ->
                             val selected = isTopLevelSelected(destination.route)
                             val tint by animateColorAsState(
@@ -448,6 +473,15 @@ fun AppRoot() {
                                 label = { Text(stringResource(destination.labelRes), color = tint) },
                             )
                         }
+                        // 底部：设置单独放在最下面，下面留一个图标的高度
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { navController.navigate(AppRoute.SETTINGS) }) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = stringResource(homeR.string.home_settings),
+                            )
+                        }
+                        Spacer(Modifier.height(RAIL_ICON))
                     }
                 }
                 NavHost(
@@ -570,6 +604,8 @@ fun AppRoot() {
                             avatar = avatar,
                             onOpenDrawer = openDrawer,
                             onOpenSettings = { navController.navigate(AppRoute.SETTINGS) },
+                            onOpenDownload = { navController.navigate(AppRoute.DOWNLOAD) },
+                            onOpenHistory = { navController.navigate(AppRoute.HISTORY) },
                             // 登录态用账号对象判断：token 可能残留，不能只看它
                             isLoggedIn = account != null,
                             onComicInfo = { name, pathword ->

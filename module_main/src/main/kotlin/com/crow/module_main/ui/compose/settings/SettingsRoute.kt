@@ -7,6 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -44,7 +51,6 @@ import org.koin.androidx.compose.koinViewModel
  * 远程 `group.json` 才是首选：群满、换群只需改仓库，不必发版。
  * 这个常量只保证入口永远可点，与旧 SettingsFragment 的取值一致。
  */
-private const val FALLBACK_GROUP_URL = "https://qm.qq.com/q/OGxEfntA2c"
 
 /**
  * 设置根页的路由标识。
@@ -105,37 +111,11 @@ fun SettingsRoute(
         SettingsHostActions(activity, scope, isClearing)
     }
 
-    // 已解析到的群链接：第一次点击取回并打开，之后再点直接复用，不再走网络
-    var groupUrl by remember { mutableStateOf<String?>(null) }
-
-    // 本次群链接 / 检查更新请求是否还欠一次处理。
+    // 本次检查更新请求是否还欠一次处理。
     // 意图流 replay = 1，重新订阅（返回本页、重建 Activity）会重放最后一条 intent；
-    // 没有这个一次性标记，重放会把用户再弹一次浏览器或再弹一次更新窗。
-    var groupPending by remember { mutableStateOf(false) }
+    // 没有这个一次性标记，重放会把用户再弹一次更新窗。
     var updatePending by remember { mutableStateOf(false) }
 
-    /**
-     * 认领这一次群链接请求，返回 true 表示本次应当跳转。
-     *
-     * 成功与失败共用这一个标记：先到的那条结果负责跳转，另一条以及后续的重放都返回 false。
-     */
-    fun consumeGroupRequest(): Boolean {
-        if (!groupPending) return false
-        groupPending = false
-        return true
-    }
-
-    fun joinGroup() {
-        // 已经拿到过群链接就直接打开，一次点击只对应一次跳转
-        val cached = groupUrl
-        if (!cached.isNullOrBlank()) {
-            openExternalLink(context, cached)
-            return
-        }
-        groupPending = true
-        toast(context.getString(R.string.main_join_tips))
-        vm.input(AppIntent.GetGroup())
-    }
 
     fun checkUpdate() {
         updatePending = true
@@ -147,19 +127,6 @@ fun SettingsRoute(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is AppIntent.GetGroup -> intent.mViewState
-                    .doOnSuccess {
-                        if (!consumeGroupRequest()) return@doOnSuccess
-                        val url = intent.resp?.url?.takeIf { it.isNotBlank() } ?: FALLBACK_GROUP_URL
-                        groupUrl = url
-                        openExternalLink(context, url)
-                    }
-                    .doOnError { _, _ ->
-                        // 远程没有给出可用的群链接时退回内置地址，保证入口始终可用
-                        if (!consumeGroupRequest()) return@doOnError
-                        groupUrl = FALLBACK_GROUP_URL
-                        openExternalLink(context, FALLBACK_GROUP_URL)
-                    }
 
                 is AppIntent.GetUpdate -> intent.mViewState
                     .doOnError { _, _ ->
@@ -187,7 +154,26 @@ fun SettingsRoute(
     // 子页没有独立导航目的地：返回键在这里退一层，根页的返回交回外层导航
     BackHandler(enabled = subTab != null) { subTabName = "" }
 
-    if (subTab == null) {
+    // 子页切换动画。
+    //
+    // 之前只有「关于」「版本历史」有转场——它们是独立导航目的地，动画由 NavHost 给；
+    // 其余子页是在本页内部换内容，没有动画，点下去像"直接跳了一下"。
+    // 这里补上同样的滑动 + 淡入淡出：进入子页往左推、返回往右推，与导航的方向感一致。
+    AnimatedContent(
+        targetState = subTab,
+        transitionSpec = {
+            val forward = targetState != null
+            val enter = slideInHorizontally(tween(SubPageEnterDuration)) { width ->
+                if (forward) width / SubPageSlideFraction else -width / SubPageSlideFraction
+            } + fadeIn(tween(SubPageEnterDuration))
+            val exit = slideOutHorizontally(tween(SubPageExitDuration)) { width ->
+                if (forward) -width / SubPageSlideFraction else width / SubPageSlideFraction
+            } + fadeOut(tween(SubPageExitDuration))
+            enter togetherWith exit
+        },
+        label = "settingsSubPage",
+    ) { tab ->
+    if (tab == null) {
         SettingsRootScreen(
             onBack = onBack,
             // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
@@ -197,11 +183,9 @@ fun SettingsRoute(
             onOpenProxy = { subTabName = SettingsTab.PROXY.name },
             onOpenStorage = { subTabName = SettingsTab.STORAGE.name },
             onOpenAbout = onOpenAbout,
-            onOpenUpdateHistory = onOpenUpdateHistory,
             onOpenComicSettings = { subTabName = SettingsTab.COMIC.name },
             onOpenNovelSettings = { subTabName = SettingsTab.NOVEL.name },
-            onCheckUpdate = { checkUpdate() },
-            onJoinGroup = { joinGroup() },
+            onOpenUpdate = { subTabName = SettingsTab.UPDATE.name },
             detailContent = { tab ->
                 SettingsDetailContent(
                     tab = tab,
@@ -210,19 +194,24 @@ fun SettingsRoute(
                     isClearing = isClearing.value,
                     onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
                     onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
+                    onCheckUpdate = { checkUpdate() },
+                    onOpenUpdateHistory = onOpenUpdateHistory,
                 )
             },
         )
     } else {
         SettingsDetailContent(
-            tab = subTab,
+            tab = tab,
             actions = actions,
             embedded = false,
             onBack = { subTabName = "" },
             isClearing = isClearing.value,
             onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
             onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
+            onCheckUpdate = { checkUpdate() },
+            onOpenUpdateHistory = onOpenUpdateHistory,
         )
+    }
     }
 }
 
@@ -233,6 +222,13 @@ fun SettingsRoute(
  * 单栏（本 Route 内部切换）与双栏（右栏内嵌）用同一份实现，
  * 避免同一个开关在两种布局下行为不同。
  */
+/** 子页切换动画：进入稍慢、退出稍快，方向感更清楚 */
+private const val SubPageEnterDuration = 260
+private const val SubPageExitDuration = 200
+
+/** 滑动幅度：整屏的几分之一，只做方向提示，不做整屏位移 */
+private const val SubPageSlideFraction = 6
+
 private class SettingsHostActions(
     private val mActivity: Activity?,
     private val mScope: CoroutineScope,

@@ -17,6 +17,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
@@ -83,6 +86,8 @@ fun BookshelfScreen(
     onOpenDrawer: () -> Unit = {},
     /** 未登录时头像左边的"设置"入口，登录后不显示 */
     onOpenSettings: () -> Unit = {},
+    onOpenDownload: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     comicContent: @Composable () -> Unit,
     novelContent: @Composable () -> Unit,
 ) {
@@ -96,6 +101,19 @@ fun BookshelfScreen(
                 )
             },
             actions = {
+                // 下载与历史放在最左：这两个入口原本只在侧滑栏里，看书时伸手最远
+                IconButton(onClick = onOpenDownload) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = stringResource(R.string.bookshelf_download),
+                    )
+                }
+                IconButton(onClick = onOpenHistory) {
+                    Icon(
+                        imageVector = Icons.Filled.History,
+                        contentDescription = stringResource(R.string.bookshelf_history),
+                    )
+                }
                 // 未登录才给设置入口（与主页一致）；登录后收起，头像直接贴右边
                 if (!isLoggedIn) {
                     IconButton(onClick = onOpenSettings) {

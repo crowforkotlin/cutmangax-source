@@ -64,11 +64,10 @@ fun SettingsRootScreen(
     onOpenProxy: () -> Unit,
     onOpenStorage: () -> Unit,
     onOpenAbout: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onOpenUpdateHistory: () -> Unit,
+    /** 软件更新页：检查更新与版本历史都收在里面 */
+    onOpenUpdate: () -> Unit,
     onOpenComicSettings: () -> Unit,
     onOpenNovelSettings: () -> Unit,
-    onJoinGroup: () -> Unit,
     /**
      * 宽屏右栏要渲染的二级页。
      *
@@ -93,9 +92,7 @@ fun SettingsRootScreen(
         onOpenSite = onOpenSite,
         onOpenProxy = onOpenProxy,
         onOpenStorage = onOpenStorage,
-        onCheckUpdate = onCheckUpdate,
-        onOpenUpdateHistory = onOpenUpdateHistory,
-        onJoinGroup = onJoinGroup,
+        onOpenUpdate = onOpenUpdate,
         onOpenAbout = onOpenAbout,
     )
 
@@ -116,7 +113,7 @@ fun SettingsRootScreen(
  * 一级菜单的一条。
  *
  * [mTab] 非空表示这是"设置子页"：宽屏时选中它、右栏渲染；
- * 为空表示动作（检查更新 / 加入群组）或独立页面（版本历史 / 关于），
+ * 为空表示动作或独立页面（关于），
  * 两种布局下都走原来的 [mOnClick]。
  */
 private data class SettingsMenuEntry(
@@ -145,9 +142,7 @@ private fun buildSettingsMenu(
     onOpenSite: () -> Unit,
     onOpenProxy: () -> Unit,
     onOpenStorage: () -> Unit,
-    onCheckUpdate: () -> Unit,
-    onOpenUpdateHistory: () -> Unit,
-    onJoinGroup: () -> Unit,
+    onOpenUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
 ): List<SettingsMenuSection> = listOf(
     SettingsMenuSection(
@@ -175,11 +170,9 @@ private fun buildSettingsMenu(
     SettingsMenuSection(
         mTitle = "应用",
         mEntries = listOf(
-            SettingsMenuEntry("检查更新", null, onCheckUpdate),
-            // 版本历史原本只挂在更新弹窗的入口上，那个按钮在布局里被注释掉了；
-            // 这里补一个稳定入口，否则 changelog 页面没有任何可达路径。
-            SettingsMenuEntry("版本历史", null, onOpenUpdateHistory),
-            SettingsMenuEntry("加入群组", null, onJoinGroup),
+            // 检查更新与版本历史合成一页：一个问"有没有新版"，一个看"这版改了什么"，
+            // 拆成两个同级条目只会让人分不清该点哪个
+            SettingsMenuEntry("软件更新", SettingsTab.UPDATE, onOpenUpdate),
             SettingsMenuEntry("关于", null, onOpenAbout),
         ),
     ),
