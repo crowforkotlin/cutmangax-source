@@ -6,14 +6,18 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.signature.ConfigSignature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -22,7 +26,7 @@ import java.util.concurrent.TimeUnit
 
 /** 字体设置页要渲染的全部状态。 */
 data class MangaXFontState(
-    val catalog: List<MangaXFont> = MangaXFontCatalog.FONTS,
+    val catalog: List<MangaXFont> = MangaXFontCatalog.all(),
     val selectedId: String = MangaXFontCatalog.SYSTEM_ID,
     /** 已经拿到全部字重文件的字体；"跟随系统"恒在其中。 */
     val readyIds: Set<String> = setOf(MangaXFontCatalog.SYSTEM_ID),
@@ -58,17 +62,101 @@ object MangaXFontRepository {
 
     private val mCalls = ConcurrentHashMap<String, Call>()
 
-    /** 从磁盘与偏好重建状态。启动时、进入设置页时、导入或删除字体后都要调。 */
+    /** 清单同步互斥：启动协程与设置页可能同时触发。 */
+    private val mManifestSync = Mutex()
+
+    /** 从磁盘与偏好重建状态。启动时、进入设置页时、同步清单后、导入或删除字体后都要调。 */
     fun refresh(context: Context) {
         val app = context.applicationContext
         // 清单要连导入项一起取：只给内置清单的话，选中的导入字体在状态层里根本不存在
         val catalog = MangaXFontCatalog.all()
+        val saved = MangaXPreferencesConfig.mFontFamilyId
+        // 远程清单可能下架字体，或者用户删掉了某款导入字体；偏好里的 id 不在清单里时
+        // 归位到「跟随系统」，否则设置页没有任何选中项，主题层还会继续找一份不存在的文件。
+        val selected = catalog.firstOrNull { it.id == saved }?.id ?: MangaXFontCatalog.SYSTEM_ID
+        if (selected != saved) MangaXPreferencesConfig.saveFontFamilyId(selected)
         mState.value = mState.value.copy(
             catalog = catalog,
-            selectedId = MangaXPreferencesConfig.mFontFamilyId,
+            selectedId = selected,
             readyIds = MangaXFontStore.readyIds(app, catalog),
         )
     }
+
+    /**
+     * 拉取远程字体清单：先验签，再解析，最后落缓存。
+     *
+     * 失败一律静默（保留缓存/兜底）：字体列表不是核心功能，启动时网络不可用不该弹错误。
+     * 签名与结构任何一步不过都不写入偏好，避免把一份坏清单带到下一次冷启动。
+     *
+     * 多入口（启动协程、设置页）可能同时触发，互斥保证只下载一份。
+     */
+    suspend fun syncManifest(context: Context): Boolean = mManifestSync.withLock {
+        withContext(Dispatchers.IO) {
+            val manifestBytes = fetch(MangaXFontCatalog.MANIFEST_URL, MangaXFontManifest.MAX_BYTES)
+                ?: return@withContext false
+            val manifestSignature = signatureOf(fetch(MangaXFontCatalog.MANIFEST_SIGNATURE_URL, 1024))
+                ?: return@withContext false
+            if (!ConfigSignature.verify(MangaXFontManifest.FILE_NAME, manifestBytes, manifestSignature)) {
+                Log.w(TAG, "字体配置验签失败，继续使用缓存")
+                return@withContext false
+            }
+
+            val lockBytes = fetch(MangaXFontCatalog.LOCK_URL, MangaXFontManifest.MAX_LOCK_BYTES)
+                ?: return@withContext false
+            val lockSignature = signatureOf(fetch(MangaXFontCatalog.LOCK_SIGNATURE_URL, 1024))
+                ?: return@withContext false
+            if (!ConfigSignature.verify(MangaXFontManifest.LOCK_FILE_NAME, lockBytes, lockSignature)) {
+                Log.w(TAG, "字体哈希清单验签失败，继续使用缓存")
+                return@withContext false
+            }
+
+            val manifestRaw = String(manifestBytes, Charsets.UTF_8)
+            val lockRaw = String(lockBytes, Charsets.UTF_8)
+            if (!MangaXFontCatalog.apply(manifestRaw, lockRaw)) {
+                Log.w(TAG, "字体配置结构不合法，继续使用缓存")
+                return@withContext false
+            }
+            MangaXPreferencesConfig.saveFontManifest(manifestRaw)
+            MangaXPreferencesConfig.saveFontLock(lockRaw)
+            MangaXFontProvider.invalidate()
+            refresh(context)
+            true
+        }
+    }
+
+    /** 128 位十六进制文本 -> 64 字节 Ed25519 签名；长度或字符不合法返回 null。 */
+    private fun signatureOf(bytes: ByteArray?): ByteArray? {
+        val text = bytes?.toString(Charsets.US_ASCII)?.trim() ?: return null
+        if (text.length != 128) return null
+        return runCatching {
+            ByteArray(64) { index -> text.substring(index * 2, index * 2 + 2).toInt(16).toByte() }
+        }.getOrNull()
+    }
+
+    /**
+     * 小文件直取，带字节上限。
+     *
+     * 清单与签名都必须完整读入后再验签，不能边下边解析；上限同时挡住被替换成
+     * 大文件时的内存占用。重定向由 OkHttp 默认跟随（gitee raw → giteeusercontent）。
+     */
+    private fun fetch(url: String, limit: Int): ByteArray? = runCatching {
+        mClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException(url + " 返回 HTTP " + response.code)
+            val body = response.body
+            if (body.contentLength() > limit) throw IOException(url + " 超过 " + limit + " 字节")
+            val output = ByteArrayOutputStream()
+            body.byteStream().use { input ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > limit) throw IOException(url + " 超过 " + limit + " 字节")
+                    output.write(buffer, 0, count)
+                }
+            }
+            output.toByteArray()
+        }
+    }.getOrNull()
 
     /**
      * 选中一款字体。
@@ -261,23 +349,26 @@ object MangaXFontRepository {
     }
 
     /**
-     * 下载单个文件：裸路径按 [MangaXFontCatalog.MIRRORS] 顺序回退，完整地址直连。
-     * 进度按"已下字节 / 声明总字节"算。
+     * 下载单个文件。
+     *
+     * 清单只发 HTTPS 绝对地址（URL 已被签名覆盖），不再拼镜像前缀：路径不是 https 直接失败，
+     * 避免明文回退把字体换成中间人给的文件。进度按"已下字节 / 声明总字节"算。
      */
     private fun downloadOne(fontId: String, entry: MangaXFontFile, part: File, finished: Long, declared: Long) {
-        val urls = if (entry.path.startsWith("http://") || entry.path.startsWith("https://")) {
-            listOf(entry.path)
-        } else {
-            MangaXFontCatalog.MIRRORS.map { it + entry.path }
-        }
+        if (entry.urls.isEmpty()) throw IOException("字体没有下载地址")
         var last: Throwable? = null
-        for (url in urls) {
+        for (url in entry.urls) {
+            if (!url.startsWith("https://")) {
+                last = IOException("字体地址必须是 HTTPS：" + url)
+                continue
+            }
             val call = mClient.newCall(Request.Builder().url(url).get().build())
             mCalls[fontId] = call
             try {
+                if (part.exists()) part.delete()
                 call.execute().use { response ->
                     if (!response.isSuccessful) throw IOException(url + " 返回 HTTP " + response.code)
-                    val body = response.body ?: throw IOException(url + " 响应体为空")
+                    val body = response.body
                     val grandTotal = if (declared > 0L) declared else finished + body.contentLength()
                     var written = 0L
                     body.byteStream().use { input ->
@@ -293,15 +384,17 @@ object MangaXFontRepository {
                         }
                     }
                     if (written <= 0L) throw IOException(url + " 下到 0 字节")
-                    return
                 }
+                return
             } catch (t: Throwable) {
+                // 半截 .part 不会让 isReady 误判，但留着会占用几十 MB，失败即清掉。
+                part.delete()
+                if (t is kotlinx.coroutines.CancellationException) throw t
                 last = t
-                if (part.exists()) part.delete()
                 Log.w(TAG, "镜像失败 " + url + "：" + (t.message ?: t.javaClass.simpleName))
             }
         }
-        throw IOException(last?.message ?: "全部地址都下载失败")
+        throw IOException(last?.message ?: "全部镜像都下载失败")
     }
 
     private fun report(fontId: String, done: Long, total: Long) {

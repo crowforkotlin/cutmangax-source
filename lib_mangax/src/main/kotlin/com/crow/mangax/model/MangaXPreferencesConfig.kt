@@ -26,6 +26,8 @@ private const val APP_FONT_COMIC = "A-FONT-COMIC"
 private const val APP_FONT_DETAIL = "A-FONT-DETAIL"
 private const val APP_FONT_FAMILY = "A-FONT-FAMILY"
 private const val APP_FONT_IMPORTS = "A-FONT-IMPORTS"
+private const val APP_FONT_MANIFEST = "A-FONT-MANIFEST"
+private const val APP_FONT_LOCK = "A-FONT-LOCK"
 private const val APP_GRID_COLUMNS = "A-GRID-COLUMNS"
 private const val APP_UPDATE_PREFIX = "A-UP"
 private const val APP_CHINESE_CONVERT = "A-CC"
@@ -180,6 +182,33 @@ object MangaXPreferencesConfig {
     fun saveFontImports(value: String) {
         baseMMKV.putString(APP_FONT_IMPORTS, value)
         mFontImports = value
+    }
+
+    /**
+     * 最近一份验签通过的远程字体清单原文。
+     *
+     * 存原文而不是解析后的模型：解析规则可能随版本收紧，原文可以在下次启动时
+     * 用新规则重放；存模型反而会在升级后留下一份旧结构的数据。体积上限由
+     * `MangaXFontManifest.MAX_BYTES` 控制，正常只有几 KB。
+     */
+    var mFontManifest: String = ""
+        private set
+    fun saveFontManifest(value: String) {
+        baseMMKV.putString(APP_FONT_MANIFEST, value)
+        mFontManifest = value
+    }
+
+    /**
+     * 与 [mFontManifest] 同一次发布下发的哈希清单原文。
+     *
+     * 两份文件必须成对缓存：只用其中一份会得到「有配置没哈希」或「有哈希没配置」，
+     * 解析阶段都会整份拒绝，表现成字体列表退回内置。
+     */
+    var mFontLock: String = ""
+        private set
+    fun saveFontLock(value: String) {
+        baseMMKV.putString(APP_FONT_LOCK, value)
+        mFontLock = value
     }
 
     /**
@@ -456,6 +485,8 @@ object MangaXPreferencesConfig {
         mFontScaleDetail = baseMMKV.getFloat(APP_FONT_DETAIL, 1f)
         mFontFamilyId = baseMMKV.getString(APP_FONT_FAMILY, MangaXFontCatalog.SYSTEM_ID) ?: MangaXFontCatalog.SYSTEM_ID
         mFontImports = baseMMKV.getString(APP_FONT_IMPORTS, "") ?: ""
+        mFontManifest = baseMMKV.getString(APP_FONT_MANIFEST, "") ?: ""
+        mFontLock = baseMMKV.getString(APP_FONT_LOCK, "") ?: ""
         // 默认头表可能已创建，这里把已恢复的 token 写回去；
         // token 为空时不放该头，避免发出 "Token " 被服务端判为非法凭证。
         applyAuthorizationHeader(_mCopyHeader, mCopyToken)

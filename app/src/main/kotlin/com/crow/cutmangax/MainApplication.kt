@@ -21,6 +21,7 @@ import coil3.transition.CrossfadeTransition
 import com.crow.base.application.BaseApp
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.ui.view.BaseViewTypefaceHook
+import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.cutmangax.model.integrity.AppIntegrity
@@ -82,8 +83,9 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         // mmkv store sync data
         MangaXPreferencesConfig.sync()
 
-        // 字体状态要等 applicationContext 能读 filesDir 之后才能算出来（哪些字体已经下载过），
-        // 所以放在这里，而不是塞进 MangaXPreferencesConfig.sync()。
+        // 字体清单的缓存在偏好里；先恢复再刷新状态，避免首屏用内置兜底闪一下。
+        // 远程同步放在下面的配置协程里，网络失败只影响列表是否更新，不挡启动。
+        MangaXFontCatalog.restoreCached()
         MangaXFontRepository.refresh(this)
 
         // View 侧的字体覆盖：LayoutInflater 只在构造控件时生效，所以要把"当前字体"挂到
@@ -142,6 +144,10 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
                     patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
                 }
             }
+
+            // 字体清单放最后：验签通过才覆盖缓存，失败继续用上次的缓存或内置兜底。
+            // 即使这里出现意外异常，也不会挡住上面的补丁重放。
+            MangaXFontRepository.syncManifest(applicationContext)
         }
 
         // apply theme

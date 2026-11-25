@@ -24,12 +24,18 @@ object MangaXFontStore {
     /**
      * 字体文件是否齐了。
      *
-     * 只比"文件在不在、长度是不是 0"，不算 SHA-256：设置页每次进都要刷一遍列表，
-     * 对十几个 MB 的文件反复做哈希会让页面卡住。完整性校验只留在下载结束那一次做。
+     * 只比文件长度，不算 SHA-256：设置页每次进都要刷一遍列表，对十几个 MB 的文件
+     * 反复做哈希会让页面卡住。完整性校验只留在下载结束那一次做。
+     *
+     * 清单声明了 size 时必须长度一致：远程清单把某一款字体换成新文件后，旧文件不会
+     * 因为"存在且非空"继续冒充已就绪，用户会看到下载入口并拿到新版本。
      */
     fun isReady(context: Context, font: MangaXFont): Boolean {
         if (font.isSystem) return true
-        return font.files.all { fileOf(context, font.id, it.fileName).length() > 0L }
+        return font.files.all { entry ->
+            val file = fileOf(context, font.id, entry.fileName)
+            file.length() > 0L && (entry.size <= 0L || file.length() == entry.size)
+        }
     }
 
     /** 当前已就绪的字体 id 集合，供状态层使用；跟随系统恒在其中。 */

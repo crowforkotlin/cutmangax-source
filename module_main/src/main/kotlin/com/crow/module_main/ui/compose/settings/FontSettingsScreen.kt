@@ -93,8 +93,12 @@ fun FontSettingsSection(
     val scope = rememberCoroutineScope()
     val fontState by MangaXFontRepository.state.collectAsState()
 
-    // 进页面重扫一遍磁盘：可能在别处删过字体，也可能上次下载没走完就退出了
-    LaunchedEffect(Unit) { MangaXFontRepository.refresh(context) }
+    // 进页面重扫一遍磁盘：可能在别处删过字体，也可能上次下载没走完就退出了。
+    // 同时拉一次远程清单：这是「新增字体不装新版」的入口，失败静默沿用缓存。
+    LaunchedEffect(Unit) {
+        MangaXFontRepository.refresh(context)
+        MangaXFontRepository.syncManifest(context)
+    }
 
     var pendingDelete by remember { mutableStateOf<MangaXFont?>(null) }
 

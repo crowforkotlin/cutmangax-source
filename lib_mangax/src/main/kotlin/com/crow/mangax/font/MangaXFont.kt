@@ -5,8 +5,8 @@ import kotlinx.serialization.Serializable
 /**
  * 字体清单里的一款字体。
  *
- * 清单现在硬编码在 [MangaXFontCatalog]。字段全部给默认值，是为了以后换成远程
- * fonts.json 下发时，少一个键不会让反序列化直接崩。
+ * 清单由远程 `fonts.json` 下发（签名验证后使用），字段全部给默认值，
+ * 是为了少一个键不会让整份清单反序列化直接崩。
  */
 @Serializable
 data class MangaXFont(
@@ -36,24 +36,19 @@ data class MangaXFont(
 /**
  * 一款字体下的单个字重文件。
  *
- * size 与 sha256 允许留空：留空表示清单还没补全，下载完成后跳过校验，只打一条 warn。
- * 这是给"字体已上传、哈希还没算"的过渡用的——校验缺了，CDN 传回来的半个文件
- * 会被当成完整字体装进应用。补齐方式见 scripts/font-manifest.ps1。
+ * `urls` 是按 `fonts.json.mirrors` 顺序展开的候选地址：主镜像失败时逐个回退。
+ * `size` 与 `sha256` 来自独立的 `fonts.lock.json`，由发布工具生成，不在人手写的配置里。
  */
 @Serializable
 data class MangaXFontFile(
-    /** 落盘文件名，同时是下载地址的最后一段。 */
+    /** 落盘文件名，同时是 lock 键与镜像模板里 `{file}` 的取值。 */
     val fileName: String,
-    /**
-     * 相对镜像根目录的路径（例如 font/lxgw-wenkai/LXGWWenKai-Regular.ttf），
-     * 会拼在 [MangaXFontCatalog.MIRRORS] 每一项后面重试；以 http:// 或 https:// 开头时
-     * 当作完整地址直连（gitee release 附件这种没有共同前缀的托管用这个）。
-     */
-    val path: String,
+    /** 展开后的 HTTPS 候选地址；用户导入项没有下载地址，留空。 */
+    val urls: List<String> = emptyList(),
     /** 对应 Compose 的 FontWeight 数值：400 常规 / 500 中等 / 700 粗。 */
     val weight: Int = 400,
-    /** 字节数；0 表示未填。 */
+    /** 字节数；来自 lock。0 表示未填。 */
     val size: Long = 0L,
-    /** 小写十六进制 SHA-256；空串表示未填。 */
+    /** 小写十六进制 SHA-256；来自 lock。空串表示未填。 */
     val sha256: String = "",
 )

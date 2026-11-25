@@ -29,14 +29,14 @@ data class MangaXFontImport(
     /**
      * 转成清单条目，与内置字体走同一套列表渲染与字体加载路径。
      *
-     * [MangaXFontFile.path] 留空：导入的字体没有下载地址，设置页对导入项也不给下载入口。
+     * [MangaXFontFile.urls] 留空：导入的字体没有下载地址，设置页对导入项也不给下载入口。
      */
     fun toFont(): MangaXFont = MangaXFont(
         id = id,
         name = name,
         author = IMPORT_AUTHOR,
         desc = fileName,
-        files = listOf(MangaXFontFile(fileName = fileName, path = "", size = size)),
+        files = listOf(MangaXFontFile(fileName = fileName, size = size)),
     )
 
     companion object {
