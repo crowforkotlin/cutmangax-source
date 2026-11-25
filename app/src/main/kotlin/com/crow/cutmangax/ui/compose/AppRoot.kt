@@ -8,7 +8,6 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -44,14 +43,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -60,7 +55,6 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -260,27 +254,6 @@ private val topLevelDestinations = listOf(
 )
 
 /** 抽屉项：登录态不同，条目不同（与旧 MainFragment.initAdapter 的两种列表一致） */
-private class DrawerDestination(
-    val route: String,
-    @StringRes val labelRes: Int,
-    @DrawableRes val iconRes: Int,
-)
-
-private fun drawerDestinations(loggedIn: Boolean): List<DrawerDestination> {
-    val common = listOf(
-        DrawerDestination(AppRoute.DOWNLOAD, mineR.string.mine_download, mangaR.drawable.base_ic_download_24dp),
-        DrawerDestination(AppRoute.HISTORY, mainR.string.main_history, mineR.drawable.mine_ic_history_24dp),
-        DrawerDestination(AppRoute.SETTINGS, homeR.string.home_settings, mangaR.drawable.mangax_ic_setting_24dp),
-    )
-    return if (loggedIn) {
-        listOf(DrawerDestination(AppRoute.MINE, mineR.string.mine_info, mangaR.drawable.mangax_ic_user_24dp)) + common
-    } else {
-        listOf(
-            DrawerDestination(AppRoute.LOGIN, mineR.string.mine_login, mineR.drawable.mine_ic_login_24dp),
-            DrawerDestination(AppRoute.REGISTER, mineR.string.mine_reg, mineR.drawable.mine_ic_reg_24dp),
-        ) + common
-    }
-}
 
 /**
  * 应用外壳。
@@ -301,7 +274,6 @@ private val RAIL_ICON = 24.dp
 @Composable
 fun AppRoot() {
     val navController = rememberNavController()
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val useRail = rememberWindowSizeClass().isWidthAtLeastMedium
     val context = LocalContext.current
@@ -322,20 +294,11 @@ fun AppRoot() {
         // 不重读这里的话头像与书架登录态要等到下次进"个人信息"才更新
         mangaXVm.reloadAccount()
     }
-    // 首页顶栏按钮直接开抽屉；Service 等其它来源通过事件总线请求
-    LaunchedEffect(mangaXVm) {
-        mangaXVm.mEvent.collect { event ->
-            if (event.first == MangaXEvent.OPEN_DRAWER) drawerState.open()
-        }
+    // 头像按钮：登录后直接进设置页，未登录先进登录页。
+    // 侧滑栏已移除，账号相关的入口只剩这一个。
+    val onAvatarClick: () -> Unit = {
+        navController.navigate(if (account != null) AppRoute.SETTINGS else AppRoute.LOGIN)
     }
-
-    // 抽屉开着时返回键先关抽屉；NavHost 的返回回调在目的地内部注册，优先级更高，
-    // 所以这里只在抽屉打开时生效。
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
-    }
-
-    val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
 
     // 发现页的轻小说那一半挂在 discover/ 下，底栏「漫画」项要跟着保持选中
     fun isTopLevelSelected(route: String): Boolean =
@@ -344,24 +307,7 @@ fun AppRoot() {
     // 搜索 / 详情等二级目的地全屏显示，底栏与侧栏只在一级页面出现
     val showChrome = topLevelDestinations.any { it.route == currentRoute }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            AppDrawer(
-                avatar = avatar,
-                loggedIn = account != null,
-                onItemClick = { route ->
-                    scope.launch { drawerState.close() }
-                    if (topLevelDestinations.any { it.route == route }) {
-                        navController.navigateTopLevel(route)
-                    } else {
-                        navController.navigate(route)
-                    }
-                },
-            )
-        },
-    ) {
-        Scaffold(
+    Scaffold(
             containerColor = MangaXThemeDefaults.pageBackground,
             // 内容铺满整屏（沉浸式）。之前把 systemBars ∪ displayCutout 整体让给内容，
             // 结果四周都缩进一圈：横屏时左右与底部各留一条底色，看起来像没贴合屏幕。
@@ -562,7 +508,7 @@ fun AppRoot() {
                         HomeRoute(
                             avatar = avatar,
                             loggedIn = account != null,
-                            onOpenDrawer = openDrawer,
+                            onAvatarClick = onAvatarClick,
                             onOpenSettings = { navController.navigate(AppRoute.SETTINGS) },
                             onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
                             onOpenSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
@@ -602,7 +548,7 @@ fun AppRoot() {
                             onSearch = { navController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC)) },
                             // 顶栏头像按钮与主页同款，点击仍开侧滑栏
                             avatar = avatar,
-                            onOpenDrawer = openDrawer,
+                            onAvatarClick = onAvatarClick,
                             onOpenSettings = { navController.navigate(AppRoute.SETTINGS) },
                             onOpenDownload = { navController.navigate(AppRoute.DOWNLOAD) },
                             onOpenHistory = { navController.navigate(AppRoute.HISTORY) },
@@ -650,6 +596,9 @@ fun AppRoot() {
                             // 关于 / 版本历史在设置里是独立页面（宽屏也是整页推入），所以走顶层目的地
                             onOpenAbout = { navController.navigate(AboutRouteNav.BASE) },
                             onOpenUpdateHistory = { navController.navigate(UpdateHistoryRouteNav.BASE) },
+                            // 侧滑栏移除后，账号页只能从设置里进（登出在那一页）
+                            onOpenMine = { navController.navigate(AppRoute.MINE) },
+                            showMine = account != null,
                         )
                     }
                     composable(AboutRouteNav.BASE) {
@@ -928,7 +877,6 @@ fun AppRoot() {
                 }
             }
         }
-    }
 }
 
 /**
@@ -1009,45 +957,6 @@ private fun openNovelReader(context: android.content.Context, pathword: String, 
 /** 推入封面全屏预览页。图片地址可能带查询参数，与书名一并走 URL 编码 */
 private fun NavHostController.navigateImagePreview(imageUrl: String, name: String) {
     navigate("${AppRoute.IMAGE_PREVIEW}/${Uri.encode(imageUrl)}/${Uri.encode(name)}")
-}
-
-/** 抽屉：头像 + 按登录态变化的菜单项 */
-@Composable
-private fun AppDrawer(
-    avatar: Drawable?,
-    loggedIn: Boolean,
-    onItemClick: (String) -> Unit,
-) {
-    ModalDrawerSheet {
-        Column(Modifier.fillMaxHeight()) {
-            Spacer(Modifier.height(20.dp))
-            AndroidView(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp)
-                    .size(76.dp)
-                    .clip(CircleShape),
-                factory = { context ->
-                    ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                },
-                update = { imageView -> imageView.setImageDrawable(avatar) },
-            )
-            Spacer(Modifier.height(20.dp))
-            drawerDestinations(loggedIn).forEach { destination ->
-                NavigationDrawerItem(
-                    label = {
-                        Text(
-                            text = stringResource(destination.labelRes),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                    icon = { Icon(painter = painterResource(destination.iconRes), contentDescription = null) },
-                    selected = false,
-                    onClick = { onItemClick(destination.route) },
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                )
-            }
-        }
-    }
 }
 
 /**

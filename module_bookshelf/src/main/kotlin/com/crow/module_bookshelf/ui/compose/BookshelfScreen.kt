@@ -83,7 +83,7 @@ fun BookshelfScreen(
     onSearch: () -> Unit,
     /** 顶栏右侧与主页同款的头像按钮（未登录显示"登录"文字），暂时仍用来呼出侧滑栏 */
     avatar: android.graphics.drawable.Drawable? = null,
-    onOpenDrawer: () -> Unit = {},
+    onAvatarClick: () -> Unit = {},
     /** 未登录时头像左边的"设置"入口，登录后不显示 */
     onOpenSettings: () -> Unit = {},
     onOpenDownload: () -> Unit = {},
@@ -124,7 +124,7 @@ fun BookshelfScreen(
                     }
                 }
                 // 与主页顶栏同款：有头像就铺满按钮，未登录显示 primary 色的「登录」
-                IconButton(onClick = onOpenDrawer) {
+                IconButton(onClick = onAvatarClick) {
                     if (!isLoggedIn) {
                         Text(
                             text = stringResource(R.string.bookshelf_login),

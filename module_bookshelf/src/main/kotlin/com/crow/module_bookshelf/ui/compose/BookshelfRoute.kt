@@ -83,7 +83,7 @@ fun BookshelfRoute(
     onSearch: () -> Unit,
     /** 顶栏头像按钮：与主页同款，点击仍打开侧滑栏（登录功能还没迁移） */
     avatar: android.graphics.drawable.Drawable? = null,
-    onOpenDrawer: () -> Unit = {},
+    onAvatarClick: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     /** 顶栏的下载入口 */
     onOpenDownload: () -> Unit = {},
@@ -237,7 +237,7 @@ fun BookshelfRoute(
         onRetry = { retry() },
         onSearch = onSearch,
         avatar = avatar,
-        onOpenDrawer = onOpenDrawer,
+        onAvatarClick = onAvatarClick,
         onOpenSettings = onOpenSettings,
         onOpenDownload = onOpenDownload,
         onOpenHistory = onOpenHistory,

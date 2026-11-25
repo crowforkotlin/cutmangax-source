@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Dns
@@ -78,6 +79,10 @@ fun SettingsRootScreen(
     onOpenUpdate: () -> Unit,
     onOpenComicSettings: () -> Unit,
     onOpenNovelSettings: () -> Unit,
+    /** 账号页（我的）：侧滑栏移除后，登出等操作只能从这里进 */
+    onOpenMine: () -> Unit = {},
+    /** 是否已登录：未登录时不显示账号入口，点头像会先去登录页 */
+    showMine: Boolean = false,
     /**
      * 宽屏右栏要渲染的二级页。
      *
@@ -104,6 +109,8 @@ fun SettingsRootScreen(
         onOpenStorage = onOpenStorage,
         onOpenUpdate = onOpenUpdate,
         onOpenAbout = onOpenAbout,
+        onOpenMine = onOpenMine,
+        showMine = showMine,
     )
 
     if (twoPane) {
@@ -156,7 +163,18 @@ private fun buildSettingsMenu(
     onOpenStorage: () -> Unit,
     onOpenUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
-): List<SettingsMenuSection> = listOf(
+    /** 账号页（我的）：侧滑栏移除后，登出等操作只能从这里进 */
+    onOpenMine: () -> Unit,
+    /** 是否已登录：未登录时不显示账号入口，点头像会先去登录页 */
+    showMine: Boolean = false,
+): List<SettingsMenuSection> = listOfNotNull(
+    // 账号放在最前：登出、个人信息都在这页，侧滑栏没了之后这是唯一入口
+    if (showMine) SettingsMenuSection(
+        mTitle = "账号",
+        mEntries = listOf(
+            SettingsMenuEntry("我的", null, Icons.Filled.AccountCircle, onOpenMine),
+        ),
+    ) else null,
     SettingsMenuSection(
         mTitle = "应用与界面",
         mEntries = listOf(

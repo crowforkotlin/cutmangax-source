@@ -89,6 +89,10 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenUpdateHistory: () -> Unit,
+    /** 账号页（我的）：侧滑栏移除后这是唯一入口，登出在这里 */
+    onOpenMine: () -> Unit = {},
+    /** 是否已登录，决定要不要显示账号入口 */
+    showMine: Boolean = false,
 ) {
     val context = LocalContext.current
     // 主题色 / 动态色彩改动后要重建 Activity，只有 Activity 能做，Context 本身不行
@@ -213,6 +217,8 @@ fun SettingsRoute(
             onOpenComicSettings = { subTabName = SettingsTab.COMIC.name },
             onOpenNovelSettings = { subTabName = SettingsTab.NOVEL.name },
             onOpenUpdate = { subTabName = SettingsTab.UPDATE.name },
+            onOpenMine = onOpenMine,
+            showMine = showMine,
             detailContent = { tab ->
                 SettingsDetailContent(
                     tab = tab,

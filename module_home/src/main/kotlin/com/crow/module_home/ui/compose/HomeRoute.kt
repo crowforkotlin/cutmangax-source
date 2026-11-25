@@ -41,7 +41,7 @@ import com.crow.mangax.R as mangaR
 @Composable
 fun HomeRoute(
     avatar: Drawable?,
-    onOpenDrawer: () -> Unit,
+    onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit = {},
@@ -126,7 +126,7 @@ fun HomeRoute(
         banners = vm.mBanners,
         recommend = vm.mRecommend,
         topics = vm.mTopics,
-        onOpenDrawer = onOpenDrawer,
+        onAvatarClick = onAvatarClick,
         onNotice = onNotice,
         onSearch = onOpenSearch,
         onOpenSettings = onOpenSettings,

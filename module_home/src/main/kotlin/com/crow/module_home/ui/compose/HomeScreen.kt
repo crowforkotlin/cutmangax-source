@@ -80,7 +80,7 @@ fun HomeScreen(
     banners: MutableState<List<BannerModel>>,
     recommend: MutableState<List<RecComicsResult>>,
     topics: MutableState<List<Topices>>,
-    onOpenDrawer: () -> Unit,
+    onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
     onSearch: () -> Unit,
     /** 未登录时顶栏的"设置"入口：登录后该按钮不显示 */
@@ -97,7 +97,7 @@ fun HomeScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             HomeTopBar(
                 avatar = state.avatar,
-                onOpenDrawer = onOpenDrawer,
+                onAvatarClick = onAvatarClick,
                 onNotice = onNotice,
                 onSearch = onSearch,
                 onOpenSettings = onOpenSettings,
@@ -148,7 +148,7 @@ fun HomeScreen(
 @Composable
 private fun HomeTopBar(
     avatar: Drawable?,
-    onOpenDrawer: () -> Unit,
+    onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
     onSearch: () -> Unit,
     /** 未登录时顶栏的"设置"入口：登录后该按钮不显示 */
@@ -188,7 +188,7 @@ private fun HomeTopBar(
                     )
                 }
             }
-            IconButton(onClick = onOpenDrawer) {
+            IconButton(onClick = onAvatarClick) {
                 // 未登录：文字入口；已登录：头像铺满按钮。两个分支的点击都是「打开侧滑栏」——
                 // 登录功能还没迁移，这里不做真正的登录跳转
                 if (!loggedIn) {
