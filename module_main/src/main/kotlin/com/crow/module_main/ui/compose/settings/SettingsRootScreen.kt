@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
@@ -74,6 +75,7 @@ fun SettingsRootScreen(
     onOpenSite: () -> Unit,
     onOpenProxy: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenBackup: () -> Unit = {},
     onOpenAbout: () -> Unit,
     /** 软件更新页：检查更新与版本历史都收在里面 */
     onOpenUpdate: () -> Unit,
@@ -107,6 +109,7 @@ fun SettingsRootScreen(
         onOpenSite = onOpenSite,
         onOpenProxy = onOpenProxy,
         onOpenStorage = onOpenStorage,
+        onOpenBackup = onOpenBackup,
         onOpenUpdate = onOpenUpdate,
         onOpenAbout = onOpenAbout,
         onOpenMine = onOpenMine,
@@ -161,6 +164,7 @@ private fun buildSettingsMenu(
     onOpenSite: () -> Unit,
     onOpenProxy: () -> Unit,
     onOpenStorage: () -> Unit,
+    onOpenBackup: () -> Unit,
     onOpenUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
     /** 账号页（我的）：侧滑栏移除后，登出等操作只能从这里进 */
@@ -195,6 +199,7 @@ private fun buildSettingsMenu(
             SettingsMenuEntry("站点设置（节点）", SettingsTab.SITE, Icons.Filled.Dns, onOpenSite),
             SettingsMenuEntry("代理设置（线路）", SettingsTab.PROXY, Icons.AutoMirrored.Filled.AltRoute, onOpenProxy),
             SettingsMenuEntry("本地阅读缓存", SettingsTab.STORAGE, Icons.Filled.Storage, onOpenStorage),
+            SettingsMenuEntry("备份与恢复", SettingsTab.BACKUP, Icons.Filled.CloudSync, onOpenBackup),
         ),
     ),
     SettingsMenuSection(

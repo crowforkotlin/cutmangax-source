@@ -22,6 +22,7 @@ enum class SettingsTab(val mTitle: String) {
     SITE("站点设置（节点）"),
     PROXY("代理设置（线路）"),
     STORAGE("本地阅读缓存"),
+    BACKUP("备份与恢复"),
     UPDATE("软件更新"),
 }
 
@@ -185,6 +186,12 @@ fun SettingsDetailContent(
             onBack = onBack,
             onClearComic = { actions.clearComicCache() },
             onClearNovel = { actions.clearNovelCache() },
+        )
+
+        SettingsTab.BACKUP -> BackupSettingsScreen(
+            onBack = onBack,
+            onRestartApp = { actions.restartApp() },
+            embedded = embedded,
         )
     }
 }

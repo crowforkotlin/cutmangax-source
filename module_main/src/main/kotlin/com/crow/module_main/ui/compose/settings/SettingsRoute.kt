@@ -213,6 +213,7 @@ fun SettingsRoute(
             onOpenSite = { subTabName = SettingsTab.SITE.name },
             onOpenProxy = { subTabName = SettingsTab.PROXY.name },
             onOpenStorage = { subTabName = SettingsTab.STORAGE.name },
+            onOpenBackup = { subTabName = SettingsTab.BACKUP.name },
             onOpenAbout = onOpenAbout,
             onOpenComicSettings = { subTabName = SettingsTab.COMIC.name },
             onOpenNovelSettings = { subTabName = SettingsTab.NOVEL.name },

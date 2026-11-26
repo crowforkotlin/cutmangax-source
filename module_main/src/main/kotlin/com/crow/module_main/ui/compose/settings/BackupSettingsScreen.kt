@@ -1,0 +1,405 @@
+package com.crow.module_main.ui.compose.settings
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import com.crow.base.tools.extensions.toast
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.module_main.backup.BackupCodec
+import com.crow.module_main.backup.BackupManager
+import com.crow.module_main.backup.BackupSnapshot
+import com.crow.module_main.backup.WebDavClient
+import com.crow.module_main.backup.WebDavConfig
+import com.crow.module_main.backup.WebDavPrefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * 本地配置与阅读记录的备份与恢复页。
+ *
+ * 本地导出/导入走系统 SAF 文件选择器，无需申请额外存储权限；
+ * WebDAV 同步走独立 HTTP 客户端，恢复时统一弹确认窗让用户按需勾选恢复项。
+ */
+@Composable
+fun BackupSettingsScreen(
+    onBack: () -> Unit,
+    onRestartApp: () -> Unit,
+    embedded: Boolean = false,
+) {
+    val context = LocalContext.current
+    val appContext = context.applicationContext
+    val scope = rememberCoroutineScope()
+
+    val savedDav = remember { WebDavPrefs.load() }
+    var serverUrl by remember { mutableStateOf(savedDav.serverUrl) }
+    var username by remember { mutableStateOf(savedDav.username) }
+    var password by remember { mutableStateOf(savedDav.password) }
+    var remoteFileName by remember { mutableStateOf(savedDav.remoteFileName) }
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    var isBusy by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<BackupSnapshot?>(null) }
+    var restorePrefs by remember { mutableStateOf(true) }
+    var restoreHistory by remember { mutableStateOf(true) }
+
+    fun currentDavConfig(): WebDavConfig = WebDavConfig(
+        serverUrl = serverUrl,
+        username = username,
+        password = password,
+        remoteFileName = remoteFileName,
+    )
+
+    fun saveDavForm(): WebDavConfig {
+        val cfg = currentDavConfig()
+        WebDavPrefs.save(cfg)
+        return cfg
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isBusy = true
+            statusMessage = "正在生成备份文件…"
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val snapshot = BackupManager.captureSnapshot(appContext)
+                    val encoded = BackupCodec.encode(snapshot)
+                    val output = appContext.contentResolver.openOutputStream(uri)
+                        ?: error("无法写入所选文件")
+                    output.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
+                    snapshot
+                }
+            }
+            isBusy = false
+            outcome.onSuccess { snapshot ->
+                val msg = "已导出配置与 ${snapshot.chapters.size} 条阅读记录"
+                statusMessage = msg
+                toast(msg)
+            }.onFailure { err ->
+                val msg = "导出失败：${err.message ?: err.javaClass.simpleName}"
+                statusMessage = msg
+                toast(msg)
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            isBusy = true
+            statusMessage = "正在解析备份文件…"
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val input = appContext.contentResolver.openInputStream(uri)
+                        ?: error("无法读取所选文件")
+                    val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    BackupCodec.decode(text).getOrThrow()
+                }
+            }
+            isBusy = false
+            outcome.onSuccess { snapshot ->
+                statusMessage = null
+                restorePrefs = true
+                restoreHistory = true
+                pendingRestore = snapshot
+            }.onFailure { err ->
+                val msg = err.message ?: "备份文件无效"
+                statusMessage = msg
+                toast(msg)
+            }
+        }
+    }
+
+    SettingPageScaffold(title = "备份与恢复", onBack = onBack, embedded = embedded) {
+        SettingSectionTitle("本地文件（JSON）")
+        SettingRow(
+            title = "导出备份到文件",
+            description = "保存界面、阅读设置、站点线路与本机阅读记录（不含登录密码或 Token）",
+            showArrow = false,
+            onClick = {
+                if (!isBusy) exportLauncher.launch(BackupManager.defaultBackupFileName())
+            },
+        )
+        SettingRow(
+            title = "从本地文件恢复",
+            description = "选择导出的 JSON 备份文件并按需恢复设置或合并记录",
+            showArrow = false,
+            onClick = {
+                if (!isBusy) importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+        )
+
+        SettingDivider()
+        SettingSectionTitle("WebDAV 云同步")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = serverUrl,
+                onValueChange = { serverUrl = it },
+                enabled = !isBusy,
+                singleLine = true,
+                label = { Text("服务器目录地址") },
+                placeholder = { Text("https://dav.jianguoyun.com/dav/CutmangaX/") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = username,
+                onValueChange = { username = it },
+                enabled = !isBusy,
+                singleLine = true,
+                label = { Text("用户名") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                enabled = !isBusy,
+                singleLine = true,
+                label = { Text("密码 / 应用密码") },
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = null,
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = remoteFileName,
+                onValueChange = { remoteFileName = it },
+                enabled = !isBusy,
+                singleLine = true,
+                label = { Text("云端文件名") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (!statusMessage.isNullOrBlank()) {
+                Text(
+                    text = statusMessage.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    enabled = !isBusy,
+                    onClick = {
+                        val cfg = saveDavForm()
+                        scope.launch {
+                            isBusy = true
+                            statusMessage = "正在测试 WebDAV 连接…"
+                            val res = WebDavClient.testConnection(cfg)
+                            isBusy = false
+                            val msg = res.getOrElse { it.message ?: "连接失败" }
+                            statusMessage = msg
+                            toast(msg)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("测试连接")
+                }
+                Button(
+                    enabled = !isBusy,
+                    onClick = {
+                        val cfg = saveDavForm()
+                        scope.launch {
+                            isBusy = true
+                            statusMessage = "正在上传备份到 WebDAV…"
+                            val encoded = withContext(Dispatchers.IO) {
+                                runCatching { BackupCodec.encode(BackupManager.captureSnapshot(appContext)) }
+                            }
+                            val res = encoded.fold(
+                                onSuccess = { WebDavClient.upload(cfg, it) },
+                                onFailure = { Result.failure(it) },
+                            )
+                            isBusy = false
+                            val msg = res.getOrElse { it.message ?: "上传失败" }
+                            statusMessage = msg
+                            toast(msg)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("备份到云端")
+                }
+            }
+
+            OutlinedButton(
+                enabled = !isBusy,
+                onClick = {
+                    val cfg = saveDavForm()
+                    scope.launch {
+                        isBusy = true
+                        statusMessage = "正在从 WebDAV 下载备份…"
+                        val downloaded = WebDavClient.download(cfg)
+                        val decoded = downloaded.fold(
+                            onSuccess = { BackupCodec.decode(it) },
+                            onFailure = { Result.failure(it) },
+                        )
+                        isBusy = false
+                        decoded.onSuccess { snapshot ->
+                            statusMessage = null
+                            restorePrefs = true
+                            restoreHistory = true
+                            pendingRestore = snapshot
+                        }.onFailure { err ->
+                            val msg = err.message ?: "下载或解析失败"
+                            statusMessage = msg
+                            toast(msg)
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("从 WebDAV 拉取恢复")
+            }
+        }
+    }
+
+    val snapshot = pendingRestore
+    if (snapshot != null) {
+        val exportTime = remember(snapshot.exportedAtMillis) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.exportedAtMillis))
+        }
+        AlertDialog(
+            onDismissRequest = { if (!isBusy) pendingRestore = null },
+            title = { Text("确认恢复备份") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "备份时间：$exportTime\n阅读章表：${snapshot.chapters.size} 条 · 页级进度：${snapshot.comicPages.size} 条\n备份时已缓存书目：${snapshot.downloadedBooks.size} 本",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    RestoreOptionRow(
+                        label = "恢复应用与阅读器设置",
+                        checked = restorePrefs,
+                        onCheckedChange = { restorePrefs = it },
+                    )
+                    RestoreOptionRow(
+                        label = "合并本机阅读记录（保留更新进度）",
+                        checked = restoreHistory,
+                        onCheckedChange = { restoreHistory = it },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isBusy && (restorePrefs || restoreHistory),
+                    onClick = {
+                        val applyPrefs = restorePrefs
+                        val applyHistory = restoreHistory
+                        scope.launch {
+                            isBusy = true
+                            val result = withContext(Dispatchers.IO) {
+                                BackupManager.restoreSnapshot(
+                                    snapshot = snapshot,
+                                    restorePrefs = applyPrefs,
+                                    restoreHistory = applyHistory,
+                                )
+                            }
+                            isBusy = false
+                            pendingRestore = null
+                            val summary = "已恢复" +
+                                (if (result.appliedPrefs) "设置" else "") +
+                                (if (result.appliedPrefs && applyHistory) "，" else "") +
+                                (if (applyHistory) "合并 ${result.mergedChapters} 条章进度、${result.mergedComicPages} 条页进度" else "")
+                            statusMessage = summary
+                            toast(summary)
+                            if (result.appliedPrefs) {
+                                AppCompatDelegate.setDefaultNightMode(
+                                    when (MangaXPreferencesConfig.mTheme) {
+                                        MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+                                        MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+                                        else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                                    }
+                                )
+                                onRestartApp()
+                            }
+                        }
+                    },
+                ) {
+                    Text("确认恢复")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isBusy, onClick = { pendingRestore = null }) {
+                    Text("取消")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun RestoreOptionRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
