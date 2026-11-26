@@ -139,7 +139,7 @@ fun ComicInfoRoute(
     val detailFontScale = remember {
         MangaXPreferencesConfig.mFontScaleDetail.coerceIn(MangaXUiScale.MIN, MangaXUiScale.MAX)
     }
-    val bookInfoJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
+    val bookInfoJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
     // ---- 渲染函数（Fragment 版私有方法等价；先声明后使用，Compose 内的 LaunchedEffect 会引用它们）----
 
@@ -254,14 +254,16 @@ fun ComicInfoRoute(
     // ---- 交互回调 ----
 
     fun onRefresh() {
-        // 离线模式刷新只读缓存，不发网络请求
-        if (offlineOnly) {
-            isRefreshing = false
-            return
-        }
+        // 离线入口同样允许下拉刷新尝试联网拉取最新详情与目录；失败再回到本地缓存
+        isError = false
         isRefreshing = true
-        if (comicInfoPage == null) vm.input(BookIntent.GetComicInfoPage(pathword))
-        vm.input(BookIntent.GetComicChapter(pathword))
+        isMoreTabAlreadyAdded = false
+        isTabAlreadyAdded = false
+        vm.mChapterCache.clear()
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
+            vm.input(BookIntent.GetComicBrowserHistory(pathword))
+        }
+        vm.input(BookIntent.GetComicInfoPage(pathword))
     }
 
     fun onRetry() {
@@ -468,6 +470,16 @@ fun ComicInfoRoute(
         showComicInfoPage()
     }
 
+    fun refreshCachedChapterIds() {
+        val uuid = comicInfoPage?.mComic?.mUuid ?: return
+        val appContext = context.applicationContext
+        scope.launch {
+            cachedChapterIds = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ComicDownloadStore.downloadedChapters(appContext, uuid).toSet()
+            }
+        }
+    }
+
     // ---- 副作用 ----
 
     // 阅读器每翻到新的一话就经 FlowBus 整行 upsert 进数据库（对应 Fragment init 块）。
@@ -488,11 +500,37 @@ fun ComicInfoRoute(
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetComicInfoPage -> intent.mViewState
-                    // 详情失败：Fragment 版只 toast，不盖错误层（用户仍能看到章节失败提示）
-                    .doOnError { _, _ -> toast(context.getString(mangaR.string.mangax_loading_error)) }
+                    // 详情失败：离线入口或已有本地章节时重扫本地缓存并不盖错误层
+                    .doOnError { _, _ ->
+                        isRefreshing = false
+                        if (offlineOnly || chapterItems.isNotEmpty()) {
+                            loadCachedInfo()
+                            refreshCachedChapterIds()
+                            toast("网络不可用，已刷新本地缓存")
+                        } else {
+                            toast(context.getString(mangaR.string.mangax_loading_error))
+                        }
+                    }
                     .doOnSuccess {
-                        comicInfoPage = intent.comicInfo
+                        val info = intent.comicInfo
+                        comicInfoPage = info
                         showComicInfoPage()
+                        // 本机存在离线下载时顺便更新磁盘 comic.json，保证离线看到的封面/最新话也是最新
+                        val uuid = info?.mComic?.mUuid
+                        if (!uuid.isNullOrBlank() && info != null) {
+                            val appContext = context.applicationContext
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                if (ComicDownloadStore.downloadedCount(appContext, uuid) > 0) {
+                                    runCatching {
+                                        ComicDownloadStore.writeInfo(
+                                            appContext,
+                                            uuid,
+                                            bookInfoJson.encodeToString(ComicInfoResp.serializer(), info),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         // 详情成功后链发章节请求（原 doOnBookPageIntent 语义）
                         vm.input(BookIntent.GetComicChapter(intent.pathword))
                     }
@@ -504,15 +542,24 @@ fun ComicInfoRoute(
                         val wasRefreshing = isRefreshing
                         isRefreshing = false
                         val reason = intent.invalidResp
-                        if (wasRefreshing) processChapterErrorResult(reason)
-                        scope.launch {
-                            delay(300L)
-                            processChapterErrorResult(reason)
+                        if (offlineOnly) {
+                            loadCachedInfo()
+                            refreshCachedChapterIds()
+                            if (wasRefreshing) toast("网络不可用，已刷新本地缓存")
+                        } else if (chapterItems.isNotEmpty()) {
+                            if (wasRefreshing) toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
+                        } else {
+                            if (wasRefreshing) processChapterErrorResult(reason)
+                            scope.launch {
+                                delay(300L)
+                                if (chapterItems.isEmpty()) processChapterErrorResult(reason)
+                            }
                         }
                     }
                     .doOnSuccess {
                         isRefreshing = false
                         showChapterPage(intent.comicChapter, intent.invalidResp, intent.isChangeGroup)
+                        refreshCachedChapterIds()
                     }
 
                 is BookIntent.AddComicToBookshelf -> intent.mViewState
@@ -595,16 +642,6 @@ fun ComicInfoRoute(
         actionState = actionState.copy(readChapter = fixed)
         if (baseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) != null) return@LaunchedEffect
         readChapter = fixed
-    }
-
-    fun refreshCachedChapterIds() {
-        val uuid = comicInfoPage?.mComic?.mUuid ?: return
-        val appContext = context.applicationContext
-        scope.launch {
-            cachedChapterIds = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                ComicDownloadStore.downloadedChapters(appContext, uuid).toSet()
-            }
-        }
     }
 
     LaunchedEffect(comicInfoPage?.mComic?.mUuid, chapterItems) {

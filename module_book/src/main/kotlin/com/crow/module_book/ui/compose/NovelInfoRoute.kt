@@ -134,10 +134,10 @@ fun NovelInfoRoute(
         }
     }
 
-    fun showNovelInfoPage() {
+    fun showNovelInfoPage(persistToDisk: Boolean = !offlineOnly) {
         val novelInfo = novelInfoPage?.mNovel ?: return
-        // 在线进入详情时补齐 book.json 与完整 info.json，离线回看不再覆盖已有缓存
-        if (!offlineOnly) {
+        // 在线加载或手动刷新成功时同步更新 book.json 与 info.json
+        if (persistToDisk) {
             val appContext = context.applicationContext
             val serializedInfo = novelInfoPage?.let {
                 runCatching { volumeJson.encodeToString(NovelInfoResp.serializer(), it) }.getOrNull()
@@ -226,7 +226,7 @@ fun NovelInfoRoute(
      *
      * 优先读取在线时落盘的完整 `info.json`；老下载只有 `book.json` 时也用书名、封面与卷 meta 兜底。
      */
-    suspend fun loadCachedInfo(silentOnEmpty: Boolean = false): Boolean {
+    suspend fun loadCachedInfo(silentOnEmpty: Boolean = false, forceReload: Boolean = false): Boolean {
         val appContext = context.applicationContext
         val (cachedInfo, cachedChapters) = withContext(Dispatchers.IO) {
             val rawInfo = NovelDownloadStore.readInfo(appContext, pathword)
@@ -274,10 +274,10 @@ fun NovelInfoRoute(
             return false
         }
 
-        if (novelInfoPage == null) {
+        if (novelInfoPage == null || forceReload) {
             novelInfoPage = cachedInfo
             vm.applyCachedNovelInfo(cachedInfo)
-            showNovelInfoPage()
+            showNovelInfoPage(persistToDisk = false)
         }
 
         if (cachedChapters.isNotEmpty()) {
@@ -303,13 +303,14 @@ fun NovelInfoRoute(
     // ---- 交互回调 ----
 
     fun onRefresh() {
-        if (offlineOnly) {
-            scope.launch { loadCachedInfo() }
-            return
-        }
+        // 离线入口同样允许下拉刷新尝试联网同步最新详情与卷目录；无网时自动回到本地缓存
+        isError = false
         isRefreshing = true
-        if (novelInfoPage == null) vm.input(BookIntent.GetNovelInfoPage(pathword))
-        vm.input(BookIntent.GetNovelChapter(pathword))
+        isTabAlreadyAdded = false
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
+            vm.input(BookIntent.GetNovelBrowserHistory(pathword))
+        }
+        vm.input(BookIntent.GetNovelInfoPage(pathword))
     }
 
     fun onRetry() {
@@ -465,19 +466,26 @@ fun NovelInfoRoute(
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetNovelInfoPage -> intent.mViewState
-                    // 详情失败：如果本地已有缓存先安静兜底，否则只 toast，不盖错误层
+                    // 详情失败：如果本地已有缓存则刷新本地缓存并轻提示，不盖错误层
                     .doOnError { _, _ ->
-                        if (novelInfoPage == null) {
-                            scope.launch {
-                                if (!loadCachedInfo(silentOnEmpty = true)) {
-                                    toast(context.getString(mangaR.string.mangax_loading_error))
-                                }
+                        isRefreshing = false
+                        scope.launch {
+                            val reloaded = if (novelInfoPage == null || offlineOnly) {
+                                loadCachedInfo(silentOnEmpty = true, forceReload = offlineOnly)
+                            } else {
+                                false
+                            }
+                            refreshCachedVolumeIds()
+                            if (reloaded || offlineOnly || volumes.isNotEmpty()) {
+                                toast("网络不可用，已刷新本地缓存")
+                            } else {
+                                toast(context.getString(mangaR.string.mangax_loading_error))
                             }
                         }
                     }
                     .doOnSuccess {
                         novelInfoPage = intent.novelInfo
-                        showNovelInfoPage()
+                        showNovelInfoPage(persistToDisk = true)
                         // 详情成功后链发章节请求（原 doOnBookPageIntent 语义）
                         vm.input(BookIntent.GetNovelChapter(intent.pathword))
                     }
@@ -490,8 +498,17 @@ fun NovelInfoRoute(
                         isRefreshing = false
                         val reason = intent.invalidResp
                         scope.launch {
+                            if (offlineOnly) {
+                                loadCachedInfo(silentOnEmpty = true, forceReload = true)
+                                refreshCachedVolumeIds()
+                                if (wasRefreshing) toast("网络不可用，已刷新本地缓存")
+                                return@launch
+                            }
                             // 断网时若本地已有缓存卷，自动切回离线卷列表，不让错误层遮住可读书目
-                            if (volumes.isEmpty() && loadCachedInfo(silentOnEmpty = true)) return@launch
+                            if (volumes.isEmpty() && loadCachedInfo(silentOnEmpty = true)) {
+                                refreshCachedVolumeIds()
+                                return@launch
+                            }
                             if (volumes.isNotEmpty()) {
                                 if (wasRefreshing) {
                                     toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
@@ -506,6 +523,7 @@ fun NovelInfoRoute(
                     .doOnSuccess {
                         isRefreshing = false
                         showChapterPage(intent.novelChapter, intent.invalidResp)
+                        refreshCachedVolumeIds()
                     }
 
                 is BookIntent.AddNovelToBookshelf -> intent.mViewState
