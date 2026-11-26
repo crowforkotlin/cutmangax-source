@@ -84,7 +84,37 @@ fun NovelDownloadRoute(
                 is BookIntent.GetNovelChapter -> intent.mViewState
                     .doOnError { _, _ ->
                         refreshing = false
-                        toast(context.getString(mangaR.string.mangax_loading_error))
+                        // 断网进入下载管理页时回退到本地已下载卷，让用户仍可直达阅读或删包释放空间
+                        scope.launch {
+                            val localVolumes = withContext(Dispatchers.IO) {
+                                NovelDownloadStore.listBookVolumeMetas(
+                                    context = appContext,
+                                    pathword = pathword,
+                                    includeReadCache = false,
+                                ).mapNotNull { raw ->
+                                    runCatching { volumeJson.decodeFromString(Volume.serializer(), raw) }.getOrNull()
+                                }.sortedBy { it.sort }.map { vol ->
+                                    NovelChapterResult(
+                                        bookId = vol.bookId,
+                                        bookPathWord = vol.bookPathWord.ifBlank { pathword },
+                                        count = vol.count,
+                                        id = vol.id,
+                                        index = vol.index,
+                                        name = vol.name,
+                                        next = vol.next.orEmpty(),
+                                        prev = "",
+                                        sort = vol.sort,
+                                    )
+                                }
+                            }
+                            if (localVolumes.isNotEmpty()) {
+                                volumes = localVolumes
+                                refreshDownloaded()
+                                tabIndex = 1
+                            } else {
+                                toast(context.getString(mangaR.string.mangax_loading_error))
+                            }
+                        }
                     }
                     .doOnSuccess {
                         refreshing = false

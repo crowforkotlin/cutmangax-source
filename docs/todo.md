@@ -47,7 +47,7 @@
     - 关联链路：下载任务与书架 / 详情页 / 离线阅读 / 阅读器之间的联动（下载后是否立刻可用、失败如何回到页面提示）需要串起来验证。
     建议先定义一张「下载状态机 + 各页面显示契约」，再统一 UI 与接口，不要在单点上补。
 
-11. **离线阅读功能不可用**：已验证的缺口是断网无法进「小说详情页」；需要 `NovelDownloadStore.readBookInfo` 公开 + 详情页 `offlineOnly` 分支，用本地卷 meta 重建详情与卷列表。
+11. ~~**离线阅读功能不可用**：已验证的缺口是断网无法进「小说详情页」；需要 `NovelDownloadStore.readBookInfo` 公开 + 详情页 `offlineOnly` 分支，用本地卷 meta 重建详情与卷列表。~~ ✅ 已完成：`NovelDownloadStore` 补齐 `info.json` 与 `book.json` 读取/按书聚合；`NovelInfoRoute` / `NovelDownloadRoute` 支持 `offlineOnly` 与断网自动回退；下载管理页按书聚合轻小说并离线进详情。
 
 ## 六、阅读器（控件层已 Compose 化，底层待继续打磨）
 

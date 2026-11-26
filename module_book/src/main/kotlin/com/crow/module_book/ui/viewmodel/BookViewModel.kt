@@ -79,6 +79,12 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
     /** 轻小说信息页 */
     var mNovelInfoPage: NovelInfoResp? = null
 
+    /** 从本地磁盘恢复离线详情时同步给 ViewModel，避免 `mUuid` 为空导致后续查询失效 */
+    fun applyCachedNovelInfo(info: NovelInfoResp) {
+        mNovelInfoPage = info
+        mUuid = info.mNovel?.mUuid
+    }
+
     /** 卷列表回包缓存：从下载页返回时直接用它重绘，不再请求 */
     var mNovelChapterResp: NovelChapterResp? = null
         private set

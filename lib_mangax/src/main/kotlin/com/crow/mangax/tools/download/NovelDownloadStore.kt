@@ -26,6 +26,10 @@ object NovelDownloadStore {
     private const val ROOT = "novel_download"
     private const val TEXT = "volume.txt"
     private const val META = "volume.json"
+    private const val INFO = "info.json"
+
+    /** 删除整本或末卷后，仅剩这些作品级元数据文件时一并清理空目录 */
+    private val BOOK_META_FILES = setOf("book.json", "book.json.tmp", INFO, "$INFO.tmp")
     private const val TRANSACTION = "volume.transaction"
 
     /** 用户主动下载才会写这个标记：在线阅读顺手落盘的正文不算「已下载」 */
@@ -63,6 +67,37 @@ object NovelDownloadStore {
         info["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } to
             info["cover"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
     }.getOrNull()
+
+    /** 读取作品级基础信息（书名、封面 URL），供离线详情与下载管理兜底展示。 */
+    @Synchronized
+    fun readBookInfo(context: Context, pathword: String): Pair<String?, String?>? =
+        readBookInfo(File(root(context), sanitise(pathword)))
+
+    /** 持久化整页作品详情 JSON，供断网或离线入口直接还原作者/简介/标签/封面。 */
+    @Synchronized
+    fun writeInfo(context: Context, pathword: String, infoJson: String): Boolean =
+        runCatching {
+            if (infoJson.isBlank()) return false
+            val dir = File(root(context), sanitise(pathword))
+            if (!dir.isDirectory && !dir.mkdirs()) return false
+            val target = File(dir, INFO)
+            val temp = File(dir, "$INFO.tmp")
+            try {
+                writeSynced(temp, infoJson)
+                replace(temp, target)
+            } finally {
+                temp.delete()
+            }
+            true
+        }.getOrDefault(false)
+
+    /** 读取已缓存的作品详情 JSON；未缓存或读取失败时返回 null。 */
+    @Synchronized
+    fun readInfo(context: Context, pathword: String): String? {
+        val file = File(File(root(context), sanitise(pathword)), INFO)
+        if (!file.isFile) return null
+        return runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+    }
 
     /** 一个卷的缓存目录。 */
     fun volumeDir(context: Context, pathword: String, volumeId: String): File =
@@ -241,10 +276,68 @@ object NovelDownloadStore {
     fun delete(context: Context, pathword: String, volumeId: String): Boolean {
         val deleted = volumeDir(context, pathword, volumeId).deleteRecursively()
         val bookDir = File(root(context), sanitise(pathword))
-        if (deleted && bookDir.listFiles()?.all { it.name == "book.json" || it.name == "book.json.tmp" } == true) {
+        if (deleted && bookDir.listFiles()?.all { !it.isDirectory && it.name in BOOK_META_FILES } == true) {
             bookDir.deleteRecursively()
         }
         return deleted
+    }
+
+    /** 删除整本轻小说的本地缓存（含所有卷正文、book.json 与 info.json）。 */
+    @Synchronized
+    fun deleteBook(context: Context, pathword: String): Boolean =
+        File(root(context), sanitise(pathword)).deleteRecursively()
+
+    /**
+     * 列出单本轻小说已缓存卷的 `volume.json` 原文，供详情页/下载页离线重建卷目录。
+     *
+     * @param includeReadCache true 包含在线阅读顺手落盘的卷，让断网重进详情页也能续读；
+     *                         false 仅返回用户主动下载并打标的卷。
+     */
+    @Synchronized
+    fun listBookVolumeMetas(
+        context: Context,
+        pathword: String,
+        includeReadCache: Boolean = true,
+    ): List<String> {
+        val bookDir = File(root(context), sanitise(pathword))
+        val dirs = bookDir.listFiles()?.filter { it.isDirectory } ?: return emptyList()
+        return dirs.mapNotNull { dir ->
+            val volumeId = dir.name
+            val available = if (includeReadCache) {
+                hasCachedText(context, pathword, volumeId)
+            } else {
+                isDownloaded(context, pathword, volumeId)
+            }
+            if (!available) return@mapNotNull null
+            readMeta(context, pathword, volumeId)
+        }
+    }
+
+    /** 按作品聚合的已下载轻小说摘要，供下载管理页一本书一张卡片展示。 */
+    data class BookSummary(
+        val mPathword: String,
+        val mBookName: String?,
+        val mCover: String?,
+        val mVolumeCount: Int,
+        val mTotalBytes: Long,
+    )
+
+    /** 汇总所有已主动下载的轻小说（按作品聚合，不含仅在线阅读落盘的临时缓存）。 */
+    @Synchronized
+    fun listBookSummaries(context: Context): List<BookSummary> {
+        val volumes = listVolumes(context)
+        if (volumes.isEmpty()) return emptyList()
+        return volumes.groupBy { it.mPathword }.map { (pathword, items) ->
+            val firstWithName = items.firstOrNull { !it.mBookName.isNullOrBlank() }
+            val firstWithCover = items.firstOrNull { !it.mCover.isNullOrBlank() }
+            BookSummary(
+                mPathword = pathword,
+                mBookName = firstWithName?.mBookName,
+                mCover = firstWithCover?.mCover,
+                mVolumeCount = items.size,
+                mTotalBytes = items.sumOf { it.mBytes },
+            )
+        }
     }
 
     /** 该书已缓存的卷数量，用于详情页显示下载状态。 */

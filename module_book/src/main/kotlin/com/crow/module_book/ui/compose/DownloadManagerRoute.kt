@@ -65,10 +65,8 @@ fun DownloadManagerRoute(
     onBack: () -> Unit,
     /** 漫画详情：offlineOnly 为 true 时详情页只读本地缓存，不再发详情/章节/历史三次请求 */
     onComicInfo: (name: String, pathword: String, offlineOnly: Boolean) -> Unit,
-    /** 小说详情：小说页只认 pathword 与书名，没有离线开关 */
-    onNovelInfo: (name: String, pathword: String) -> Unit,
-    /** 小说卡片：直接打开已缓存的卷（离线可读），不走联网详情页 */
-    onNovelVolume: (name: String, pathword: String, volumeId: String) -> Unit,
+    /** 小说详情：offlineOnly 为 true 时详情页只读本地详情与卷 meta 缓存，断网也可进详情与阅读器 */
+    onNovelInfo: (name: String, pathword: String, offlineOnly: Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -101,15 +99,13 @@ fun DownloadManagerRoute(
         }
 
     fun novelRows(appContext: Context): List<DownloadRow> =
-        NovelDownloadStore.listVolumes(appContext).map { volume ->
+        NovelDownloadStore.listBookSummaries(appContext).map { book ->
             DownloadRow(
-                key = "${volume.mPathword}/${volume.mVolumeId}",
-                title = volume.mBookName ?: volume.mPathword,
-                cover = volume.mCover,
-                pathword = volume.mPathword,
+                key = book.mPathword,
+                title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
+                cover = book.mCover,
+                pathword = book.mPathword,
                 isComic = false,
-                subtitle = volume.mVolumeName,
-                volumeId = volume.mVolumeId,
             )
         }
 
@@ -129,10 +125,9 @@ fun DownloadManagerRoute(
             // 先显示本地条目，再按作品补齐早期下载缺的作品名与封面；
             // 这一步失败只影响卡片文案，已下卷仍可阅读，留给下次刷新重试。
             val missing = withContext(Dispatchers.IO) {
-                NovelDownloadStore.listVolumes(appContext)
+                NovelDownloadStore.listBookSummaries(appContext)
                     .filter { it.mBookName.isNullOrBlank() || it.mCover.isNullOrBlank() }
                     .map { it.mPathword }
-                    .distinct()
             }
             for (pathword in missing) {
                 try {
@@ -142,7 +137,11 @@ fun DownloadManagerRoute(
                     withContext(Dispatchers.IO) {
                         NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
                     }
-                    rows = withContext(Dispatchers.IO) { novelRows(appContext) }
+                    val updated = withContext(Dispatchers.IO) { novelRows(appContext) }
+                    if (tabIndex == 1) {
+                        rows = updated
+                        novelCache = updated
+                    }
                 } catch (cancelled: CancellationException) {
                     // 超时只是这一卷放弃；离开页面或切分栏的取消要继续上抛，否则协程不会停下
                     if (cancelled is TimeoutCancellationException) continue
@@ -157,8 +156,7 @@ fun DownloadManagerRoute(
     /**
      * 打开详情页，与书架点卡片一致。
      *
-     * 下载管理里的条目都是本地缓存，漫画详情必须带 offlineOnly：不带的话详情页会去请求
-     * 详情、章节、阅读历史，断网时进去只有空白和错误层。
+     * 下载管理里的条目都是本地缓存，漫画和轻小说详情都带 offlineOnly：断网也能直接看详情和已缓存目录。
      */
     fun openDetail(row: DownloadRow) {
         if (row.pathword.isBlank()) {
@@ -167,20 +165,15 @@ fun DownloadManagerRoute(
         }
         if (row.isComic) {
             onComicInfo(row.title, row.pathword, true)
-        } else if (row.volumeId.isNotBlank()) {
-            // 卷已缓存：直接进阅读器，断网也能读
-            onNovelVolume(row.title, row.pathword, row.volumeId)
         } else {
-            onNovelInfo(row.title, row.pathword)
+            onNovelInfo(row.title, row.pathword, true)
         }
     }
 
     /**
      * 删除一张卡片对应的全部缓存。
      *
-     * 漫画卡片按作品聚合，删的是该作品已下载的所有话；小说删的是那一卷。
-     * 删完重新扫描磁盘，而不是只从内存列表里去掉一项：卡片标题与封面都取自磁盘，
-     * 只改内存会与下次进入页面看到的内容不一致。
+     * 漫画和轻小说卡片均按作品聚合，删除时清空该作品本地全部缓存目录。
      */
     fun delete(row: DownloadRow) {
         val key = "${row.isComic}:${row.key}"
@@ -193,8 +186,7 @@ fun DownloadManagerRoute(
                         if (row.isComic) {
                             ComicDownloadStore.deleteBook(appContext, row.key)
                         } else {
-                            val parts = row.key.split("/", limit = 2)
-                            parts.size == 2 && NovelDownloadStore.delete(appContext, parts[0], parts[1])
+                            NovelDownloadStore.deleteBook(appContext, row.pathword)
                         }
                     } catch (_: java.io.IOException) {
                         false
@@ -276,10 +268,10 @@ fun DownloadManagerRoute(
 /**
  * 一张卡片的数据。
  *
- * @param key 删除时定位存储用的键：漫画 `bookUuid`，小说 `pathword/volumeId`。
+ * @param key 删除时定位存储用的键：漫画 `bookUuid`，小说 `pathword`。
  * @param isComic 条目自身的类型，避免切换分栏期间按新分栏解释旧卡片。
  * @param cover 封面 URL，取自详情缓存；为 null 时卡片显示占位色块。
- * @param subtitle 小说卷名；漫画没有这一行。
+ * @param subtitle 副标题；按作品聚合展示时一般为 null。
  */
 private data class DownloadRow(
     val key: String,
@@ -288,6 +280,4 @@ private data class DownloadRow(
     val pathword: String,
     val isComic: Boolean,
     val subtitle: String? = null,
-    /** 小说卷才有的卷 id：用于从缓存直接打开阅读器 */
-    val volumeId: String = "",
 )

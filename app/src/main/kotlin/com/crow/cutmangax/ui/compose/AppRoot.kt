@@ -228,7 +228,7 @@ private object AppRoute {
     const val NOVEL_DOWNLOAD = "download/novel"
     const val NOVEL_DOWNLOAD_PATTERN = "$NOVEL_DOWNLOAD/{pathword}/{name}"
     const val NOVEL_DETAIL = "detail/novel"
-    const val NOVEL_DETAIL_PATTERN = "$NOVEL_DETAIL/{pathword}/{name}"
+    const val NOVEL_DETAIL_PATTERN = "$NOVEL_DETAIL/{pathword}/{name}?$ARG_OFFLINE={$ARG_OFFLINE}"
 
     // 封面全屏预览页
     const val IMAGE_PREVIEW = "image/preview"
@@ -622,12 +622,14 @@ fun AppRoot() {
                                     offline = offlineOnly,
                                 )
                             },
-                            onNovelInfo = { name, pathword ->
-                                navController.navigateDetail(pathword = pathword, name = name, isNovel = true)
-                            },
-                            onNovelVolume = { novelName, novelPathword, volumeId ->
-                                // 小说卷已缓存：直接进阅读器（阅读器走本地文本），断网也能读
-                                openNovelReader(context, novelPathword, volumeId, novelName)
+                            onNovelInfo = { name, pathword, offlineOnly ->
+                                // offlineOnly：本机已有缓存时详情页不联网，断网也能看到目录
+                                navController.navigateDetail(
+                                    pathword = pathword,
+                                    name = name,
+                                    isNovel = true,
+                                    offline = offlineOnly,
+                                )
                             },
                         )
                     }
@@ -834,11 +836,13 @@ fun AppRoot() {
                         arguments = listOf(
                             navArgument(AppRoute.ARG_PATHWORD) { type = NavType.StringType },
                             navArgument(AppRoute.ARG_NAME) { type = NavType.StringType },
+                            navArgument(AppRoute.ARG_OFFLINE) { type = NavType.BoolType; defaultValue = false },
                         ),
                     ) { entry ->
                         NovelInfoRoute(
                             pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
                             name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                            offlineOnly = entry.arguments?.getBoolean(AppRoute.ARG_OFFLINE) == true,
                             onNavigateDownload = {
                                 // 这里没有 pathword/name 局部变量，从当前返回栈条目里取
                                 val novelPathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty()
@@ -895,7 +899,7 @@ private fun NavHostController.navigateTopLevel(route: String) {
  * 推入详情页。isNovel 决定走漫画还是轻小说 Route：两者的页面状态与请求流完全不同，
  * 共用一个目的地反而要在内部再分叉。
  *
- * @param offline 漫画详情才有：下载管理点卡片时传 true，页面只读本地缓存
+ * @param offline 下载管理点卡片时传 true，详情页只读本地缓存
  */
 private fun NavHostController.navigateDetail(
     pathword: String,
@@ -910,12 +914,7 @@ private fun NavHostController.navigateDetail(
     } else {
         AppRoute.COMIC_DETAIL to AppRoute.COMIC_DETAIL_PATTERN
     }
-    // 漫画详情的目的地声明了 offline 查询参数；小说详情没有这个参数，带上去也匹配不到
-    val path = if (isNovel) {
-        "$base/$pathword/${Uri.encode(name)}"
-    } else {
-        "$base/$pathword/${Uri.encode(name)}?${AppRoute.ARG_OFFLINE}=$offline"
-    }
+    val path = "$base/$pathword/${Uri.encode(name)}?${AppRoute.ARG_OFFLINE}=$offline"
     navigate(path) {
         // 上一个详情页不必保留在返回栈：旧实现 navigateUp 也只回列表页
         popUpTo(pattern) { saveState = false }

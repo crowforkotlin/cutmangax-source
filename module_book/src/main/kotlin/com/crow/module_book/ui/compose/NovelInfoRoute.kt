@@ -45,6 +45,7 @@ import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import com.crow.module_book.model.resp.comic_info.Status
+import com.crow.module_book.model.resp.novel_info.NovelInfoResult
 import com.crow.module_book.ui.activity.NovelReaderActivity
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +65,8 @@ import org.koin.androidx.compose.koinViewModel
 fun NovelInfoRoute(
     pathword: String,
     name: String,
+    /** 下载管理页进入时传 true：只读本地详情与卷 meta 缓存，不主动发起网络请求 */
+    offlineOnly: Boolean = false,
     onCoverPreview: (imageUrl: String, name: String) -> Unit,
     onBack: () -> Unit,
     /** 点详情页 tag：把标签名与对应 pathword 交给宿主跳分类页 */
@@ -129,10 +132,18 @@ fun NovelInfoRoute(
 
     fun showNovelInfoPage() {
         val novelInfo = novelInfoPage?.mNovel ?: return
-        // 访问详情时也补齐旧下载的作品信息，不重新下载卷正文。
-        val appContext = context.applicationContext
-        scope.launch(Dispatchers.IO) {
-            NovelDownloadStore.writeBookInfo(appContext, pathword, novelInfo.mName, novelInfo.mCover)
+        // 在线进入详情时补齐 book.json 与完整 info.json，离线回看不再覆盖已有缓存
+        if (!offlineOnly) {
+            val appContext = context.applicationContext
+            val serializedInfo = novelInfoPage?.let {
+                runCatching { volumeJson.encodeToString(NovelInfoResp.serializer(), it) }.getOrNull()
+            }
+            scope.launch(Dispatchers.IO) {
+                NovelDownloadStore.writeBookInfo(appContext, pathword, novelInfo.mName, novelInfo.mCover)
+                if (!serializedInfo.isNullOrBlank()) {
+                    NovelDownloadStore.writeInfo(appContext, pathword, serializedInfo)
+                }
+            }
         }
         vm.findReadedBookChapterOnDB(novelInfo.mUuid.orEmpty(), BookType.NOVEL)
         val cover = getImageUrlByProxy(novelInfo.mCover)
@@ -206,9 +217,92 @@ fun NovelInfoRoute(
         addBookChapterSlector(chapterResp.mTotal, null)
     }
 
+    /**
+     * 从本地磁盘缓存还原小说详情与已缓存卷目录（供 offlineOnly 入口与断网自动回退共用）。
+     *
+     * 优先读取在线时落盘的完整 `info.json`；老下载只有 `book.json` 时也用书名、封面与卷 meta 兜底。
+     */
+    suspend fun loadCachedInfo(silentOnEmpty: Boolean = false): Boolean {
+        val appContext = context.applicationContext
+        val (cachedInfo, cachedChapters) = withContext(Dispatchers.IO) {
+            val rawInfo = NovelDownloadStore.readInfo(appContext, pathword)
+            val decodedInfo = rawInfo?.let {
+                runCatching { volumeJson.decodeFromString(NovelInfoResp.serializer(), it) }.getOrNull()
+            }
+            val bookInfo = NovelDownloadStore.readBookInfo(appContext, pathword)
+            val volumesMeta = NovelDownloadStore.listBookVolumeMetas(appContext, pathword, includeReadCache = true)
+                .mapNotNull { raw ->
+                    runCatching { volumeJson.decodeFromString(Volume.serializer(), raw) }.getOrNull()
+                }
+                .sortedBy { it.sort }
+            val mappedChapters = volumesMeta.map { vol ->
+                NovelChapterResult(
+                    bookId = vol.bookId,
+                    bookPathWord = vol.bookPathWord.ifBlank { pathword },
+                    count = vol.count,
+                    id = vol.id,
+                    index = vol.index,
+                    name = vol.name,
+                    next = vol.next.orEmpty(),
+                    prev = "",
+                    sort = vol.sort,
+                )
+            }
+            val resolvedInfo = decodedInfo ?: if (bookInfo != null || mappedChapters.isNotEmpty()) {
+                NovelInfoResp(
+                    mNovel = NovelInfoResult(
+                        mCover = bookInfo?.second.orEmpty(),
+                        mName = bookInfo?.first?.takeIf { it.isNotBlank() } ?: name,
+                        mPathWord = pathword,
+                    )
+                )
+            } else {
+                null
+            }
+            resolvedInfo to mappedChapters
+        }
+
+        if (cachedInfo == null) {
+            isRefreshing = false
+            if (!silentOnEmpty) {
+                toast(context.getString(R.string.book_download_detail_unavailable))
+            }
+            return false
+        }
+
+        if (novelInfoPage == null) {
+            novelInfoPage = cachedInfo
+            vm.applyCachedNovelInfo(cachedInfo)
+            showNovelInfoPage()
+        }
+
+        if (cachedChapters.isNotEmpty()) {
+            showChapterPage(
+                NovelChapterResp(
+                    mList = cachedChapters,
+                    mTotal = cachedChapters.size,
+                    mLimit = cachedChapters.size,
+                    mOffset = 0,
+                ),
+                null,
+            )
+            return true
+        }
+
+        isRefreshing = false
+        if (!silentOnEmpty) {
+            toast(context.getString(R.string.book_download_local_chapters_empty))
+        }
+        return false
+    }
+
     // ---- 交互回调 ----
 
     fun onRefresh() {
+        if (offlineOnly) {
+            scope.launch { loadCachedInfo() }
+            return
+        }
         isRefreshing = true
         if (novelInfoPage == null) vm.input(BookIntent.GetNovelInfoPage(pathword))
         vm.input(BookIntent.GetNovelChapter(pathword))
@@ -228,6 +322,7 @@ fun NovelInfoRoute(
     }
 
     fun onCollectClick() {
+        if (offlineOnly) return
         // 未登录先给"请登录"，不要因为页面数据没到而静默返回、让人以为是加载失败
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.book_add_invalid))
@@ -293,7 +388,10 @@ fun NovelInfoRoute(
         context.startActivity(
             Intent(context, NovelReaderActivity::class.java).apply {
                 putExtra(NovelReaderActivity.EXTRA_PATH_WORD, pathword)
-                putExtra(NovelReaderActivity.EXTRA_BOOK_NAME, novelInfoPage?.mNovel?.mName.orEmpty())
+                putExtra(
+                    NovelReaderActivity.EXTRA_BOOK_NAME,
+                    novelInfoPage?.mNovel?.mName?.ifBlank { title }.orEmpty().ifBlank { title },
+                )
                 putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, chapter.id.orEmpty())
                 putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -340,8 +438,16 @@ fun NovelInfoRoute(
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetNovelInfoPage -> intent.mViewState
-                    // 详情失败：Fragment 版只 toast，不盖错误层（用户仍能看到章节失败提示）
-                    .doOnError { _, _ -> toast(context.getString(mangaR.string.mangax_loading_error)) }
+                    // 详情失败：如果本地已有缓存先安静兜底，否则只 toast，不盖错误层
+                    .doOnError { _, _ ->
+                        if (novelInfoPage == null) {
+                            scope.launch {
+                                if (!loadCachedInfo(silentOnEmpty = true)) {
+                                    toast(context.getString(mangaR.string.mangax_loading_error))
+                                }
+                            }
+                        }
+                    }
                     .doOnSuccess {
                         novelInfoPage = intent.novelInfo
                         showNovelInfoPage()
@@ -356,10 +462,18 @@ fun NovelInfoRoute(
                         val wasRefreshing = isRefreshing
                         isRefreshing = false
                         val reason = intent.invalidResp
-                        if (wasRefreshing) processChapterErrorResult(reason)
                         scope.launch {
+                            // 断网时若本地已有缓存卷，自动切回离线卷列表，不让错误层遮住可读书目
+                            if (volumes.isEmpty() && loadCachedInfo(silentOnEmpty = true)) return@launch
+                            if (volumes.isNotEmpty()) {
+                                if (wasRefreshing) {
+                                    toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
+                                }
+                                return@launch
+                            }
+                            if (wasRefreshing) processChapterErrorResult(reason)
                             kotlinx.coroutines.delay(300L)
-                            processChapterErrorResult(reason)
+                            if (volumes.isEmpty()) processChapterErrorResult(reason)
                         }
                     }
                     .doOnSuccess {
@@ -417,6 +531,10 @@ fun NovelInfoRoute(
     // ---- 首次进入（对应 onInitData）----
     // 小说版浏览历史只在进入页面时查一次（Fragment 无 onResume 补查；漫画版才有）
     LaunchedEffect(pathword) {
+        if (offlineOnly) {
+            loadCachedInfo()
+            return@LaunchedEffect
+        }
         if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
             vm.input(BookIntent.GetNovelBrowserHistory(pathword))
         }
