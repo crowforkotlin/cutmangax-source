@@ -3,6 +3,7 @@
 package com.crow.module_book.ui.compose
 
 import android.content.Intent
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.removeWhiteSpace
 import com.crow.base.tools.extensions.toDataNullable
@@ -93,6 +96,7 @@ fun NovelInfoRoute(
     var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     // 从详情页返回/tab 切换都会重建本页：选中项必须可保存，否则总跳回第一卷
     var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
+    var cachedVolumeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -428,6 +432,29 @@ fun NovelInfoRoute(
         onDispose { }
     }
 
+    fun refreshCachedVolumeIds() {
+        val appContext = context.applicationContext
+        scope.launch {
+            cachedVolumeIds = withContext(Dispatchers.IO) {
+                NovelDownloadStore.cachedVolumeIds(appContext, pathword, includeReadCache = true)
+            }
+        }
+    }
+
+    LaunchedEffect(pathword, volumeItems) {
+        refreshCachedVolumeIds()
+    }
+
+    // 返回详情页时刷新本机已缓存卷集合（下载页/阅读器可能新增或删除缓存）
+    val activity = context as? AppCompatActivity
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshCachedVolumeIds()
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+
     // 离开页面清掉服务端历史置的标记（对应 Fragment onStop）
     DisposableEffect(Unit) {
         onDispose { baseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED) }
@@ -569,6 +596,7 @@ fun NovelInfoRoute(
             chapterTabSelected = chapterTabSelected,
             volumes = volumeItems,
             readChapter = readChapter,
+            cachedVolumeIds = cachedVolumeIds,
             listState = listState,
             onBack = onBack,
             onRefresh = { onRefresh() },

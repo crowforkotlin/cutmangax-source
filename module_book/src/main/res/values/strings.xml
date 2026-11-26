@@ -191,4 +191,22 @@
 	<string name="book_download_local_chapters_empty">本地还没有下载任何章节</string>
 	<string name="book_download_started_count">开始下载</string>
 	<string name="book_download_chapter_count">已下载 %1$d 话</string>
+	<string name="book_download_tab_queue">队列</string>
+	<string name="book_download_queue_empty">当前没有下载任务</string>
+	<string name="book_download_queued">等待中…</string>
+	<string name="book_download_paused">已暂停</string>
+	<string name="book_download_failed">失败：%1$s</string>
+	<string name="book_download_retry">重试</string>
+	<string name="book_download_pause">暂停</string>
+	<string name="book_download_resume">继续</string>
+	<string name="book_download_cancel">取消</string>
+	<string name="book_download_pause_all">全部暂停</string>
+	<string name="book_download_resume_all">全部继续</string>
+	<string name="book_download_retry_failed">重试失败</string>
+	<string name="book_download_clear_done">清空已完成</string>
+	<string name="book_download_storage_summary">本地缓存总计 %1$s</string>
+	<string name="book_download_storage_breakdown">漫画 %1$s · 轻小说 %2$s</string>
+	<string name="book_download_comic_summary">已下 %1$d 话 · %2$s</string>
+	<string name="book_download_novel_summary">已下 %1$d 卷 · %2$s</string>
+	<string name="book_download_active_banner">进行中 %1$d · 失败 %2$d</string>
 </resources>

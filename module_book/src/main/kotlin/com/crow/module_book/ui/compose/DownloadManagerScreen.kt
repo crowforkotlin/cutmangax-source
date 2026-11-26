@@ -37,12 +37,15 @@ import com.crow.module_book.R
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DownloadManagerScreen(
-    /** 当前分栏：0 = 漫画，1 = 小说，与旧 TabLayout 的 position 一致 */
+    /** 当前分栏：0 = 漫画，1 = 小说，2 = 队列 */
     tab: Int,
-    /** 当前分栏没有任何缓存条目 */
+    /** 当前分栏没有任何条目 */
     isEmpty: Boolean,
+    /** 活跃或待处理的队列任务数量，大于 0 时显示在「队列」标签上 */
+    queueCount: Int = 0,
     onBack: () -> Unit,
     onTabChange: (Int) -> Unit,
+    header: @Composable () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -86,15 +89,27 @@ fun DownloadManagerScreen(
                     )
                 },
             )
+            Tab(
+                selected = tab == 2,
+                onClick = { onTabChange(2) },
+                text = {
+                    val base = stringResource(R.string.book_download_tab_queue)
+                    Text(
+                        text = if (queueCount > 0) "$base ($queueCount)" else base,
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+            )
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        header()
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             list()
-            // 空状态叠在网格上方而不是替换它：列表本身要保持可滚动，否则分栏切换后
-            // 再出现内容时 RecyclerView 已经不在组合树里，要重建一次才能显示。
+            // 空状态叠在列表上方而不是替换它：列表本身要保持可滚动，避免切换分栏后重建
             if (isEmpty) {
                 Text(
-                    text = stringResource(R.string.book_download_empty),
+                    text = stringResource(if (tab == 2) R.string.book_download_queue_empty else R.string.book_download_empty),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,

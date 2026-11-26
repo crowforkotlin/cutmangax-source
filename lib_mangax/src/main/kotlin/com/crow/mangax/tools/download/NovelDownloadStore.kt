@@ -347,6 +347,26 @@ object NovelDownloadStore {
             dir.isDirectory && isDownloaded(context, pathword, dir.name)
         } ?: 0
 
+    /** 返回单本轻小说已缓存卷的 ID 集合，供详情页高亮「已缓存」章节标签。 */
+    @Synchronized
+    fun cachedVolumeIds(
+        context: Context,
+        pathword: String,
+        includeReadCache: Boolean = true,
+    ): Set<String> {
+        val bookDir = File(root(context), sanitise(pathword))
+        val dirs = bookDir.listFiles()?.filter { it.isDirectory } ?: return emptySet()
+        return dirs.mapNotNull { dir ->
+            val volumeId = dir.name
+            val available = if (includeReadCache) {
+                hasCachedText(context, pathword, volumeId)
+            } else {
+                isDownloaded(context, pathword, volumeId)
+            }
+            if (available) volumeId else null
+        }.toSet()
+    }
+
     /**
      * 列出已缓存的小说，供下载管理页展示。
      *
@@ -368,7 +388,7 @@ object NovelDownloadStore {
                     mVolumeId = volumeId,
                     mVolumeName = meta?.volumeName().orEmpty().ifBlank { volumeId },
                     mChapterCount = meta?.chapterCount() ?: 0,
-                    mBytes = textFile(context, pathword, volumeId).length(),
+                    mBytes = DownloadStorage.directoryBytes(volumeDir),
                     mBookName = bookInfo?.first,
                     mCover = bookInfo?.second
                 )

@@ -4,28 +4,54 @@ package com.crow.module_book.ui.compose
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.download.DownloadKind
+import com.crow.mangax.tools.download.DownloadQueue
+import com.crow.mangax.tools.download.DownloadQueueItem
+import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
+import com.crow.mangax.tools.download.formatDownloadBytes
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.animation.TabSlideContent
@@ -72,7 +98,7 @@ fun DownloadManagerRoute(
     val scope = rememberCoroutineScope()
     val vm: BookViewModel = koinViewModel()
 
-    // 分栏是 0 = 漫画、1 = 小说，与 [DownloadManagerScreen] 的 tab 下标同一套编号。
+    // 分栏是 0 = 漫画、1 = 小说、2 = 队列，与 [DownloadManagerScreen] 的 tab 下标同一套编号。
     // 用 rememberSaveable：进详情页再返回时目的地会被重新组合，普通 remember 会把分栏丢回漫画。
     var tabIndex by rememberSaveable { mutableStateOf(0) }
     var isEmpty by remember { mutableStateOf(false) }
@@ -80,6 +106,28 @@ fun DownloadManagerRoute(
     // 两个分栏各留一份缓存：切栏时先用缓存顶上，左右滑动的动画才有内容可滑
     var comicCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var novelCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
+    var comicTotalBytes by remember { mutableStateOf(0L) }
+    var novelTotalBytes by remember { mutableStateOf(0L) }
+
+    val queueMap by DownloadQueue.items.collectAsState()
+    val queueList = remember(queueMap) {
+        queueMap.values.sortedWith(
+            compareBy<DownloadQueueItem> {
+                when (it.status) {
+                    DownloadStatus.RUNNING -> 0
+                    DownloadStatus.QUEUED -> 1
+                    DownloadStatus.PAUSED -> 2
+                    DownloadStatus.FAILED -> 3
+                    DownloadStatus.COMPLETED -> 4
+                }
+            }.thenBy { it.enqueuedAt }
+        )
+    }
+    val activeCount = queueList.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
+    val pausedCount = queueList.count { it.status == DownloadStatus.PAUSED }
+    val failedCount = queueList.count { it.status == DownloadStatus.FAILED }
+    val completedCount = queueList.count { it.status == DownloadStatus.COMPLETED }
+    val queueBadgeCount = activeCount + pausedCount + failedCount
 
     // 正在删除的条目：长按没有二次确认，同步期间再按一次不能并发删同一份目录
     val deletingKeys = remember { mutableSetOf<String>() }
@@ -87,40 +135,70 @@ fun DownloadManagerRoute(
     /** 当前刷新任务；切分栏要取消它，否则旧分栏的扫描结果晚到会盖掉新分栏 */
     var refreshJob by remember { mutableStateOf<Job?>(null) }
 
-    fun comicRows(appContext: Context): List<DownloadRow> =
-        ComicDownloadStore.listBookSummaries(appContext).map { book ->
+    fun comicRows(appContext: Context): Pair<List<DownloadRow>, Long> {
+        val summaries = ComicDownloadStore.listBookSummaries(appContext)
+        val total = summaries.sumOf { it.totalBytes }
+        val list = summaries.map { book ->
             DownloadRow(
                 key = book.bookUuid,
                 title = book.name.orEmpty().ifBlank { book.bookUuid },
                 cover = book.cover,
                 pathword = book.pathWord.orEmpty(),
                 isComic = true,
+                subtitle = appContext.getString(
+                    R.string.book_download_comic_summary,
+                    book.chapterCount,
+                    formatDownloadBytes(book.totalBytes),
+                ),
             )
         }
+        return list to total
+    }
 
-    fun novelRows(appContext: Context): List<DownloadRow> =
-        NovelDownloadStore.listBookSummaries(appContext).map { book ->
+    fun novelRows(appContext: Context): Pair<List<DownloadRow>, Long> {
+        val summaries = NovelDownloadStore.listBookSummaries(appContext)
+        val total = summaries.sumOf { it.mTotalBytes }
+        val list = summaries.map { book ->
             DownloadRow(
                 key = book.mPathword,
                 title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
                 cover = book.mCover,
                 pathword = book.mPathword,
                 isComic = false,
+                subtitle = appContext.getString(
+                    R.string.book_download_novel_summary,
+                    book.mVolumeCount,
+                    formatDownloadBytes(book.mTotalBytes),
+                ),
             )
         }
+        return list to total
+    }
 
     fun refresh() {
         val appContext = context.applicationContext
-        val comicTab = tabIndex == 0
+        val currentTab = tabIndex
         refreshJob?.cancel()
         refreshJob = scope.launch {
-            val scanned = withContext(Dispatchers.IO) {
-                if (comicTab) comicRows(appContext) else novelRows(appContext)
+            val (comicResult, novelResult) = withContext(Dispatchers.IO) {
+                comicRows(appContext) to novelRows(appContext)
             }
-            isEmpty = scanned.isEmpty()
-            rows = scanned
-            if (comicTab) comicCache = scanned else novelCache = scanned
-            if (comicTab) return@launch
+            val (comicList, comicBytes) = comicResult
+            val (novelList, novelBytes) = novelResult
+            comicCache = comicList
+            novelCache = novelList
+            comicTotalBytes = comicBytes
+            novelTotalBytes = novelBytes
+
+            if (currentTab == 0) {
+                isEmpty = comicList.isEmpty()
+                rows = comicList
+                return@launch
+            }
+            if (currentTab == 2) return@launch
+
+            isEmpty = novelList.isEmpty()
+            rows = novelList
 
             // 先显示本地条目，再按作品补齐早期下载缺的作品名与封面；
             // 这一步失败只影响卡片文案，已下卷仍可阅读，留给下次刷新重试。
@@ -137,10 +215,11 @@ fun DownloadManagerRoute(
                     withContext(Dispatchers.IO) {
                         NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
                     }
-                    val updated = withContext(Dispatchers.IO) { novelRows(appContext) }
+                    val (updated, updatedBytes) = withContext(Dispatchers.IO) { novelRows(appContext) }
+                    novelCache = updated
+                    novelTotalBytes = updatedBytes
                     if (tabIndex == 1) {
                         rows = updated
-                        novelCache = updated
                     }
                 } catch (cancelled: CancellationException) {
                     // 超时只是这一卷放弃；离开页面或切分栏的取消要继续上抛，否则协程不会停下
@@ -194,6 +273,13 @@ fun DownloadManagerRoute(
                         false
                     }
                 }
+                if (deleted) {
+                    if (row.isComic) {
+                        DownloadQueue.clearByBook(DownloadKind.COMIC, row.key)
+                    } else {
+                        DownloadQueue.clearByBook(DownloadKind.NOVEL, row.pathword)
+                    }
+                }
                 val message = if (deleted) R.string.book_download_deleted else R.string.book_download_delete_failed
                 toast(context.getString(message, row.title))
                 refresh()
@@ -206,6 +292,11 @@ fun DownloadManagerRoute(
     // 首次进入要自己扫一次：返回上一级再进来时目的地是重新组合的，只有这一次能保证数据就绪；
     // 从别的页面回到本页时由下面的 ON_RESUME 补上。
     LaunchedEffect(Unit) { refresh() }
+
+    // 后台队列每完成新任务，自动重扫本机书目列表与存储占用大小
+    LaunchedEffect(completedCount) {
+        if (completedCount > 0) refresh()
+    }
 
     // onResume 等价：从详情页返回、或有别的页面写入了新下载后回来，磁盘内容可能已经变了。
     // 手写 LifecycleEventObserver：module_book 的依赖清单里没有 lifecycle-runtime-compose，
@@ -227,42 +318,257 @@ fun DownloadManagerRoute(
     MangaXTheme {
         DownloadManagerScreen(
             tab = tabIndex,
-            isEmpty = isEmpty,
+            isEmpty = if (tabIndex == 2) queueList.isEmpty() else isEmpty,
+            queueCount = queueBadgeCount,
             onBack = onBack,
             onTabChange = { position ->
                 if (position != tabIndex) {
                     tabIndex = position
-                    // 先用该栏上一轮的缓存顶上：否则切换瞬间两边渲染的是同一份旧数据，
-                    // 左右滑动的动画看上去像没生效
-                    rows = if (position == 0) comicCache else novelCache
+                    when (position) {
+                        0 -> {
+                            rows = comicCache
+                            isEmpty = comicCache.isEmpty()
+                        }
+                        1 -> {
+                            rows = novelCache
+                            isEmpty = novelCache.isEmpty()
+                        }
+                    }
                     refresh()
                 }
             },
-            list = {
-                // 漫画 / 小说两栏按左右滑动切换，方向随栏位下标
-                TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) {
-                    // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
-                    LazyVerticalGrid(
-                        columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+            header = {
+                if (tabIndex == 2) {
+                    if (queueList.isNotEmpty()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                        vertical = 4.dp,
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (activeCount > 0) {
+                                    TextButton(onClick = { DownloadQueue.pauseAll() }) {
+                                        Text(stringResource(R.string.book_download_pause_all))
+                                    }
+                                } else if (pausedCount > 0) {
+                                    TextButton(onClick = { DownloadQueue.resumeAll() }) {
+                                        Text(stringResource(R.string.book_download_resume_all))
+                                    }
+                                }
+                                if (failedCount > 0) {
+                                    TextButton(onClick = { DownloadQueue.retryAllFailed() }) {
+                                        Text(
+                                            text = stringResource(R.string.book_download_retry_failed),
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                                if (completedCount > 0) {
+                                    TextButton(onClick = { DownloadQueue.clearCompleted() }) {
+                                        Text(stringResource(R.string.book_download_clear_done))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        items(rows, key = { it.key }) { row ->
-                            DownloadCard(
-                                state = DownloadCardUiState(
-                                    title = row.title,
-                                    subtitle = row.subtitle,
-                                    cover = row.cover,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = dimensionResource(baseR.dimen.base_dp12),
+                                    vertical = 8.dp,
                                 ),
-                                onClick = { openDetail(row) },
-                                onLongClick = { delete(row) },
-                            )
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.book_download_storage_summary,
+                                        formatDownloadBytes(comicTotalBytes + novelTotalBytes),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.book_download_storage_breakdown,
+                                        formatDownloadBytes(comicTotalBytes),
+                                        formatDownloadBytes(novelTotalBytes),
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (queueBadgeCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (failedCount > 0) {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                    modifier = Modifier.clickable { tabIndex = 2 },
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.book_download_active_banner,
+                                            activeCount + pausedCount,
+                                            failedCount,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (failedCount > 0) {
+                                            MaterialTheme.colorScheme.onErrorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        },
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            list = {
+                // 漫画 / 小说 / 队列三栏按左右滑动切换，方向随栏位下标
+                TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) {
+                    if (tabIndex == 2) {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp12)),
+                        ) {
+                            lazyItems(queueList, key = { it.key }) { task ->
+                                QueueTaskRow(
+                                    item = task,
+                                    onPause = { DownloadQueue.pause(task.key) },
+                                    onResume = { DownloadQueue.resume(task.key) },
+                                    onRetry = { DownloadQueue.retry(task.key) },
+                                    onCancel = { DownloadQueue.cancel(task.key) },
+                                )
+                            }
+                        }
+                    } else {
+                        // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
+                        LazyVerticalGrid(
+                            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                        ) {
+                            items(rows, key = { it.key }) { row ->
+                                DownloadCard(
+                                    state = DownloadCardUiState(
+                                        title = row.title,
+                                        subtitle = row.subtitle,
+                                        cover = row.cover,
+                                    ),
+                                    onClick = { openDetail(row) },
+                                    onLongClick = { delete(row) },
+                                )
+                            }
                         }
                     }
                 }
             },
         )
     }
+}
+
+@Composable
+private fun QueueTaskRow(
+    item: DownloadQueueItem,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${item.bookName} · ${item.itemName}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val statusText = when (item.status) {
+                    DownloadStatus.QUEUED -> stringResource(R.string.book_download_queued)
+                    DownloadStatus.RUNNING -> if (item.total > 0) "${item.saved}/${item.total}" else stringResource(R.string.book_download_started_count)
+                    DownloadStatus.PAUSED -> stringResource(R.string.book_download_paused)
+                    DownloadStatus.FAILED -> stringResource(R.string.book_download_failed, item.error.orEmpty())
+                    DownloadStatus.COMPLETED -> stringResource(R.string.book_download_ready)
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (item.status == DownloadStatus.FAILED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            when (item.status) {
+                DownloadStatus.QUEUED, DownloadStatus.RUNNING -> TextButton(onClick = onPause) {
+                    Text(stringResource(R.string.book_download_pause))
+                }
+                DownloadStatus.PAUSED -> TextButton(onClick = onResume) {
+                    Text(stringResource(R.string.book_download_resume))
+                }
+                DownloadStatus.FAILED -> TextButton(onClick = onRetry) {
+                    Text(
+                        text = stringResource(R.string.book_download_retry),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                DownloadStatus.COMPLETED -> Unit
+            }
+            if (item.status != DownloadStatus.COMPLETED) {
+                TextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.book_download_cancel))
+                }
+            }
+        }
+        if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.PAUSED) {
+            val fraction = item.fraction
+            if (fraction != null) {
+                LinearProgressIndicator(
+                    progress = { fraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (item.status == DownloadStatus.RUNNING) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /**

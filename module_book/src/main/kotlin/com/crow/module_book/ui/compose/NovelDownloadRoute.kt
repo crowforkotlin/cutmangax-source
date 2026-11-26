@@ -1,10 +1,13 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -19,7 +22,10 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.tools.download.ComicDownloader
-import com.crow.mangax.tools.download.DownloadTasks
+import com.crow.mangax.tools.download.DownloadKind
+import com.crow.mangax.tools.download.DownloadQueue
+import com.crow.mangax.tools.download.DownloadQueueItem
+import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.module_book.R
 import com.crow.module_book.model.intent.BookIntent
@@ -62,9 +68,18 @@ fun NovelDownloadRoute(
     var tabIndex by remember { mutableStateOf(0) }
     // key = volumeId
     val selected = remember { mutableStateMapOf<String, Boolean>() }
-    val progress = remember { mutableStateMapOf<String, Float>() }
     var downloadedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var refreshing by remember { mutableStateOf(false) }
+    val queueItems by DownloadQueue.items.collectAsState()
+    val bookQueue = remember(queueItems, pathword) {
+        queueItems.values.filter { it.kind == DownloadKind.NOVEL && it.bookKey == pathword }
+    }
+    val completedIds = remember(bookQueue) {
+        bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
+    }
+    val activeQueueCount = bookQueue.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
+    val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
+    val failedQueueCount = bookQueue.count { it.status == DownloadStatus.FAILED }
 
     // 一级标签只有「全部 / 已缓存」：小说下载单位是卷，没有像漫画那样的章节分段
     val tabs = listOf(
@@ -74,6 +89,12 @@ fun NovelDownloadRoute(
 
     fun refreshDownloaded() {
         downloadedIds = volumes.mapNotNull { it.id?.takeIf { id -> NovelDownloadStore.isDownloaded(appContext, pathword, id) } }.toSet()
+    }
+
+    LaunchedEffect(completedIds) {
+        if (completedIds.isEmpty()) return@LaunchedEffect
+        refreshDownloaded()
+        completedIds.forEach { selected[it] = false }
     }
 
     LaunchedEffect(vm) {
@@ -127,51 +148,53 @@ fun NovelDownloadRoute(
         }
     }
 
-    fun downloadVolume(volume: NovelChapterResult) {
+    fun enqueueVolumeDownload(volume: NovelChapterResult) {
         val volumeId = volume.id.orEmpty()
         if (volumeId.isEmpty()) return
-        // 放进进程级域：离开页面后下载继续
-        DownloadTasks.scope.launch(Dispatchers.Main) {
-            progress[volumeId] = 0f
-            val catalogue = runCatching { vm.getCatalogueOnce(pathword, volumeId).toDataNullable() }.getOrNull()
-            val catalogueVolume = catalogue?.mResults?.volume
-            val address = catalogueVolume?.txtAddr.orEmpty()
-            if (address.isBlank()) {
-                progress.remove(volumeId)
-                toast(context.getString(mangaR.string.mangax_loading_error))
-                return@launch
-            }
-            progress[volumeId] = 0.3f
-            val (text, reason) = withContext(Dispatchers.IO) { downloader.fetchTextResult(address) }
+        val repo = vm.repository
+        val loadErrorText = context.getString(mangaR.string.mangax_loading_error)
+        val key = DownloadQueue.novelKey(pathword, volumeId)
+        DownloadQueue.enqueue(
+            DownloadQueueItem(
+                key = key,
+                kind = DownloadKind.NOVEL,
+                bookKey = pathword,
+                bookName = name.ifBlank { pathword },
+                itemId = volumeId,
+                itemName = volume.name,
+                status = DownloadStatus.QUEUED,
+                total = 100,
+            )
+        ) { report ->
+            report(0, 100, 0f)
+            val catalogue = runCatching { repo.getNovelCatelogueByVolume(pathword, volumeId).toDataNullable() }.getOrNull()
+            val catalogueVolume = catalogue?.mResults?.volume ?: return@enqueue loadErrorText
+            val address = catalogueVolume.txtAddr.orEmpty()
+            if (address.isBlank()) return@enqueue loadErrorText
+            report(30, 100, 0.3f)
+            val (text, reason) = downloader.fetchTextResult(address)
             if (text.isNullOrEmpty()) {
-                progress.remove(volumeId)
-                toast(reason?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_loading_error))
-                return@launch
+                return@enqueue reason.takeIf { it.isNotBlank() }?.take(60) ?: loadErrorText
             }
-            progress[volumeId] = 0.9f
+            report(90, 100, 0.9f)
             // meta 必须是阅读器能直接反序列化的 Volume（含各章行区间），
             // 否则离线打开时切不出章节，会报「加载失败」
-            val meta = catalogueVolume?.let { volumeJson.encodeToString(Volume.serializer(), it) }
-                ?: return@launch
-            val ok = withContext(Dispatchers.IO) {
-                NovelDownloadStore.writeBookInfo(appContext, pathword, name, null)
-                NovelDownloadStore.save(
-                    context = appContext,
-                    pathword = pathword,
-                    volumeId = volumeId,
-                    text = text,
-                    meta = meta,
-                    // 用户主动下载：写下载标记，下载页才会把它当成「已缓存」
-                    markDownloaded = true,
-                )
-            }
-            progress.remove(volumeId)
+            val meta = volumeJson.encodeToString(Volume.serializer(), catalogueVolume)
+            NovelDownloadStore.writeBookInfo(appContext, pathword, name, null)
+            val ok = NovelDownloadStore.save(
+                context = appContext,
+                pathword = pathword,
+                volumeId = volumeId,
+                text = text,
+                meta = meta,
+                // 用户主动下载：写下载标记，下载页才会把它当成「已缓存」
+                markDownloaded = true,
+            )
             if (ok) {
-                selected[volumeId] = false
-                refreshDownloaded()
-                toast(context.getString(R.string.book_download_success))
+                report(100, 100, 1f)
+                null
             } else {
-                toast(context.getString(mangaR.string.mangax_loading_error))
+                loadErrorText
             }
         }
     }
@@ -179,6 +202,7 @@ fun NovelDownloadRoute(
     fun deleteVolume(volume: NovelChapterResult) {
         val volumeId = volume.id.orEmpty()
         if (volumeId.isEmpty()) return
+        DownloadQueue.cancel(DownloadQueue.novelKey(pathword, volumeId))
         NovelDownloadStore.delete(appContext, pathword, volumeId)
         selected[volumeId] = false
         refreshDownloaded()
@@ -210,26 +234,41 @@ fun NovelDownloadRoute(
                 return@NovelDownloadScreen
             }
             toast(context.getString(R.string.book_download_started_count) + "（${target.size}）")
-            target.forEach { downloadVolume(it) }
+            target.forEach { enqueueVolumeDownload(it) }
+            target.forEach { selected[it.id.orEmpty()] = false }
         },
         list = {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(visible, key = { it.id.orEmpty() }) { volume ->
-                    val volumeId = volume.id.orEmpty()
-                    NovelVolumeRow(
-                        item = NovelVolumeItem(
-                            id = volumeId,
-                            name = volume.name,
-                            count = stringResource(R.string.book_download_volume_chapters, volume.count),
-                            existing = volumeId in downloadedIds,
-                            selected = selected[volumeId] == true,
-                            progress = progress[volumeId],
-                        ),
-                        showDelete = tabIndex == 1,
-                        onOpen = { if (volumeId in downloadedIds) onOpenVolume(pathword, volumeId, volume.name) },
-                        onToggle = { selected[volumeId] = !(selected[volumeId] ?: false) },
-                        onDelete = { deleteVolume(volume) },
-                    )
+            Column(modifier = Modifier.fillMaxSize()) {
+                BookQueueControlBar(
+                    activeCount = activeQueueCount,
+                    pausedCount = pausedQueueCount,
+                    failedCount = failedQueueCount,
+                    onPauseAll = { DownloadQueue.pauseByBook(DownloadKind.NOVEL, pathword) },
+                    onResumeAll = { DownloadQueue.resumeByBook(DownloadKind.NOVEL, pathword) },
+                    onRetryFailed = { DownloadQueue.retryFailedByBook(DownloadKind.NOVEL, pathword) },
+                )
+                LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    items(visible, key = { it.id.orEmpty() }) { volume ->
+                        val volumeId = volume.id.orEmpty()
+                        val queueKey = DownloadQueue.novelKey(pathword, volumeId)
+                        NovelVolumeRow(
+                            item = NovelVolumeItem(
+                                id = volumeId,
+                                name = volume.name,
+                                count = stringResource(R.string.book_download_volume_chapters, volume.count),
+                                existing = volumeId in downloadedIds,
+                                selected = selected[volumeId] == true,
+                                queueItem = queueItems[queueKey],
+                            ),
+                            showDelete = tabIndex == 1,
+                            onOpen = { if (volumeId in downloadedIds) onOpenVolume(pathword, volumeId, volume.name) },
+                            onToggle = { selected[volumeId] = !(selected[volumeId] ?: false) },
+                            onDelete = { deleteVolume(volume) },
+                            onPause = { DownloadQueue.pause(queueKey) },
+                            onResume = { DownloadQueue.resume(queueKey) },
+                            onRetry = { DownloadQueue.retry(queueKey) },
+                        )
+                    }
                 }
             }
         },

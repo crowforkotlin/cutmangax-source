@@ -1,11 +1,15 @@
 package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,12 +17,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.module_book.R
 import com.crow.base.R as baseR
 
 /**
@@ -31,6 +39,8 @@ data class ChapterItemState(
     val name: String = "",
     val time: String = "",
     val isRead: Boolean = false,
+    /** 本地磁盘存在可用缓存时在时间行尾显示「已缓存」标识，便于断网前确认离线可读章节 */
+    val isCached: Boolean = false,
     /** 仅最后一项画下分隔线；其余靠上分隔线分隔，与旧布局一致 */
     val showBottomDivider: Boolean = false,
 )
@@ -81,16 +91,37 @@ fun ChapterItemCard(
             modifier = Modifier.padding(top = dimensionResource(baseR.dimen.base_dp10)),
         )
 
-        Text(
-            text = state.time,
-            fontSize = detailScreenMatchedSp(baseR.dimen.base_sp14),
-            fontWeight = FontWeight.Bold,
-            // 旧布局用 android:alpha="0.5" 把时间压暗一档，突出章节名
-            color = textColor.copy(alpha = 0.5f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = state.time,
+                fontSize = detailScreenMatchedSp(baseR.dimen.base_sp14),
+                fontWeight = FontWeight.Bold,
+                // 旧布局用 android:alpha="0.5" 把时间压暗一档，突出章节名
+                color = textColor.copy(alpha = 0.5f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (state.isCached) {
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = stringResource(R.string.book_download_cached),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
 
         if (state.showBottomDivider) {
             HorizontalDivider(

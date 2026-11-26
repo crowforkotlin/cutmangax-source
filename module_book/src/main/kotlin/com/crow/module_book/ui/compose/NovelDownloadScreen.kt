@@ -29,6 +29,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
 import com.crow.base.R as baseR
@@ -40,8 +41,7 @@ data class NovelVolumeItem(
     val count: String,
     val existing: Boolean = false,
     val selected: Boolean = false,
-    /** 0f..1f；null 表示没在下载 */
-    val progress: Float? = null,
+    val queueItem: DownloadQueueItem? = null,
 )
 
 /**
@@ -130,20 +130,32 @@ fun NovelVolumeRow(
     onOpen: () -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
+    onPause: () -> Unit = {},
+    onResume: () -> Unit = {},
+    onRetry: () -> Unit = {},
 ) {
-    val state = when {
-        item.progress != null -> DownloadItemState.Downloading(item.progress)
-        item.existing -> DownloadItemState.Downloaded
-        item.selected -> DownloadItemState.Selected
-        else -> DownloadItemState.Idle
+    val state = resolveDownloadItemState(
+        queueItem = item.queueItem,
+        existing = item.existing,
+        selected = item.selected,
+    )
+    val subtitle = when (state) {
+        DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
+        DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
+        is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
+        is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
+        else -> item.count
     }
     DownloadItemRow(
         title = item.name,
-        subtitle = if (item.existing) stringResource(R.string.book_download_ready) else item.count,
+        subtitle = subtitle,
         state = state,
         showDelete = showDelete,
         onToggle = onToggle,
         onOpen = onOpen,
         onDelete = onDelete,
+        onPause = onPause,
+        onResume = onResume,
+        onRetry = onRetry,
     )
 }

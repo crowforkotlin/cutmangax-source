@@ -76,4 +76,11 @@ internal object DownloadStorage {
             temporary.delete()
         }
     }
+
+    /** 递归统计目录或文件占用的本地磁盘字节数，异常或缺失时安全返回 0。 */
+    fun directoryBytes(file: File): Long = runCatching {
+        if (!file.exists()) return 0L
+        if (file.isFile) return file.length().coerceAtLeast(0L)
+        file.listFiles()?.sumOf { child -> directoryBytes(child) } ?: 0L
+    }.getOrDefault(0L)
 }

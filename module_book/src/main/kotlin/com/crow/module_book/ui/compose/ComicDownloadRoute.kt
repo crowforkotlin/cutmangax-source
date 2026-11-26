@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,11 +42,14 @@ import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toast
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
-import com.crow.mangax.tools.download.ChapterDownloadState
-import com.crow.mangax.tools.download.ChapterDownloadTask
 import com.crow.mangax.tools.download.ComicDownloadStore
-import com.crow.mangax.tools.download.DownloadTasks
 import com.crow.mangax.tools.download.ComicDownloader
+import com.crow.mangax.tools.download.ChapterDownloadTask
+import com.crow.mangax.tools.download.DownloadKind
+import com.crow.mangax.tools.download.DownloadQueue
+import com.crow.mangax.tools.download.DownloadQueueItem
+import com.crow.mangax.tools.download.DownloadStatus
+import com.crow.mangax.tools.download.DownloadTasks
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.theme.MangaXTheme
@@ -137,21 +141,16 @@ fun ComicDownloadRoute(
     // 详情序列化忽略未知字段：服务端加字段时不该让这次落盘失败
     val bookInfoJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
-    fun markState(uuid: String, state: ChapterDownloadState?) {
-        val complete = state?.isComplete == true
-        chapterItems = chapterItems.map { item ->
-            if (item.chapter.uuid == uuid) {
-                item.copy(
-                    progress = state,
-                    existing = complete,
-                    // 下完的话不再算"选中"：留着会让下一轮"下载所选"重复处理同一话
-                    selected = !complete && item.selected,
-                )
-            } else {
-                item
-            }
-        }
+    val queueItems by DownloadQueue.items.collectAsState()
+    val bookQueue = remember(queueItems, bookUuid) {
+        queueItems.values.filter { it.kind == DownloadKind.COMIC && it.bookKey == bookUuid }
     }
+    val completedIds = remember(bookQueue) {
+        bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
+    }
+    val activeQueueCount = bookQueue.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
+    val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
+    val failedQueueCount = bookQueue.count { it.status == DownloadStatus.FAILED }
 
     fun selectAllInList(selected: Boolean) {
         // 已下载的条目保持不可选，否则"全选"会把磁盘上已有的话再拉一遍
@@ -188,9 +187,10 @@ fun ComicDownloadRoute(
     fun deleteChapter(item: ChapterItem) {
         val uuid = item.chapter.uuid.orEmpty()
         if (uuid.isEmpty()) return
+        DownloadQueue.cancel(DownloadQueue.comicKey(bookUuid, uuid))
         ComicDownloadStore.delete(appContext, bookUuid, uuid)
         chapterItems = chapterItems.map {
-            if (it == item) it.copy(existing = false, progress = null, selected = false) else it
+            if (it == item) it.copy(existing = false, selected = false) else it
         }
         toast(context.getString(R.string.book_download_removed))
     }
@@ -200,75 +200,68 @@ fun ComicDownloadRoute(
         chapterItems = chapterItems.map { if (it == item) it.copy(selected = !it.selected) else it }
     }
 
-    suspend fun downloadChapter(item: ChapterItem): ChapterDownloadState? {
-        val chapter = item.chapter
-        val uuid = chapter.uuid.orEmpty()
-        val resp = runCatching { vm.getPageOnce(pathword, uuid).toDataNullable() }.getOrNull()
-        if (resp == null || resp.mCode != 200) {
-            val message = resp?.mMessage?.takeIf { it.isNotBlank() }
-                ?: context.getString(mangaR.string.mangax_loading_error)
-            // 失败也当一次进度上报：条目上要显示原因，不然只看到数字停在 0
-            return ChapterDownloadState(uuid, chapter.name, 0, 0, message.take(60))
-        }
-
-        val tree = ModelTreeCoercer.complete(resp.mResults)
-        val page = toTypeEntity<ComicPageResp>(tree) ?: toTypeEntity<ComicPageResp>(resp.mResults)
-            ?: return ChapterDownloadState(uuid, chapter.name, 0, 0, "本章解析失败")
-
-        val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
-        return downloader.download(
-            ChapterDownloadTask(bookUuid, pathword, bookName, uuid, chapter.name, urls)
-        ) { state -> markState(uuid, state) }
-    }
-
-    /**
-     * 把详情写进作品缓存目录。
-     *
-     * 失败不影响下载：详情只是让离线进详情页时有内容可显示，拿不到就保持空值。
-     */
-    suspend fun cacheComicInfo() {
-        if (bookUuid.isBlank()) return
-        runCatching {
-            val resp = vm.getComicInfoOnce(pathword).toDataNullable() ?: return
-            if (resp.mCode != 200) return
-            ComicDownloadStore.writeInfo(
-                appContext,
-                bookUuid,
-                bookInfoJson.encodeToString(ComicInfoResp.serializer(), resp.mResults),
-            )
-        }
-    }
-
     fun startDownload() {
-        val selected = chapterItems.filter { it.selected && !it.existing }
-        if (selected.isEmpty()) {
+        val chosen = chapterItems.filter { it.selected && !it.existing }
+        if (chosen.isEmpty()) {
             toast(context.getString(R.string.book_download_none_selected))
             return
         }
+        // 只捕获 repository 与 applicationContext，确保退出页面后 ViewModel 清理不影响后台队列续传
+        val repo = vm.repository
+        val loadErrorText = context.getString(mangaR.string.mangax_loading_error)
+        toast(context.getString(R.string.book_download_started_count) + "（${chosen.size}）")
 
-        // 放进进程级域并在主线程跑：离开下载页后任务继续，toast / 进度写回也安全
-        DownloadTasks.scope.launch(Dispatchers.Main) {
-            // 开始下载就先给一次反馈：批量下载要拉几十张图，只在结束时提示的话
-            // 中间没有任何回应，用户会以为点击没生效而反复点。
-            toast(context.getString(R.string.book_download_started_count))
-
-            // 先把详情落盘：离线进详情页要展示作者、状态、简介、最新话，
-            // 这些字段只来自网络接口，这里不存一份，离线时只能显示空值。
-            cacheComicInfo()
-
-            var done = 0
-            for (item in selected) {
-                val state = downloadChapter(item)
-                if (state?.isComplete == true) done++
-                markState(item.chapter.uuid.orEmpty(), state)
+        DownloadTasks.scope.launch(Dispatchers.IO) {
+            if (bookUuid.isBlank()) return@launch
+            runCatching {
+                val resp = repo.getComicInfo(pathword).toDataNullable() ?: return@runCatching
+                if (resp.mCode != 200) return@runCatching
+                ComicDownloadStore.writeInfo(
+                    appContext,
+                    bookUuid,
+                    bookInfoJson.encodeToString(ComicInfoResp.serializer(), resp.mResults),
+                )
             }
-            toast(
-                if (done == selected.size) context.getString(R.string.book_download_done)
-                else context.getString(R.string.book_download_partial, done, selected.size)
-            )
-            selectAllInList(false)
-            selectedAll = false
         }
+
+        chosen.forEach { item ->
+            val chapter = item.chapter
+            val uuid = chapter.uuid.orEmpty()
+            if (uuid.isEmpty()) return@forEach
+            val key = DownloadQueue.comicKey(bookUuid, uuid)
+            DownloadQueue.enqueue(
+                DownloadQueueItem(
+                    key = key,
+                    kind = DownloadKind.COMIC,
+                    bookKey = bookUuid,
+                    bookName = bookName.ifBlank { pathword },
+                    itemId = uuid,
+                    itemName = chapter.name,
+                    status = DownloadStatus.QUEUED,
+                    total = chapter.size,
+                )
+            ) { report ->
+                val resp = runCatching { repo.getComicPage(pathword, uuid).toDataNullable() }.getOrNull()
+                if (resp == null || resp.mCode != 200) {
+                    return@enqueue resp?.mMessage?.takeIf { it.isNotBlank() }?.take(60) ?: loadErrorText
+                }
+                val tree = ModelTreeCoercer.complete(resp.mResults)
+                val page = toTypeEntity<ComicPageResp>(tree) ?: toTypeEntity<ComicPageResp>(resp.mResults)
+                    ?: return@enqueue "本章解析失败"
+                val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
+                val finalState = downloader.download(
+                    ChapterDownloadTask(bookUuid, pathword, bookName, uuid, chapter.name, urls)
+                ) { state ->
+                    val fraction = if (state.mTotalPages > 0) {
+                        (state.mSavedPages.toFloat() / state.mTotalPages).coerceIn(0f, 1f)
+                    } else null
+                    report(state.mSavedPages, state.mTotalPages, fraction)
+                }
+                if (finalState.isComplete) null else finalState.mFailure ?: loadErrorText
+            }
+        }
+        selectAllInList(false)
+        selectedAll = false
     }
 
     // 已取回的分组章节与页码范围：切回已看过的分组直接复用，不再请求。
@@ -307,8 +300,6 @@ fun ComicDownloadRoute(
                     chapter = chapter,
                     selected = false,
                     existing = existing,
-                    // 已下完的直接按满进度显示，列表上就是"已下载"，不再走进度文案
-                    progress = if (existing) ChapterDownloadState(uuid, chapter.name, chapter.size, chapter.size) else null,
                 )
             }
 
@@ -323,6 +314,14 @@ fun ComicDownloadRoute(
             } + context.getString(R.string.book_download_cached)
             chapterTabs = tabs
             groupTabsCache[groupPathWord] = tabs
+        }
+    }
+
+    LaunchedEffect(completedIds) {
+        if (completedIds.isEmpty()) return@LaunchedEffect
+        chapterItems = chapterItems.map { item ->
+            val id = item.chapter.uuid.orEmpty()
+            if (id in completedIds && !item.existing) item.copy(existing = true, selected = false) else item
         }
     }
 
@@ -368,24 +367,42 @@ fun ComicDownloadRoute(
                 } else {
                     chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
                 }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-                ) {
-                    items(visibleItems) { item ->
-                        Box(
-                            modifier = Modifier
-                                .offset { IntOffset(transition.offsetX.roundToInt(), 0) }
-                                .alpha(transition.opacity),
-                        ) {
-                            ChapterRow(
-                                item = item,
-                                showDelete = cachedView,
-                                onToggle = { toggleItem(item) },
-                                onDelete = { deleteChapter(item) },
-                                onOpen = { openChapter(item) },
-                            )
+                Column(modifier = Modifier.fillMaxSize()) {
+                    BookQueueControlBar(
+                        activeCount = activeQueueCount,
+                        pausedCount = pausedQueueCount,
+                        failedCount = failedQueueCount,
+                        onPauseAll = { DownloadQueue.pauseByBook(DownloadKind.COMIC, bookUuid) },
+                        onResumeAll = { DownloadQueue.resumeByBook(DownloadKind.COMIC, bookUuid) },
+                        onRetryFailed = { DownloadQueue.retryFailedByBook(DownloadKind.COMIC, bookUuid) },
+                    )
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    ) {
+                        items(visibleItems) { item ->
+                            val uuid = item.chapter.uuid.orEmpty()
+                            val queueKey = DownloadQueue.comicKey(bookUuid, uuid)
+                            val queueItem = queueItems[queueKey]
+                            Box(
+                                modifier = Modifier
+                                    .offset { IntOffset(transition.offsetX.roundToInt(), 0) }
+                                    .alpha(transition.opacity),
+                            ) {
+                                ChapterRow(
+                                    item = item,
+                                    queueItem = queueItem,
+                                    showDelete = cachedView,
+                                    onToggle = { toggleItem(item) },
+                                    onDelete = { deleteChapter(item) },
+                                    onOpen = { openChapter(item) },
+                                    onPause = { DownloadQueue.pause(queueKey) },
+                                    onResume = { DownloadQueue.resume(queueKey) },
+                                    onRetry = { DownloadQueue.retry(queueKey) },
+                                )
+                            }
                         }
                     }
                 }
@@ -398,35 +415,36 @@ fun ComicDownloadRoute(
 @Composable
 private fun ChapterRow(
     item: ChapterItem,
+    queueItem: DownloadQueueItem?,
     showDelete: Boolean,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onOpen: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     // 繁简转换是 native 调用，只能放进协程；转换失败时 convert 会退回原文，不需要额外兜底
     var name by remember(item.chapter.name) { mutableStateOf(item.chapter.name) }
     LaunchedEffect(item.chapter.name) {
         name = if (mChineseConvert) MangaXChineseConverter.convert(item.chapter.name) else item.chapter.name
     }
-    val progress = item.progress
-    val state = when {
-        item.existing -> DownloadItemState.Downloaded
-        progress != null -> DownloadItemState.Downloading(
-            fraction = if (progress.mTotalPages > 0) {
-                (progress.mSavedPages.toFloat() / progress.mTotalPages).coerceIn(0f, 1f)
-            } else {
-                null
-            },
-        )
-
-        item.selected -> DownloadItemState.Selected
-        else -> DownloadItemState.Idle
-    }
+    val state = resolveDownloadItemState(
+        queueItem = queueItem,
+        existing = item.existing,
+        selected = item.selected,
+    )
     DownloadItemRow(
         title = name,
-        subtitle = when {
-            item.existing -> stringResource(R.string.book_download_ready)
-            progress != null && progress.mTotalPages > 0 -> "${progress.mSavedPages}/${progress.mTotalPages}"
+        subtitle = when (state) {
+            DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
+            DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
+            is DownloadItemState.Downloading -> {
+                if (queueItem != null && queueItem.total > 0) "${queueItem.saved}/${queueItem.total}"
+                else item.chapter.datetimeCreated.orEmpty()
+            }
+            is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
+            is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
             else -> item.chapter.datetimeCreated.orEmpty()
         },
         state = state,
@@ -434,20 +452,22 @@ private fun ChapterRow(
         onToggle = onToggle,
         onOpen = onOpen,
         onDelete = onDelete,
+        onPause = onPause,
+        onResume = onResume,
+        onRetry = onRetry,
     )
 }
+
 /**
  * 一行章节的数据。
  *
  * @param selected 用户勾选状态
  * @param existing 磁盘上已经有这一话：不可再选，重进页面时等于续传
- * @param progress 下载进度；为 null 表示还没开始
  */
 private data class ChapterItem(
     val chapter: ComicChapterResult,
     val selected: Boolean,
     val existing: Boolean = false,
-    val progress: ChapterDownloadState? = null,
 )
 
 /** 每个页码范围包含的章节数（与详情页分段一致） */

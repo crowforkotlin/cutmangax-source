@@ -166,7 +166,14 @@ object ComicDownloadStore {
             ?: emptyList()
     }
 
-    data class BookSummary(val bookUuid: String, val name: String?, val pathWord: String?, val cover: String?)
+    data class BookSummary(
+        val bookUuid: String,
+        val name: String?,
+        val pathWord: String?,
+        val cover: String?,
+        val chapterCount: Int = 0,
+        val totalBytes: Long = 0L,
+    )
 
     /** 下载卡片只需要一份完整章节的元信息，不必反复扫描每章图片。 */
     fun listBookSummaries(context: Context): List<BookSummary> {
@@ -174,11 +181,19 @@ object ComicDownloadStore {
             .filter { it.isDirectory }
             .sortedBy { it.name }
             .mapNotNull { book ->
-                val chapter = book.listFiles().orEmpty().firstOrNull {
+                val completeChapters = book.listFiles().orEmpty().filter {
                     it.isDirectory && completePages(it).isNotEmpty()
-                } ?: return@mapNotNull null
-                val manifest = readJson(File(chapter, MANIFEST)) ?: return@mapNotNull null
-                BookSummary(book.name, manifest.string("book_name"), manifest.string("path_word"), readCover(context, book.name))
+                }
+                val firstChapter = completeChapters.firstOrNull() ?: return@mapNotNull null
+                val manifest = readJson(File(firstChapter, MANIFEST)) ?: return@mapNotNull null
+                BookSummary(
+                    bookUuid = book.name,
+                    name = manifest.string("book_name"),
+                    pathWord = manifest.string("path_word"),
+                    cover = readCover(context, book.name),
+                    chapterCount = completeChapters.size,
+                    totalBytes = DownloadStorage.directoryBytes(book),
+                )
             }
     }
 

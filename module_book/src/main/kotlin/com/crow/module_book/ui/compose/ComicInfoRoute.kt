@@ -123,6 +123,7 @@ fun ComicInfoRoute(
     var moreTabSelected by rememberSaveable { mutableStateOf(0) }
     var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
+    var cachedChapterIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -596,14 +597,29 @@ fun ComicInfoRoute(
         readChapter = fixed
     }
 
-    // onResume 等价：离线入口不查阅读历史——那同样是一次网络请求。
+    fun refreshCachedChapterIds() {
+        val uuid = comicInfoPage?.mComic?.mUuid ?: return
+        val appContext = context.applicationContext
+        scope.launch {
+            cachedChapterIds = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ComicDownloadStore.downloadedChapters(appContext, uuid).toSet()
+            }
+        }
+    }
+
+    LaunchedEffect(comicInfoPage?.mComic?.mUuid, chapterItems) {
+        refreshCachedChapterIds()
+    }
+
+    // onResume 等价：从下载页/阅读器返回时同步刷新本地已缓存章节标识；离线入口不查阅读历史。
     // lifecycle-runtime-compose 依赖无保证（module_book 依赖清单无此条目），改手写 LifecycleEventObserver
     DisposableEffect(activity) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME &&
-                !offlineOnly && MangaXPreferencesConfig.mCopyToken.isNotEmpty()
-            ) {
-                vm.input(BookIntent.GetComicBrowserHistory(pathword))
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshCachedChapterIds()
+                if (!offlineOnly && MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
+                    vm.input(BookIntent.GetComicBrowserHistory(pathword))
+                }
             }
         }
         activity?.lifecycle?.addObserver(observer)
@@ -646,6 +662,7 @@ fun ComicInfoRoute(
             chapterTabSelected = chapterTabSelected,
             chapters = chapterItems,
             readChapter = readChapter,
+            cachedChapterIds = cachedChapterIds,
             listState = listState,
             onBack = onBack,
             onRefresh = { onRefresh() },
