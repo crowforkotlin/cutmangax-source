@@ -6,9 +6,6 @@
 		<item name="android:windowTranslucentNavigation">true</item>
 		<item name="android:textColor">@color/mangax_color_asc</item>
 		<item name="iconTint">@color/mangax_white</item>
-		<!-- SmartRefreshLayout 的刷新动画：默认是 holo 蓝，深色主题下同样要跟随主题色 -->
-		<item name="srlPrimaryColor">?attr/colorPrimary</item>
-		<item name="srlAccentColor">?attr/colorPrimary</item>
 	</style>
 
 	<style name="App.Theme.PasteMangaX.Splash" parent="Theme.SplashScreen">

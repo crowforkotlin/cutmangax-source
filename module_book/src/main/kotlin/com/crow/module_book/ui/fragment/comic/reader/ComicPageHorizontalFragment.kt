@@ -36,7 +36,7 @@ import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.comic_page.Content
 import com.crow.module_book.ui.activity.ComicActivity
 import com.crow.module_book.ui.adapter.comic.reader.ComicPageHorizontalAdapter
-import com.crow.module_book.ui.fragment.BookInfoFragment
+import com.crow.module_book.model.BookEventTags
 import com.crow.module_book.ui.viewmodel.comic.PagerLoader
 import kotlinx.coroutines.launch
 import com.crow.mangax.R as mangaR
@@ -364,7 +364,7 @@ class ComicPageHorizontalFragment : ComicReaderFragment<BookFragmentComicPageBin
 
     private fun onErrorComicPage() {
         toast(getString(mangaR.string.mangax_loading_error))
-        BaseEvent.getSIngleInstance().setBoolean(BookInfoFragment.LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+        BaseEvent.getSIngleInstance().setBoolean(BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED, true)
         requireActivity().onBackPressedDispatcher.onBackPressed()
     }
 }

@@ -36,7 +36,7 @@ import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.comic_page.Content
 import com.crow.module_book.ui.activity.ComicActivity
 import com.crow.module_book.ui.adapter.comic.reader.ComicStriptRvAdapter
-import com.crow.module_book.ui.fragment.BookInfoFragment
+import com.crow.module_book.model.BookEventTags
 import com.crow.module_book.ui.viewmodel.comic.StripPageLoader
 import com.davemorrissey.labs.subscaleview.OnImageEventListener
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
@@ -399,7 +399,7 @@ class ComicStriptFragment : ComicReaderFragment<BookFragmentComicBinding>() {
 
     private fun onErrorComicPage() {
         toast(getString(mangaR.string.mangax_loading_error))
-        BaseEvent.getSIngleInstance().setBoolean(BookInfoFragment.LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+        BaseEvent.getSIngleInstance().setBoolean(BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED, true)
         requireActivity().onBackPressedDispatcher.onBackPressed()
     }
 }

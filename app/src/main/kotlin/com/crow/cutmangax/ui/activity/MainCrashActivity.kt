@@ -1,12 +1,13 @@
 package com.crow.cutmangax.ui.activity
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.WindowCompat
 import com.crow.cutmangax.MainExceptionHandler
-import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 
@@ -22,12 +23,17 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 class MainCrashActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val darkMode = MangaXThemeExt.isDarkMode()
+        val barStyle = if (darkMode) {
+            SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        } else {
+            SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        }
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         super.onCreate(savedInstanceState)
 
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-
         setContent {
-            MangaXTheme(MangaXThemeExt.isDarkMode()) {
+            MangaXTheme(darkMode) {
                 com.crow.cutmangax.ui.activity.crash.CrashScreen(
                     exception = MainExceptionHandler.getThrowableFromIntent(intent),
                     onAcceptClick = { moveTaskToBack(true) },

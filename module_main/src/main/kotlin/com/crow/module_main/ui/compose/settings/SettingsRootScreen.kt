@@ -13,13 +13,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
@@ -185,7 +185,7 @@ private fun buildSettingsMenu(
     SettingsMenuSection(
         mTitle = "阅读",
         mEntries = listOf(
-            SettingsMenuEntry("漫画", SettingsTab.COMIC, Icons.Filled.MenuBook, onOpenComicSettings),
+            SettingsMenuEntry("漫画", SettingsTab.COMIC, Icons.AutoMirrored.Filled.MenuBook, onOpenComicSettings),
             SettingsMenuEntry("轻小说", SettingsTab.NOVEL, Icons.Filled.AutoStories, onOpenNovelSettings),
         ),
     ),
@@ -193,7 +193,7 @@ private fun buildSettingsMenu(
         mTitle = "网络与存储",
         mEntries = listOf(
             SettingsMenuEntry("站点设置（节点）", SettingsTab.SITE, Icons.Filled.Dns, onOpenSite),
-            SettingsMenuEntry("代理设置（线路）", SettingsTab.PROXY, Icons.Filled.AltRoute, onOpenProxy),
+            SettingsMenuEntry("代理设置（线路）", SettingsTab.PROXY, Icons.AutoMirrored.Filled.AltRoute, onOpenProxy),
             SettingsMenuEntry("本地阅读缓存", SettingsTab.STORAGE, Icons.Filled.Storage, onOpenStorage),
         ),
     ),

@@ -91,8 +91,6 @@ dependencies {
     api(libs.logger)
     api(libs.lottie)
     api(libs.luksiege.picture.selector)
-    api(libs.refresh.layout.kernel)
-    api(libs.refresh.header.material)
     api(libs.coil)
     api(libs.coil.okhttp)
     api(libs.mmkv)
@@ -103,7 +101,6 @@ dependencies {
     api(compose.androidx.ui.tooling)
     api(compose.androidx.ui.util)
     api(compose.androidx.material.icons.extended)
-    api(compose.accompanist.systemuicontroller)
 
 
     // 调试工具（LeakCanary 内存快照、Glance 数据库查看器）已移除：

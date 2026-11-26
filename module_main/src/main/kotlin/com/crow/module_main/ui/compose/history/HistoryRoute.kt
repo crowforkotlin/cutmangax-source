@@ -494,7 +494,6 @@ private fun HistoryFooter(paging: LazyPagingItems<*>) {
             is LoadState.Error -> TextButton(onClick = { paging.retry() }) {
                 Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
             }
-            else -> Unit
         }
     }
 }

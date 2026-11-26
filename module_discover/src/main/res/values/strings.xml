@@ -2,7 +2,7 @@
 	<string name="discover_novel">轻小说</string>
     <string name="discover_anime">番剧</string>
 	<string name="discover_comic">漫画</string>
-	<string name="discover_comic_count">%d / %d</string>
+	<string name="discover_comic_count">%1$d / %2$d</string>
 	<string name="discover_update_time"><b>更新时间</b></string>
 	<string name="discover_hot"><b>热度</b></string>
 	<string name="discover_tag"><b>类别</b></string>
@@ -17,6 +17,6 @@
     <string name="discover_sort">排序</string>
     <string name="discover_order_asc">升序</string>
     <string name="discover_order_desc">降序</string>
-    <string name="discover_subtitle"><b>%s / %s</b></string>
+    <string name="discover_subtitle"><b>%1$s / %2$s</b></string>
 
 </resources>

@@ -124,5 +124,5 @@ fun String.getSharedPreferences(): SharedPreferences {
 }
 
 inline fun <reified T : RoomDatabase> buildDatabase(dbName: String): T {
-    return Room.databaseBuilder(app, T::class.java, dbName).fallbackToDestructiveMigration().build()
+    return Room.databaseBuilder(app, T::class.java, dbName).fallbackToDestructiveMigration(dropAllTables = true).build()
 }

@@ -57,9 +57,6 @@ dependencies {
     // Coil Compose Alpha Version
     implementation(compose.coil)
 
-    // pager for compose
-    implementation(compose.accompanist.pager)
-
     // 用线上抓下来的响应做解析回归；没有模拟器时这是唯一能验证模型与接口是否对齐的手段
     testImplementation(app.junit.junit)
 

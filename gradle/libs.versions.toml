@@ -41,9 +41,6 @@ lottie = "6.1.0"
 # [ https://github.com/Baseflow/PhotoView ]
 photoview = "2.0.0"
 
-# [ https://github.com/scwang90/SmartRefreshLayout ]
-smartrefresh = "2.0.5"
-
 glide = "5.0.0-rc01"
 gson = "2.11.0"
 coil = "3.0.2"
@@ -104,10 +101,6 @@ koin-android-test = { group = "io.insert-koin", name = "koin-android-test", vers
 
 lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }
 photoview = { group = "com.github.chrisbanes", name = "PhotoView", version.ref = "photoview" }
-
-refresh-layout-kernel = { group = "io.github.scwang90", name = "refresh-layout-kernel", version.ref = "smartrefresh" }
-refresh-header-classics = { group = "io.github.scwang90", name = "refresh-header-classics", version.ref = "smartrefresh" }
-refresh-header-material = { group = "io.github.scwang90", name = "refresh-header-material", version.ref = "smartrefresh" }
 
 glide = { group = "com.github.bumptech.glide", name = "glide", version.ref = "glide" }
 glide-compiler = { group = "com.github.bumptech.glide", name = "compiler", version.ref = "glide" }

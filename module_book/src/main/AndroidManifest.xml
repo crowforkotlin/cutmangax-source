@@ -2,14 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!--
-          Opened with an explicit Intent from the novel detail page, so it needs no
-          navigation-graph entry. Not exported: nothing outside the app starts it.
-        -->
-        <activity
-            android:name="com.crow.module_book.ui.activity.NovelActivity"
-            android:exported="false"
-            android:theme="@style/Book.Theme.PasteMangaX" />
         <activity
             android:name="com.crow.module_book.ui.activity.NovelReaderActivity"
             android:exported="false"
