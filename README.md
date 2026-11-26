@@ -3,7 +3,7 @@
     <img src="docs/images/logo - 1024px_1.2.5.png" alt="Logo" width="108" height="108">
   </a>
 
-<h3 align="center">⭐⭐⭐PasteMangaX⭐⭐⭐</h3>
+<h3 align="center">⭐⭐⭐	CutmangaX⭐⭐⭐</h3>
 </div>
 
 <p>
