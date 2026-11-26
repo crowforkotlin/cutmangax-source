@@ -42,9 +42,12 @@ object DataStoreAgent {
 }
 
 
-val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(app.getString(R.string.base_app_name))
-val Context.appConfigDataStore: DataStore<Preferences> by preferencesDataStore(app.getString( R.string.base_app_name).plus(DataStoreAgent.APP_CONFIG.name))
-val Context.appBookDataStore: DataStore<Preferences> by preferencesDataStore(app.getString(R.string.base_app_name).plus(DataStoreAgent.DATA_BOOK.name))
+// 固定 DataStore 文件名前缀：避免修改应用展示名（base_app_name）后因文件名区分大小写而丢失本地偏好
+private const val DATASTORE_NAME_PREFIX = "cutmangax"
+
+val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(DATASTORE_NAME_PREFIX)
+val Context.appConfigDataStore: DataStore<Preferences> by preferencesDataStore(DATASTORE_NAME_PREFIX.plus(DataStoreAgent.APP_CONFIG.name))
+val Context.appBookDataStore: DataStore<Preferences> by preferencesDataStore(DATASTORE_NAME_PREFIX.plus(DataStoreAgent.DATA_BOOK.name))
 
 suspend fun DataStore<Preferences>.getIntData(name: String) =
     data.map { preferences -> preferences[intPreferencesKey(name)] ?: 0 }.first()

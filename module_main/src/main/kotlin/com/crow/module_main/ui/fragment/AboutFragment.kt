@@ -45,8 +45,8 @@ class AboutFragment : Fragment() {
                 "4qaBIOeUteWtkOmCrueuse+8mnVua25vd25yZWFsaXplQHByb3Rvbi5tZQ==".base64DecodeToString(),
                 // 如有Bug请电邮联系，感谢各位以来的长期支持！
                 "4qaBIOWmguaciUJ1Z+ivt+eUtemCruiBlOezu++8jOaEn+iwouWQhOS9jeS7peadpeeahOmVv+acn+aUr+aMge+8gQ".base64DecodeToString(),
-                // cutmangax是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
-                "4qaBIGN1dG1hbmdheOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7n+8gQ==".base64DecodeToString(),
+                // CutmangaX是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
+                "4qaBIEN1dG1hbmdhWOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7nO+8gQ==".base64DecodeToString(),
             ),
         )
     }

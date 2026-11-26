@@ -1,14 +1,14 @@
 <div align="center">
-  <a href="https://github.com/CrowForKotlin/CopyManga_Crow">
+  <a href="https://github.com/crowforkotlin/cutmangax-source">
     <img src="docs/images/logo - 1024px_1.2.5.png" alt="Logo" width="108" height="108">
   </a>
 
-<h3 align="center">⭐⭐⭐	CutmangaX⭐⭐⭐</h3>
+<h3 align="center">⭐⭐⭐CutmangaX⭐⭐⭐</h3>
 </div>
 
 <p>
-<img alt="Download" src="https://img.shields.io/github/downloads/crowforkotlin/PasteMangaX/total.svg"/>
-<img alt="ViewCount" src="https://views.whatilearened.today/views/github/crowforkotlin/PasteMangaX.svg"/>
+<img alt="Download" src="https://img.shields.io/github/downloads/crowforkotlin/cutmangax-source/total.svg"/>
+<img alt="ViewCount" src="https://views.whatilearened.today/views/github/crowforkotlin/cutmangax-source.svg"/>
 </p>
 
 [![Join Telegram](https://img.shields.io/badge/-telegram-red?color=white&logo=telegram&logoColor=blue)](https://t.me/+kFkVVuDOFsFiMzQ1)
@@ -24,7 +24,7 @@
 - ### **关于项目**
   - **数据来源于拷贝漫画，作者不对其中呈现的任何内容负责。声明：该项目仅用于学习、禁止商用！**
   - **设计ICON、二次创新ICON、框架 --> crowforkotlin**
-  - **[Dev分支可预览最新的开发进度](https://github.com/crowforkotlin/PasteMangaX/tree/dev)**
+  - **[GitHub 仓库可查看最新的开发进度](https://github.com/crowforkotlin/cutmangax-source)**
 - ### **问题或方案参考及开源贡献**
   - **✅[Mihonapp - Author : mihon](https://github.com/mihonapp/mihon)**
   - **✅[Kotatsu - Author : KotatsuApp](https://github.com/KotatsuApp/Kotatsu)**
