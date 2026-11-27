@@ -247,8 +247,8 @@ fun ComicInfoRoute(
         isRefreshing = false
         isError = false
         addBookChapterSlector(chapterResp.mTotal, isChangeGroup)
-        // Fragment 版此处直接赋值，无协程
-        chapterItems = chapterResp.mList
+        // 按偏好决定章节顺序：默认正序，开启倒序后最新章节排在最前
+        chapterItems = if (MangaXPreferencesConfig.mComicChapterReverse) chapterResp.mList.reversed() else chapterResp.mList
     }
 
     // ---- 交互回调 ----

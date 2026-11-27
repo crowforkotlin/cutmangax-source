@@ -101,6 +101,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     val mChapterPageList: List<Pair<Int, ReaderContent>> get() = mChapterLoader._mChapterPageList
     val mChapterPageMapper: Map<Int, ReaderContent> get() = mChapterLoader._mChapterPageMapper
     var mCurrentChapterPageKey: Int = 0
+    private var mLastSyncedChapterUuid: String? = null
 
 
     var mReaderComic: MangaXMineReaderComicEntity? = null
@@ -152,6 +153,11 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
         // The local payload is re-encoded as the same envelope the API returns and fed
         // through the identical success path below, rather than emitting the intent a
         // second time: `input()` would re-enter this function and loop.
+        // 登录态阅读时触发主站记录阅读进度；预加载相邻章（isNext != null）不提前上报，
+        // 真正翻入该章后再由 tryUpdateReaderComicInfo 上报。
+        if (isNext == null) {
+            syncReadProgressToServer(intent.pathword, intent.uuid)
+        }
         val offline = buildOfflineComicPage(intent)
         val source = if (offline != null) {
             val tree = offline.toJsonElement()
@@ -346,6 +352,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      */
     inline fun tryUpdateReaderComicInfo(position: Int, offset: Int, chapterID: Int, readerInfo: ReaderInfo, update: (ComicActivityInfo) -> Unit) {
         if (readerInfo.mChapterUuid != mCurrentChapterUuid) {
+            syncReadProgressToServer(mPathword, readerInfo.mChapterUuid.orEmpty())
             mComicInfo = mComicInfo.copy(
                 mChapterCurrentUuid = readerInfo.mChapterUuid.orEmpty(),
                 mChapterNextUuid = readerInfo.mNextUUID.orEmpty(),
@@ -356,6 +363,18 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
             updatePos(position, offset, chapterID)
         } else {
             updatePos(position, offset, chapterID)
+        }
+    }
+
+    /**
+     * 登录态将当前阅读章节同步到服务端（失败静默忽略，不影响本地离线或正常阅读）。
+     */
+    fun syncReadProgressToServer(pathword: String, chapterUuid: String) {
+        if (MangaXPreferencesConfig.mCopyToken.isBlank()) return
+        if (pathword.isBlank() || chapterUuid.isBlank() || chapterUuid == mLastSyncedChapterUuid) return
+        mLastSyncedChapterUuid = chapterUuid
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.syncComicReadProgress(pathword, chapterUuid).collect { } }
         }
     }
 }

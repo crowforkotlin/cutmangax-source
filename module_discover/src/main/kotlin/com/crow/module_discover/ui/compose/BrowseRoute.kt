@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,10 +73,10 @@ import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
 import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
-import com.crow.mangax.tools.extensions.StabilizeGridScroll
 
 /**
  * 浏览页：漫画与轻小说合成一个一级页面，用顶部标签切换。
@@ -215,21 +216,19 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
     var ascending by rememberSaveable { mutableStateOf(false) }
     // 网格滚动位置随返回栈保存：从详情返回不再回到顶部
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val scope = rememberCoroutineScope()
 
     fun apply() {
         vm.setTheme(themePaths.getOrNull(themeIndex - 1).orEmpty())
         vm.setRegion(regionPaths.getOrNull(regionIndex - 1).orEmpty())
         vm.setOrder(orderParam(hot = sortByHot, ascending = ascending))
         vm.input(DiscoverIntent.GetComicHome())
+        // 换筛选或排序后回到顶部，避免停留在旧列表的中间位置
+        scope.launch { gridState.scrollToItem(0) }
     }
 
     val pager = vm.mDiscoverComicHomeFlowPager
     val items = pager?.collectAsLazyPagingItems()
-    StabilizeGridScroll(
-        state = gridState,
-        itemCount = items?.itemCount ?: 0,
-        keyAt = { index -> items?.peek(index)?.hashCode() },
-    )
     PaneGrid(
         items = items,
         gridState = gridState,
@@ -296,20 +295,18 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
     var sortByHot by rememberSaveable { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val scope = rememberCoroutineScope()
 
     fun apply() {
         vm.setNovelTheme(themePaths.getOrNull(themeIndex - 1).orEmpty())
         vm.setOrder(orderParam(hot = sortByHot, ascending = ascending))
         vm.input(DiscoverIntent.GetNovelHome())
+        // 换筛选或排序后回到顶部，避免停留在旧列表的中间位置
+        scope.launch { gridState.scrollToItem(0) }
     }
 
     val pager = vm.mDiscoverNovelHomeFlowPager
     val items = pager?.collectAsLazyPagingItems()
-    StabilizeGridScroll(
-        state = gridState,
-        itemCount = items?.itemCount ?: 0,
-        keyAt = { index -> items?.peek(index)?.hashCode() },
-    )
     PaneGrid(
         items = items,
         gridState = gridState,

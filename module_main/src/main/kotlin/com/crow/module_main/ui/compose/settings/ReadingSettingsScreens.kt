@@ -45,6 +45,9 @@ fun ComicSettingsScreen(
     var resolution by remember { mutableIntStateOf(MangaXPreferencesConfig.mResolution) }
     val resolutionOptions = listOf("800", "1200", "1500")
 
+    // 详情
+    var chapterReverse by remember { mutableStateOf(MangaXPreferencesConfig.mComicChapterReverse) }
+
     // 阅读
     var readingMode by remember { mutableIntStateOf(ReaderSetting.mReaderMode) }
     var firstPageAlone by remember { mutableStateOf(ReaderSetting.mDisplayFirstPageAlone) }
@@ -85,6 +88,18 @@ fun ComicSettingsScreen(
             onSelect = { index ->
                 resolution = resolutionOptions[index].toInt()
                 MangaXPreferencesConfig.saveResolution(resolution)
+            },
+        )
+
+        // ---- 详情 ----
+        SettingSectionTitle("详情")
+        SettingSwitchRow(
+            title = "章节列表默认倒序",
+            description = "漫画详情页将最新章节排在最前面",
+            checked = chapterReverse,
+            onCheckedChange = {
+                chapterReverse = it
+                MangaXPreferencesConfig.saveComicChapterReverse(it)
             },
         )
 
@@ -320,20 +335,147 @@ private fun infoPositionEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
     ReaderSetting.INFO_OFF to bookR.string.book_reader_close,
 )
 
-/** 小说阅读设置：暂无设置项 */
+/** 轻小说阅读设置：与小说阅读器内设置面板共用同一套 ReaderSetting 偏好 */
 @Composable
 fun NovelSettingsScreen(
     onBack: () -> Unit,
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
 ) {
+    var paged by remember { mutableStateOf(ReaderSetting.mNovelPaged) }
+    var dualColumn by remember { mutableStateOf(ReaderSetting.mNovelDualColumn) }
+    var tapPage by remember { mutableStateOf(ReaderSetting.mNovelTapPage) }
+    var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelVolumeKeyPage) }
+    var pageLines by remember { mutableIntStateOf(ReaderSetting.mNovelPageLines) }
+    var fontSize by remember { mutableIntStateOf(ReaderSetting.mNovelFontSize) }
+    var lineHeight by remember { mutableIntStateOf(ReaderSetting.mNovelLineHeight) }
+    var paragraphSpacing by remember { mutableIntStateOf(ReaderSetting.mNovelParagraphSpacing) }
+    var sidePadding by remember { mutableIntStateOf(ReaderSetting.mNovelSidePadding) }
+    var firstLineIndent by remember { mutableStateOf(ReaderSetting.mNovelFirstLineIndent) }
+    var justify by remember { mutableStateOf(ReaderSetting.mNovelJustify) }
+    var novelTheme by remember { mutableIntStateOf(ReaderSetting.mNovelTheme) }
+
+    val pageModes = listOf("上下滚动", "左右逐页")
+    val themes = readerThemeEntries()
+
     SettingPageScaffold(title = stringResource(bookR.string.book_novel_section), onBack = onBack, embedded = embedded) {
-        SettingSectionTitle(stringResource(bookR.string.book_reader_group_read))
-        Text(
-            text = "暂无设置项",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+        SettingSectionTitle("阅读与翻页")
+        SettingSelectRow(
+            title = "阅读模式",
+            value = pageModes[if (paged) 1 else 0],
+            options = pageModes,
+            onSelect = { index ->
+                paged = index == 1
+                ReaderSetting.saveNovelPaged(paged)
+            },
+        )
+        if (paged) {
+            SettingSwitchRow(
+                title = "宽屏双栏",
+                description = "平板或横屏逐页阅读时分两栏显示",
+                checked = dualColumn,
+                onCheckedChange = {
+                    dualColumn = it
+                    ReaderSetting.saveNovelDualColumn(it)
+                },
+            )
+        }
+        SettingSwitchRow(
+            title = "点击左右翻页",
+            checked = tapPage,
+            onCheckedChange = {
+                tapPage = it
+                ReaderSetting.saveNovelTapPage(it)
+            },
+        )
+        SettingSwitchRow(
+            title = "音量键翻页",
+            checked = volumeKeyPage,
+            onCheckedChange = {
+                volumeKeyPage = it
+                ReaderSetting.saveNovelVolumeKeyPage(it)
+            },
+        )
+        if (!paged) {
+            SettingSliderRow(
+                title = "翻页滚动行数",
+                valueText = if (pageLines == 0) "整屏" else "$pageLines 行",
+                value = pageLines.toFloat(),
+                range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
+                onValueChange = {
+                    pageLines = it.toInt()
+                    ReaderSetting.saveNovelPageLines(pageLines)
+                },
+            )
+        }
+
+        SettingSectionTitle("排版")
+        SettingSliderRow(
+            title = "正文字号",
+            valueText = "${fontSize}sp",
+            value = fontSize.toFloat(),
+            range = ReaderSetting.NOVEL_FONT_MIN.toFloat()..ReaderSetting.NOVEL_FONT_MAX.toFloat(),
+            onValueChange = {
+                fontSize = it.toInt()
+                ReaderSetting.saveNovelFontSize(fontSize)
+            },
+        )
+        SettingSliderRow(
+            title = "行距",
+            valueText = "${lineHeight}%",
+            value = lineHeight.toFloat(),
+            range = ReaderSetting.NOVEL_LINE_HEIGHT_MIN.toFloat()..ReaderSetting.NOVEL_LINE_HEIGHT_MAX.toFloat(),
+            onValueChange = {
+                lineHeight = it.toInt()
+                ReaderSetting.saveNovelLineHeight(lineHeight)
+            },
+        )
+        SettingSliderRow(
+            title = "段间距",
+            valueText = "${paragraphSpacing}dp",
+            value = paragraphSpacing.toFloat(),
+            range = ReaderSetting.NOVEL_PARA_SPACING_MIN.toFloat()..ReaderSetting.NOVEL_PARA_SPACING_MAX.toFloat(),
+            onValueChange = {
+                paragraphSpacing = it.toInt()
+                ReaderSetting.saveNovelParagraphSpacing(paragraphSpacing)
+            },
+        )
+        SettingSliderRow(
+            title = "页边距",
+            valueText = "${sidePadding}dp",
+            value = sidePadding.toFloat(),
+            range = ReaderSetting.NOVEL_SIDE_PADDING_MIN.toFloat()..ReaderSetting.NOVEL_SIDE_PADDING_MAX.toFloat(),
+            onValueChange = {
+                sidePadding = it.toInt()
+                ReaderSetting.saveNovelSidePadding(sidePadding)
+            },
+        )
+        SettingSwitchRow(
+            title = "首行缩进",
+            checked = firstLineIndent,
+            onCheckedChange = {
+                firstLineIndent = it
+                ReaderSetting.saveNovelFirstLineIndent(it)
+            },
+        )
+        SettingSwitchRow(
+            title = "两端对齐",
+            checked = justify,
+            onCheckedChange = {
+                justify = it
+                ReaderSetting.saveNovelJustify(it)
+            },
+        )
+
+        SettingSectionTitle("显示")
+        SettingSelectRow(
+            title = "阅读器主题",
+            value = stringResource(themes.getValue(novelTheme)),
+            options = themes.values.map { stringResource(it) },
+            onSelect = { index ->
+                novelTheme = themes.keys.elementAt(index)
+                ReaderSetting.saveNovelTheme(novelTheme)
+            },
         )
     }
 }

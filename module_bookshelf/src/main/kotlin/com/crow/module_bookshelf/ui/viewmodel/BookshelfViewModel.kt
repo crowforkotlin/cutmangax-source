@@ -40,6 +40,11 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
     var mLocalReadNames by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
+    /** 登录态变化后清空内存中的本机已读缓存，避免遮蔽新账号服务端进度 */
+    fun clearLocalReadNames() {
+        mLocalReadNames = emptyMap()
+    }
+
     /** 刷新本地已读章节名；调用方给出当前列表里出现的作品 */
     fun refreshLocalReadNames(items: List<MangaAdapterBean>) {
         if (items.isEmpty()) return

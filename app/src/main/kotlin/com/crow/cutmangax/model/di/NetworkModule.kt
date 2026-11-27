@@ -14,6 +14,7 @@ import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.dsl.module
 import retrofit2.Retrofit
@@ -200,6 +201,9 @@ val networkModule = module {
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
+            // 官方 3.0.9 Flutter 客户端仅使用 HTTP/1.1：HTTP/2 HPACK 会把 X-Auth-* 等自定义头名强制小写化，
+            // 锁定 HTTP/1.1 可保持请求头名与官方客户端逐字节一致，规避风控或大小写敏感中间件拦截。
+            .protocols(listOf(Protocol.HTTP_1_1))
         .build()
     }
 

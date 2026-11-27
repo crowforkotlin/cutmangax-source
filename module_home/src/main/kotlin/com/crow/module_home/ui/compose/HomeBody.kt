@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,6 +96,7 @@ import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -136,10 +139,19 @@ fun Recommend(
 ) {
     val recommend by remember { _recommend }
     val listState = rememberLazyListState()
-    // 预加载：视口里只剩最后一两张时再取一页，滑动过程中基本感觉不到加载
-    LaunchedEffect(listState, recommend.size) {
-        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (recommend.size < HOME_REC_LIMIT && lastVisible >= recommend.size - 2) onLoadMore()
+    // 用 snapshotFlow 真正监听横向滚动末项索引，避免 LaunchedEffect 只在首帧跑一次
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val total = _recommend.value.size
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible to total
+        }
+            .distinctUntilChanged()
+            .collect { (lastVisible, total) ->
+                if (lastVisible >= 0 && total > 0 && total < HOME_REC_LIMIT && lastVisible >= total - 2) {
+                    onLoadMore()
+                }
+            }
     }
     LazyRow(
         state = listState,
@@ -173,53 +185,51 @@ fun Topic(
             }
         }
     }
-    when (val topicSize = topics.size) {
-        0 -> {}
-        in 1..<4 -> {
-            val lastIndex = topicSize - 1
-            repeat(topicSize) {
-                val topic = if (it < topicSize) topics[it] else null
-                TopicBannerCard(
-                    model = getImageUrlByProxy(topic?.mImageUrl ?: ""),
-                    _name = topic?.mTitle ?: "",
-                    text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
-                    onClick = { topic?.let(onClickTopic) } ,
-                    modifier = when(it) {
-                        0 -> {
-                            Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
-                        }
-                        lastIndex -> {
-                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), bottom = dimen10, start = dimen10, end = dimen10)
-                        }
-                        else -> {
-                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), start = dimen10, end = dimen10)
-                        }
+    val visibleTopics = topics.take(4)
+    if (visibleTopics.isEmpty()) return
+    val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    if (isWide) {
+        // 宽屏改为紧凑双列，避免 4 张 550×180 横幅铺满全宽纵向撑太高
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = dimen10, end = dimen10, bottom = dimen10),
+            verticalArrangement = Arrangement.spacedBy(dimen10),
+        ) {
+            visibleTopics.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(dimen10),
+                ) {
+                    rowItems.forEach { topic ->
+                        TopicBannerCard(
+                            model = getImageUrlByProxy(topic.mImageUrl ?: ""),
+                            _name = topic.mTitle,
+                            text = topic.mDatetimeCreated ?: "",
+                            onClick = { onClickTopic(topic) },
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                )
+                    if (rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
-        else -> {
-            val lastIndex = topicSize - 1
-            repeat(4) {
-                val topic = if (it < topicSize) topics[it] else null
-                TopicBannerCard(
-                    model = getImageUrlByProxy(topic?.mImageUrl ?: ""),
-                    _name = topic?.mTitle ?: "",
-                    onClick = { topic?.let(onClickTopic) },
-                    text = if (topic == null) "" else topic.mDatetimeCreated ?: "",
-                    modifier = when(it) {
-                        0 -> {
-                            Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
-                        }
-                        lastIndex -> {
-                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), bottom = dimen10, start = dimen10, end = dimen10)
-                        }
-                        else -> {
-                            Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), start = dimen10, end = dimen10)
-                        }
-                    }
-                )
-            }
+    } else {
+        val lastIndex = visibleTopics.lastIndex
+        visibleTopics.forEachIndexed { index, topic ->
+            TopicBannerCard(
+                model = getImageUrlByProxy(topic.mImageUrl ?: ""),
+                _name = topic.mTitle,
+                text = topic.mDatetimeCreated ?: "",
+                onClick = { onClickTopic(topic) },
+                modifier = when (index) {
+                    0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
+                    lastIndex -> Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), bottom = dimen10, start = dimen10, end = dimen10)
+                    else -> Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), start = dimen10, end = dimen10)
+                },
+            )
         }
     }
 }

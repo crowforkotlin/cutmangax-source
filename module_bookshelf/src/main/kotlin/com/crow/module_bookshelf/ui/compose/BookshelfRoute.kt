@@ -1,5 +1,6 @@
 package com.crow.module_bookshelf.ui.compose
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,30 +8,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -40,12 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.crow.base.tools.extensions.BASE_ANIM_100L
-import com.crow.base.tools.extensions.interval
 import com.crow.base.tools.extensions.toast
-import com.crow.base.ui.view.event.BaseEvent
-import com.crow.base.ui.view.event.BaseEventEntity
-import com.crow.base.ui.view.event.click.BaseIEventIntervalExt
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -54,13 +44,12 @@ import com.crow.module_bookshelf.R
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
 import com.crow.module_bookshelf.ui.viewmodel.BookshelfViewModel
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
-import com.crow.mangax.tools.extensions.StabilizeGridScroll
 
 /**
  * 书架目的地。
@@ -94,16 +83,13 @@ fun BookshelfRoute(
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     // 标签页与排序都要跨返回/重建保留
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf(BookshelfSort.UPDATED) }
     var ascending by rememberSaveable { mutableStateOf(false) }
-    var isRefreshing by remember { mutableStateOf(false) }
     var isError by remember { mutableStateOf(false) }
     var isEmpty by remember { mutableStateOf(false) }
-    var refreshJob by remember { mutableStateOf<Job?>(null) }
 
     val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
@@ -126,17 +112,12 @@ fun BookshelfRoute(
     var itemCount by remember { mutableStateOf(0) }
     SideEffect { itemCount = currentItems?.itemCount ?: 0 }
 
-    DisposableEffect(Unit) {
-        onDispose { refreshJob?.cancel() }
-    }
-
     // 只有「排序真的变了」或「分页流还没建立」才重建：
     // 从详情页返回时本页会重建，无条件重跑会重新拉一遍书架（列表闪一下、滚动位置丢失）
     LaunchedEffect(sort, ascending) {
         val order = sort.order(ascending)
         val needRebuild = vm.mComicFlowPager == null || vm.mNovelFlowPager == null || vm.currentOrder != order
         if (needRebuild) {
-            isRefreshing = true
             vm.sendGetBookshelfInent(order)
             vm.input(BookshelfIntent.GetNovel())
         }
@@ -147,8 +128,8 @@ fun BookshelfRoute(
     LaunchedEffect(isLoggedIn) {
         isError = false
         isEmpty = false
+        vm.clearLocalReadNames()
         if (isLoggedIn) {
-            isRefreshing = true
             vm.input(BookshelfIntent.GetComic())
             vm.input(BookshelfIntent.GetNovel())
         }
@@ -160,35 +141,18 @@ fun BookshelfRoute(
         isError = false
     }
 
-    fun refresh() {
+    fun canPullRefresh(): Boolean {
         // 未登录时刷新接口必然 401，直接说明原因，不要转一圈再报错
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
-            isRefreshing = false
-            return
+            return false
         }
-        isRefreshing = true
         isError = false
         isEmpty = false
-        refreshJob?.cancel()
-        refreshJob = scope.launch {
-            delay(BaseEvent.BASE_FLAG_TIME_1000 shl 2)
-            isRefreshing = false
-        }
-        // 与漫画 / 轻小说 tab 一致：重建分页源，让列表整体重来一遍（用户要的就是这种重建反馈）
-        vm.sendGetBookshelfInent(sort.order(ascending))
-        vm.input(BookshelfIntent.GetNovel())
-    }
-
-    fun retry() {
-        isError = false
-        isEmpty = false
-        refresh()
+        return true
     }
 
     fun onLoadError() {
-        refreshJob?.cancel()
-        isRefreshing = false
         // 未登录时接口一律 401：说明原因比给一个必然失败的重试更有用
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
@@ -204,8 +168,6 @@ fun BookshelfRoute(
             when (intent) {
                 is BookshelfIntent.GetComic -> intent.mViewState
                     .doOnSuccess {
-                        refreshJob?.cancel()
-                        isRefreshing = false
                         isError = false
                         isEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0 && itemCount == 0
                     }
@@ -213,8 +175,6 @@ fun BookshelfRoute(
 
                 is BookshelfIntent.GetNovel -> intent.mViewState
                     .doOnSuccess {
-                        refreshJob?.cancel()
-                        isRefreshing = false
                         isError = false
                         isEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0 && itemCount == 0
                     }
@@ -234,7 +194,14 @@ fun BookshelfRoute(
         isEmpty = isEmpty,
         isError = isError,
         isLoggedIn = isLoggedIn,
-        onRetry = { retry() },
+        onRetry = {
+            if (!canPullRefresh()) {
+                if (itemCount == 0) isEmpty = true
+            } else {
+                vm.sendGetBookshelfInent(sort.order(ascending))
+                vm.input(BookshelfIntent.GetNovel())
+            }
+        },
         onSearch = onSearch,
         avatar = avatar,
         onAvatarClick = onAvatarClick,
@@ -247,8 +214,7 @@ fun BookshelfRoute(
                 items = comicItems,
                 localReadNames = vm.mLocalReadNames,
                 sortKey = "${sort.name}|$ascending",
-                isRefreshing = isRefreshing,
-                onRefresh = { refresh() },
+                onPullRefreshCheck = ::canPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -259,8 +225,7 @@ fun BookshelfRoute(
                 items = novelItems,
                 localReadNames = vm.mLocalReadNames,
                 sortKey = "${sort.name}|$ascending",
-                isRefreshing = isRefreshing,
-                onRefresh = { refresh() },
+                onPullRefreshCheck = ::canPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -274,8 +239,7 @@ private fun BookshelfList(
     items: LazyPagingItems<MangaAdapterBean>?,
     localReadNames: Map<String, String>,
     sortKey: String,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
+    onPullRefreshCheck: () -> Boolean,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
 ) {
@@ -284,36 +248,39 @@ private fun BookshelfList(
         return
     }
     val gridState = rememberLazyGridState()
-    StabilizeGridScroll(
-        state = gridState,
-        itemCount = items?.itemCount ?: 0,
-        keyAt = { index -> items?.peek(index)?.mPathword },
-        resetKey = sortKey,
-    )
-    val listState = rememberLazyListState()
-
-    // 只有"用户下拉"才显示顶部指示器；切排序 / 首屏加载走页内转圈，
-    // 与其他列表页一致（下拉指示器会先出现再被列表撑回去，看起来像"闪一下"）
-    var userRefreshing by remember { mutableStateOf(false) }
-    // 刷新收尾：给一个最短显示时间，否则数据一帧就回来、指示器一闪而过像"没反馈"
-    LaunchedEffect(items.loadState.refresh) {
-        when (items.loadState.refresh) {
-            is LoadState.NotLoading -> {
-                if (userRefreshing) {
-                    delay(350)
-                    userRefreshing = false
-                }
-            }
-
-            is LoadState.Error -> userRefreshing = false
-            else -> Unit
+    // 切换排序后回到顶部（仅当 sortKey 实际变化时执行，避免从详情页返回时误滚动）
+    var lastSortKey by rememberSaveable { mutableStateOf(sortKey) }
+    LaunchedEffect(sortKey) {
+        if (lastSortKey != sortKey) {
+            lastSortKey = sortKey
+            gridState.scrollToItem(0)
         }
+    }
+
+    // 只有"用户下拉"才显示顶部指示器：下拉时调用 items.refresh() 保留现有列表（无白屏闪烁），
+    // 等待 loadState.refresh 真正经历 Loading 并完成后再收起，同时保证最短显示时长让用户看到反馈。
+    var userRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(userRefreshing) {
+        if (!userRefreshing) return@LaunchedEffect
+        val startMs = SystemClock.elapsedRealtime()
+        withTimeoutOrNull(1200L) {
+            snapshotFlow { items.loadState.refresh }.first { it is LoadState.Loading }
+        }
+        if (items.loadState.refresh is LoadState.Loading) {
+            withTimeoutOrNull(15000L) {
+                snapshotFlow { items.loadState.refresh }.first { it !is LoadState.Loading }
+            }
+        }
+        val remain = 450L - (SystemClock.elapsedRealtime() - startMs)
+        if (remain > 0L) delay(remain)
+        userRefreshing = false
     }
     PullToRefreshBox(
         isRefreshing = userRefreshing,
         onRefresh = {
+            if (!onPullRefreshCheck()) return@PullToRefreshBox
             userRefreshing = true
-            onRefresh()
+            items.refresh()
         },
         modifier = Modifier.fillMaxSize(),
     ) {

@@ -6,6 +6,9 @@
 package com.crow.mangax.model
 
 import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.crow.base.tools.extensions.baseMMKV
 import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.tools.extensions.MODE_COPY
@@ -42,6 +45,7 @@ private const val APP_SKIP_UPDATE_VERSION = "A-SKIP-UV"
 private const val APP_AUTO_CHECK_UPDATE = "A-AUTO-UP"
 private const val APP_IN_APP_UPDATE = "A-INAPP-UP"
 private const val APP_HOT_ACCURATE_DISPLAY = "A-HAD"
+private const val APP_COMIC_CHAPTER_REVERSE = "A-COMIC-CH-REV"
 private const val APP_HOT_SITE = "A-HOT-SITE"
 private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
 private const val APP_COPY_TOKEN = "A-COPY-TOKEN"
@@ -215,9 +219,14 @@ object MangaXPreferencesConfig {
 
     /**
      * 漫画列表每行列数：0 表示按屏幕宽度自适应，其余为固定列数。
+     * 用 Compose 状态保存，在两层常驻壳里改完列数返回一级列表可即时重组生效。
      */
-    val mGridColumns: Int get() = baseMMKV.getInt(APP_GRID_COLUMNS, 0)
-    fun saveGridColumns(value: Int) { baseMMKV.putInt(APP_GRID_COLUMNS, value) }
+    var mGridColumns: Int by mutableIntStateOf(baseMMKV.getInt(APP_GRID_COLUMNS, 0))
+        private set
+    fun saveGridColumns(value: Int) {
+        baseMMKV.putInt(APP_GRID_COLUMNS, value)
+        mGridColumns = value
+    }
 
     /** 书架更新前置 */
     val mUpdatePrefix: Boolean get() = baseMMKV.getBoolean(APP_UPDATE_PREFIX, true)
@@ -226,6 +235,14 @@ object MangaXPreferencesConfig {
     /** 热度精准显示 */
     val mHotAccurateDisplay: Boolean get() = baseMMKV.getBoolean(APP_HOT_ACCURATE_DISPLAY, false)
     fun saveHotAccurateDisplay(value: Boolean) { baseMMKV.putBoolean(APP_HOT_ACCURATE_DISPLAY, value) }
+
+    /** 漫画详情页章节列表是否默认倒序（最新章节排在最前） */
+    var mComicChapterReverse: Boolean = false
+        private set
+    fun saveComicChapterReverse(value: Boolean) {
+        baseMMKV.putBoolean(APP_COMIC_CHAPTER_REVERSE, value)
+        mComicChapterReverse = value
+    }
 
     /** API代理是否启用 */
     val mApiProxyEnable: Boolean get() = baseMMKV.getBoolean(APP_API_PROXY, false)
@@ -499,6 +516,8 @@ object MangaXPreferencesConfig {
         mHotToken = baseMMKV.getString(APP_HOT_TOKEN, "") ?: ""
         mCopyName = baseMMKV.getString(APP_COPY_NAME, "") ?: ""
         mDeveloperModeEnable = baseMMKV.getBoolean(APP_DEVELOPER_MODE, false)
+        mGridColumns = baseMMKV.getInt(APP_GRID_COLUMNS, 0)
+        mComicChapterReverse = baseMMKV.getBoolean(APP_COMIC_CHAPTER_REVERSE, false)
         mFontScaleSettings = baseMMKV.getFloat(APP_FONT_SETTINGS, 1.15f)
         mFontScaleComic = baseMMKV.getFloat(APP_FONT_COMIC, 1f)
         mFontScaleDetail = baseMMKV.getFloat(APP_FONT_DETAIL, 1f)

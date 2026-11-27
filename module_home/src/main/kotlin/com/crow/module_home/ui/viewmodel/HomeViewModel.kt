@@ -16,7 +16,9 @@ import com.crow.mangax.model.resp.errorText
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Banner
+import com.crow.module_home.model.resp.homepage.ComicDatas
 import com.crow.module_home.model.resp.homepage.Topices
+import com.crow.module_home.model.resp.homepage.results.ComicResultXX
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
@@ -26,6 +28,7 @@ import com.crow.module_home.network.HomeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.onCompletion
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -56,6 +59,12 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
     /** 连续无新增的批次数 */
     private var mRecEmptyPages = 0
 
+    /** 是否已切换到热门榜单真分页兜底 */
+    private var mUsePopularFallback = false
+
+    /** 榜单兜底的分页偏移 */
+    private var mPopularOffset = 0
+
     fun saveScrollY(y: Int) {
         mHandle["scrollY"] = y
     }
@@ -85,30 +94,93 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             mTopics.value = value.mResults.mTopics?.mResult.orEmpty()
             mRecommend.value = value.mResults.mRecComicsResult?.mResult.orEmpty()
             mRefreshStartIndex = mRecommend.value.size
+            mRecEmptyPages = 0
+            mRecExhausted = false
+            mUsePopularFallback = false
+            mPopularOffset = 0
             intent.copy(homePageData = value)
         }
     }
 
     // 通过刷新的方式 获取推荐
     private fun getRecPageByRefresh(intent: HomeIntent.GetRecPageByRefresh) {
+        if (mRecLoading || mRecExhausted) return
+        if (mUsePopularFallback) {
+            loadPopularFallback(intent)
+            return
+        }
         // 追加而不是替换：首页推荐改成横向滚动 + 触底预取，「更多」页也用同一份累积列表。
         // 按 pathword 去重，避免服务端在 offset 边界上重复返回同一条
         mRecLoading = true
-        flowResult(intent, repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex)) { value ->
+        flowResult(
+            intent,
+            repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex)
+                .onCompletion { cause -> if (cause != null) mRecLoading = false },
+        ) { value ->
             val incoming = value.mResults.mResult
             val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
             val fresh = incoming.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
             mRecommend.value = mRecommend.value + fresh
             mRefreshStartIndex += incoming.size
-            // 连续两批都没有新增才认为服务端的推荐池到底了：偶尔一批重复不算结束
             if (fresh.isEmpty()) {
                 mRecEmptyPages++
-                if (mRecEmptyPages >= 2) mRecExhausted = true
             } else {
                 mRecEmptyPages = 0
             }
-            mRecLoading = false
+            // 推荐池见底或连续两批无新增时，无缝切换至热门榜单真分页兜底，避免滚到 12 条就死胡同
+            if (incoming.isEmpty() || mRecEmptyPages >= 2) {
+                mUsePopularFallback = true
+                mRecLoading = false
+                loadPopularFallback(intent)
+            } else {
+                mRecLoading = false
+            }
             intent.copy(recPageData = value)
+        }
+    }
+
+    /** 推荐池耗尽后的真分页兜底：按热度降序拉取并去重追加 */
+    private fun loadPopularFallback(intent: HomeIntent.GetRecPageByRefresh) {
+        if (mRecLoading || mRecExhausted) return
+        mRecLoading = true
+        flowResult(
+            intent,
+            repository.getPopularComics(REC_PAGE_SIZE, mPopularOffset)
+                .onCompletion { cause -> if (cause != null) mRecLoading = false },
+        ) { value ->
+            val incoming = value.mResults.mResult
+            val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
+            val mapped = incoming.map { comic ->
+                RecComicsResult(
+                    mType = 1,
+                    mComic = ComicResultXX(
+                        mName = comic.mName,
+                        mPathWord = comic.mPathWord,
+                        mImageUrl = comic.mImageUrl,
+                        mPopular = comic.mPopular,
+                    ),
+                )
+            }
+            val fresh = mapped.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
+            mRecommend.value = mRecommend.value + fresh
+            mPopularOffset += incoming.size
+            val total = value.mResults.total ?: 0
+            if (incoming.isEmpty() || (total > 0 && mPopularOffset >= total) || incoming.size < REC_PAGE_SIZE) {
+                mRecExhausted = true
+            }
+            mRecLoading = false
+            intent.copy(
+                recPageData = MangaXResultResp(
+                    mCode = value.mCode,
+                    mMessage = value.mMessage,
+                    mResults = ComicDatas(
+                        mResult = mapped,
+                        offset = value.mResults.offset,
+                        mLimit = value.mResults.mLimit,
+                        total = value.mResults.total,
+                    ),
+                ),
+            )
         }
     }
 

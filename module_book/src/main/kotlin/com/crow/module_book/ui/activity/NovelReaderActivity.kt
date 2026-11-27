@@ -419,6 +419,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                     ?.let { meta -> runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull() }
                 if (cachedVolume != null) {
                     trace("offline: using cached volume length=${cachedText.length}")
+                    mVm.syncNovelReadProgress(mPathWord, mVolumeId)
                     renderVolume(cachedVolume, cachedText)
                     return@launch
                 }

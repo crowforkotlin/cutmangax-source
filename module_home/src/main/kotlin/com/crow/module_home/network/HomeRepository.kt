@@ -25,6 +25,10 @@ class HomeRepository(private val service: HomeService) {
     fun getRecPageByRefresh(limit: Int, start: Int) =
         service.getRecPage(start, limit).flowOn(Dispatchers.IO)
 
+    /** 推荐池耗尽后用热门榜单真分页兜底 */
+    fun getPopularComics(limit: Int, start: Int) =
+        service.getPopularComics(start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
+
     fun getTopic(pathword: String, start: Int, limit: Int) =
         service.getTopic(pathword, start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
 

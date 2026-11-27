@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,15 +26,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -166,56 +172,131 @@ fun AnimeInfoScreen(
             }
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            LazyVerticalGrid(
-                // 章节按钮按可用宽度自适应：手机上仍是 3 列，平板横屏能排下更多列
-                columns = GridCells.Adaptive(minSize = 96.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize(),
+        // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布统一头部与剧集网格
+        val isWide = LocalConfiguration.current.screenWidthDp >= 840
+        val onPlayFirst = {
+            if (state.chapters.isNotEmpty()) {
+                onChapterClick(0)
+            }
+        }
+        if (isWide) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    InfoHeader(state = state, onCoverClick = onCoverClick, onThemeClick = onThemeClick)
+                Column(
+                    modifier = Modifier
+                        .weight(0.42f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                ) {
+                    InfoHeader(
+                        state = state,
+                        onCoverClick = onCoverClick,
+                        onPlayFirst = onPlayFirst,
+                        onThemeClick = onThemeClick,
+                    )
                 }
+                PullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = onRefresh,
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight(),
+                ) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 96.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        if (state.isError) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                Text(
+                                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
+                                )
+                            }
+                        }
 
-                if (state.isError) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                        )
+                        itemsIndexed(state.chapters) { index, chapter ->
+                            ChapterButton(
+                                name = chapter.mName,
+                                onClick = { onChapterClick(index) },
+                            )
+                        }
                     }
                 }
+            }
+        } else {
+            PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                LazyVerticalGrid(
+                    // 章节按钮按可用宽度自适应：手机上仍是 3 列，平板横屏能排下更多列
+                    columns = GridCells.Adaptive(minSize = 96.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.fillMaxWidth()) {
+                            InfoHeader(
+                                state = state,
+                                onCoverClick = onCoverClick,
+                                onPlayFirst = onPlayFirst,
+                                onThemeClick = onThemeClick,
+                            )
+                            HorizontalDivider(modifier = Modifier.padding(top = 10.dp))
+                        }
+                    }
 
-                itemsIndexed(state.chapters) { index, chapter ->
-                    ChapterButton(
-                        name = chapter.mName,
-                        onClick = { onChapterClick(index) },
-                    )
+                    if (state.isError) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                            )
+                        }
+                    }
+
+                    itemsIndexed(state.chapters) { index, chapter ->
+                        ChapterButton(
+                            name = chapter.mName,
+                            onClick = { onChapterClick(index) },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** 头部：封面 + 五项信息 + 题材标签 + 简介 */
+/** 头部：封面 + 五项信息 + 主操作按钮 + 题材标签 + 简介 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InfoHeader(
     state: AnimeInfoUiState,
     onCoverClick: () -> Unit,
+    onPlayFirst: () -> Unit,
     onThemeClick: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -234,6 +315,12 @@ private fun InfoHeader(
                 InfoLine(state.newChapter)
             }
         }
+
+        Spacer(Modifier.height(10.dp))
+        AnimeActionRow(
+            enabled = state.chapters.isNotEmpty(),
+            onPlayClick = onPlayFirst,
+        )
 
         if (state.themes.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
@@ -259,6 +346,32 @@ private fun InfoHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+/** 主操作按钮：对齐漫画 / 轻小说详情页的填充主色按钮，有剧集时可直接从第一话开播 */
+@Composable
+private fun AnimeActionRow(
+    enabled: Boolean,
+    onPlayClick: () -> Unit,
+) {
+    Button(
+        onClick = onPlayClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.PlayArrow,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.anime_start_watch),
+            fontWeight = FontWeight.Bold,
+            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+        )
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -41,20 +42,16 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.ui.viewmodel.HomeViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 
 /**
  * 推荐漫画列表页（首页「更多」进入）。
  *
- * 数据来自站点的「推荐」接口（`/api/v3/recs`，`pos=3200102`）：它不是标准分页，
- * 而是按 `offset` 给出一批轮换推荐。所以这里的做法是：
- * - 每批只取 6 条（少流量），滚到接近底部再取下一批；
- * - 按 `pathWord` 去重后追加，绝不重复显示同一本；
- * - 连续两批都没有新增才认为推荐池到底，停止请求（避免无限打请求）。
- *
- * 「已加载多少」与「下个 offset」都在 ViewModel 里，所以从本页返回首页时，
- * 首页那一排拿到的仍是同一份累积列表，不会重来。
+ * 先读取站点的「推荐」接口（`/api/v3/recs`，`pos=3200102`）按 `pathWord` 去重追加；
+ * 当推荐池耗尽后，自动无缝切换为 `/api/v3/comics?ordering=-popular` 热门榜单真分页兜底，
+ * 同样按 `pathWord` 去重，保证下滑浏览能持续加载更多作品。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,12 +70,21 @@ fun RecommendRoute(
         }
     }
 
-    // 触底预取：视口最后一张进入后三名时再取下一批
-    LaunchedEffect(gridState, recommend.value.size, vm.mRecExhausted) {
-        val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: return@LaunchedEffect
-        if (!vm.mRecExhausted && !vm.mRecLoading && lastVisible >= recommend.value.size - 3) {
-            vm.input(HomeIntent.GetRecPageByRefresh())
+    // 触底预取：用 snapshotFlow 持续监听最后可见条目索引与列表总长，
+    // 避免 LaunchedEffect(gridState) 只在首帧触发一次导致下滑不再加载
+    LaunchedEffect(gridState) {
+        snapshotFlow {
+            val total = recommend.value.size
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            Triple(lastVisible, total, vm.mRecLoading to vm.mRecExhausted)
         }
+            .distinctUntilChanged()
+            .collect { (lastVisible, total, flags) ->
+                val (loading, exhausted) = flags
+                if (!exhausted && !loading && total > 0 && lastVisible >= total - 6) {
+                    vm.input(HomeIntent.GetRecPageByRefresh())
+                }
+            }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -110,7 +116,10 @@ fun RecommendRoute(
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            itemsIndexed(recommend.value) { _, rec ->
+            itemsIndexed(
+                items = recommend.value,
+                key = { index, rec -> rec.mComic?.mPathWord?.ifEmpty { null } ?: "rec-$index-${rec.hashCode()}" },
+            ) { _, rec ->
                 val comic = rec.mComic ?: return@itemsIndexed
                 ComicListCard(
                     state = ComicCardUiState(

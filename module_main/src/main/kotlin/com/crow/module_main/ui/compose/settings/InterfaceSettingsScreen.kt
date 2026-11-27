@@ -49,6 +49,8 @@ fun InterfaceSettingsScreen(
 
     // 与底栏 / 侧栏的命名保持一致；番剧已并入浏览页的 tab，不再单独提供
     val startPageLabels = listOf("主页", "浏览", "书架")
+    val gridColumnOptions = listOf("自适应" to 0, "2 列" to 2, "3 列" to 3, "4 列" to 4, "5 列" to 5, "6 列" to 6)
+    val detailFontOptions = listOf("小" to 0.90f, "标准" to 1.00f, "偏大" to 1.10f, "大" to 1.20f)
     val fontLabels = listOf("特小" to 0.85f, "小" to 1.00f, "标准" to 1.15f, "大" to 1.30f, "特大" to 1.45f)
 
     var updatePrefix by remember { mutableStateOf(MangaXPreferencesConfig.mUpdatePrefix) }
@@ -75,7 +77,7 @@ fun InterfaceSettingsScreen(
             },
         )
         SettingSectionTitle("显示")
-        // 按影响面排序：更新排序 > 封面清晰度 > 热度格式
+        // 按影响面排序：更新排序 > 封面清晰度 > 热度格式 > 列表列数 > 详情字号
         SettingSwitchRow(
             title = "书架更新前置",
             description = "最新更新的作品排在最前面",
@@ -101,6 +103,29 @@ fun InterfaceSettingsScreen(
             onCheckedChange = {
                 hotAccurate = it
                 MangaXPreferencesConfig.saveHotAccurateDisplay(it)
+            },
+        )
+        val columnIndex = gridColumnOptions.indexOfFirst { it.second == columns }.coerceAtLeast(0)
+        SettingSelectRow(
+            title = "列表网格列数",
+            value = gridColumnOptions[columnIndex].first,
+            options = gridColumnOptions.map { it.first },
+            onSelect = { index ->
+                val picked = gridColumnOptions[index].second
+                columns = picked
+                onGridColumnsChange(picked)
+            },
+        )
+        val detailFontIndex = detailFontOptions.indexOfFirst { kotlin.math.abs(it.second - fontDetail) < 0.01f }
+            .takeIf { it >= 0 } ?: 1
+        SettingSelectRow(
+            title = "详情页字号",
+            value = detailFontOptions[detailFontIndex].first,
+            options = detailFontOptions.map { it.first },
+            onSelect = { index ->
+                val picked = detailFontOptions[index].second
+                fontDetail = picked
+                onFontScaleChange(fontSettings, fontComic, picked)
             },
         )
         /* 字体大小设置暂时停用：全局缩放适配起来问题太多（设置页、列表、详情页各有一套倍率），

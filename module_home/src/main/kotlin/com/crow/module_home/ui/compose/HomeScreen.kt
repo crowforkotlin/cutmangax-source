@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -42,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
@@ -240,25 +243,54 @@ private const val DEFAULT_BANNER_RATIO = 900f / 435f
 @Composable
 private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (BannerModel) -> Unit) {
     var bannerRatio by remember { mutableStateOf(DEFAULT_BANNER_RATIO) }
-    // 宽屏上按比例算出来的高度会非常大（平板/横屏一屏就被 banner 吃掉），
-    // 所以这里按「比例高度」和「可用高度的 34%」取较小值，观感更紧凑
+    // 宽屏下若直接铺满全宽，轮播图会被拉成整屏巨幅或上下裁边；
+    // >= 600dp 时保持原始宽高比居中框选 + 圆角卡片，既不失真也给下方内容留出首屏空间
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val ratioHeight = maxWidth / bannerRatio
-        val cappedHeight = minOf(ratioHeight, maxHeight * 0.34f)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(cappedHeight),
-        ) {
-            Banner(
-                _banners = banners,
-                onClick = onClick,
-                onImageSize = { width, height ->
-                    if (height > 0) {
-                        bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
-                    }
-                },
-            )
+        val isWide = maxWidth >= 600.dp
+        if (isWide) {
+            val cappedHeight = minOf(maxHeight * 0.36f, 260.dp)
+            val targetWidth = (cappedHeight * bannerRatio).coerceAtMost(maxWidth - 20.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(targetWidth)
+                        .height(cappedHeight)
+                        .clip(RoundedCornerShape(12.dp)),
+                ) {
+                    Banner(
+                        _banners = banners,
+                        onClick = onClick,
+                        onImageSize = { width, height ->
+                            if (height > 0) {
+                                bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
+                            }
+                        },
+                    )
+                }
+            }
+        } else {
+            val ratioHeight = maxWidth / bannerRatio
+            val cappedHeight = minOf(ratioHeight, maxHeight * 0.34f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cappedHeight),
+            ) {
+                Banner(
+                    _banners = banners,
+                    onClick = onClick,
+                    onImageSize = { width, height ->
+                        if (height > 0) {
+                            bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
+                        }
+                    },
+                )
+            }
         }
     }
 }

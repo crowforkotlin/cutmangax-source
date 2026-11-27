@@ -60,6 +60,17 @@ interface ComicService {
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyDetailHeader,
     ): Flow<MangaXResultResp<JsonElement>>
 
+    // 同步漫画阅读记录到主站（api.*）：详情组主机上的 /chapter/{uuid} 不写 browse 表，
+    // 登录态阅读时发一次官方同款 chapter2 请求即可让服务端记录进度并同步到历史与书架 NEW。
+    @GET(URL.ComicReadSync)
+    fun syncComicReadProgress(
+        @Path(PATH_WORD) pathword: String,
+        @Path("uuid") uuid: String,
+        @Query("in_mainland") inMainland: Boolean = true,
+        @Query("request_id") requestId: String = java.util.UUID.randomUUID().toString(),
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<JsonElement>>
+
     // 获取当前漫画已浏览的记录
     //
     // 必须留在列表组主机（`mCopyHeader`）：详情组主机上的 `query` 不返回 `browse` 键，

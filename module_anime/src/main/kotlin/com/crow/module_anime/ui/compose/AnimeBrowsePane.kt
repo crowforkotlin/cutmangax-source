@@ -1,5 +1,6 @@
 package com.crow.module_anime.ui.compose
 
+import android.os.SystemClock
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -59,7 +62,9 @@ import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.discover.DiscoverPageResult
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -109,9 +114,10 @@ fun AnimeBrowsePane(
     // 列表状态：首屏加载中 / 失败重试 / 下拉刷新 / 条目数
     var isLoading by remember { mutableStateOf(true) }
     var isError by remember { mutableStateOf(false) }
-    var isRefreshing by remember { mutableStateOf(false) }
+    var userRefreshing by remember { mutableStateOf(false) }
     var itemCount by remember { mutableStateOf(0) }
     val pagingRef = remember { mutableStateOf<LazyPagingItems<DiscoverPageResult>?>(null) }
+    val gridState = rememberLazyGridState()
 
     val allLabel = stringResource(mangaR.string.mangax_all)
     val categories = vm.mCategories
@@ -121,6 +127,8 @@ fun AnimeBrowsePane(
         isLoading = true
         isError = false
         vm.input(AnimeIntent.DiscoverPageIntent())
+        // 换筛选或排序后回到顶部，避免停留在旧列表中间位置
+        scope.launch { gridState.scrollToItem(0) }
     }
 
     /** 年份选项：全部 + 今年起往前 20 年，与番剧详情页的年份弹窗一致 */
@@ -270,33 +278,42 @@ fun AnimeBrowsePane(
         itemCount = items?.itemCount ?: 0
         pagingRef.value = items
     }
-    // 下拉刷新收尾：分页的 refresh 回到 NotLoading 就收起指示器。
-    // 数据常在一帧内就回来，指示器会一闪而过、看起来"没有反馈"，所以给一个最短显示时间。
     LaunchedEffect(items?.loadState?.refresh) {
-        when (items?.loadState?.refresh) {
-            is LoadState.NotLoading -> {
-                if (isRefreshing) {
-                    delay(350)
-                    isRefreshing = false
-                }
-                isLoading = false
-            }
-
-            is LoadState.Error -> {
-                isRefreshing = false
-                isLoading = false
-            }
-
-            else -> Unit
+        val state = items?.loadState?.refresh ?: return@LaunchedEffect
+        if (state is LoadState.NotLoading || state is LoadState.Error) {
+            isLoading = false
         }
+    }
+    // 下拉刷新只刷新现有 LazyPagingItems（保留旧内容避免白屏闪烁），
+    // 并等 refresh 状态真正经历 Loading 再收起指示器（含最短显示时长保证可见反馈）。
+    LaunchedEffect(userRefreshing) {
+        if (!userRefreshing) return@LaunchedEffect
+        val startMs = SystemClock.elapsedRealtime()
+        withTimeoutOrNull(1200L) {
+            snapshotFlow { pagingRef.value?.loadState?.refresh }.first { it is LoadState.Loading }
+        }
+        if (pagingRef.value?.loadState?.refresh is LoadState.Loading) {
+            withTimeoutOrNull(15000L) {
+                snapshotFlow { pagingRef.value?.loadState?.refresh }.first { it !is LoadState.Loading }
+            }
+        }
+        val remain = 450L - (SystemClock.elapsedRealtime() - startMs)
+        if (remain > 0L) delay(remain)
+        userRefreshing = false
+        isLoading = false
     }
 
     PullToRefreshBox(
-        isRefreshing = isRefreshing,
+        isRefreshing = userRefreshing,
         onRefresh = {
-            // 与漫画 / 轻小说 tab 一致：重建分页源，让列表整体重来一遍（用户要的就是这种重建反馈）
-            isRefreshing = true
-            vm.input(AnimeIntent.DiscoverPageIntent())
+            userRefreshing = true
+            isError = false
+            val current = items
+            if (current != null) {
+                current.refresh()
+            } else {
+                vm.input(AnimeIntent.DiscoverPageIntent())
+            }
         },
         modifier = modifier.fillMaxSize(),
     ) {
@@ -305,6 +322,7 @@ fun AnimeBrowsePane(
         } else {
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+                state = gridState,
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
@@ -370,7 +388,7 @@ fun AnimeBrowsePane(
                 }
 
                 // 首屏加载中：只在一条数据都没有时占整块，避免盖住已有内容
-                if (items.itemCount == 0 && (isLoading || isRefreshing)) {
+                if (items.itemCount == 0 && (isLoading || userRefreshing)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier
@@ -408,7 +426,7 @@ fun AnimeBrowsePane(
 
                 // 0 条：确认加载结束且不是失败态才提示，切筛选时不闪
                 val refreshState = items.loadState.refresh
-                if (items.itemCount == 0 && !isLoading && !isError && !isRefreshing && refreshState is LoadState.NotLoading) {
+                if (items.itemCount == 0 && !isLoading && !isError && !userRefreshing && refreshState is LoadState.NotLoading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier

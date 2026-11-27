@@ -36,6 +36,9 @@ class BookRepository(private val service: ComicService) {
      */
     fun getComicPage(pathword: String, uuid: String) = service.getComicPage(pathword, uuid)
 
+    fun syncComicReadProgress(pathword: String, uuid: String) =
+        service.syncComicReadProgress(pathword, uuid)
+
     fun getComicBrowserHistory(pathword: String) = service.getComicBrowserHistory(pathword)
 
     fun getNovelInfo(pathword: String) = service.getNovelInfo(pathword)

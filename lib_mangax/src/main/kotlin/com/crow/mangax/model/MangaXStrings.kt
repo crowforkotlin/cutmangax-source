@@ -176,6 +176,8 @@ object MangaXStrings {
          * 对游客返回全部页面，所以分支取消，不再按登录态二选一。
          */
         const val ComicPage = "/api/v3/comic/{pathword}/chapter/{uuid}"
+        /** 登录态同步漫画阅读进度到主站（与官方 3.0.9 阅读请求同路径，仅用于触发服务端记录 browse） */
+        const val ComicReadSync = "/api/v3/comic/{pathword}/chapter2/{uuid}"
         const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query"
         const val ComicHistory = "/api/v3/member/browse/comics"
         const val ComicAddToBookshelf = "/api/v3/member/collect/comic"

@@ -190,6 +190,15 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
     fun getCatalogueOnce(pathword: String, volumeId: String): Flow<MangaXResultResp<NovelCatelogueResp>> =
         repository.getNovelCatelogueByVolume(pathword, volumeId)
 
+    /** 离线/缓存阅读轻小说时补发一次卷接口以同步服务端阅读记录（失败静默忽略） */
+    fun syncNovelReadProgress(pathword: String, volumeId: String) {
+        if (com.crow.mangax.model.MangaXPreferencesConfig.mCopyToken.isBlank()) return
+        if (pathword.isBlank() || volumeId.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.getNovelCatelogueByVolume(pathword, volumeId).collect { } }
+        }
+    }
+
     /** Encodings the API is known to serve for novel text files. */
     private val LEGACY_CHARSETS = listOf(
         charset("GBK"), charset("GB18030"), charset("UTF-8"), charset("BIG5")

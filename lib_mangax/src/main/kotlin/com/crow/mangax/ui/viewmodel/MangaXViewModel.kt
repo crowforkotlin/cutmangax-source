@@ -66,6 +66,20 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
         _mAccount.value = account
     }
 
+    /**
+     * 登录后清空旧的本机阅读进度表（漫画页级表 + 漫画/轻小说章表），
+     * 让详情页「继续阅读」与书架 NEW 角标立即以新账号的服务端记录为准。
+     */
+    fun clearLocalReadingProgressOnLogin() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                appMangaXDatabase.mComicDao.clearAllComic()
+                appMangaXDatabase.mChapterDao.clearByType(1)
+                appMangaXDatabase.mChapterDao.clearByType(2)
+            }
+        }
+    }
+
     fun asyncClearAccountCacheData() {
         viewModelScope.launch(Dispatchers.IO) {
             DataStoreAgent.DATA_USER.asyncRemove()
