@@ -17,8 +17,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -165,10 +165,14 @@ import com.crow.module_mine.R as mineR
  */
 private const val ChromeDuration = 260
 
-// 页面转场的时长与幅度：进入延迟仅在二级页之间切页时使用，一级进二级立刻滑入避免停顿感。
-private const val NavEnterDuration = 240
-private const val NavExitDuration = 140
-private const val NavSlideFraction = 16
+// 页面转场的时长与幅度。
+//
+// 与设置页子页切换（进入 260ms、退出 200ms、滑动整屏 1/6）保持同一套数值：
+// 同一份界面里两种节奏并存时，用户会觉得某一处"慢半拍"，所以统一到这里。
+private const val NavEnterDuration = 260
+private const val NavExitDuration = 200
+private const val NavSlideFraction = 6
+
 
 /** 一级页面的路由。NavHost 的 route 本来就是字符串，多一层密封类没有收益 */
 private object AppRoute {
@@ -263,6 +267,19 @@ fun AppRoot() {
 
     val defaultTab = remember { startRoute() }
     var selectedTopTab by rememberSaveable { mutableStateOf(defaultTab) }
+    // 一级页面切换方向：往右切（索引增大）新页从右侧来，反向反之
+    var tabDirection by remember { mutableStateOf(1) }
+    // 上一页要留到动画结束：出去的那一页要往切换的反方向滑走
+    var previousTopTab by remember { mutableStateOf(defaultTab) }
+    val selectTopTab: (String) -> Unit = { route ->
+        if (route != selectedTopTab) {
+            val from = topLevelDestinations.indexOfFirst { it.route == selectedTopTab }
+            val to = topLevelDestinations.indexOfFirst { it.route == route }
+            if (from >= 0 && to >= 0) tabDirection = if (to > from) 1 else -1
+            previousTopTab = selectedTopTab
+            selectedTopTab = route
+        }
+    }
     val mountedTabs = remember { mutableStateListOf(selectedTopTab) }
     LaunchedEffect(selectedTopTab) {
         if (selectedTopTab !in mountedTabs) mountedTabs.add(selectedTopTab)
@@ -279,7 +296,7 @@ fun AppRoot() {
 
     // 返回键归属：二级栈不为空时由 NavHost 自己消费；回到一级层后若不在起始页，先回起始页再交还系统退出
     BackHandler(enabled = !hasSecondary && selectedTopTab != defaultTab) {
-        selectedTopTab = defaultTab
+        selectTopTab(defaultTab)
     }
 
     val onAvatarClick: () -> Unit = {
@@ -307,7 +324,7 @@ fun AppRoot() {
                             )
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { selectedTopTab = destination.route },
+                                onClick = { selectTopTab(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconRes),
@@ -365,7 +382,7 @@ fun AppRoot() {
                             )
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { selectedTopTab = destination.route },
+                                onClick = { selectTopTab(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconRes),
@@ -396,11 +413,33 @@ fun AppRoot() {
                     mountedTabs.forEach { tabRoute ->
                         key(tabRoute) {
                             val active = tabRoute == selectedTopTab
+                            // 一级页面切换：整屏 1/3 的平移 + 淡入淡出，两页朝同一方向移动，
+                            // 像把一张胶片横向拖过去；而不是"旧页原地淡出、新页原地浮现"。
+                            // 时长与二级页转场一致（ChromeDuration）。
+                            val progress by animateFloatAsState(
+                                targetValue = if (active) 1f else 0f,
+                                animationSpec = tween(ChromeDuration),
+                                label = "tabProgress",
+                            )
+                            val entering = tabRoute == selectedTopTab
+                            val leaving = tabRoute == previousTopTab && !entering
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .zIndex(if (active) 1f else 0f)
-                                    .graphicsLayer { alpha = if (active) 1f else 0f },
+                                    .graphicsLayer {
+                                        alpha = progress
+                                        // 侧栏竖排时切页方向也竖着走，底栏横排时左右走
+                                        val span = if (useRail) size.height / 3f else size.width / 3f
+                                        val shift = when {
+                                            // 进来的：从切换方向一侧滑到原位
+                                            entering -> (1f - progress) * tabDirection * span
+                                            // 出去的：从原位滑向切换的反方向
+                                            leaving -> -(1f - progress) * tabDirection * span
+                                            else -> 0f
+                                        }
+                                        if (useRail) translationY = shift else translationX = shift
+                                    },
                             ) {
                                 Surface(
                                     color = MangaXThemeDefaults.pageBackground,
@@ -464,46 +503,74 @@ fun AppRoot() {
             }
         }
 
+        // ---- 第二层垫底：二级页存在时盖住常驻的一级框架 ----
+        //
+        // 从一级页面进二级页时，转场里的"上一页"是空目的地（透明），进入页淡入期间
+        // 底下直接就是一级页面，看起来像主页闪了一下。垫一层一级页面同色的底，
+        // 淡入就变成"在纯色上浮现"，返回时这层跟着淡出，露出真正的一级页面。
+        // 出现要立即（0ms），否则淡入的头几帧还是会透出一级页面。
+        // 有二级页时直接取 1（不经过动画状态），保证转场第一帧就已经挡住一级页面；
+        // 没有二级页时才让上一次的值淡出，返回时这层与页面的淡出同时结束。
+        val scrimFadeOut by animateFloatAsState(
+            targetValue = if (hasSecondary) 1f else 0f,
+            animationSpec = tween(durationMillis = NavExitDuration),
+            label = "secondaryScrim",
+        )
+        val secondaryScrim = if (hasSecondary) 1f else scrimFadeOut
+        if (secondaryScrim > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = secondaryScrim }
+                    .background(MangaXThemeDefaults.pageBackground),
+            )
+        }
+
         // ---- 第二层：全屏二级覆盖导航栈 ----
         NavHost(
             navController = secondaryNavController,
             startDestination = AppRoute.SECONDARY_EMPTY,
             modifier = Modifier.fillMaxSize(),
+            // 进入：从右侧滑入 1/6 并淡入，260ms，默认缓动。
+            //
+            // 与设置页子页切换（SubPageEnterDuration / SubPageSlideFraction）逐项相同：
+            // 时长、幅度、缓动只要有一项不同，两处的手感就会一个"实心推入"一个"闪一下"。
             enterTransition = {
                 if (targetState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     EnterTransition.None
                 } else {
-                    val delay = if (initialState.destination.route == AppRoute.SECONDARY_EMPTY) 0 else NavExitDuration
-                    val enterSpec = tween<IntOffset>(NavEnterDuration, delayMillis = delay, easing = LinearOutSlowInEasing)
-                    val fade = fadeIn(tween(NavEnterDuration, delayMillis = delay, easing = LinearOutSlowInEasing))
-                    slideInHorizontally(enterSpec) { it / NavSlideFraction } + fade
+                    slideInHorizontally(tween(NavEnterDuration)) { it / NavSlideFraction } +
+                        fadeIn(tween(NavEnterDuration))
                 }
             },
+            // 退出：向左滑 1/6 并淡出，200ms。
+            //
+            // 淡出本身不会露出常驻的一级页面：二级层下面垫了一层同色底（见 secondaryScrim），
+            // 两个页面同时半透明时，看到的是那层底色而不是一级页面。
             exitTransition = {
                 if (initialState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     ExitTransition.None
                 } else {
-                    val exitSpec = tween<IntOffset>(NavExitDuration, easing = FastOutLinearInEasing)
-                    val fade = fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
-                    slideOutHorizontally(exitSpec) { -it / NavSlideFraction } + fade
+                    slideOutHorizontally(tween(NavExitDuration)) { -it / NavSlideFraction } +
+                        fadeOut(tween(NavExitDuration))
                 }
             },
+            // 返回：从左侧滑回 1/6 并淡入，与进入互为镜像
             popEnterTransition = {
                 if (targetState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     EnterTransition.None
                 } else {
-                    val enterSpec = tween<IntOffset>(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing)
-                    val fade = fadeIn(tween(NavEnterDuration, delayMillis = NavExitDuration, easing = LinearOutSlowInEasing))
-                    slideInHorizontally(enterSpec) { -(it / NavSlideFraction) } + fade
+                    slideInHorizontally(tween(NavEnterDuration)) { -it / NavSlideFraction } +
+                        fadeIn(tween(NavEnterDuration))
                 }
             },
+            // 被返回掉的页面向右滑出 1/6 并淡出
             popExitTransition = {
                 if (initialState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     ExitTransition.None
                 } else {
-                    val exitSpec = tween<IntOffset>(NavExitDuration, easing = FastOutLinearInEasing)
-                    val fade = fadeOut(tween(NavExitDuration, easing = FastOutLinearInEasing))
-                    slideOutHorizontally(exitSpec) { it / NavSlideFraction } + fade
+                    slideOutHorizontally(tween(NavExitDuration)) { it / NavSlideFraction } +
+                        fadeOut(tween(NavExitDuration))
                 }
             },
         ) {
