@@ -1,0 +1,812 @@
+package com.crow.module_book.reader.canvas
+
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.crow.module_book.model.entity.comic.reader.ReaderContent
+import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.viewmodel.ComicViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import com.crow.mangax.R as mangaR
+
+/**
+ * 漫画阅读器底层画布（纯 Compose 实现）。
+ *
+ * 按当前 [readingMode] 在竖向连续/经典 (`LazyColumn`)、竖向翻页 (`VerticalPager`)、
+ * 横向单页/双列 (`HorizontalPager`) 之间无缝切换，共享同一份章节数据源与进度锚点。
+ */
+@Composable
+fun ComicReaderCanvas(
+    chapters: List<Pair<Int, ReaderContent>>,
+    activeChapterId: Int,
+    readingMode: Int,
+    firstPageAlone: Boolean,
+    areaMode: Int,
+    areaRatio: Int,
+    areaAnimation: Boolean,
+    scrollMode: Int,
+    scrollValue: Int,
+    prefetchCount: Int,
+    adjacentError: ComicViewModel.AdjacentChapterError?,
+    initialRestore: Pair<Int, Int>?,
+    actions: ComicCanvasActions,
+    onToggleChrome: () -> Unit,
+    onProgressChanged: (chapterId: Int, pagePos: Int, offsetPx: Int) -> Unit,
+    onNearBoundary: (isForward: Boolean, itemIndex: Int, totalItems: Int) -> Unit,
+    onRetryAdjacent: (uuid: String, isNext: Boolean) -> Unit,
+    onLoadStandardChapter: (uuid: String, isNext: Boolean) -> Unit,
+    onRestoreConsumed: () -> Unit,
+    modifier: Modifier = Modifier,
+    canHandleTap: (Offset) -> Boolean = { true },
+) {
+    val context = LocalContext.current
+    var anchorChapterId by remember { mutableIntStateOf(activeChapterId) }
+    var anchorPagePos by remember { mutableIntStateOf(1) }
+
+    val latestToggleChrome by rememberUpdatedState(onToggleChrome)
+    val latestProgress by rememberUpdatedState(onProgressChanged)
+    val latestNearBoundary by rememberUpdatedState(onNearBoundary)
+    val latestAreaMode by rememberUpdatedState(areaMode)
+    val latestAreaRatio by rememberUpdatedState(areaRatio)
+    val latestReadingMode by rememberUpdatedState(readingMode)
+    val latestCanHandleTap by rememberUpdatedState(canHandleTap)
+
+    LaunchedEffect(activeChapterId) {
+        if (anchorChapterId == 0 && activeChapterId != 0) {
+            anchorChapterId = activeChapterId
+        }
+    }
+
+    val isStrip = readingMode == ComicCategories.READER_MODE_STRIPT
+    val isStandard = readingMode == ComicCategories.READER_MODE_STANDARD
+    val isVerticalPager = readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_TTB ||
+        readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_BTT
+    val isDouble = readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR ||
+        readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+    val isReverse = readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL ||
+        readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_BTT ||
+        readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+
+    val items = remember(
+        chapters,
+        activeChapterId,
+        readingMode,
+        firstPageAlone,
+        adjacentError,
+    ) {
+        when {
+            isStrip -> buildStripItems(context, chapters, adjacentError)
+            isStandard -> buildStandardItems(context, chapters, activeChapterId)
+            isDouble -> buildDoubleItems(context, chapters, isReverse, firstPageAlone, adjacentError)
+            else -> buildPagerItems(context, chapters, isReverse, isVerticalPager, adjacentError)
+        }
+    }
+
+    if (items.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
+
+    val handleTap: (Offset, IntSize) -> Unit = { tapOffset, viewportSize ->
+        if (!latestCanHandleTap(tapOffset)) {
+            // 控件栏（顶栏/底栏）处于展开态且命中了面板矩形时，忽略背景透传点击
+        } else when (
+            resolveTapAction(
+                x = tapOffset.x,
+                y = tapOffset.y,
+                width = viewportSize.width,
+                height = viewportSize.height,
+                readingMode = latestReadingMode,
+                areaMode = latestAreaMode,
+                areaRatio = latestAreaRatio,
+            )
+        ) {
+            ComicTapAction.TOGGLE_CHROME -> latestToggleChrome()
+            ComicTapAction.PREV -> actions.turnPage?.invoke(false)
+            ComicTapAction.NEXT -> actions.turnPage?.invoke(true)
+        }
+    }
+
+    if (isStrip || isStandard) {
+        key(isStandard) {
+            ComicStripCanvas(
+                items = items,
+                isStandard = isStandard,
+                anchorChapterId = anchorChapterId,
+                anchorPagePos = anchorPagePos,
+                areaAnimation = areaAnimation,
+                scrollMode = scrollMode,
+                scrollValue = scrollValue,
+                prefetchCount = prefetchCount,
+                initialRestore = initialRestore,
+                actions = actions,
+                onTap = handleTap,
+                onProgress = { chapterId, pagePos, offsetPx ->
+                    anchorChapterId = chapterId
+                    anchorPagePos = pagePos
+                    latestProgress(chapterId, pagePos, offsetPx)
+                },
+                onNearBoundary = { isForward, idx, total ->
+                    if (!isStandard) latestNearBoundary(isForward, idx, total)
+                },
+                onRetryAdjacent = onRetryAdjacent,
+                onLoadStandardChapter = onLoadStandardChapter,
+                onRestoreConsumed = onRestoreConsumed,
+                modifier = modifier,
+            )
+        }
+    } else {
+        key(readingMode, firstPageAlone) {
+            ComicPagedCanvas(
+                items = items,
+                isVertical = isVerticalPager,
+                reverse = isReverse,
+                anchorChapterId = anchorChapterId,
+                anchorPagePos = anchorPagePos,
+                areaAnimation = areaAnimation,
+                prefetchCount = prefetchCount,
+                initialRestore = initialRestore,
+                actions = actions,
+                onTap = handleTap,
+                onProgress = { chapterId, pagePos ->
+                    anchorChapterId = chapterId
+                    anchorPagePos = pagePos
+                    latestProgress(chapterId, pagePos, 0)
+                },
+                onNearBoundary = { isForward, idx, total ->
+                    latestNearBoundary(isForward, idx, total)
+                },
+                onRetryAdjacent = onRetryAdjacent,
+                onRestoreConsumed = onRestoreConsumed,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ComicStripCanvas(
+    items: List<ComicCanvasItem>,
+    isStandard: Boolean,
+    anchorChapterId: Int,
+    anchorPagePos: Int,
+    areaAnimation: Boolean,
+    scrollMode: Int,
+    scrollValue: Int,
+    prefetchCount: Int,
+    initialRestore: Pair<Int, Int>?,
+    actions: ComicCanvasActions,
+    onTap: (Offset, IntSize) -> Unit,
+    onProgress: (chapterId: Int, pagePos: Int, offsetPx: Int) -> Unit,
+    onNearBoundary: (isForward: Boolean, itemIndex: Int, totalItems: Int) -> Unit,
+    onRetryAdjacent: (uuid: String, isNext: Boolean) -> Unit,
+    onLoadStandardChapter: (uuid: String, isNext: Boolean) -> Unit,
+    onRestoreConsumed: () -> Unit,
+    modifier: Modifier = Modifier,
+    canHandleTap: (Offset) -> Boolean = { true },
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val initialIndex = remember {
+        val targetPos = initialRestore?.first ?: anchorPagePos
+        resolveTargetIndex(items, anchorChapterId, targetPos)
+    }
+    val initialOffsetPx = remember {
+        initialRestore?.second?.let { (-it).coerceAtLeast(0) } ?: 0
+    }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = initialIndex,
+        initialFirstVisibleItemScrollOffset = initialOffsetPx,
+    )
+
+    var prevHeadChapterId by remember {
+        mutableIntStateOf(
+            items.firstOrNull { it is ComicCanvasItem.SinglePage }?.chapterId ?: -1,
+        )
+    }
+    var prevHeadFirstPageIdx by remember {
+        mutableIntStateOf(
+            items.indexOfFirst { it is ComicCanvasItem.SinglePage }.coerceAtLeast(0),
+        )
+    }
+    var restoreApplied by remember { mutableStateOf(false) }
+
+    // 首次进入待恢复记录就绪（异步查库晚于首帧到达）或向前插入上一章时，修正列表位置
+    LaunchedEffect(items, initialRestore) {
+        if (initialRestore != null && !restoreApplied) {
+            val targetIdx = resolveTargetIndex(items, anchorChapterId, initialRestore.first)
+            val scrollOffset = if (initialRestore.first <= 0) 0 else (-initialRestore.second).coerceAtLeast(0)
+            listState.scrollToItem(targetIdx, scrollOffset)
+            restoreApplied = true
+            onRestoreConsumed()
+        } else {
+            val currentHeadPage = items.withIndex().firstOrNull { it.value is ComicCanvasItem.SinglePage }
+            if (currentHeadPage != null && prevHeadChapterId != -1 && currentHeadPage.value.chapterId != prevHeadChapterId) {
+                if (isStandard) {
+                    // 经典单章模式下切换上/下一话时，列表整体替换为新章节，直接落到新章第 1 页
+                    val firstPageIdx = resolveTargetIndex(items, currentHeadPage.value.chapterId, 1)
+                    listState.scrollToItem(firstPageIdx, 0)
+                } else {
+                    val oldHeadNewIdx = items.indexOfFirst {
+                        it is ComicCanvasItem.SinglePage && it.chapterId == prevHeadChapterId
+                    }
+                    if (oldHeadNewIdx > prevHeadFirstPageIdx) {
+                        val shift = oldHeadNewIdx - prevHeadFirstPageIdx
+                        listState.scrollToItem(
+                            index = (listState.firstVisibleItemIndex + shift).coerceIn(0, items.lastIndex),
+                            scrollOffset = listState.firstVisibleItemScrollOffset,
+                        )
+                    }
+                }
+            }
+        }
+        val newHead = items.withIndex().firstOrNull { it.value is ComicCanvasItem.SinglePage }
+        if (newHead != null) {
+            prevHeadChapterId = newHead.value.chapterId
+            prevHeadFirstPageIdx = newHead.index
+        }
+    }
+
+    // 注册滑块跳页与区域/音量键翻页入口
+    LaunchedEffect(listState, items, scrollMode, scrollValue, areaAnimation) {
+        actions.seekToPage = { page1Based ->
+            val currentItems = items
+            val layoutInfo = listState.layoutInfo
+            val visible = layoutInfo.visibleItemsInfo
+            val centerIdx = if (visible.isNotEmpty()) {
+                val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }?.index ?: 0
+            } else {
+                listState.firstVisibleItemIndex
+            }
+            val currentChapterId = currentItems.getOrNull(centerIdx)?.chapterId ?: anchorChapterId
+            val targetIdx = resolveTargetIndex(currentItems, currentChapterId, page1Based)
+            scope.launch { listState.scrollToItem(targetIdx) }
+        }
+
+        actions.turnPage = { forward ->
+            val layoutInfo = listState.layoutInfo
+            val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1)
+            scope.launch {
+                when (scrollMode) {
+                    ComicCategories.SCROLL_CUSTOM -> {
+                        val delta = if (forward) scrollValue.toFloat() else -scrollValue.toFloat()
+                        if (areaAnimation) listState.animateScrollBy(delta) else listState.scrollBy(delta)
+                    }
+                    ComicCategories.SCROLL_HALF -> {
+                        val delta = (viewportHeight shr 1).toFloat().let { if (forward) it else -it }
+                        if (areaAnimation) listState.animateScrollBy(delta) else listState.scrollBy(delta)
+                    }
+                    ComicCategories.PAGE -> {
+                        val visible = layoutInfo.visibleItemsInfo
+                        val centerIdx = if (visible.isNotEmpty()) {
+                            val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                            visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }?.index ?: listState.firstVisibleItemIndex
+                        } else {
+                            listState.firstVisibleItemIndex
+                        }
+                        val target = (if (forward) centerIdx + 1 else centerIdx - 1)
+                            .coerceIn(0, items.lastIndex)
+                        if (areaAnimation) listState.animateScrollToItem(target) else listState.scrollToItem(target)
+                    }
+                }
+            }
+        }
+    }
+
+    // 监听视口中心页、回写阅读进度、预取前后图片并在边界预加载上一章/下一章
+    LaunchedEffect(listState, items, prefetchCount) {
+        var lastCenterIndex = -1
+        var lastFirstIndex = -1
+        var lastFirstOffset = -1
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val visible = layoutInfo.visibleItemsInfo
+            if (visible.isEmpty()) {
+                null
+            } else {
+                val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                val centerItem = visible.minByOrNull { abs((it.offset + it.size / 2) - mid) } ?: visible.first()
+                Quad(
+                    centerItem.index,
+                    centerItem.offset,
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                )
+            }
+        }
+            .distinctUntilChanged()
+            .collect { state ->
+                if (state == null) return@collect
+                val item = items.getOrNull(state.centerIndex) ?: return@collect
+                onProgress(item.chapterId, item.pagePos, state.centerOffset)
+                prefetchComicImages(context, items, state.centerIndex, prefetchCount)
+
+                val movedForward = when {
+                    lastFirstIndex == -1 -> true
+                    state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex
+                    else -> state.firstOffset >= lastFirstOffset
+                }
+                if (lastCenterIndex != -1 && (state.firstIndex != lastFirstIndex || state.firstOffset != lastFirstOffset)) {
+                    onNearBoundary(movedForward, state.centerIndex, items.size)
+                }
+                lastCenterIndex = state.centerIndex
+                lastFirstIndex = state.firstIndex
+                lastFirstOffset = state.firstOffset
+            }
+    }
+
+    ComicZoomableViewport(
+        resetKey = Unit,
+        axis = ZoomViewportAxis.VERTICAL_STRIP,
+        onTap = onTap,
+        onVerticalScrollOverflow = { overflowY ->
+            scope.launch { listState.scrollBy(-overflowY) }
+        },
+        modifier = modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(
+                items = items,
+                key = { it.key },
+                contentType = {
+                    when (it) {
+                        is ComicCanvasItem.SinglePage -> 0
+                        is ComicCanvasItem.StripBanner -> 1
+                        is ComicCanvasItem.StandardNavCard -> 2
+                        else -> 3
+                    }
+                },
+            ) { item ->
+                when (item) {
+                    is ComicCanvasItem.SinglePage -> ComicSinglePageView(
+                        rawUrl = item.content.mImageUrl,
+                        fitWidth = true,
+                    )
+                    is ComicCanvasItem.StripBanner -> StripBannerItem(
+                        item = item,
+                        onRetry = {
+                            item.retryUuid?.let { uuid ->
+                                onRetryAdjacent(uuid, item.retryIsNext)
+                            }
+                        },
+                    )
+                    is ComicCanvasItem.StandardNavCard -> StandardNavCardItem(
+                        item = item,
+                        onClick = {
+                            if (item.targetUuid.isNotEmpty()) {
+                                onLoadStandardChapter(item.targetUuid, item.isNext)
+                            }
+                        },
+                    )
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComicPagedCanvas(
+    items: List<ComicCanvasItem>,
+    isVertical: Boolean,
+    reverse: Boolean,
+    anchorChapterId: Int,
+    anchorPagePos: Int,
+    areaAnimation: Boolean,
+    prefetchCount: Int,
+    initialRestore: Pair<Int, Int>?,
+    actions: ComicCanvasActions,
+    onTap: (Offset, IntSize) -> Unit,
+    onProgress: (chapterId: Int, pagePos: Int) -> Unit,
+    onNearBoundary: (isForward: Boolean, itemIndex: Int, totalItems: Int) -> Unit,
+    onRetryAdjacent: (uuid: String, isNext: Boolean) -> Unit,
+    onRestoreConsumed: () -> Unit,
+    modifier: Modifier = Modifier,
+    canHandleTap: (Offset) -> Boolean = { true },
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val initialIndex = remember {
+        val targetPos = initialRestore?.first ?: anchorPagePos
+        resolveTargetIndex(items, anchorChapterId, targetPos)
+    }
+    val pagerState = rememberPagerState(
+        initialPage = initialIndex,
+        pageCount = { items.size },
+    )
+
+    var prevHeadChapterId by remember {
+        mutableIntStateOf(
+            items.firstOrNull {
+                it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
+            }?.chapterId ?: -1,
+        )
+    }
+    var prevHeadFirstPageIdx by remember {
+        mutableIntStateOf(
+            items.indexOfFirst {
+                it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
+            }.coerceAtLeast(0),
+        )
+    }
+    var restoreApplied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(items, initialRestore) {
+        if (initialRestore != null && !restoreApplied) {
+            val targetIdx = resolveTargetIndex(items, anchorChapterId, initialRestore.first)
+            pagerState.scrollToPage(targetIdx)
+            restoreApplied = true
+            onRestoreConsumed()
+        } else {
+            val currentHeadPage = items.withIndex().firstOrNull {
+                it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
+            }
+            if (currentHeadPage != null && prevHeadChapterId != -1 && currentHeadPage.value.chapterId != prevHeadChapterId) {
+                val oldHeadNewIdx = items.indexOfFirst {
+                    (it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread) &&
+                        it.chapterId == prevHeadChapterId
+                }
+                if (oldHeadNewIdx > prevHeadFirstPageIdx) {
+                    val shift = oldHeadNewIdx - prevHeadFirstPageIdx
+                    pagerState.scrollToPage(
+                        (pagerState.currentPage + shift).coerceIn(0, items.lastIndex),
+                    )
+                }
+            }
+        }
+        val newHead = items.withIndex().firstOrNull {
+            it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
+        }
+        if (newHead != null) {
+            prevHeadChapterId = newHead.value.chapterId
+            prevHeadFirstPageIdx = newHead.index
+        }
+    }
+
+    LaunchedEffect(pagerState, items, areaAnimation) {
+        actions.seekToPage = { page1Based ->
+            val currentChapterId = items.getOrNull(pagerState.currentPage)?.chapterId ?: anchorChapterId
+            val targetIdx = resolveTargetIndex(items, currentChapterId, page1Based)
+            scope.launch { pagerState.scrollToPage(targetIdx) }
+        }
+        actions.turnPage = { forward ->
+            val target = (if (forward) pagerState.currentPage + 1 else pagerState.currentPage - 1)
+                .coerceIn(0, items.lastIndex)
+            scope.launch {
+                if (areaAnimation) pagerState.animateScrollToPage(target) else pagerState.scrollToPage(target)
+            }
+        }
+    }
+
+    LaunchedEffect(pagerState, items, prefetchCount) {
+        var lastPage = -1
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { pageIdx ->
+                val item = items.getOrNull(pageIdx) ?: return@collect
+                onProgress(item.chapterId, item.pagePos)
+                prefetchComicImages(context, items, pageIdx, prefetchCount)
+                if (lastPage != -1 && pageIdx != lastPage) {
+                    onNearBoundary(pageIdx > lastPage, pageIdx, items.size)
+                }
+                lastPage = pageIdx
+            }
+    }
+
+    val zoomAxis = if (isVertical) ZoomViewportAxis.VERTICAL_PAGER else ZoomViewportAxis.HORIZONTAL_PAGER
+    val beyondCount = prefetchCount.coerceIn(1, 3)
+
+    if (isVertical) {
+        VerticalPager(
+            state = pagerState,
+            reverseLayout = reverse,
+            beyondViewportPageCount = beyondCount,
+            key = { index -> items.getOrNull(index)?.key ?: "v_$index" },
+            modifier = modifier.fillMaxSize(),
+        ) { pageIdx ->
+            val item = items[pageIdx]
+            ComicZoomableViewport(
+                resetKey = Pair(item.key, pagerState.settledPage),
+                axis = zoomAxis,
+                onTap = onTap,
+            ) {
+                PagerItemContent(item = item, onRetryAdjacent = onRetryAdjacent)
+            }
+        }
+    } else {
+        HorizontalPager(
+            state = pagerState,
+            reverseLayout = reverse,
+            beyondViewportPageCount = beyondCount,
+            key = { index -> items.getOrNull(index)?.key ?: "h_$index" },
+            modifier = modifier.fillMaxSize(),
+        ) { pageIdx ->
+            val item = items[pageIdx]
+            ComicZoomableViewport(
+                resetKey = Pair(item.key, pagerState.settledPage),
+                axis = zoomAxis,
+                onTap = onTap,
+            ) {
+                PagerItemContent(item = item, onRetryAdjacent = onRetryAdjacent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PagerItemContent(
+    item: ComicCanvasItem,
+    onRetryAdjacent: (uuid: String, isNext: Boolean) -> Unit,
+) {
+    when (item) {
+        is ComicCanvasItem.SinglePage -> ComicSinglePageView(
+            rawUrl = item.content.mImageUrl,
+            fitWidth = false,
+        )
+        is ComicCanvasItem.DoubleSpread -> ComicDoubleSpreadView(
+            pages = item.pages,
+            reverse = item.reverse,
+            pagePos = item.pagePos,
+        )
+        is ComicCanvasItem.PagerTransition -> PagerTransitionPage(
+            item = item,
+            onRetry = onRetryAdjacent,
+        )
+        else -> Unit
+    }
+}
+
+@Composable
+private fun StripBannerItem(
+    item: ComicCanvasItem.StripBanner,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(112.dp)
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            item.isError && !item.retryUuid.isNullOrEmpty() -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(mangaR.string.mangax_loading_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(onClick = onRetry) {
+                        Text(
+                            text = stringResource(mangaR.string.mangax_retry),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            item.isLoading -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.5.dp,
+                    )
+                    Text(
+                        text = item.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            else -> {
+                Text(
+                    text = item.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StandardNavCardItem(
+    item: ComicCanvasItem.StandardNavCard,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp, horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (item.targetUuid.isNotEmpty()) {
+            FilledTonalButton(onClick = onClick) {
+                Text(
+                    text = item.label,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else {
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PagerTransitionPage(
+    item: ComicCanvasItem.PagerTransition,
+    onRetry: (uuid: String, isNext: Boolean) -> Unit,
+) {
+    if (item.isVertical) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TransitionHalfSlot(
+                label = item.firstLabel,
+                isLoading = item.firstIsLoading,
+                retryUuid = item.firstRetryUuid,
+                onRetry = {
+                    item.firstRetryUuid?.let { onRetry(it, item.firstRetryIsNext) }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            TransitionHalfSlot(
+                label = item.secondLabel,
+                isLoading = item.secondIsLoading,
+                retryUuid = item.secondRetryUuid,
+                onRetry = {
+                    item.secondRetryUuid?.let { onRetry(it, item.secondRetryIsNext) }
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
+    } else {
+        Row(modifier = Modifier.fillMaxSize()) {
+            TransitionHalfSlot(
+                label = item.firstLabel,
+                isLoading = item.firstIsLoading,
+                retryUuid = item.firstRetryUuid,
+                onRetry = {
+                    item.firstRetryUuid?.let { onRetry(it, item.firstRetryIsNext) }
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            TransitionHalfSlot(
+                label = item.secondLabel,
+                isLoading = item.secondIsLoading,
+                retryUuid = item.secondRetryUuid,
+                onRetry = {
+                    item.secondRetryUuid?.let { onRetry(it, item.secondRetryIsNext) }
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransitionHalfSlot(
+    label: String,
+    isLoading: Boolean,
+    retryUuid: String?,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            !retryUuid.isNullOrEmpty() && label.isEmpty() -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(mangaR.string.mangax_loading_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FilledTonalButton(onClick = onRetry) {
+                        Text(
+                            text = stringResource(mangaR.string.mangax_retry),
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            isLoading -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 3.dp,
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            else -> {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+private data class Quad(
+    val centerIndex: Int,
+    val centerOffset: Int,
+    val firstIndex: Int,
+    val firstOffset: Int,
+)

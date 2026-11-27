@@ -35,6 +35,14 @@ class ComicChapterLoader {
     var mLoadPrevUuid: String? = null
     var mLoadNextUuid: String? = null
 
+    fun clear() {
+        _mChapterPageList.clear()
+        _mChapterPageMapper.clear()
+        mPageTotalSize = 0
+        mLoadPrevUuid = null
+        mLoadNextUuid = null
+    }
+
     /**
      * 获取ReaderContent、根据条件决定是否删除缓存
      *
@@ -42,11 +50,16 @@ class ComicChapterLoader {
      * @author crowforkotlin
      */
     fun obtainReaderContent(isNext: Boolean?, page: ComicPageResp) : ReaderContent {
+        val chapterUuid = page.mChapter.mUuid.orEmpty()
+        // 并发预加载或失败重试返回同一章时直接复用已有项，避免列表重复插入同一话
+        _mChapterPageList.firstOrNull { it.second.mChapterInfo.mChapterUuid == chapterUuid }?.let {
+            return it.second
+        }
         return with(page) {
             val pages = createChapterPages()
             val info = ReaderInfo(
                 mChapterIndex = mChapter.mIndex,
-                mChapterUuid = mChapter.mUuid.orEmpty(),
+                mChapterUuid = chapterUuid,
                 mChapterName = mChapter.mName.orEmpty(),
                 mChapterCount = mChapter.mCount,
                 mChapterUpdate = mChapter.mDatetimeCreated.orEmpty(),

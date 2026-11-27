@@ -182,8 +182,7 @@ object ReaderSetting {
     /**
      * 手势区域中区宽度百分比（20..80），默认 33。
      *
-     * 默认值刻意等于"三等分"：迁移前 [com.crow.module_book.ui.helper.ComicGestureTip]
-     * 把屏幕按 1/3 切开，取 33 时算出来的中区边界与旧实现只差整数取整的 1px，
+     * 默认值刻意等于"三等分"：与旧版按 1/3 切分屏幕的计算结果只差整数取整的 1px，
      * 所以不调这项的用户感知不到任何变化。
      */
     var mAreaRatio: Int = DEFAULT_AREA_RATIO

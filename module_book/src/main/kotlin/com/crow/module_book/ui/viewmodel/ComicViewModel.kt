@@ -96,8 +96,20 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * 2024-02-14 20:33:09 周三 下午
      * @author crowforkotlin
      */
+    data class AdjacentChapterError(
+        val isNext: Boolean,
+        val uuid: String,
+        val seq: Long = System.nanoTime(),
+    )
+
     private val _mUnitPages = MutableStateFlow<Int?>(null)
     val mUnitPages: StateFlow<Int?> get() = _mUnitPages
+    private val _mChapterPages = MutableStateFlow<List<Pair<Int, ReaderContent>>>(emptyList())
+    val mChapterPages: StateFlow<List<Pair<Int, ReaderContent>>> get() = _mChapterPages
+    private val _mAdjacentError = MutableStateFlow<AdjacentChapterError?>(null)
+    val mAdjacentError: StateFlow<AdjacentChapterError?> get() = _mAdjacentError
+    private val _mInitialLoadError = MutableStateFlow(false)
+    val mInitialLoadError: StateFlow<Boolean> get() = _mInitialLoadError
     val mChapterPageList: List<Pair<Int, ReaderContent>> get() = mChapterLoader._mChapterPageList
     val mChapterPageMapper: Map<Int, ReaderContent> get() = mChapterLoader._mChapterPageMapper
     var mCurrentChapterPageKey: Int = 0
@@ -172,15 +184,31 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                     flowResult(source, intent) { value ->
                         if (value.mCode == 210 && value.mMessage != LOCAL_SOURCE) {
                             toast("\\d+".toRegex().find(value.mMessage)?.value?.let { app.getString(com.crow.module_book.R.string.book_request_time_limit, it) } ?: value.mMessage)
+                            if (isNext != null) {
+                                _mAdjacentError.value = AdjacentChapterError(isNext = isNext, uuid = intent.uuid)
+                            } else if (_mChapterPages.value.isEmpty()) {
+                                _mInitialLoadError.value = true
+                            }
                             intent.copy(comicpage = null)
                         } else {
                             intent.copy(comicpage = (toTypeEntity<ComicPageResp>(value.mResults) ?: error(app.getString(R.string.mangax_loading_error))).apply {
                                 val reader = mChapterLoader.obtainReaderContent(isNext, this)
                                 mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
                                 mChapterNextUuid = mChapterLoader.mLoadNextUuid
+                                _mChapterPages.value = mChapterLoader._mChapterPageList.toList()
+                                if (isNext == null) {
+                                    _mInitialLoadError.value = false
+                                } else if (_mAdjacentError.value?.isNext == isNext) {
+                                    _mAdjacentError.value = null
+                                }
+                                val firstChapterId = reader.mPages.first().mChapterID
                                 if (intent.isReloadEnable) {
-                                    _mUnitPages.value = reader.mPages.first().mChapterID
+                                    mCurrentChapterPageKey = firstChapterId
+                                    _mUnitPages.value = firstChapterId
                                 } else {
+                                    if (mCurrentChapterPageKey == 0 && _mChapterPages.value.size == 1) {
+                                        mCurrentChapterPageKey = firstChapterId
+                                    }
                                     _mUnitPages.value = (_mUnitPages.value ?: 0) - 1
                                 }
                                 return@apply
@@ -188,7 +216,14 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                         }
                     }
                 }
-                    .onFailure { continuation.resume(Unit) }
+                    .onFailure {
+                        if (isNext != null) {
+                            _mAdjacentError.value = AdjacentChapterError(isNext = isNext, uuid = intent.uuid)
+                        } else if (_mChapterPages.value.isEmpty()) {
+                            _mInitialLoadError.value = true
+                        }
+                        continuation.resume(Unit)
+                    }
                     .onSuccess { continuation.resume(Unit) }
             }
         }
@@ -260,8 +295,6 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * @author crowforkotlin
      */
     fun onScroll(dy: Int, position: Int, fraction: Int) {
-//        "position $position \t $dy \t ${mChapterLoader.mPageTotalSize} \t ${mChapterLoader.mPageTotalSize + mChapterPageList.size * fraction - CHAPTER_PRELOADED_INDEX}".log()
-
         if (dy < 0 && position - 2 < CHAPTER_PRELOADED_INDEX) {
             loadPrevNextChapter(isNext = false)
         }
@@ -271,24 +304,66 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     }
 
     /**
+     * Compose 画布接近边界时触发上一章/下一章预加载；短章节场景（页数少于预加载窗口）直接按边界下标判定。
+     */
+    fun onCanvasPositionChanged(isForward: Boolean, itemIndex: Int, totalItems: Int) {
+        if (totalItems <= 0) return
+        if (!isForward && itemIndex <= CHAPTER_PRELOADED_INDEX) {
+            loadPrevNextChapter(isNext = false)
+        } else if (isForward && itemIndex >= (totalItems - 1 - CHAPTER_PRELOADED_INDEX).coerceAtLeast(0)) {
+            loadPrevNextChapter(isNext = true)
+        }
+    }
+
+    fun retryInitialChapter() {
+        _mInitialLoadError.value = false
+        input(BookIntent.GetComicPage(mPathword, mCurrentChapterUuid))
+    }
+
+    fun retryAdjacentChapter(uuid: String, isNext: Boolean) {
+        if (uuid.isBlank()) return
+        if (_mAdjacentError.value?.isNext == isNext) {
+            _mAdjacentError.value = null
+        }
+        loadPrevNextChapter(isNext = isNext, explicitUuid = uuid)
+    }
+
+    fun loadStandardChapter(uuid: String, isNext: Boolean) {
+        if (uuid.isBlank()) return
+        // 如果该章已经在内存中，直接切换指针，避免重复网络请求
+        val cached = mChapterLoader._mChapterPageList.firstOrNull { it.second.mChapterInfo.mChapterUuid == uuid }
+        if (cached != null) {
+            mCurrentChapterPageKey = cached.first
+            _mUnitPages.value = cached.first
+            return
+        }
+        input(BookIntent.GetComicPage(mPathword, uuid, isNext = isNext, isReloadEnable = true))
+    }
+
+    /**
      * 加载上一章或者下一章
      *
      * 2024-03-10 22:48:06 周日 下午
      * @author crowforkotlin
      */
-    private fun loadPrevNextChapter(isNext: Boolean) {
+    private fun loadPrevNextChapter(isNext: Boolean, explicitUuid: String? = null) {
         val prevJob = mLoadingJob
         if (prevJob?.isActive == true) return
         mLoadingJob = launchJob {
             prevJob?.join()
             if (isActive) {
                 mIsNext = isNext
-                val uuid = if (isNext) {
+                val uuid = explicitUuid ?: if (isNext) {
                     mChapterNextUuid
                 } else {
                     mChapterPrevUuid
                 }
-                getComicPage(BookIntent.GetComicPage(mPathword, uuid ?: return@launchJob, isNext, null), isNext)
+                if (uuid.isNullOrBlank()) return@launchJob
+                // 该章已加载在当前缓存列表中时不再重复拉取
+                if (mChapterLoader._mChapterPageList.any { it.second.mChapterInfo.mChapterUuid == uuid }) {
+                    return@launchJob
+                }
+                getComicPage(BookIntent.GetComicPage(mPathword, uuid, isNext, null), isNext)
             }
         }
     }

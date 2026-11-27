@@ -40,9 +40,9 @@
 
 11. ~~**离线阅读功能不可用**：已验证的缺口是断网无法进「小说详情页」；需要 `NovelDownloadStore.readBookInfo` 公开 + 详情页 `offlineOnly` 分支，用本地卷 meta 重建详情与卷列表。~~ ✅ 已完成：`NovelDownloadStore` 补齐 `info.json` 与 `book.json` 读取/按书聚合；`NovelInfoRoute` / `NovelDownloadRoute` 支持 `offlineOnly` 与断网自动回退；下载管理页按书聚合轻小说并离线进详情。
 
-## 六、阅读器（控件层已 Compose 化，底层待继续打磨）
+## 六、阅读器
 
-12. ~~**阅读器未重构**~~ **部分完成**：漫画阅读器工具栏/设置面板（`reader/chrome/`）已迁移至 Compose 并启用，底层画布仍保留 Fragment + RecyclerView/ViewPager 实现。
+12. ~~**阅读器未重构**~~ **已完成**：漫画阅读器控件层（`reader/chrome/`）与底层画布/手势缩放/评论弹层（`reader/canvas/`、`ComicActivity`）已全面重构为 Jetpack Compose 实现（覆盖条漫、经典单章、竖向翻页、横向单页 LTR/RTL、双列 LTR/RTL），并移除旧 Fragment / RecyclerView / SubsamplingScaleImageView / XML DrawerLayout 实现。
 13. ~~**小说阅读器没有控件**~~ **已完成**：`reader/novel/` 已重构为 Compose 版 `NovelReaderScreen`（含分页、目录、字号、主题与取色控件）。
 14. ~~**小说正文显示不全**~~ **已过时 / 已解决**：旧版 `NovelTextRvAdapter` 已移除，现由 Compose 版 `NovelReaderScreen` 直接渲染完整分段列表。
 15. ~~**阅读位置记忆**~~ **已完成**：已实现 `NovelProgressStore`（MMKV 按 `pathword + volumeId` 保存并恢复滚动段位 / 逐页页码），`NovelInfoRoute` 与阅读器已联动 `mChapterEntity`。

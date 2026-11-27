@@ -5,9 +5,8 @@ import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 /**
  * 点击区域的边界计算。
  *
- * 只有这一处算边界，`ComicGestureTip`（真正判定点击落在哪个区）与
- * `ReaderGestureTipsView`（进入阅读时画的那张示意图）都从这里取，
- * 否则调了「中间区域宽度」之后示意图会与实际能点的范围对不上。
+ * 与 Compose 阅读器画布 [com.crow.module_book.reader.canvas.resolveTapAction]
+ * 使用同一套中区比例与纵向三等分规则，确保调节「中间区域宽度」时示意图与点击区域一致。
  *
  * 纵向仍是三等分：高度方向没有开放设置。
  */

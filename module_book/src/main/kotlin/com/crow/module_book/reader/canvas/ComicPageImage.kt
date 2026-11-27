@@ -1,0 +1,510 @@
+package com.crow.module_book.reader.canvas
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.LruCache
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import coil3.imageLoader
+import coil3.request.ErrorResult
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.size.Size
+import coil3.toBitmap
+import com.crow.base.application.app
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.module_book.model.resp.comic_page.Content
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import kotlin.math.min
+import kotlin.math.roundToInt
+import com.crow.mangax.R as mangaR
+
+private const val MAX_TILE_DIMENSION = 2048
+
+/**
+ * 缓存单页图片的宽高比，条漫向上回滑重进入视口时立即按原比例占位，避免条目高度突变导致滚动条跳动。
+ */
+private object ComicAspectRatioCache {
+    private val cache = LruCache<String, Float>(512)
+
+    fun get(key: String): Float? = cache.get(key)
+
+    fun put(key: String, ratio: Float) {
+        if (ratio > 0f && ratio.isFinite()) {
+            cache.put(key, ratio)
+        }
+    }
+}
+
+private data class DecodedComicImage(
+    val aspectRatio: Float,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val tiles: List<ImageBitmap>,
+)
+
+private sealed interface ComicImageLoadState {
+    data object Loading : ComicImageLoadState
+    data class Ready(val decoded: DecodedComicImage) : ComicImageLoadState
+    data object Failed : ComicImageLoadState
+}
+
+/**
+ * 按当前展示项触发相邻图片预加载，复用全局 Coil `ImageLoader` 缓存。
+ */
+fun prefetchComicImages(
+    context: Context,
+    items: List<ComicCanvasItem>,
+    currentIndex: Int,
+    prefetchCount: Int,
+) {
+    if (items.isEmpty() || prefetchCount <= 0) return
+    val loader = app.imageLoader
+    val start = (currentIndex - 1).coerceAtLeast(0)
+    val end = (currentIndex + prefetchCount).coerceAtMost(items.lastIndex)
+    for (idx in start..end) {
+        if (idx == currentIndex) continue
+        val urls = when (val item = items[idx]) {
+            is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
+            is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
+            else -> emptyList()
+        }
+        urls.forEach { rawUrl ->
+            if (rawUrl.isBlank()) return@forEach
+            val request = ImageRequest.Builder(context)
+                .data(resolveComicImageData(rawUrl))
+                .size(Size.ORIGINAL)
+                .allowHardware(false)
+                .build()
+            loader.enqueue(request)
+        }
+    }
+}
+
+/**
+ * 单页漫画面板。
+ *
+ * [fitWidth] 为 true（条漫/经典模式）时按整屏宽与真实宽高比自适应高度，并对超过 2048px
+ * 的长图垂直分片，避免 Compose Hardware Canvas 绘制超大单张位图触发纹理上限裁剪或异常。
+ * [fitWidth] 为 false（单页/翻页模式）时铺满页面视口并居中 `Fit`。
+ */
+@Composable
+fun ComicSinglePageView(
+    rawUrl: String,
+    fitWidth: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val resolvedKey = remember(rawUrl) { resolveComicThumbnailUrl(rawUrl) }
+    var retryTick by remember(resolvedKey) { mutableIntStateOf(0) }
+    val (state, progressText, progressFraction) = rememberComicImageState(
+        context = context,
+        rawUrl = rawUrl,
+        resolvedKey = resolvedKey,
+        retryTick = retryTick,
+        sliceLongImage = fitWidth,
+    )
+
+    val placeholderHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
+    val cachedRatio = ComicAspectRatioCache.get(resolvedKey)
+
+    val containerModifier = when {
+        !fitWidth -> modifier.fillMaxSize()
+        state is ComicImageLoadState.Ready -> modifier
+            .fillMaxWidth()
+            .aspectRatio(state.decoded.aspectRatio)
+        cachedRatio != null -> modifier
+            .fillMaxWidth()
+            .aspectRatio(cachedRatio)
+        else -> modifier
+            .fillMaxWidth()
+            .height(placeholderHeight)
+    }
+
+    Box(
+        modifier = containerModifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        when (val current = state) {
+            is ComicImageLoadState.Ready -> {
+                val tiles = current.decoded.tiles
+                if (tiles.size <= 1) {
+                    val bitmap = tiles.firstOrNull()
+                    if (bitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = bitmap,
+                            contentDescription = null,
+                            contentScale = if (fitWidth) ContentScale.FillWidth else ContentScale.Fit,
+                            modifier = if (fitWidth) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                        )
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        tiles.forEach { tile ->
+                            androidx.compose.foundation.Image(
+                                bitmap = tile,
+                                contentDescription = null,
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(tile.height.toFloat()),
+                            )
+                        }
+                    }
+                }
+            }
+            ComicImageLoadState.Loading -> {
+                PageLoadingIndicator(
+                    progressText = progressText,
+                    progressFraction = progressFraction,
+                )
+            }
+            ComicImageLoadState.Failed -> {
+                PageRetryBox(onRetry = { retryTick++ })
+            }
+        }
+    }
+}
+
+/**
+ * 双列模式「一面两页」画布。
+ *
+ * 两页在同一 Compose [Canvas] 中紧贴居中绘制，左图右缘多铺 1px 并由后画的右图盖住，
+ * 消除双线性采样在 1px 交界处产生的暗缝；单页（首页单独显示 / 末页奇数）按阅读方向
+ * 对齐或居中显示。
+ */
+@Composable
+fun ComicDoubleSpreadView(
+    pages: List<Content>,
+    reverse: Boolean,
+    pagePos: Int,
+    modifier: Modifier = Modifier,
+) {
+    if (pages.isEmpty()) {
+        Box(modifier = modifier.fillMaxSize())
+        return
+    }
+    if (pages.size == 1) {
+        val singleOnLeft = !reverse || pagePos == 1
+        Row(modifier = modifier.fillMaxSize()) {
+            if (singleOnLeft) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    ComicSinglePageView(rawUrl = pages[0].mImageUrl, fitWidth = false)
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxHeight())
+            } else {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight())
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    ComicSinglePageView(rawUrl = pages[0].mImageUrl, fitWidth = false)
+                }
+            }
+        }
+        return
+    }
+
+    val leftPage = if (reverse) pages[1] else pages[0]
+    val rightPage = if (reverse) pages[0] else pages[1]
+    val context = LocalContext.current
+
+    val leftKey = remember(leftPage.mImageUrl) { resolveComicThumbnailUrl(leftPage.mImageUrl) }
+    val rightKey = remember(rightPage.mImageUrl) { resolveComicThumbnailUrl(rightPage.mImageUrl) }
+    var leftRetryTick by remember(leftKey) { mutableIntStateOf(0) }
+    var rightRetryTick by remember(rightKey) { mutableIntStateOf(0) }
+
+    val (leftState, leftText, leftFraction) = rememberComicImageState(
+        context = context,
+        rawUrl = leftPage.mImageUrl,
+        resolvedKey = leftKey,
+        retryTick = leftRetryTick,
+        sliceLongImage = false,
+    )
+    val (rightState, rightText, rightFraction) = rememberComicImageState(
+        context = context,
+        rawUrl = rightPage.mImageUrl,
+        resolvedKey = rightKey,
+        retryTick = rightRetryTick,
+        sliceLongImage = false,
+    )
+
+    if (leftState is ComicImageLoadState.Ready && rightState is ComicImageLoadState.Ready) {
+        val leftBmp = leftState.decoded.tiles.firstOrNull()
+        val rightBmp = rightState.decoded.tiles.firstOrNull()
+        Canvas(modifier = modifier.fillMaxSize()) {
+            if (leftBmp != null && rightBmp != null) {
+                val availableWidth = size.width
+                val availableHeight = size.height
+                if (availableWidth > 0f && availableHeight > 0f) {
+                    val boxWidth = availableWidth / 2f
+                    val leftScale = min(boxWidth / leftBmp.width, availableHeight / leftBmp.height)
+                    val rightScale = min(boxWidth / rightBmp.width, availableHeight / rightBmp.height)
+                    val leftW = (leftBmp.width * leftScale).roundToInt().coerceAtLeast(1)
+                    val leftH = (leftBmp.height * leftScale).roundToInt().coerceAtLeast(1)
+                    val rightW = (rightBmp.width * rightScale).roundToInt().coerceAtLeast(1)
+                    val rightH = (rightBmp.height * rightScale).roundToInt().coerceAtLeast(1)
+                    val startX = ((availableWidth - leftW - rightW) / 2f).roundToInt()
+                    val leftTop = ((availableHeight - leftH) / 2f).roundToInt()
+                    val rightTop = ((availableHeight - rightH) / 2f).roundToInt()
+
+                    // 左图右缘多铺 1px 压在右图下层，避免双线性采样在接缝处透出背景线
+                    drawImage(
+                        image = leftBmp,
+                        dstOffset = IntOffset(startX, leftTop),
+                        dstSize = IntSize(leftW + 1, leftH),
+                    )
+                    drawImage(
+                        image = rightBmp,
+                        dstOffset = IntOffset(startX + leftW, rightTop),
+                        dstSize = IntSize(rightW, rightH),
+                    )
+                }
+            }
+        }
+    } else {
+        Row(modifier = modifier.fillMaxSize()) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                when (leftState) {
+                    is ComicImageLoadState.Ready -> leftState.decoded.tiles.firstOrNull()?.let { bmp ->
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    ComicImageLoadState.Loading -> PageLoadingIndicator(leftText, leftFraction)
+                    ComicImageLoadState.Failed -> PageRetryBox { leftRetryTick++ }
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                when (rightState) {
+                    is ComicImageLoadState.Ready -> rightState.decoded.tiles.firstOrNull()?.let { bmp ->
+                        androidx.compose.foundation.Image(
+                            bitmap = bmp,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    ComicImageLoadState.Loading -> PageLoadingIndicator(rightText, rightFraction)
+                    ComicImageLoadState.Failed -> PageRetryBox { rightRetryTick++ }
+                }
+            }
+        }
+    }
+}
+
+private data class ImageLoadTriple(
+    val state: ComicImageLoadState,
+    val progressText: String,
+    val progressFraction: Float?,
+)
+
+@Composable
+private fun rememberComicImageState(
+    context: Context,
+    rawUrl: String,
+    resolvedKey: String,
+    retryTick: Int,
+    sliceLongImage: Boolean,
+): ImageLoadTriple {
+    var state by remember(resolvedKey, retryTick) { mutableStateOf<ComicImageLoadState>(ComicImageLoadState.Loading) }
+    var progressText by remember(resolvedKey, retryTick) { mutableStateOf(MangaXProgressFactory.PERCENT_0) }
+    var progressFraction by remember(resolvedKey, retryTick) { mutableStateOf<Float?>(null) }
+
+    val progressKey = remember(resolvedKey) {
+        if (resolvedKey.startsWith("http://") || resolvedKey.startsWith("https://")) {
+            runCatching { resolvedKey.toHttpUrl().toString() }.getOrDefault(resolvedKey)
+        } else {
+            null
+        }
+    }
+
+    DisposableEffect(progressKey, retryTick) {
+        val factory = progressKey?.let { key ->
+            MangaXProgressFactory.createProgressListener(key) { _, _, percentage, bytesRead, totalBytes ->
+                progressFraction = if (percentage in 0..100) percentage / 100f else null
+                progressText = when {
+                    percentage < 0 -> MangaXProgressFactory.formateProgress(-1)
+                    totalBytes > 0L -> MangaXProgressFactory.formateProgress(percentage)
+                    bytesRead > 0L -> formatBytes(bytesRead)
+                    else -> MangaXProgressFactory.PERCENT_0
+                }
+            }
+        }
+        onDispose {
+            factory?.removeProgressListener()?.remove()
+        }
+    }
+
+    LaunchedEffect(resolvedKey, retryTick, sliceLongImage) {
+        state = ComicImageLoadState.Loading
+        progressFraction = null
+        progressText = MangaXProgressFactory.PERCENT_0
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = ImageRequest.Builder(context)
+                    .data(resolveComicImageData(rawUrl))
+                    .size(Size.ORIGINAL)
+                    .allowHardware(false)
+                    .build()
+                when (val imgResult = app.imageLoader.execute(request)) {
+                    is SuccessResult -> {
+                        val rawBitmap = imgResult.image.toBitmap()
+                        val safeBitmap = if (rawBitmap.config == Bitmap.Config.HARDWARE) {
+                            rawBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                        } else {
+                            rawBitmap
+                        }
+                        val decoded = withContext(Dispatchers.Default) {
+                            sliceBitmapIfNeeded(safeBitmap, sliceLongImage)
+                        }
+                        ComicAspectRatioCache.put(resolvedKey, decoded.aspectRatio)
+                        ComicImageLoadState.Ready(decoded)
+                    }
+                    is ErrorResult -> ComicImageLoadState.Failed
+                }
+            }.getOrElse { ComicImageLoadState.Failed }
+        }
+        state = result
+    }
+
+    return ImageLoadTriple(state, progressText, progressFraction)
+}
+
+private fun sliceBitmapIfNeeded(
+    bitmap: Bitmap,
+    sliceLongImage: Boolean,
+): DecodedComicImage {
+    val w = bitmap.width.coerceAtLeast(1)
+    val h = bitmap.height.coerceAtLeast(1)
+    val ratio = w.toFloat() / h.toFloat()
+
+    // 若宽度超出单纹理安全阈值先等比缩窄，避免绘制时触发硬件层裁剪
+    val normalized = if (w > MAX_TILE_DIMENSION * 2) {
+        val targetW = MAX_TILE_DIMENSION * 2
+        val targetH = ((h.toLong() * targetW) / w).toInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+    } else {
+        bitmap
+    }
+
+    val nw = normalized.width.coerceAtLeast(1)
+    val nh = normalized.height.coerceAtLeast(1)
+    if (!sliceLongImage || nh <= MAX_TILE_DIMENSION) {
+        return DecodedComicImage(
+            aspectRatio = ratio,
+            sourceWidth = w,
+            sourceHeight = h,
+            tiles = listOf(normalized.asImageBitmap()),
+        )
+    }
+
+    val tiles = ArrayList<ImageBitmap>((nh / MAX_TILE_DIMENSION) + 1)
+    var y = 0
+    while (y < nh) {
+        val sliceH = min(MAX_TILE_DIMENSION, nh - y)
+        val tile = Bitmap.createBitmap(normalized, 0, y, nw, sliceH)
+        tiles.add(tile.asImageBitmap())
+        y += sliceH
+    }
+    return DecodedComicImage(
+        aspectRatio = ratio,
+        sourceWidth = w,
+        sourceHeight = h,
+        tiles = tiles,
+    )
+}
+
+@Composable
+private fun PageLoadingIndicator(
+    progressText: String,
+    progressFraction: Float?,
+) {
+    Box(contentAlignment = Alignment.Center) {
+        if (progressFraction != null) {
+            CircularProgressIndicator(
+                progress = { progressFraction },
+                modifier = Modifier.size(44.dp),
+                strokeWidth = 3.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(44.dp),
+                strokeWidth = 3.dp,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Text(
+            text = progressText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun PageRetryBox(onRetry: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(16.dp),
+    ) {
+        Text(
+            text = stringResource(mangaR.string.mangax_loading_error),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = onRetry) {
+            Text(
+                text = stringResource(mangaR.string.mangax_retry),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1024L * 1024L -> String.format("%.1fM", bytes / 1024.0 / 1024.0)
+    bytes >= 1024L -> String.format("%.0fK", bytes / 1024.0)
+    else -> "${bytes}B"
+}
