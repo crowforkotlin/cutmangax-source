@@ -1,5 +1,6 @@
 package com.crow.module_book.reader.canvas
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
@@ -40,11 +41,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import coil3.asImage
+import coil3.decode.DecodeResult
+import coil3.decode.Decoder
 import coil3.imageLoader
+import coil3.request.CachePolicy
+import coil3.request.Disposable
 import coil3.request.ErrorResult
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.size.Dimension
 import coil3.size.Size
 import coil3.toBitmap
 import com.crow.base.application.app
@@ -58,6 +65,71 @@ import kotlin.math.roundToInt
 import com.crow.mangax.R as mangaR
 
 private const val MAX_TILE_DIMENSION = 2048
+private const val PREFETCH_HISTORY_LIMIT = 256
+private const val LOW_RAM_MEMORY_CLASS_MB = 192
+private const val LOW_RAM_PREFETCH_CAP = 2
+
+/**
+ * 全局图片加载器禁用了内存缓存，预取只需让网络层把原始字节落入磁盘缓存；
+ * 用 1x1 占位解码结果跳过预取阶段的整图解码，避免提前分配大图后立即被丢弃。
+ */
+private val prefetchStubImage by lazy {
+    Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8).asImage()
+}
+
+private val prefetchTracker = PrefetchTracker<Disposable>(PREFETCH_HISTORY_LIMIT) { it.dispose() }
+
+internal fun resolvePrefetchIndices(
+    totalItems: Int,
+    currentIndex: Int,
+    prefetchCount: Int,
+    isForward: Boolean,
+): List<Int> {
+    if (totalItems <= 0 || prefetchCount <= 0 || currentIndex !in 0 until totalItems) return emptyList()
+    val start = if (isForward) {
+        (currentIndex - 1).coerceAtLeast(0)
+    } else {
+        (currentIndex - prefetchCount).coerceAtLeast(0)
+    }
+    val end = if (isForward) {
+        (currentIndex + prefetchCount).coerceAtMost(totalItems - 1)
+    } else {
+        (currentIndex + 1).coerceAtMost(totalItems - 1)
+    }
+    val out = ArrayList<Int>((end - start).coerceAtLeast(0))
+    if (isForward) {
+        for (idx in (currentIndex + 1)..end) out.add(idx)
+        if (start < currentIndex) out.add(start)
+    } else {
+        for (idx in (currentIndex - 1) downTo start) out.add(idx)
+        if (end > currentIndex) out.add(end)
+    }
+    return out
+}
+
+internal fun isLocalComicImagePath(rawUrl: String): Boolean {
+    val trimmed = rawUrl.trim()
+    return trimmed.startsWith("/") || trimmed.startsWith("file://") || trimmed.startsWith("content://")
+}
+
+private fun isLowMemoryDevice(context: Context): Boolean {
+    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+    return am.isLowRamDevice || am.memoryClass <= LOW_RAM_MEMORY_CLASS_MB
+}
+
+private fun resolveMaxDecodeWidthPx(context: Context): Int {
+    val metrics = context.resources.displayMetrics
+    val longestSide = maxOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1080)
+    return if (isLowMemoryDevice(context)) {
+        longestSide.coerceIn(1080, MAX_TILE_DIMENSION)
+    } else {
+        ((longestSide * 3) / 2).coerceIn(1440, MAX_TILE_DIMENSION * 2)
+    }
+}
+
+fun clearComicImagePrefetches() {
+    prefetchTracker.clearAll()
+}
 
 /**
  * 缓存单页图片的宽高比，条漫向上回滑重进入视口时立即按原比例占位，避免条目高度突变导致滚动条跳动。
@@ -88,33 +160,62 @@ private sealed interface ComicImageLoadState {
 }
 
 /**
- * 按当前展示项触发相邻图片预加载，复用全局 Coil `ImageLoader` 缓存。
+ * 按当前展示项与阅读方向触发相邻图片预加载，将网络字节落入全局 Coil 磁盘缓存。
  */
 fun prefetchComicImages(
     context: Context,
     items: List<ComicCanvasItem>,
     currentIndex: Int,
     prefetchCount: Int,
+    isForward: Boolean = true,
 ) {
-    if (items.isEmpty() || prefetchCount <= 0) return
-    val loader = app.imageLoader
-    val start = (currentIndex - 1).coerceAtLeast(0)
-    val end = (currentIndex + prefetchCount).coerceAtMost(items.lastIndex)
-    for (idx in start..end) {
-        if (idx == currentIndex) continue
-        val urls = when (val item = items[idx]) {
+    val effectiveCount = if (isLowMemoryDevice(context)) {
+        min(prefetchCount, LOW_RAM_PREFETCH_CAP)
+    } else {
+        prefetchCount
+    }
+    val indices = resolvePrefetchIndices(items.size, currentIndex, effectiveCount, isForward)
+    if (indices.isEmpty()) {
+        prefetchTracker.reserveWindow(emptySet())
+        return
+    }
+    val targetUrls = LinkedHashSet<String>()
+    for (idx in indices) {
+        val rawUrls = when (val item = items[idx]) {
             is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
             is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
             else -> emptyList()
         }
-        urls.forEach { rawUrl ->
-            if (rawUrl.isBlank()) return@forEach
-            val request = ImageRequest.Builder(context)
-                .data(resolveComicImageData(rawUrl))
-                .size(Size.ORIGINAL)
-                .allowHardware(false)
-                .build()
-            loader.enqueue(request)
+        for (rawUrl in rawUrls) {
+            // 离线图片已在本地磁盘，无需再走网络预取或提前解码
+            if (rawUrl.isBlank() || isLocalComicImagePath(rawUrl)) continue
+            val resolved = resolveComicThumbnailUrl(rawUrl)
+            if (resolved.isNotBlank()) targetUrls.add(resolved)
+        }
+    }
+    val urlsToEnqueue = prefetchTracker.reserveWindow(targetUrls)
+    if (urlsToEnqueue.isEmpty()) return
+
+    val loader = app.imageLoader
+    for ((resolvedUrl, ticket) in urlsToEnqueue) {
+        val request = ImageRequest.Builder(context)
+            .data(resolvedUrl)
+            .memoryCachePolicy(CachePolicy.DISABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .decoderFactory { _, _, _ ->
+                Decoder { DecodeResult(image = prefetchStubImage, isSampled = false) }
+            }
+            .listener(
+                onCancel = { prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
+                onError = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
+                onSuccess = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = true) },
+            )
+            .build()
+        try {
+            prefetchTracker.register(resolvedUrl, ticket, loader.enqueue(request))
+        } catch (error: Exception) {
+            prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false)
+            if (error is kotlinx.coroutines.CancellationException) throw error
         }
     }
 }
@@ -378,11 +479,13 @@ private fun rememberComicImageState(
         state = ComicImageLoadState.Loading
         progressFraction = null
         progressText = MangaXProgressFactory.PERCENT_0
+        val maxDecodeWidthPx = resolveMaxDecodeWidthPx(context)
         val result = withContext(Dispatchers.IO) {
             runCatching {
+                // 仅约束最大解码宽度、保持高度不限，既能在解码期对超宽扫图采样降内存，又不会把长条漫压糊
                 val request = ImageRequest.Builder(context)
                     .data(resolveComicImageData(rawUrl))
-                    .size(Size.ORIGINAL)
+                    .size(Size(Dimension(maxDecodeWidthPx), Dimension.Undefined))
                     .allowHardware(false)
                     .build()
                 when (val imgResult = app.imageLoader.execute(request)) {

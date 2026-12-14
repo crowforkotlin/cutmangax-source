@@ -38,27 +38,18 @@ import com.crow.module_book.model.source.ComicCommentDataSource
 import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.viewmodel.comic.ComicChapterLoader
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Date
-import kotlin.coroutines.resume
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Package: com.crow.module_book.ui.viewmodel
- * @Time: 2023/6/28 22:06
- * @Author: CrowForKotlin
- * @Description: ComicViewModel
- * @formatter:on
- **************************/
+/** 漫画阅读器视图模型，管理章节加载、相邻章节预取、评论分页与阅读进度顺序落库。 */
 class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookIntent>() {
 
     companion object {
@@ -68,16 +59,10 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
         private val progressIO = Dispatchers.IO.limitedParallelism(1)
         private val progressScope = CoroutineScope(SupervisorJob() + progressIO)
 
-        /** Marker message for the locally-served page envelope. */
+        /** 标识由本地已下载章节拼装的分页响应信封。 */
         const val LOCAL_SOURCE = "local"
     }
 
-    /**
-     * 漫画信息
-     *
-     * 2024-01-28 00:25:53 周日 上午
-     * @author crowforkotlin
-     */
     var mComicInfo: ComicActivityInfo by BaseNotNullVar(false)
     val mPathword: String get() = mComicInfo.mPathword
     val mComicUuid: String get() = mComicInfo.mComicUuid
@@ -169,12 +154,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * 2023-06-28 22:17:41 周三 下午
      */
     private suspend fun getComicPage(intent: BookIntent.GetComicPage, isNext: Boolean? = null) {
-        // A downloaded chapter is read from disk: the pages are already there, and a
-        // downloaded chapter is exactly the case where the network may be gone.
-        //
-        // The local payload is re-encoded as the same envelope the API returns and fed
-        // through the identical success path below, rather than emitting the intent a
-        // second time: `input()` would re-enter this function and loop.
+        // 已下载章节直接从磁盘读取，组装成与网络一致的响应信封复用同一处理分支，避免断网无法阅读。
         val offline = withContext(Dispatchers.IO) { buildOfflineComicPage(intent) }
         if (offline == null && mComicInfo.offlineOnly) {
             if (isNext == null) _mInitialLoadError.value = true
@@ -189,66 +169,53 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
             else repository.getBackgroundComicPage(intent.pathword, intent.uuid)
         }
 
-        return suspendCancellableCoroutine { continuation ->
-            viewModelScope.launch {
-                runCatching {
-                    flowResult(source, intent) { value ->
-                        if (value.mCode == 210 && value.mMessage != LOCAL_SOURCE) {
-                            toast("\\d+".toRegex().find(value.mMessage)?.value?.let { app.getString(com.crow.module_book.R.string.book_request_time_limit, it) } ?: value.mMessage)
-                            if (isNext != null) {
-                                _mAdjacentError.value = AdjacentChapterError(isNext = isNext, uuid = intent.uuid)
-                            } else if (_mChapterPages.value.isEmpty()) {
-                                _mInitialLoadError.value = true
-                            }
-                            intent.copy(comicpage = null)
+        try {
+            flowResult(source, intent) { value ->
+                if (value.mCode == 210 && value.mMessage != LOCAL_SOURCE) {
+                    toast("\\d+".toRegex().find(value.mMessage)?.value?.let { app.getString(com.crow.module_book.R.string.book_request_time_limit, it) } ?: value.mMessage)
+                    if (isNext != null) {
+                        _mAdjacentError.value = AdjacentChapterError(isNext = isNext, uuid = intent.uuid)
+                    } else if (_mChapterPages.value.isEmpty()) {
+                        _mInitialLoadError.value = true
+                    }
+                    intent.copy(comicpage = null)
+                } else {
+                    intent.copy(comicpage = (toTypeEntity<ComicPageResp>(value.mResults) ?: error(app.getString(R.string.mangax_loading_error))).apply {
+                        val reader = mChapterLoader.obtainReaderContent(isNext, this)
+                        mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
+                        mChapterNextUuid = mChapterLoader.mLoadNextUuid
+                        _mChapterPages.value = mChapterLoader._mChapterPageList.toList()
+                        if (isNext == null) {
+                            _mInitialLoadError.value = false
+                        } else if (_mAdjacentError.value?.isNext == isNext) {
+                            _mAdjacentError.value = null
+                        }
+                        val firstChapterId = reader.mPages.first().mChapterID
+                        if (intent.isReloadEnable) {
+                            mCurrentChapterPageKey = firstChapterId
+                            _mUnitPages.value = firstChapterId
                         } else {
-                            intent.copy(comicpage = (toTypeEntity<ComicPageResp>(value.mResults) ?: error(app.getString(R.string.mangax_loading_error))).apply {
-                                val reader = mChapterLoader.obtainReaderContent(isNext, this)
-                                mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
-                                mChapterNextUuid = mChapterLoader.mLoadNextUuid
-                                _mChapterPages.value = mChapterLoader._mChapterPageList.toList()
-                                if (isNext == null) {
-                                    _mInitialLoadError.value = false
-                                } else if (_mAdjacentError.value?.isNext == isNext) {
-                                    _mAdjacentError.value = null
-                                }
-                                val firstChapterId = reader.mPages.first().mChapterID
-                                if (intent.isReloadEnable) {
-                                    mCurrentChapterPageKey = firstChapterId
-                                    _mUnitPages.value = firstChapterId
-                                } else {
-                                    if (mCurrentChapterPageKey == 0 && _mChapterPages.value.size == 1) {
-                                        mCurrentChapterPageKey = firstChapterId
-                                    }
-                                    _mUnitPages.value = null
-                                }
-                                return@apply
-                            })
+                            if (mCurrentChapterPageKey == 0 && _mChapterPages.value.size == 1) {
+                                mCurrentChapterPageKey = firstChapterId
+                            }
+                            _mUnitPages.value = null
                         }
-                    }
+                        return@apply
+                    })
                 }
-                    .onFailure {
-                        if (isNext != null) {
-                            _mAdjacentError.value = AdjacentChapterError(isNext = isNext, uuid = intent.uuid)
-                        } else if (_mChapterPages.value.isEmpty()) {
-                            _mInitialLoadError.value = true
-                        }
-                        continuation.resume(Unit)
-                    }
-                    .onSuccess { continuation.resume(Unit) }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            if (isNext != null) {
+                _mAdjacentError.value = AdjacentChapterError(isNext = isNext, uuid = intent.uuid)
+            } else if (_mChapterPages.value.isEmpty()) {
+                _mInitialLoadError.value = true
             }
         }
     }
 
-
-    /**
-     * Builds the reader payload for a chapter that is already on disk.
-     *
-     * The download screen stores every page as `file://`-able path plus a manifest
-     * that records the order, so this only rebuilds the same [ComicPageResp] shape
-     * the API returns: chapter identity from the manifest and one [Content] per page.
-     * Returns null when the chapter is not fully downloaded.
-     */
+    /** 从本地章节清单与图片路径还原阅读器所需的 [ComicPageResp]；章节未完整下载时返回 null。 */
     private fun buildOfflineComicPage(intent: BookIntent.GetComicPage): ComicPageResp? {
         val context = app
         val bookUuid = mComicInfo.mComicUuid.ifBlank { intent.pathword }

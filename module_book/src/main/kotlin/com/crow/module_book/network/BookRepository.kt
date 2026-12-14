@@ -53,6 +53,10 @@ class BookRepository(private val service: ComicService) {
     fun getNovelChapter(pathword: String) = service.getNovelChapter(pathword)
 
 
+    // 后台缓存不应以当前账号产生阅读历史。
+    fun getBackgroundNovelVolume(pathword: String, volumeId: String) =
+        service.getNovelCatelogueByVolume(pathword, volumeId, backgroundHeaders(MangaXPreferencesConfig.mCopyHeader))
+
     fun getNovelCatelogueByVolume(pathword: String, volumeId: String) =
         service.getNovelCatelogueByVolume(pathword, volumeId)
 

@@ -110,36 +110,46 @@ fun CommentSheet(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         // 列表
+        val refreshState = comments.loadState.refresh
+        val refreshing = isRefreshing || refreshState is LoadState.Loading
         PullToRefreshBox(
-            isRefreshing = isRefreshing,
+            isRefreshing = refreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(count = comments.itemCount) { index ->
-                    val item = comments[index]
-                    if (item != null) {
-                        CommentRow(item)
+            if (refreshState is LoadState.Error && comments.itemCount == 0) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    TextButton(onClick = { comments.retry() }) {
+                        Text(text = "加载失败，点击重试")
                     }
                 }
-                // 分页页脚：加载中 / 失败重试
-                val append = comments.loadState.append
-                if (append is LoadState.Loading || append is LoadState.Error) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when (append) {
-                                is LoadState.Loading -> CircularProgressIndicator(
-                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                )
-                                is LoadState.Error -> TextButton(onClick = { comments.retry() }) {
-                                    Text(text = "加载失败，点击重试")
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(count = comments.itemCount) { index ->
+                        val item = comments[index]
+                        if (item != null) {
+                            CommentRow(item)
+                        }
+                    }
+                    // 分页页脚：加载中 / 失败重试
+                    val append = comments.loadState.append
+                    if (append is LoadState.Loading || append is LoadState.Error) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when (append) {
+                                    is LoadState.Loading -> CircularProgressIndicator(
+                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                    )
+                                    is LoadState.Error -> TextButton(onClick = { comments.retry() }) {
+                                        Text(text = "加载失败，点击重试")
+                                    }
+                                    else -> Unit
                                 }
-                                else -> Unit
                             }
                         }
                     }

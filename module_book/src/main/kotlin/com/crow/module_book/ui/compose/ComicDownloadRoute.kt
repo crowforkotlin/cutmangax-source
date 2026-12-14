@@ -44,7 +44,6 @@ import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.ComicDownloader
-import com.crow.mangax.tools.download.ChapterDownloadTask
 import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
@@ -55,14 +54,13 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.model.resp.ComicChapterResp
-import com.crow.module_book.model.resp.ComicInfoResp
-import com.crow.module_book.model.resp.ComicPageResp
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import com.crow.module_book.ui.activity.ComicActivity
+import com.crow.module_book.ui.helper.BookDownloadRunner
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -135,11 +133,6 @@ fun ComicDownloadRoute(
     var selectedAll by remember { mutableStateOf(false) }
     var chapterItems by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
 
-    // OkHttp 客户端在构造时建立，不该跟着每次重组重建
-    val downloader = remember { ComicDownloader(appContext) }
-    // 详情序列化忽略未知字段：服务端加字段时不该让这次落盘失败
-    val bookInfoJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true } }
-
     val queueItems by DownloadQueue.items.collectAsState()
     val bookQueue = remember(queueItems, bookUuid) {
         queueItems.values.filter { it.kind == DownloadKind.COMIC && it.bookKey == bookUuid }
@@ -187,11 +180,15 @@ fun ComicDownloadRoute(
         val uuid = item.chapter.uuid.orEmpty()
         if (uuid.isEmpty()) return
         DownloadQueue.cancel(DownloadQueue.comicKey(bookUuid, uuid))
-        ComicDownloadStore.delete(appContext, bookUuid, uuid)
         chapterItems = chapterItems.map {
             if (it == item) it.copy(existing = false, selected = false) else it
         }
-        toast(context.getString(R.string.book_download_removed))
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                ComicDownloadStore.delete(appContext, bookUuid, uuid)
+            }
+            toast(context.getString(R.string.book_download_removed))
+        }
     }
 
     fun toggleItem(item: ChapterItem) {
@@ -207,63 +204,34 @@ fun ComicDownloadRoute(
         }
         // 只捕获 repository 与 applicationContext，确保退出页面后 ViewModel 清理不影响后台队列续传
         val repo = vm.repository
-        val loadErrorText = context.getString(mangaR.string.mangax_loading_error)
         toast(context.getString(R.string.book_download_started_count) + "（${chosen.size}）")
 
-        DownloadQueue.writeMetadata(DownloadKind.COMIC, bookUuid) {
-            if (bookUuid.isBlank()) return@writeMetadata
-            runCatching {
-                val resp = repo.getComicInfo(pathword).toDataNullable() ?: return@runCatching
-                if (resp.mCode != 200) return@runCatching
-                ComicDownloadStore.writeInfo(
-                    appContext,
-                    bookUuid,
-                    bookInfoJson.encodeToString(ComicInfoResp.serializer(), resp.mResults),
-                )
-            }
-        }
+        BookDownloadRunner.ensureComicBookInfo(appContext, repo, bookUuid, pathword)
 
         chosen.forEach { item ->
             val chapter = item.chapter
             val uuid = chapter.uuid.orEmpty()
             if (uuid.isEmpty()) return@forEach
             val key = DownloadQueue.comicKey(bookUuid, uuid)
+            val queueItem = DownloadQueueItem(
+                key = key,
+                kind = DownloadKind.COMIC,
+                bookKey = bookUuid,
+                bookName = bookName.ifBlank { pathword },
+                itemId = uuid,
+                itemName = chapter.name,
+                status = DownloadStatus.QUEUED,
+                total = chapter.size,
+                pathword = pathword,
+                group = chapter.groupPathWord,
+                chapterIndex = chapter.index,
+                previous = chapter.prev,
+                next = chapter.next,
+            )
             DownloadQueue.enqueue(
-                DownloadQueueItem(
-                    key = key,
-                    kind = DownloadKind.COMIC,
-                    bookKey = bookUuid,
-                    bookName = bookName.ifBlank { pathword },
-                    itemId = uuid,
-                    itemName = chapter.name,
-                    status = DownloadStatus.QUEUED,
-                    total = chapter.size,
-                )
-            ) { report ->
-                val resp = runCatching { repo.getBackgroundComicPage(pathword, uuid).toDataNullable() }.getOrNull()
-                if (resp == null || resp.mCode != 200) {
-                    return@enqueue resp?.mMessage?.takeIf { it.isNotBlank() }?.take(60) ?: loadErrorText
-                }
-                val tree = ModelTreeCoercer.complete(resp.mResults)
-                val page = toTypeEntity<ComicPageResp>(tree) ?: toTypeEntity<ComicPageResp>(resp.mResults)
-                    ?: return@enqueue "本章解析失败"
-                val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
-                val finalState = downloader.download(
-                    ChapterDownloadTask(
-                        bookUuid, pathword, bookName, uuid, chapter.name, urls,
-                        group = chapter.groupPathWord,
-                        chapterIndex = chapter.index,
-                        previous = chapter.prev.ifBlank { page.mChapter.mPrev },
-                        next = chapter.next.ifBlank { page.mChapter.mNext },
-                    )
-                ) { state ->
-                    val fraction = if (state.mTotalPages > 0) {
-                        (state.mSavedPages.toFloat() / state.mTotalPages).coerceIn(0f, 1f)
-                    } else null
-                    report(state.mSavedPages, state.mTotalPages, fraction)
-                }
-                if (finalState.isComplete) null else finalState.mFailure ?: loadErrorText
-            }
+                queueItem,
+                BookDownloadRunner.createExecutor(appContext, repo, queueItem),
+            )
         }
         selectAllInList(false)
         selectedAll = false
@@ -298,13 +266,15 @@ fun ComicDownloadRoute(
                 toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults)
             }.getOrNull() ?: return@launch
 
+            val downloadedSet = withContext(Dispatchers.IO) {
+                ComicDownloadStore.downloadedChapters(appContext, bookUuid).toHashSet()
+            }
             val mapped = chapters.mList.map { chapter ->
                 val uuid = chapter.uuid.orEmpty()
-                val existing = ComicDownloadStore.isDownloaded(appContext, bookUuid, uuid)
                 ChapterItem(
                     chapter = chapter.copy(groupPathWord = chapter.groupPathWord.ifBlank { groupPathWord }),
                     selected = false,
-                    existing = existing,
+                    existing = uuid in downloadedSet,
                 )
             }
 

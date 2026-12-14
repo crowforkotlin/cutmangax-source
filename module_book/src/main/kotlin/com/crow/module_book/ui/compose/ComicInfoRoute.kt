@@ -318,10 +318,14 @@ fun ComicInfoRoute(
             toast(context.getString(mangaR.string.mangax_loading_error))
             return
         }
-        commentRefreshing = true
         isCommentOpen = true
-        // 分页流由弹层里的 collectAsLazyPagingItems 收集，这里只负责把它建出来（旧实现同样只建一次）
-        if (commentVm.mComicCommentFlowPage == null) commentVm.input(BookIntent.GetComicTotalComment(uuid))
+        // 分页流已就绪时直接复用，不重复置亮刷新状态，避免再次打开弹层时刷新圈常驻
+        if (commentVm.mComicCommentFlowPage == null) {
+            commentRefreshing = true
+            commentVm.input(BookIntent.GetComicTotalComment(uuid))
+        } else {
+            commentRefreshing = false
+        }
     }
 
     /** 下拉刷新：先丢掉旧的 Pager 再重发，等价旧实现 refreshComments() */
@@ -624,11 +628,12 @@ fun ComicInfoRoute(
                     .doOnSuccess {
                         commentSubmitEnabled = true
                         commentRefreshing = false
-                        commentInput = ""
                         if (intent.resp?.mCode == 200) {
+                            commentInput = ""
                             toast(context.getString(R.string.book_comment_success))
+                            refreshComments()
                         } else {
-                            // 服务端会返回具体原因（如字数/频率限制），优先原样提示
+                            // 服务端会返回具体原因（如字数/频率限制），优先原样提示并保留用户输入
                             toast(intent.resp?.mMessage?.takeIf { it.isNotBlank() }
                                 ?: context.getString(mangaR.string.mangax_unknow_error))
                         }

@@ -37,6 +37,8 @@ import com.crow.cutmangax.model.di.servicesModule
 import com.crow.cutmangax.model.di.viewModelModule
 import com.crow.cutmangax.services.MainService
 import com.crow.mangax.font.MangaXFontRepository
+import com.crow.module_book.network.BookRepository
+import com.crow.module_book.ui.helper.BookDownloadRunner
 import com.tencent.mmkv.MMKV
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +146,9 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
                     patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
                 }
             }
+
+            // 请求头补丁重放完成后恢复上次进程遗留的下载队列，确保自动续传走最新请求头与路由。
+            BookDownloadRunner.install(applicationContext, get<BookRepository>())
 
             // 字体清单放最后：验签通过才覆盖缓存，失败继续用上次的缓存或内置兜底。
             // 即使这里出现意外异常，也不会挡住上面的补丁重放。

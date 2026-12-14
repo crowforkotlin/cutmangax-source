@@ -131,43 +131,52 @@ fun ComicChapterCommentSheet(
                         CircularProgressIndicator()
                     }
                 } else {
-                    val refreshing = isRefreshing || comments.loadState.refresh is LoadState.Loading
+                    val refreshState = comments.loadState.refresh
+                    val refreshing = isRefreshing || refreshState is LoadState.Loading
                     PullToRefreshBox(
                         isRefreshing = refreshing,
                         onRefresh = onRefresh,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            items(
-                                count = comments.itemCount,
-                                key = { index ->
-                                    val item = comments.peek(index)
-                                    if (item != null) "c_${item.mId}_$index" else "ph_$index"
-                                },
-                            ) { index ->
-                                val item = comments[index]
-                                if (item != null) {
-                                    ChapterCommentRow(item)
+                        if (refreshState is LoadState.Error && comments.itemCount == 0) {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                TextButton(onClick = { comments.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_retry))
                                 }
                             }
+                        } else {
+                            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                items(
+                                    count = comments.itemCount,
+                                    key = { index ->
+                                        val item = comments.peek(index)
+                                        if (item != null) "c_${item.mId}_$index" else "ph_$index"
+                                    },
+                                ) { index ->
+                                    val item = comments[index]
+                                    if (item != null) {
+                                        ChapterCommentRow(item)
+                                    }
+                                }
 
-                            val append = comments.loadState.append
-                            if (append is LoadState.Loading || append is LoadState.Error) {
-                                item(key = "comment_append_footer") {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        when (append) {
-                                            is LoadState.Loading -> CircularProgressIndicator(
-                                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                            )
-                                            is LoadState.Error -> TextButton(onClick = { comments.retry() }) {
-                                                Text(text = stringResource(mangaR.string.mangax_retry))
+                                val append = comments.loadState.append
+                                if (append is LoadState.Loading || append is LoadState.Error) {
+                                    item(key = "comment_append_footer") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            when (append) {
+                                                is LoadState.Loading -> CircularProgressIndicator(
+                                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                                )
+                                                is LoadState.Error -> TextButton(onClick = { comments.retry() }) {
+                                                    Text(text = stringResource(mangaR.string.mangax_retry))
+                                                }
+                                                else -> Unit
                                             }
-                                            else -> Unit
                                         }
                                     }
                                 }

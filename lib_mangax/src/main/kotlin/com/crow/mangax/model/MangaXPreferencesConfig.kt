@@ -365,9 +365,11 @@ object MangaXPreferencesConfig {
     /** CopyName */
     @Volatile var mCopyName: String = ""
         private set
+    @Synchronized
     fun saveCopyName(value: String) {
         baseMMKV.putString(APP_COPY_NAME, value)
         mCopyName = value
+        com.crow.mangax.tools.download.DownloadQueue.switchAccount(value)
     }
 
     /** HotToken */

@@ -71,6 +71,7 @@ import com.crow.module_book.reader.canvas.ComicCanvasActions
 import com.crow.module_book.reader.canvas.ComicChapterCommentSheet
 import com.crow.module_book.reader.canvas.ComicGestureTipOverlay
 import com.crow.module_book.reader.canvas.ComicReaderCanvas
+import com.crow.module_book.reader.canvas.clearComicImagePrefetches
 import com.crow.module_book.reader.canvas.resolveComicThumbnailUrl
 import com.crow.module_book.reader.chrome.ReaderChrome
 import com.crow.module_book.reader.chrome.ReaderChromeController
@@ -107,10 +108,15 @@ class ComicActivity : BaseActivityImpl() {
     private val mCanvasActions = ComicCanvasActions()
 
     private var mTipViewVisibilityJob: Job? = null
+    private var mTitleConvertJob: Job? = null
     private var mGestureTipVisible by mutableStateOf(false)
     private var mInitialRestore by mutableStateOf<Pair<Int, Int>?>(null)
     private var mActiveChapterId by mutableIntStateOf(0)
     private var mLastEmittedChapterId = -1
+    private var mLastChromeChapterUuid: String = ""
+    private var mLastChromePage = -1
+    private var mLastChromeTotalPages = -1
+    private var mLastTitleSource: Pair<String, String>? = null
     private var mHasShownInitialTip = false
 
     private var mCommentVisible by mutableStateOf(false)
@@ -343,10 +349,12 @@ class ComicActivity : BaseActivityImpl() {
                             }
                         }
                         is BookIntent.GetComicComment -> {
-                            intent.mViewState.doOnSuccess {
-                                mCommentRefreshing = false
-                                mCommentTotalCount = intent.commentResp?.mTotal ?: 0
-                            }
+                            intent.mViewState
+                                .doOnError { _, _ -> mCommentRefreshing = false }
+                                .doOnSuccess {
+                                    mCommentRefreshing = false
+                                    mCommentTotalCount = intent.commentResp?.mTotal ?: 0
+                                }
                         }
                         is BookIntent.SubmitComment -> {
                             intent.mViewState
@@ -357,8 +365,8 @@ class ComicActivity : BaseActivityImpl() {
                                 }
                                 .doOnSuccess {
                                     mCommentSubmitting = false
-                                    mCommentInput = ""
                                     if (intent.resp?.mCode == 200) {
+                                        mCommentInput = ""
                                         toast(getString(R.string.book_comment_success))
                                         refreshComments(showIndicator = false)
                                     } else {
@@ -436,9 +444,12 @@ class ComicActivity : BaseActivityImpl() {
     }
 
     override fun onDestroy() {
+        clearComicImagePrefetches()
         MangaXProgressFactory.clear()
         mTipViewVisibilityJob?.cancel()
         mTipViewVisibilityJob = null
+        mTitleConvertJob?.cancel()
+        mTitleConvertJob = null
         super.onDestroy()
     }
 
@@ -473,29 +484,42 @@ class ComicActivity : BaseActivityImpl() {
 
         val safePage = pagePos.coerceAtLeast(1)
         val totalPage = reader.mPages.size.coerceAtLeast(1)
-        val percent = mComicVm.computePercent(
-            pageIndex = safePage,
-            totalPage = totalPage,
-            info = reader.mChapterInfo,
-        )
-        mChrome.updateInfoValues(
-            page = safePage,
-            total = totalPage,
-            percent = (percent * 100).toInt(),
-            chapterIndex = reader.mChapterInfo.mChapterIndex,
-            chapterCount = reader.mChapterInfo.mChapterCount,
-        )
-        mChrome.setPage(safePage, totalPage)
-        mChrome.setPages(
-            reader.mChapterInfo.mChapterUuid,
-            reader.mPages.map { resolveComicThumbnailUrl(it.mImageUrl) },
-        )
-        updateConvertedTitles(reader.mComicName, reader.mChapterInfo.mChapterName)
+        val chapterUuid = reader.mChapterInfo.mChapterUuid
+        val chapterChanged = mLastEmittedChapterId != chapterId
+        val pageListChanged = chapterUuid != mLastChromeChapterUuid || totalPage != mLastChromeTotalPages
 
-        if (mLastEmittedChapterId != chapterId) {
+        // 缩略图地址改写与简繁转换只在换章或总页数变化时执行，避免条漫逐像素滚动重复遍历整章
+        if (chapterChanged || pageListChanged) {
+            mLastChromeChapterUuid = chapterUuid
+            mChrome.setPages(
+                chapterUuid,
+                reader.mPages.map { resolveComicThumbnailUrl(it.mImageUrl) },
+            )
+            updateConvertedTitles(reader.mComicName, reader.mChapterInfo.mChapterName)
+        }
+
+        if (chapterChanged || safePage != mLastChromePage || totalPage != mLastChromeTotalPages) {
+            mLastChromePage = safePage
+            mLastChromeTotalPages = totalPage
+            val percent = mComicVm.computePercent(
+                pageIndex = safePage,
+                totalPage = totalPage,
+                info = reader.mChapterInfo,
+            )
+            mChrome.updateInfoValues(
+                page = safePage,
+                total = totalPage,
+                percent = (percent * 100).toInt(),
+                chapterIndex = reader.mChapterInfo.mChapterIndex,
+                chapterCount = reader.mChapterInfo.mChapterCount,
+            )
+            mChrome.setPage(safePage, totalPage)
+        }
+
+        if (chapterChanged) {
             mLastEmittedChapterId = chapterId
             // 只同步实际展示的章节，首章、离线阅读和连续翻章共用这个入口。
-            mComicVm.syncReadProgressToServer(mComicVm.mPathword, reader.mChapterInfo.mChapterUuid.orEmpty())
+            mComicVm.syncReadProgressToServer(mComicVm.mPathword, chapterUuid)
             lifecycleScope.launch {
                 val info = reader.mChapterInfo
                 FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).post(
@@ -513,16 +537,26 @@ class ComicActivity : BaseActivityImpl() {
             }
         }
 
-        mComicVm.updateUiState(
-            ReaderUiState(
-                mReaderMode = mChrome.readingMode,
-                mReaderContent = reader,
-                mChapterID = chapterId,
-                mTotalPages = totalPage,
-                mCurrentPagePos = safePage,
-                mCurrentPagePosOffset = offsetPx,
-            ),
-        )
+        val prevUi = mComicVm.uiState.value
+        if (
+            prevUi == null ||
+            prevUi.mReaderMode != mChrome.readingMode ||
+            prevUi.mChapterID != chapterId ||
+            prevUi.mTotalPages != totalPage ||
+            prevUi.mCurrentPagePos != safePage ||
+            prevUi.mCurrentPagePosOffset != offsetPx
+        ) {
+            mComicVm.updateUiState(
+                ReaderUiState(
+                    mReaderMode = mChrome.readingMode,
+                    mReaderContent = reader,
+                    mChapterID = chapterId,
+                    mTotalPages = totalPage,
+                    mCurrentPagePos = safePage,
+                    mCurrentPagePosOffset = offsetPx,
+                ),
+            )
+        }
         mComicVm.tryUpdateReaderComicInfo(
             safePage,
             offsetPx,
@@ -536,8 +570,12 @@ class ComicActivity : BaseActivityImpl() {
     private fun updateConvertedTitles(comicName: String?, chapterName: String?) {
         val rawTitle = comicName.orEmpty()
         val rawSubtitle = chapterName.orEmpty()
+        val source = rawTitle to rawSubtitle
+        if (mLastTitleSource == source) return
+        mLastTitleSource = source
+        mTitleConvertJob?.cancel()
         if (mChineseConvert) {
-            lifecycleScope.launch {
+            mTitleConvertJob = lifecycleScope.launch {
                 val t = MangaXChineseConverter.convert(rawTitle)
                 val s = MangaXChineseConverter.convert(rawSubtitle)
                 mChrome.setTitle(t, s)

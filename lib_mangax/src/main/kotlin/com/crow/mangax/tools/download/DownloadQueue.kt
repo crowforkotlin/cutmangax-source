@@ -1,29 +1,46 @@
 package com.crow.mangax.tools.download
 
-import kotlinx.coroutines.joinAll
+import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.FileOutputStream
+import com.crow.mangax.model.MangaXPreferencesConfig
+import kotlinx.coroutines.delay
+import java.security.MessageDigest
+import java.util.logging.Logger
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+typealias DownloadExecutor = suspend (report: (saved: Int, total: Int, fraction: Float?) -> Unit) -> String?
+
 /** 下载任务归属类型（漫画按话，轻小说按卷）。 */
+@Serializable
 enum class DownloadKind { COMIC, NOVEL }
 
 /** 下载任务生命周期状态，用于队列 UI、按钮控制和断点重试。 */
+@Serializable
 enum class DownloadStatus { QUEUED, RUNNING, PAUSED, FAILED, COMPLETED }
 
 /**
  * 进程级下载队列里的单个任务快照。
  *
- * 状态变更经 [DownloadQueue.items] 发出，让选章页与「我的下载 -> 队列」共用同一份真相。
+ * 状态变更经 [DownloadQueue.items] 发出，让选章页与「我的下载 -> 队列」共用同一份真相；
+ * 同时保存章节恢复所需的路径与邻章信息，使进程重启后仍能重建执行器继续下载。
  */
+@Serializable
 data class DownloadQueueItem(
     val key: String,
     val kind: DownloadKind,
@@ -37,7 +54,89 @@ data class DownloadQueueItem(
     val fraction: Float? = null,
     val error: String? = null,
     val enqueuedAt: Long = System.currentTimeMillis(),
+    val pathword: String = "",
+    val group: String = "",
+    val chapterIndex: Int = 0,
+    val previous: String = "",
+    val next: String = "",
 )
+
+/** 落盘的队列快照，仅保留未完成的任务与全局暂停标记。 */
+@Serializable
+data class PersistedDownloadQueue(
+    val isPausedAll: Boolean = false,
+    val items: List<DownloadQueueItem> = emptyList(),
+)
+
+/** 下载队列持久化读写接口，拆出以便在无 Android 运行时的 JVM 单测中直接验证恢复行为。 */
+interface DownloadQueueStore {
+    fun read(): PersistedDownloadQueue?
+    fun write(snapshot: PersistedDownloadQueue)
+}
+
+/** 基于临时文件写盘加原子替换的本地队列存储。 */
+class FileDownloadQueueStore(private val file: File) : DownloadQueueStore {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val backup = File(file.path + ".bak")
+    private val temp = File(file.path + ".tmp")
+    private val log = Logger.getLogger("DownloadQueue")
+
+    @Synchronized
+    override fun read(): PersistedDownloadQueue? {
+        for (source in listOf(file, backup)) {
+            if (!source.isFile) continue
+            try {
+                return json.decodeFromString(PersistedDownloadQueue.serializer(), source.readText())
+            } catch (error: Exception) {
+                log.warning("Queue read failed: " + error.javaClass.simpleName)
+            }
+        }
+        return null
+    }
+
+    @Synchronized
+    override fun write(snapshot: PersistedDownloadQueue) {
+        try {
+            val parent = requireNotNull(file.absoluteFile.parentFile)
+            if (snapshot.items.isEmpty() && !snapshot.isPausedAll) {
+                for (entry in listOf(backup, file, temp)) check(!entry.exists() || entry.delete())
+                return
+            }
+            check(parent.isDirectory || parent.mkdirs() || parent.isDirectory)
+            FileOutputStream(temp).use { out ->
+                out.write(json.encodeToString(snapshot).toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+            // Android 同目录 rename 可原子替换，兼容 API 23。部分 JVM 不允许覆盖已有文件。
+            if (!temp.renameTo(file)) {
+                check(file.isFile)
+                check(!backup.exists() || backup.delete())
+                check(file.renameTo(backup))
+                if (!temp.renameTo(file)) {
+                    backup.renameTo(file)
+                    error("Cannot replace queue")
+                }
+            }
+            if (backup.exists()) check(backup.delete())
+        } catch (error: Exception) {
+            log.warning("Queue write failed: " + error.javaClass.simpleName)
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
+}
+
+// 旧 download_queue.json 没有账号归属，不自动认领或覆盖。
+internal fun queueFileName(account: String): String {
+    if (account.isBlank()) return "queue-guest.json"
+    val digest = MessageDigest.getInstance("SHA-256").digest(account.toByteArray(Charsets.UTF_8))
+    return "queue-" + digest.joinToString("") { "%02x".format(Locale.ROOT, it) } + ".json"
+}
 
 /** 将本地缓存字节数格式化为易读单位，使用固定小数点避免地区分隔符差异。 */
 fun formatDownloadBytes(bytes: Long): String {
@@ -63,6 +162,7 @@ object DownloadQueue {
 
     private val semaphore = Semaphore(MAX_CONCURRENCY)
     private val lock = Any()
+    private val persistIO = Dispatchers.IO.limitedParallelism(1)
 
     private val _items = MutableStateFlow<Map<String, DownloadQueueItem>>(emptyMap())
     val items: StateFlow<Map<String, DownloadQueueItem>> = _items.asStateFlow()
@@ -74,11 +174,209 @@ object DownloadQueue {
     private val writers = mutableMapOf<Job, Pair<DownloadKind, String>>()
     private val deleting = mutableSetOf<Pair<DownloadKind, String>>()
     private val jobs = ConcurrentHashMap<String, Job>()
-    private val executors = ConcurrentHashMap<String, suspend ((Int, Int, Float?) -> Unit) -> String?>()
+    private val executors = ConcurrentHashMap<String, DownloadExecutor>()
+    private var store: DownloadQueueStore? = null
+    private var executorFactory: ((DownloadQueueItem) -> DownloadExecutor?)? = null
+    private var pendingPersistJob: Job? = null
 
     fun comicKey(bookUuid: String, chapterUuid: String): String = "comic:$bookUuid:$chapterUuid"
 
     fun novelKey(pathword: String, volumeId: String): String = "novel:$pathword:$volumeId"
+
+    /**
+     * 在应用启动后挂载本地队列文件与执行器工厂，恢复上次进程未完成的任务。
+     */
+    fun configure(
+        context: Context,
+        isCompleteOnDisk: (DownloadQueueItem) -> Boolean,
+        executorFactory: (DownloadQueueItem) -> DownloadExecutor?,
+    ) {
+        bindDirectory(File(context.applicationContext.filesDir, "downloads"),
+            isCompleteOnDisk, executorFactory) { MangaXPreferencesConfig.mCopyName }
+    }
+
+    internal fun bindDirectory(
+        root: File,
+        isCompleteOnDisk: (DownloadQueueItem) -> Boolean,
+        factory: (DownloadQueueItem) -> DownloadExecutor?,
+        account: () -> String,
+    ) {
+        synchronized(lock) {
+            directory = root
+            completionCheck = isCompleteOnDisk
+            executorFactory = factory
+            switchAccount(account())
+        }
+    }
+
+    private var directory: File? = null
+    private var completionCheck: (DownloadQueueItem) -> Boolean = { false }
+    private var activeFile: File? = null
+    private var generation = 0L
+    private var restoring: Job? = null
+
+    internal fun switchAccount(account: String) {
+        synchronized(lock) {
+            val root = directory ?: return
+            val file = File(root, queueFileName(account))
+            if (file == activeFile) return
+            val previous = writers.keys.toList()
+            if (activeFile != null) {
+                // 切换前封存旧快照。取消任务后清掉引用，迟到的回调无法写入新队列。
+                persistLocked()
+                jobs.clear()
+                executors.clear()
+                _items.value = emptyMap()
+                _isPausedAll.value = false
+                previous.forEach { it.cancel() }
+            }
+            activeFile = file
+            store = null
+            val epoch = ++generation
+            val check = completionCheck
+            restoring = DownloadTasks.scope.launch(persistIO) {
+                previous.joinAll()
+                restore(FileDownloadQueueStore(file), check, expectedGeneration = epoch)
+            }
+        }
+    }
+
+    internal fun restore(
+        queueStore: DownloadQueueStore,
+        isCompleteOnDisk: (DownloadQueueItem) -> Boolean = { false },
+        executorFactory: ((DownloadQueueItem) -> DownloadExecutor?)? = null,
+        expectedGeneration: Long? = null,
+    ) {
+        val persisted = queueStore.read()
+        val completedKeys = persisted?.items
+            .orEmpty()
+            .filter { runCatching { isCompleteOnDisk(it) }.getOrDefault(false) }
+            .mapTo(hashSetOf()) { it.key }
+
+        synchronized(lock) {
+            if (expectedGeneration != null && expectedGeneration != generation) return
+            this.store = queueStore
+            if (executorFactory != null) {
+                this.executorFactory = executorFactory
+            }
+            if (persisted == null) {
+                if (_items.value.isNotEmpty() || _isPausedAll.value) persistLocked()
+                return
+            }
+            if (_items.value.isEmpty() && persisted.isPausedAll) {
+                _isPausedAll.value = true
+            }
+            val merged = LinkedHashMap<String, DownloadQueueItem>()
+            val toLaunch = ArrayList<String>()
+            for (saved in persisted.items.sortedBy { it.enqueuedAt }) {
+                if (saved.key in completedKeys) continue
+                if ((saved.kind to saved.bookKey) in deleting) continue
+                if (saved.key in _items.value) continue
+                if (saved.status == DownloadStatus.COMPLETED) continue
+
+                val nextStatus = when {
+                    saved.status == DownloadStatus.FAILED -> DownloadStatus.FAILED
+                    saved.status == DownloadStatus.PAUSED || _isPausedAll.value -> DownloadStatus.PAUSED
+                    else -> {
+                        if (resolveExecutorLocked(saved) != null) {
+                            toLaunch.add(saved.key)
+                            DownloadStatus.QUEUED
+                        } else {
+                            DownloadStatus.PAUSED
+                        }
+                    }
+                }
+                merged[saved.key] = saved.copy(
+                    status = nextStatus,
+                    error = if (nextStatus == DownloadStatus.FAILED) saved.error else null,
+                )
+            }
+            merged.putAll(_items.value)
+            _items.value = merged
+            persistLocked()
+            toLaunch.forEach { launchWorkerLocked(it) }
+        }
+    }
+
+    private fun resolveExecutorLocked(item: DownloadQueueItem): DownloadExecutor? {
+        executors[item.key]?.let { return it }
+        val built = executorFactory?.invoke(item) ?: return null
+        executors[item.key] = built
+        return built
+    }
+
+    private var progressJob: Job? = null
+    private var queuedWrite: DownloadQueueStore? = null
+
+    // 进度实时推给 UI，连续翻页下载最多每秒保存一次进度。状态变化立即提交。
+    private fun scheduleProgressLocked() {
+        if (store == null || progressJob != null) return
+        progressJob = DownloadTasks.scope.launch(persistIO) {
+            delay(1_000L)
+            val timer = coroutineContext[Job]
+            synchronized(lock) {
+                if (progressJob !== timer) return@synchronized
+                progressJob = null
+                persistLocked()
+            }
+        }
+    }
+
+    private fun persistLocked() {
+        progressJob?.cancel()
+        progressJob = null
+        val target = store ?: return
+        // 队列每次更新都替换整张 map。只捕获引用，排序与序列化留在 IO 线程。
+        val rows = _items.value
+        val paused = _isPausedAll.value
+        if (queuedWrite === target) pendingPersistJob?.cancel()
+        queuedWrite = target
+        pendingPersistJob = DownloadTasks.scope.launch(persistIO) {
+            val writer = coroutineContext[Job]
+            synchronized(lock) {
+                if (pendingPersistJob === writer) queuedWrite = null
+            }
+            target.write(PersistedDownloadQueue(
+                isPausedAll = paused,
+                items = rows.values.filter { it.status != DownloadStatus.COMPLETED }.sortedBy { it.enqueuedAt },
+            ))
+        }
+    }
+
+    internal suspend fun flushPersistenceForTest() {
+        synchronized(lock) { restoring }?.join()
+        synchronized(lock) {
+            if (progressJob != null) persistLocked()
+            pendingPersistJob
+        }?.join()
+    }
+
+    internal fun resetForTest() {
+        val toCancel: List<Job>
+        val pending: Job?
+        synchronized(lock) {
+            toCancel = jobs.values.toList()
+            jobs.clear()
+            executors.clear()
+            _items.value = emptyMap()
+            _isPausedAll.value = false
+            store = null
+            executorFactory = null
+            generation++
+            restoring?.cancel()
+            restoring = null
+            activeFile = null
+            directory = null
+            completionCheck = { false }
+            progressJob?.cancel()
+            progressJob = null
+            queuedWrite = null
+            pending = pendingPersistJob
+            pendingPersistJob = null
+        }
+        toCancel.forEach { it.cancel() }
+        pending?.cancel()
+    }
 
     /**
      * 将一个任务加入队列。
@@ -101,6 +399,7 @@ object DownloadQueue {
             _items.value = _items.value + (
                 item.key to item.copy(status = initialStatus, error = null)
             )
+            persistLocked()
             if (initialStatus == DownloadStatus.QUEUED) {
                 launchWorkerLocked(item.key)
             }
@@ -115,6 +414,7 @@ object DownloadQueue {
             if (current.status != DownloadStatus.QUEUED && current.status != DownloadStatus.RUNNING) return
             _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED))
             jobToCancel = jobs.remove(key)
+            persistLocked()
         }
         jobToCancel?.cancel()
     }
@@ -123,11 +423,12 @@ object DownloadQueue {
     fun resume(key: String) {
         synchronized(lock) {
             val current = _items.value[key] ?: return
-            if (current.status != DownloadStatus.PAUSED || !executors.containsKey(key)) return
+            if (current.status != DownloadStatus.PAUSED || resolveExecutorLocked(current) == null) return
             _isPausedAll.value = false
             _items.value = _items.value + (
                 key to current.copy(status = DownloadStatus.QUEUED, error = null)
             )
+            persistLocked()
             launchWorkerLocked(key)
         }
     }
@@ -136,11 +437,12 @@ object DownloadQueue {
     fun retry(key: String) {
         synchronized(lock) {
             val current = _items.value[key] ?: return
-            if (current.status != DownloadStatus.FAILED || !executors.containsKey(key)) return
+            if (current.status != DownloadStatus.FAILED || resolveExecutorLocked(current) == null) return
             _isPausedAll.value = false
             _items.value = _items.value + (
                 key to current.copy(status = DownloadStatus.QUEUED, error = null)
             )
+            persistLocked()
             launchWorkerLocked(key)
         }
     }
@@ -158,6 +460,7 @@ object DownloadQueue {
                 }
             }
             _items.value = updated
+            persistLocked()
         }
         toCancel.forEach { it.cancel() }
     }
@@ -169,12 +472,13 @@ object DownloadQueue {
             val updated = _items.value.toMutableMap()
             val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
-                if (item.status == DownloadStatus.PAUSED && executors.containsKey(key)) {
+                if (item.status == DownloadStatus.PAUSED && resolveExecutorLocked(item) != null) {
                     updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
                     toLaunch.add(key)
                 }
             }
             _items.value = updated
+            persistLocked()
             toLaunch.forEach { launchWorkerLocked(it) }
         }
     }
@@ -186,12 +490,13 @@ object DownloadQueue {
             val updated = _items.value.toMutableMap()
             val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
-                if (item.status == DownloadStatus.FAILED && executors.containsKey(key)) {
+                if (item.status == DownloadStatus.FAILED && resolveExecutorLocked(item) != null) {
                     updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
                     toLaunch.add(key)
                 }
             }
             _items.value = updated
+            persistLocked()
             toLaunch.forEach { launchWorkerLocked(it) }
         }
     }
@@ -210,6 +515,7 @@ object DownloadQueue {
                 }
             }
             _items.value = updated
+            persistLocked()
         }
         toCancel.forEach { it.cancel() }
     }
@@ -221,13 +527,14 @@ object DownloadQueue {
             val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
                 if (item.kind == kind && item.bookKey == bookKey &&
-                    item.status == DownloadStatus.PAUSED && executors.containsKey(key)
+                    item.status == DownloadStatus.PAUSED && resolveExecutorLocked(item) != null
                 ) {
                     updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
                     toLaunch.add(key)
                 }
             }
             _items.value = updated
+            persistLocked()
             toLaunch.forEach { launchWorkerLocked(it) }
         }
     }
@@ -239,13 +546,14 @@ object DownloadQueue {
             val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
                 if (item.kind == kind && item.bookKey == bookKey &&
-                    item.status == DownloadStatus.FAILED && executors.containsKey(key)
+                    item.status == DownloadStatus.FAILED && resolveExecutorLocked(item) != null
                 ) {
                     updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
                     toLaunch.add(key)
                 }
             }
             _items.value = updated
+            persistLocked()
             toLaunch.forEach { launchWorkerLocked(it) }
         }
     }
@@ -257,6 +565,7 @@ object DownloadQueue {
             _items.value = _items.value - key
             executors.remove(key)
             jobToCancel = jobs.remove(key)
+            persistLocked()
         }
         jobToCancel?.cancel()
     }
@@ -270,6 +579,7 @@ object DownloadQueue {
             if (completedKeys.isEmpty()) return
             _items.value = _items.value - completedKeys.toSet()
             completedKeys.forEach { executors.remove(it) }
+            persistLocked()
         }
     }
 
@@ -286,6 +596,7 @@ object DownloadQueue {
                 executors.remove(key)
                 jobs.remove(key)?.let { toCancel.add(it) }
             }
+            persistLocked()
         }
         toCancel.forEach { it.cancel() }
     }
@@ -326,7 +637,7 @@ object DownloadQueue {
         val item = _items.value[key] ?: return
         val book = item.kind to item.bookKey
         if (book in deleting) return
-        val executor = executors[key] ?: return
+        val executor = resolveExecutorLocked(item) ?: return
         jobs.remove(key)?.cancel()
         // LAZY 启动保证 jobs[key] 在协程体 finally 运行前就已完成注册，杜绝并发覆盖误删
         val job = DownloadTasks.scope.launch(start = CoroutineStart.LAZY) {
@@ -339,6 +650,7 @@ object DownloadQueue {
                         _items.value = _items.value + (
                             key to current.copy(status = DownloadStatus.RUNNING, error = null)
                         )
+                        persistLocked()
                         true
                     }
                     if (!active) return@withPermit
@@ -347,6 +659,7 @@ object DownloadQueue {
                         synchronized(lock) {
                             val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                             if (current.status == DownloadStatus.RUNNING) {
+                                val countChanged = saved != current.saved || total != current.total
                                 _items.value = _items.value + (
                                     key to current.copy(
                                         saved = saved,
@@ -354,6 +667,9 @@ object DownloadQueue {
                                         fraction = fraction ?: current.fraction,
                                     )
                                 )
+                                if (countChanged) {
+                                    scheduleProgressLocked()
+                                }
                             }
                         }
                     }
@@ -379,6 +695,7 @@ object DownloadQueue {
                                 )
                             )
                         }
+                        persistLocked()
                     }
                 }
             } catch (_: CancellationException) {
@@ -386,6 +703,7 @@ object DownloadQueue {
                     val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                     if (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.QUEUED) {
                         _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED))
+                        persistLocked()
                     }
                 }
             } catch (throwable: Throwable) {
@@ -398,6 +716,7 @@ object DownloadQueue {
                                 error = throwable.message?.take(60) ?: throwable.javaClass.simpleName,
                             )
                         )
+                        persistLocked()
                     }
                 }
             } finally {

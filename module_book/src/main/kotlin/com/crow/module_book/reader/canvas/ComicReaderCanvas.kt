@@ -363,12 +363,14 @@ private fun ComicStripCanvas(
                 if (state == null) return@collect
                 val item = items.getOrNull(state.centerIndex) ?: return@collect
                 onProgress(item.chapterId, item.pagePos, state.centerOffset)
-                prefetchComicImages(context, items, state.centerIndex, prefetchCount)
-
                 val movedForward = when {
                     lastFirstIndex == -1 -> true
                     state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex
                     else -> state.firstOffset >= lastFirstOffset
+                }
+                // 仅在视口中心条目真正换页时触发预取，避免像素级滚动每帧重复入队
+                if (state.centerIndex != lastCenterIndex) {
+                    prefetchComicImages(context, items, state.centerIndex, prefetchCount, movedForward)
                 }
                 if (lastCenterIndex != -1 && (state.firstIndex != lastFirstIndex || state.firstOffset != lastFirstOffset)) {
                     onNearBoundary(movedForward, state.centerIndex, items.size)
@@ -531,8 +533,9 @@ private fun ComicPagedCanvas(
             .distinctUntilChanged()
             .collect { pageIdx ->
                 val item = items.getOrNull(pageIdx) ?: return@collect
+                val isForward = lastPage == -1 || pageIdx >= lastPage
                 onProgress(item.chapterId, item.pagePos)
-                prefetchComicImages(context, items, pageIdx, prefetchCount)
+                prefetchComicImages(context, items, pageIdx, prefetchCount, isForward)
                 if (lastPage != -1 && pageIdx != lastPage) {
                     onNearBoundary(pageIdx > lastPage, pageIdx, items.size)
                 }

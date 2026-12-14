@@ -157,11 +157,11 @@ object ComicDownloadStore {
         return readJson(manifestFile(context, bookUuid, chapterUuid))?.string("chapter_name")
     }
 
-    /** Every downloaded chapter of one book, newest name first. */
+    /** 读取作品下全部已完成章节目录名。 */
     fun downloadedChapters(context: Context, bookUuid: String): List<String> {
         val bookDir = bookDir(context, bookUuid)
         return bookDir.listFiles()
-            ?.filter { it.isDirectory && isDownloaded(context, bookUuid, it.name) }
+            ?.filter { it.isDirectory && completePages(it).isNotEmpty() }
             ?.map { it.name }
             ?: emptyList()
     }
@@ -264,13 +264,25 @@ object ComicDownloadStore {
     /**
      * 作品 pathword。
      *
-     * 下载页要能点进详情页，而详情页按 pathword 定位；早先的 manifest 里只有 bookUuid，
-     * 老缓存读不到时返回 null，调用方据此决定是否禁用跳转。
+     * 下载页要能点进详情页，进程重启恢复队列时也要按 pathword 拉取章节分页；
+     * 优先从详情缓存读取，缺失时回退到章节清单，老缓存读不到时返回 null。
      */
     fun readPathWord(context: Context, bookUuid: String): String? {
-        val chapter = listChapters(context, bookUuid).firstOrNull() ?: return null
-        return readJson(manifestFile(context, bookUuid, chapter))?.string("path_word")
+        val info = readJson(infoFile(context, bookUuid))
+        val fromInfo = ((info?.get("comic") as? JsonObject)?.string("path_word") ?: info?.string("path_word"))
             ?.takeIf { it.isNotBlank() }
+        if (fromInfo != null) return fromInfo
+        val completeChapter = listChapters(context, bookUuid).firstOrNull()
+        if (completeChapter != null) {
+            val fromComplete = readJson(manifestFile(context, bookUuid, completeChapter))
+                ?.string("path_word")
+                ?.takeIf { it.isNotBlank() }
+            if (fromComplete != null) return fromComplete
+        }
+        val anyChapter = bookDir(context, bookUuid).listFiles()
+            ?.firstOrNull { it.isDirectory && File(it, MANIFEST).isFile }
+            ?: return null
+        return readJson(File(anyChapter, MANIFEST))?.string("path_word")?.takeIf { it.isNotBlank() }
     }
 
     /** Chapter title read from its manifest. */
