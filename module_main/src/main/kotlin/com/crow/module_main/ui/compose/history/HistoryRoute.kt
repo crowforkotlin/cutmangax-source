@@ -73,6 +73,19 @@ const val BASE = "history"
 /** 刷新兜底时长：回包一直不来时也要把头部收回去 */
 private const val REFRESH_TIMEOUT_MS = 6000L
 
+private class HistoryTabState {
+    var refreshing by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    var timeout: Job? = null
+
+    fun finish(error: Boolean = false) {
+        timeout?.cancel()
+        timeout = null
+        refreshing = false
+        failed = error
+    }
+}
+
 /**
  * 浏览历史页的 Compose Route：接管 [com.crow.module_main.ui.fragment.HistoryFragment] 的宿主职责，
  * 渲染交给 [HistoryScreen]。
@@ -107,8 +120,11 @@ fun HistoryRoute(
     // 页面状态：只有 Tab 要跨配置变更保留（Fragment 版存 onSaveInstanceState 的也是这一个值）。
     // 刷新 / 错误态刻意不保留：恢复成「正在刷新」会让下拉圈一直转下去
     var selectedTab by rememberSaveable { mutableStateOf(0) }
-    var isRefreshing by remember { mutableStateOf(false) }
-    var isError by remember { mutableStateOf(false) }
+    val comicState = remember { HistoryTabState() }
+    val novelState = remember { HistoryTabState() }
+    val currentState = if (selectedTab == 0) comicState else novelState
+    val comicListState = rememberLazyListState()
+    val novelListState = rememberLazyListState()
 
     // 本机记录直接由 Compose 渲染（旧实现同样不走 adapter：没有作者 / 热度 / 封面，套服务端卡片会留白）
     var localComicItems by remember { mutableStateOf<List<LocalHistoryItem>>(emptyList()) }
@@ -122,9 +138,6 @@ fun HistoryRoute(
     // 已加载的服务端条目数：错误回包要靠它判断「是不是真的一条数据都没有」
     var comicCount by remember { mutableStateOf(0) }
     var novelCount by remember { mutableStateOf(0) }
-
-    // 刷新兜底计时器
-    var refreshJob by remember { mutableStateOf<Job?>(null) }
 
     // 两条分页流都在这里收集。切 Tab 只换「画哪一个列表」，分页的已加载页不会被重来一遍
     val comicFlow = comicPager
@@ -183,39 +196,30 @@ fun HistoryRoute(
      * 用 refresh() 而不是 retry()：retry() 只在分页源处于失败态时才重拉，
      * 列表正常时下拉会被静默忽略（只能等兜底计时器收圈，内容并没有刷新）。
      */
-    fun refresh() {
-        isRefreshing = true
-        isError = false
-        // 兜底：回包一直不来也要把头部收回去
-        refreshJob?.cancel()
-        refreshJob = scope.launch {
+    fun beginRefresh(state: HistoryTabState) {
+        state.timeout?.cancel()
+        state.refreshing = true
+        state.failed = false
+        state.timeout = scope.launch {
             delay(REFRESH_TIMEOUT_MS)
-            isRefreshing = false
+            state.refreshing = false
         }
+    }
+
+    fun refresh() {
+        beginRefresh(currentState)
         if (selectedTab == 0) comicItems?.refresh() else novelItems?.refresh()
-        // 本机记录也要重读：这期间可能又读了新章节
         loadLocalRecords()
     }
 
-    fun onLoadSuccess() {
-        refreshJob?.cancel()
-        refreshJob = null
-        isRefreshing = false
-        isError = false
-    }
-
-    /** 分页失败：已有内容时保留列表，只在一条数据都没有时整屏报错；本机记录也算内容 */
-    fun onLoadError(code: Int, msg: String?) {
-        refreshJob?.cancel()
-        refreshJob = null
-        val isEmpty = if (selectedTab == 0) {
+    fun onLoadError(state: HistoryTabState, code: Int, msg: String?) {
+        // 回包归属由发起请求的分页源确定，不随当前选中的标签变化。
+        val empty = if (state === comicState) {
             comicCount + localComicItems.size == 0
         } else {
             novelCount + localNovelItems.size == 0
         }
-        isRefreshing = false
-        isError = isEmpty
-        // Token 失效时后端把原因放在响应体里，交给统一的弹窗去引导重新登录
+        state.finish(error = empty)
         hostView.processTokenError(code, msg) { onLogin() }
     }
 
@@ -239,7 +243,7 @@ fun HistoryRoute(
             if (pathword.isNullOrBlank()) {
                 toast("「${item.mName}」缺少作品链接，暂时无法打开")
             } else {
-                onComicInfo(item.mName, pathword)
+                if (selectedTab == 0) onComicInfo(item.mName, pathword)
             }
         }
     }
@@ -251,55 +255,60 @@ fun HistoryRoute(
 
     // 刷新计时器挂在组合上：离开页面时把还在跑的兜底协程停掉
     DisposableEffect(Unit) {
-        onDispose { refreshJob?.cancel() }
+        onDispose {
+            comicState.timeout?.cancel()
+            novelState.timeout?.cancel()
+        }
     }
 
     // 意图输出分发（对应 Fragment 的 onOutput）：漫画 / 小说两个意图都要接。
-    // 两个 Tab 共用同一个刷新入口，只接漫画的话，在小说 Tab 下拉后要等兜底计时器才收圈
+    // 两个分页源并行加载，各自结束刷新。
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
                 is MainIntent.GetComicHistory -> intent.mViewState
-                    .doOnError { code, msg -> onLoadError(code, msg) }
-                    .doOnSuccess { onLoadSuccess() }
+                    .doOnError { code, msg -> onLoadError(comicState, code, msg) }
+                    .doOnSuccess { comicState.finish() }
 
                 is MainIntent.GetNovelHistory -> intent.mViewState
-                    .doOnError { code, msg -> onLoadError(code, msg) }
-                    .doOnSuccess { onLoadSuccess() }
+                    .doOnError { code, msg -> onLoadError(novelState, code, msg) }
+                    .doOnSuccess { novelState.finish() }
             }
         }
     }
 
     // 首次进入：首帧直接转圈，等第一条数据或错误回包再停（对应 onViewCreated 里的 mState 赋值）
     LaunchedEffect(vm) {
-        isRefreshing = true
+        beginRefresh(comicState)
+        beginRefresh(novelState)
         loadLocalRecords(startPagingAfter = true)
     }
 
     HistoryScreen(
         state = HistoryUiState(
             selectedTab = selectedTab,
-            isRefreshing = isRefreshing,
-            isError = isError,
+            isRefreshing = currentState.refreshing,
+            isError = currentState.failed,
         ),
         onBack = onBack,
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
         list = {
             // 漫画 / 小说两页按左右滑动切换，方向随标签下标
-            TabSlideContent(selectedIndex = selectedTab, modifier = Modifier.fillMaxSize()) {
+            TabSlideContent(selectedIndex = selectedTab, modifier = Modifier.fillMaxSize()) { page ->
                 HistoryList(
-                    selectedTab = selectedTab,
+                    selectedTab = page,
+                    listState = if (page == 0) comicListState else novelListState,
                     comicPaging = comicItems,
                     novelPaging = novelItems,
                     localComicItems = localComicItems,
                     localNovelItems = localNovelItems,
-                    isRefreshing = isRefreshing,
-                    onRefresh = { refresh() },
-                    onLocalComic = { openLocalComic(it) },
-                    onLocalNovel = { openLocalNovel(it) },
-                    onComic = onComicInfo,
-                    onNovel = onNovelInfo,
+                    isRefreshing = if (page == 0) comicState.refreshing else novelState.refreshing,
+                    onRefresh = { if (page == selectedTab) refresh() },
+                    onLocalComic = { if (page == selectedTab) openLocalComic(it) },
+                    onLocalNovel = { if (page == selectedTab) openLocalNovel(it) },
+                    onComic = { name, path -> if (page == selectedTab) onComicInfo(name, path) },
+                    onNovel = { name, path -> if (page == selectedTab) onNovelInfo(name, path) },
                 )
             }
         },
@@ -309,7 +318,7 @@ fun HistoryRoute(
 /**
  * 列表宿主：漫画 / 小说两个 Tab 各一套 LazyColumn，共用同一份卡片与页脚。
  *
- * 两份滚动状态都在这里 remember：切 Tab 只是换「画哪一个 LazyColumn」，[LazyListState] 对象一直活着，
+ * 两份滚动状态在动画容器外 remember：切 Tab 只是换「画哪一个 LazyColumn」，[LazyListState] 对象一直活着，
  * 位置不会被重置（书架页 BookshelfRoute 的网格 / 单列也是这个做法）。两份分页数据在 Route 里同时收集，
  * 所以切换时也不会重新拉第一页。
  *
@@ -320,6 +329,7 @@ fun HistoryRoute(
 @Composable
 private fun HistoryList(
     selectedTab: Int,
+    listState: LazyListState,
     comicPaging: LazyPagingItems<ComicHistoryResult>?,
     novelPaging: LazyPagingItems<NovelHistoryResult>?,
     localComicItems: List<LocalHistoryItem>,
@@ -331,9 +341,6 @@ private fun HistoryList(
     onComic: (name: String, pathword: String) -> Unit,
     onNovel: (name: String, pathword: String) -> Unit,
 ) {
-    val comicListState = rememberLazyListState()
-    val novelListState = rememberLazyListState()
-
     PullToRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh,
@@ -342,7 +349,7 @@ private fun HistoryList(
         if (selectedTab == 0) {
             ComicHistoryList(
                 paging = comicPaging,
-                listState = comicListState,
+                listState = listState,
                 localItems = localComicItems,
                 onLocalClick = onLocalComic,
                 onComic = onComic,
@@ -350,7 +357,7 @@ private fun HistoryList(
         } else {
             NovelHistoryList(
                 paging = novelPaging,
-                listState = novelListState,
+                listState = listState,
                 localItems = localNovelItems,
                 onLocalClick = onLocalNovel,
                 onNovel = onNovel,

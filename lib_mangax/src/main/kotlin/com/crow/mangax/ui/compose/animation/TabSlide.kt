@@ -9,7 +9,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +41,7 @@ fun TabSlideContent(
     modifier: Modifier = Modifier,
     content: @Composable (Int) -> Unit,
 ) {
+    val activeIndex by rememberUpdatedState(selectedIndex)
     AnimatedContent(
         targetState = selectedIndex,
         modifier = modifier,
@@ -52,7 +58,20 @@ fun TabSlideContent(
         },
         label = "tabSlide",
     ) { index ->
-        content(index)
+        // 退场页仍需绘制，但不再接受触摸或无障碍操作。新页不等待动画结束。
+        val interaction = if (index == activeIndex) Modifier else Modifier
+            .clearAndSetSemantics { }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }
+        Box(modifier = interaction, propagateMinConstraints = true) {
+            content(index)
+        }
     }
 }
 

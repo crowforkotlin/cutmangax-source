@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -103,9 +105,11 @@ fun DownloadManagerRoute(
     // 分栏是 0 = 漫画、1 = 小说、2 = 队列，与 [DownloadManagerScreen] 的 tab 下标同一套编号。
     // 用 rememberSaveable：进详情页再返回时目的地会被重新组合，普通 remember 会把分栏丢回漫画。
     var tabIndex by rememberSaveable { mutableStateOf(0) }
-    var isEmpty by remember { mutableStateOf(false) }
-    var rows by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
-    // 两个分栏各留一份缓存：切栏时先用缓存顶上，左右滑动的动画才有内容可滑
+    // 每页的列表状态在动画容器外创建，退场结束后仍保留滚动位置。
+    val comicGrid = rememberLazyGridState()
+    val novelGrid = rememberLazyGridState()
+    val queueScroll = rememberLazyListState()
+    var scanVersion by remember { mutableStateOf(0) }
     var comicCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var novelCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var comicTotalBytes by remember { mutableStateOf(0L) }
@@ -128,14 +132,14 @@ fun DownloadManagerRoute(
     val activeCount = queueList.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedCount = queueList.count { it.status == DownloadStatus.PAUSED }
     val failedCount = queueList.count { it.status == DownloadStatus.FAILED }
-    val completedCount = queueList.count { it.status == DownloadStatus.COMPLETED }
+    val completed = remember(queueMap) { completedDownloads(queueMap.values) }
     val queueBadgeCount = activeCount + pausedCount + failedCount
 
-    // 正在删除的条目：长按没有二次确认，同步期间再按一次不能并发删同一份目录
+    // 确认删除后，同一目录只允许一个删除任务。
     var pendingDelete by remember { mutableStateOf<DownloadRow?>(null) }
     val deletingKeys = remember { mutableSetOf<String>() }
 
-    /** 当前刷新任务；切分栏要取消它，否则旧分栏的扫描结果晚到会盖掉新分栏 */
+    /** 书目扫描与当前分栏无关，只有更新的扫描可以取代它。 */
     var refreshJob by remember { mutableStateOf<Job?>(null) }
 
     fun comicRows(appContext: Context): Pair<List<DownloadRow>, Long> {
@@ -165,6 +169,7 @@ fun DownloadManagerRoute(
             DownloadRow(
                 key = book.mPathword,
                 title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
+                needsMetadata = book.mBookName.isNullOrBlank() || book.mCover.isNullOrBlank(),
                 cover = book.mCover,
                 pathword = book.mPathword,
                 isComic = false,
@@ -180,7 +185,6 @@ fun DownloadManagerRoute(
 
     fun refresh() {
         val appContext = context.applicationContext
-        val currentTab = tabIndex
         refreshJob?.cancel()
         refreshJob = scope.launch {
             val (comicResult, novelResult) = withContext(Dispatchers.IO) {
@@ -193,44 +197,41 @@ fun DownloadManagerRoute(
             comicTotalBytes = comicBytes
             novelTotalBytes = novelBytes
 
-            if (currentTab == 0) {
-                isEmpty = comicList.isEmpty()
-                rows = comicList
-                return@launch
-            }
-            if (currentTab == 2) return@launch
+            scanVersion++
+        }
+    }
 
-            isEmpty = novelList.isEmpty()
-            rows = novelList
-
-            // 先显示本地条目，再按作品补齐早期下载缺的作品名与封面；
-            // 这一步失败只影响卡片文案，已下卷仍可阅读，留给下次刷新重试。
-            val missing = withContext(Dispatchers.IO) {
-                NovelDownloadStore.listBookSummaries(appContext)
-                    .filter { it.mBookName.isNullOrBlank() || it.mCover.isNullOrBlank() }
-                    .map { it.mPathword }
-            }
-            for (pathword in missing) {
-                try {
-                    val response = withTimeout(12_000L) { vm.repository.getNovelInfo(pathword).first() }
-                    if (response.mCode != 200) continue
-                    val book = response.mResults.mNovel ?: continue
-                    withContext(Dispatchers.IO) {
-                        NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
-                    }
-                    val (updated, updatedBytes) = withContext(Dispatchers.IO) { novelRows(appContext) }
-                    novelCache = updated
-                    novelTotalBytes = updatedBytes
-                    if (tabIndex == 1) {
-                        rows = updated
-                    }
-                } catch (cancelled: CancellationException) {
-                    // 超时只是这一卷放弃；离开页面或切分栏的取消要继续上抛，否则协程不会停下
-                    if (cancelled is TimeoutCancellationException) continue
-                    throw cancelled
-                } catch (_: Exception) {
-                    // 断网、接口异常都不该中断补齐：继续下一卷
+    // 只在小说页补齐旧下载的元数据。用首次扫描的结果，避免每本书都重扫整个目录。
+    LaunchedEffect(tabIndex == 1, scanVersion) {
+        if (tabIndex != 1) return@LaunchedEffect
+        val appContext = context.applicationContext
+        val version = scanVersion
+        for (row in novelCache.filter { it.needsMetadata }) {
+            val pathword = row.pathword
+            try {
+                val response = withTimeout(12_000L) { vm.repository.getNovelInfo(pathword).first() }
+                if (response.mCode != 200) continue
+                val book = response.mResults.mNovel ?: continue
+                if (version != scanVersion || tabIndex != 1) break
+                if (row.deleteKey in deletingKeys) continue
+                val saved = withContext(Dispatchers.IO) {
+                    NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
                 }
+                if (saved && version == scanVersion) {
+                    novelCache = novelCache.map {
+                        if (it.key != row.key) it else it.copy(
+                            title = book.mName,
+                            cover = book.mCover.takeIf { url -> url.isNotBlank() } ?: it.cover,
+                            needsMetadata = false,
+                        )
+                    }
+                }
+            } catch (_: TimeoutCancellationException) {
+                // 单本超时不影响其余作品。
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // 保留本地条目，下一次进入时可再次尝试。
             }
         }
     }
@@ -258,7 +259,7 @@ fun DownloadManagerRoute(
      * 漫画和轻小说卡片均按作品聚合，删除时清空该作品本地全部缓存目录。
      */
     fun delete(row: DownloadRow) {
-        val key = "${row.isComic}:${row.key}"
+        val key = row.deleteKey
         if (!deletingKeys.add(key)) return
         val appContext = context.applicationContext
         scope.launch {
@@ -289,13 +290,12 @@ fun DownloadManagerRoute(
         }
     }
 
-    // 首次进入要自己扫一次：返回上一级再进来时目的地是重新组合的，只有这一次能保证数据就绪；
-    // 从别的页面回到本页时由下面的 ON_RESUME 补上。
-    LaunchedEffect(Unit) { refresh() }
-
-    // 后台队列每完成新任务，自动重扫本机书目列表与存储占用大小
-    LaunchedEffect(completedCount) {
-        if (completedCount > 0) refresh()
+    // 首次进入由生命周期触发扫描。完成数相同时也可能有新任务替换了旧任务。
+    var previousCompleted by remember { mutableStateOf(completed) }
+    LaunchedEffect(completed) {
+        val added = completed.any { it !in previousCompleted }
+        previousCompleted = completed
+        if (added) refresh()
     }
 
     // onResume 等价：从详情页返回、或有别的页面写入了新下载后回来，磁盘内容可能已经变了。
@@ -306,7 +306,8 @@ fun DownloadManagerRoute(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) refresh()
         }
-        activity?.lifecycle?.addObserver(observer)
+        // 注册观察者会同步当前生命周期，已恢复的 Activity 会立即收到 ON_RESUME。
+        if (activity == null) refresh() else activity.lifecycle.addObserver(observer)
         onDispose {
             activity?.lifecycle?.removeObserver(observer)
             // 页面已销毁，扫描与补齐都没有接收者了；不取消会继续占用网络与磁盘
@@ -338,25 +339,14 @@ fun DownloadManagerRoute(
         }
         DownloadManagerScreen(
             tab = tabIndex,
-            isEmpty = if (tabIndex == 2) queueList.isEmpty() else isEmpty,
+            isEmpty = when (tabIndex) {
+                0 -> scanVersion > 0 && comicCache.isEmpty()
+                1 -> scanVersion > 0 && novelCache.isEmpty()
+                else -> queueList.isEmpty()
+            },
             queueCount = queueBadgeCount,
             onBack = onBack,
-            onTabChange = { position ->
-                if (position != tabIndex) {
-                    tabIndex = position
-                    when (position) {
-                        0 -> {
-                            rows = comicCache
-                            isEmpty = comicCache.isEmpty()
-                        }
-                        1 -> {
-                            rows = novelCache
-                            isEmpty = novelCache.isEmpty()
-                        }
-                    }
-                    refresh()
-                }
-            },
+            onTabChange = { tabIndex = it },
             header = {
                 if (tabIndex == 2) {
                     if (queueList.isNotEmpty()) {
@@ -391,7 +381,7 @@ fun DownloadManagerRoute(
                                         )
                                     }
                                 }
-                                if (completedCount > 0) {
+                                if (completed.isNotEmpty()) {
                                     TextButton(onClick = { DownloadQueue.clearCompleted() }) {
                                         Text(stringResource(R.string.book_download_clear_done))
                                     }
@@ -466,25 +456,28 @@ fun DownloadManagerRoute(
             },
             list = {
                 // 漫画 / 小说 / 队列三栏按左右滑动切换，方向随栏位下标
-                TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) {
-                    if (tabIndex == 2) {
+                TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) { page ->
+                    if (page == 2) {
                         LazyColumn(
+                            state = queueScroll,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp12)),
                         ) {
                             lazyItems(queueList, key = { it.key }) { task ->
                                 QueueTaskRow(
                                     item = task,
-                                    onPause = { DownloadQueue.pause(task.key) },
-                                    onResume = { DownloadQueue.resume(task.key) },
-                                    onRetry = { DownloadQueue.retry(task.key) },
-                                    onCancel = { DownloadQueue.cancel(task.key) },
+                                    onPause = { if (page == tabIndex) DownloadQueue.pause(task.key) },
+                                    onResume = { if (page == tabIndex) DownloadQueue.resume(task.key) },
+                                    onRetry = { if (page == tabIndex) DownloadQueue.retry(task.key) },
+                                    onCancel = { if (page == tabIndex) DownloadQueue.cancel(task.key) },
                                 )
                             }
                         }
                     } else {
                         // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
+                        val rows = if (page == 0) comicCache else novelCache
                         LazyVerticalGrid(
+                            state = if (page == 0) comicGrid else novelGrid,
                             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
@@ -496,8 +489,8 @@ fun DownloadManagerRoute(
                                         subtitle = row.subtitle,
                                         cover = row.cover,
                                     ),
-                                    onClick = { openDetail(row) },
-                                    onLongClick = { pendingDelete = row },
+                                    onClick = { if (page == tabIndex) openDetail(row) },
+                                    onLongClick = { if (page == tabIndex) pendingDelete = row },
                                 )
                             }
                         }
@@ -606,4 +599,13 @@ private data class DownloadRow(
     val pathword: String,
     val isComic: Boolean,
     val subtitle: String? = null,
-)
+    val needsMetadata: Boolean = false,
+) {
+    val deleteKey: String get() = "$isComic:$key"
+}
+
+internal fun completedDownloads(items: Collection<DownloadQueueItem>): Set<Pair<String, Long>> =
+    items.asSequence()
+        .filter { it.status == DownloadStatus.COMPLETED }
+        .map { it.key to it.enqueuedAt }
+        .toSet()
