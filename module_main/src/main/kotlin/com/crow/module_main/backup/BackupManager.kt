@@ -34,6 +34,7 @@ object BackupManager {
         val appContext = context.applicationContext
         val chapters = appMangaXDatabase.mChapterDao.getAll().map {
             ChapterProgressBackup(
+                account = it.mAccount,
                 bookUuid = it.mBookUuid,
                 bookName = it.mBookName,
                 chapterType = it.mChapterType,
@@ -99,12 +100,13 @@ object BackupManager {
         var mergedChapters = 0
         var mergedComicPages = 0
         if (restoreHistory) {
-            val localChapterMap = appMangaXDatabase.mChapterDao.getAll().associateBy { it.mBookUuid }
+            val localChapterMap = appMangaXDatabase.mChapterDao.getAll().associateBy { Triple(it.mAccount, it.mChapterType, it.mBookUuid) }
             for (item in snapshot.chapters) {
-                val existing = localChapterMap[item.bookUuid]
+                val existing = localChapterMap[Triple(item.account, item.chapterType, item.bookUuid)]
                 if (existing == null || item.updatedAtMillis >= existing.mUpdatedAt.time) {
                     appMangaXDatabase.mChapterDao.upSertChapter(
                         MangaXChapterEntity(
+                            mAccount = item.account,
                             mBookUuid = item.bookUuid,
                             mBookName = item.bookName,
                             mChapterType = item.chapterType,

@@ -487,6 +487,7 @@ fun AppRoot() {
                                             onOpenDownload = { secondaryNavController.navigate(AppRoute.DOWNLOAD) },
                                             onOpenHistory = { secondaryNavController.navigate(AppRoute.HISTORY) },
                                             isLoggedIn = account != null,
+                                            readingAccount = account?.mUsername.orEmpty(),
                                             onComicInfo = { name, pathword ->
                                                 secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                                             },

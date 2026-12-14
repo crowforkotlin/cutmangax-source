@@ -141,6 +141,14 @@ class ComicActivity : BaseActivityImpl() {
             setContent {
                 val darkTheme = isReaderDark()
                 val chapters by mComicVm.mChapterPages.collectAsState()
+                val standardTarget by mComicVm.mUnitPages.collectAsState()
+                LaunchedEffect(standardTarget) {
+                    val target = standardTarget ?: return@LaunchedEffect
+                    if (mChrome.readingMode == ComicCategories.READER_MODE_STANDARD) {
+                        mActiveChapterId = target
+                    }
+                    mComicVm.consumeStandardTarget(target)
+                }
                 val adjacentError by mComicVm.mAdjacentError.collectAsState()
                 val initialLoadError by mComicVm.mInitialLoadError.collectAsState()
                 val lazyComments = mCommentFlow?.collectAsLazyPagingItems()
@@ -386,10 +394,11 @@ class ComicActivity : BaseActivityImpl() {
             mComicVm.mChapterNextUuid = info.mChapterNextUuid
             mComicVm.mChapterPrevUuid = info.mChapterPrevUuid
             updateConvertedTitles(info.mTitle, info.mSubTitle)
-            mComicVm.input(BookIntent.GetComicPage(info.mPathword, info.mChapterCurrentUuid))
+            // 先读取旧位置，避免本地章节首帧先到、把进度写成第 1 页。
             mComicVm.initComicReader { comic ->
-                lifecycleScope.launch(Dispatchers.Main) {
-                    mInitialRestore = comic.mChapterPagePosition to comic.mChapterPagePositionOffset
+                if (!isDestroyed && !isFinishing) {
+                    mInitialRestore = comic?.let { it.mChapterPagePosition to it.mChapterPagePositionOffset }
+                    mComicVm.input(BookIntent.GetComicPage(info.mPathword, info.mChapterCurrentUuid))
                 }
             }
         } else {
@@ -419,6 +428,11 @@ class ComicActivity : BaseActivityImpl() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun onStop() {
+        mComicVm.flushPosition()
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -484,6 +498,7 @@ class ComicActivity : BaseActivityImpl() {
                 val info = reader.mChapterInfo
                 FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).post(
                     MangaXChapterEntity(
+                        mAccount = mComicVm.readerAccount,
                         mBookName = reader.mComicName,
                         mBookUuid = reader.mComicUuid,
                         mChapterType = BookType.COMIC,

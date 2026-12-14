@@ -166,6 +166,50 @@ object ComicDownloadStore {
             ?: emptyList()
     }
 
+    data class LocalChapter(
+        val id: String, val name: String, val group: String, val index: Int?,
+        val size: Int, val previous: String, val next: String,
+    )
+
+    // 详情和画布共享同一份顺序。老清单只有标题，沿用按话数排序的规则。
+    fun localCatalog(context: Context, bookUuid: String, offlineOnly: Boolean): List<LocalChapter> {
+        val entries = bookDir(context, bookUuid).listFiles().orEmpty().mapNotNull { dir ->
+            if (!dir.isDirectory) return@mapNotNull null
+            val count = completePages(dir).size
+            if (count == 0) return@mapNotNull null
+            val manifest = readJson(File(dir, MANIFEST)) ?: return@mapNotNull null
+            LocalChapter(
+                dir.name, manifest.string("chapter_name").orEmpty().ifBlank { dir.name },
+                manifest.string("group").orEmpty().ifBlank { "default" },
+                (manifest["chapter_index"] as? JsonPrimitive)?.intOrNull, count,
+                manifest.string("previous").orEmpty(), manifest.string("next").orEmpty(),
+            )
+        }
+        return linkChapters(entries, offlineOnly)
+    }
+
+    internal fun linkChapters(entries: List<LocalChapter>, offlineOnly: Boolean): List<LocalChapter> {
+        val number = Regex("[0-9]+(?:[.][0-9]+)?")
+        return entries.groupBy { it.group }.toSortedMap().values.flatMap { group ->
+            val useIndex = group.all { it.index != null } && group.distinctBy { it.index }.size == group.size
+            val ordered = group.sortedWith(compareBy<LocalChapter> {
+                if (useIndex) it.index?.toDouble() ?: 0.0
+                else number.find(it.name)?.value?.toDoubleOrNull() ?: Double.MAX_VALUE
+            }.thenBy { it.name }.thenBy { it.id })
+            val ids = ordered.mapTo(hashSetOf()) { it.id }
+            ordered.mapIndexed { position, chapter ->
+                fun neighbor(explicit: String, offset: Int): String {
+                    // 已知中间有缺章时停在边界，避免无提示跳过剧情。
+                    if (explicit.isNotBlank()) return explicit.takeIf {
+                        it != chapter.id && (!offlineOnly || it in ids)
+                    }.orEmpty()
+                    return ordered.getOrNull(position + offset)?.id.orEmpty()
+                }
+                chapter.copy(previous = neighbor(chapter.previous, -1), next = neighbor(chapter.next, 1))
+            }
+        }
+    }
+
     data class BookSummary(
         val bookUuid: String,
         val name: String?,

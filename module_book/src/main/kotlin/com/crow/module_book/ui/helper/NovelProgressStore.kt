@@ -1,11 +1,12 @@
 package com.crow.module_book.ui.helper
 
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.base.tools.extensions.baseMMKV
 
 /**
  * 小说阅读器的章内进度。
  *
- * 按 (pathword, volumeId) 存一段 `章序号|位置|偏移|模式`：卷是阅读器的定位单位，
+ * 按 (account, pathword, volumeId) 存一段 `章序号|位置|偏移|模式`：卷是阅读器的定位单位，
  * 同一个人可能同时读几本书，所以键里必须带书与卷。
  *
  * 第四段是阅读模式（0 滚动 / 1 逐页）：滚动模式的位置是「段序号 + 段内偏移」，
@@ -28,7 +29,19 @@ object NovelProgressStore {
      */
     const val AT_END = -1
 
-    private fun key(pathword: String, volumeId: String) = "N-PROGRESS-$pathword-$volumeId"
+    // 保留旧游客键。新键用长度区分账号和作品名中的分隔符。
+    private fun prefix(account: String) =
+        if (account.isEmpty()) "N-PROGRESS-" else "N2:" + account.length + ":$account:"
+
+    internal fun key(account: String, pathword: String, volumeId: String): String {
+        val suffix = if (account.isEmpty()) "$pathword-$volumeId" else pathword.length.toString() + ":$pathword:$volumeId"
+        return prefix(account) + suffix
+    }
+
+    fun clearAccount(account: String) {
+        val start = prefix(account)
+        baseMMKV.allKeys()?.filter { it.startsWith(start) }?.forEach { baseMMKV.removeValueForKey(it) }
+    }
 
     /** 读到哪一章、哪个位置（滚动=段序号 / 逐页=页号）、段内偏移、模式。 */
     data class Progress(
@@ -38,17 +51,17 @@ object NovelProgressStore {
         val mode: Int,
     )
 
-    fun save(pathword: String, volumeId: String, progress: Progress) {
+    fun save(pathword: String, volumeId: String, progress: Progress, account: String) {
         if (pathword.isEmpty() || volumeId.isEmpty()) return
         baseMMKV.putString(
-            key(pathword, volumeId),
+            key(account, pathword, volumeId),
             "${progress.chapterIndex}|${progress.index}|${progress.offset}|${progress.mode}",
         )
     }
 
-    fun load(pathword: String, volumeId: String): Progress? {
+    fun load(pathword: String, volumeId: String, account: String): Progress? {
         if (pathword.isEmpty() || volumeId.isEmpty()) return null
-        val raw = baseMMKV.getString(key(pathword, volumeId), "") ?: return null
+        val raw = baseMMKV.getString(key(account, pathword, volumeId), "") ?: return null
         if (raw.isEmpty()) return null
         val parts = raw.split('|')
         if (parts.size < 3) return null
@@ -59,7 +72,7 @@ object NovelProgressStore {
         return Progress(chapter, index, offset, mode)
     }
 
-    fun clear(pathword: String, volumeId: String) {
-        baseMMKV.removeValueForKey(key(pathword, volumeId))
+    fun clear(pathword: String, volumeId: String, account: String = MangaXPreferencesConfig.mCopyName) {
+        baseMMKV.removeValueForKey(key(account, pathword, volumeId))
     }
 }

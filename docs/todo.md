@@ -9,8 +9,10 @@
 ## 〇、~~马上要做：阅读记录上传~~ **已完成**
 
 - 阅读同步：参考官方 3.0.9 客户端分析，锁定 OkHttp `HTTP/1.1`（避免 HTTP/2 自动小写化 `X-Auth-*` 请求头），并在登录态阅读漫画（`ComicViewModel.syncReadProgressToServer` 触发 `/api/v3/comic/{pathword}/chapter2/{uuid}` on `api.*`）与离线缓存阅读轻小说（`BookViewModel.syncNovelReadProgress`）时同步记录阅读进度到服务端；
-- 登录后清理本地记录：`LoginRoute` 登录成功后调用 `MangaXViewModel.clearLocalReadingProgressOnLogin()` 清空旧的本地页表/章表，并同步清空 `BookshelfViewModel` 内存已读缓存；
-- 继续阅读 / 书架 `NEW`：`ComicInfoRoute`、`NovelInfoRoute` 与 `BookshelfRoute` 在本地进度清空后自动应用服务端浏览历史记录。
+- 登录时保留本地进度。章节表按账号、类型和作品区分，书架切换账号后重读内存缓存。SettingsRoute 只清理当前账号的对应类型。
+- ReadingSync 为登录账号保留每部作品最新的待同步章节或卷，网络错误时延迟重试，主界面恢复时再次处理未完成项。游客记录不上传。
+- Room 4 → 5 只匹配唯一的同书同章页记录来确定漫画账号。其余无账号章节、旧版轻小说卷内位置和无账号备份章节归入游客。3 → 4 补零时间戳。更早的 1、2 版仍沿用旧版重建策略。
+
 ## 一、设置与外壳
 
 1. ~~**漫画 / 小说的设置项**~~ **已完成**：`NovelSettingsScreen` 已补齐完整阅读与排版设置（翻页模式、双栏、点击/音量键翻页、滚动行数、字号、行距、段间距、页边距、首行缩进、对齐、主题），`ComicSettingsScreen` 新增「章节列表默认倒序」，`InterfaceSettingsScreen` 新增「列表网格列数」与「详情页字号」。

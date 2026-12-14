@@ -2,6 +2,8 @@
 
 package com.crow.module_book.ui.compose
 
+import kotlinx.coroutines.NonCancellable
+import androidx.compose.material3.AlertDialog
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
@@ -130,6 +132,7 @@ fun DownloadManagerRoute(
     val queueBadgeCount = activeCount + pausedCount + failedCount
 
     // 正在删除的条目：长按没有二次确认，同步期间再按一次不能并发删同一份目录
+    var pendingDelete by remember { mutableStateOf<DownloadRow?>(null) }
     val deletingKeys = remember { mutableSetOf<String>() }
 
     /** 当前刷新任务；切分栏要取消它，否则旧分栏的扫描结果晚到会盖掉新分栏 */
@@ -260,24 +263,21 @@ fun DownloadManagerRoute(
         val appContext = context.applicationContext
         scope.launch {
             try {
-                val deleted = withContext(Dispatchers.IO) {
+                val deleted = withContext(Dispatchers.IO + NonCancellable) {
                     try {
                         if (row.isComic) {
-                            ComicDownloadStore.deleteBook(appContext, row.key)
+                            DownloadQueue.deleteBook(DownloadKind.COMIC, row.key) {
+                                ComicDownloadStore.deleteBook(appContext, row.key)
+                            }
                         } else {
-                            NovelDownloadStore.deleteBook(appContext, row.pathword)
+                            DownloadQueue.deleteBook(DownloadKind.NOVEL, row.pathword) {
+                                NovelDownloadStore.deleteBook(appContext, row.pathword)
+                            }
                         }
                     } catch (_: java.io.IOException) {
                         false
                     } catch (_: SecurityException) {
                         false
-                    }
-                }
-                if (deleted) {
-                    if (row.isComic) {
-                        DownloadQueue.clearByBook(DownloadKind.COMIC, row.key)
-                    } else {
-                        DownloadQueue.clearByBook(DownloadKind.NOVEL, row.pathword)
                     }
                 }
                 val message = if (deleted) R.string.book_download_deleted else R.string.book_download_delete_failed
@@ -316,6 +316,26 @@ fun DownloadManagerRoute(
     }
 
     MangaXTheme {
+        pendingDelete?.let { row ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text(stringResource(R.string.book_download_confirm_delete, row.title)) },
+                text = { Text(stringResource(R.string.book_download_delete_description, row.subtitle.orEmpty())) },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) {
+                        Text(stringResource(R.string.book_download_cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingDelete = null
+                        delete(row)
+                    }) {
+                        Text(stringResource(R.string.book_download_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+            )
+        }
         DownloadManagerScreen(
             tab = tabIndex,
             isEmpty = if (tabIndex == 2) queueList.isEmpty() else isEmpty,
@@ -477,7 +497,7 @@ fun DownloadManagerRoute(
                                         cover = row.cover,
                                     ),
                                     onClick = { openDetail(row) },
-                                    onLongClick = { delete(row) },
+                                    onLongClick = { pendingDelete = row },
                                 )
                             }
                         }

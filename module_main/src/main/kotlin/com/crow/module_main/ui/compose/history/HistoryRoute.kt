@@ -513,11 +513,13 @@ private data class LocalHistorySnapshot(
  */
 private fun readLocalRecords(): LocalHistorySnapshot {
     // 章表里既有书名也有章节名，reader_table 只有 uuid，展示时要靠它补
-    val chapters = appMangaXDatabase.mChapterDao.getAll().associateBy { it.mBookUuid }
+    val account = MangaXPreferencesConfig.mCopyName
+    val chapters = appMangaXDatabase.mChapterDao.forAccount(account)
+    val comicChapters = chapters.filter { it.mChapterType == BookType.COMIC }.associateBy { it.mBookUuid }
     val comics = appMangaXDatabase.mComicDao
-        .getComicsByAccountOrdered(MangaXPreferencesConfig.mCopyName)
+        .getComicsByAccountOrdered(account)
         .map { reader ->
-            val book = chapters[reader.mComicUUID]
+            val book = comicChapters[reader.mComicUUID]
             // 章名只有在本机章表记的正是这一章时才对得上；对不上就只显示页码，
             // 免得把「第 N 页」配到别的章节名上
             val chapterName = if (book != null && book.mChapterCurrentUuid == reader.mChapterUUID) {
@@ -533,7 +535,7 @@ private fun readLocalRecords(): LocalHistorySnapshot {
                 mUpdatedAt = reader.mUpdatedAt.time,
             )
         }
-    val novels = chapters.values
+    val novels = chapters
         .filter { it.mChapterType == BookType.NOVEL }
         .sortedByDescending { it.mUpdatedAt.time }
         .map { chapter ->

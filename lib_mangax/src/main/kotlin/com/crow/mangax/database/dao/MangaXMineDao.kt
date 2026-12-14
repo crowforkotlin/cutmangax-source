@@ -14,10 +14,10 @@ interface MangaXMineDao {
     @Query("SELECT * FROM copymanga_account_table")
     fun getAccountList(): MutableList<MangaXMineAccountEntity>
 
-    @Query("SELECT * FROM copymanga_account_table WHERE username LIKE :username")
+    @Query("SELECT * FROM copymanga_account_table WHERE username = :username")
     fun getAccountByUsername(username: String): MutableList<MangaXMineAccountEntity>
 
-    @Query("SELECT * FROM copymanga_account_table WHERE username LIKE :usernam LIMIT 1")
+    @Query("SELECT * FROM copymanga_account_table WHERE username = :usernam LIMIT 1")
     fun findAccount(usernam: String): MangaXMineAccountEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

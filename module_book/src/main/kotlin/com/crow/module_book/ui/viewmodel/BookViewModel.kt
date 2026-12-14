@@ -1,5 +1,7 @@
 package com.crow.module_book.ui.viewmodel
 
+import com.crow.module_book.ui.helper.ReadingSync
+import com.crow.mangax.model.MangaXPreferencesConfig
 import kotlinx.serialization.json.JsonElement
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
@@ -192,11 +194,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
 
     /** 离线/缓存阅读轻小说时补发一次卷接口以同步服务端阅读记录（失败静默忽略） */
     fun syncNovelReadProgress(pathword: String, volumeId: String) {
-        if (com.crow.mangax.model.MangaXPreferencesConfig.mCopyToken.isBlank()) return
-        if (pathword.isBlank() || volumeId.isBlank()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.getNovelCatelogueByVolume(pathword, volumeId).collect { } }
-        }
+        ReadingSync.submit(repository, pathword, volumeId, novel = true)
     }
 
     /** Encodings the API is known to serve for novel text files. */
@@ -204,10 +202,12 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
         charset("GBK"), charset("GB18030"), charset("UTF-8"), charset("BIG5")
     )
 
+    private val chapterIO = Dispatchers.IO.limitedParallelism(1)
+
     fun updateBookChapterOnDB(chapter: MangaXChapterEntity) {
-        viewModelScope.launch(Dispatchers.IO + baseCoroutineException) {
+        viewModelScope.launch(chapterIO + baseCoroutineException) {
             appMangaXDatabase.mChapterDao.upSertChapter(chapter)
-            _mChapterEntity.value = chapter
+            if (chapter.mAccount == MangaXPreferencesConfig.mCopyName) _mChapterEntity.value = chapter
         }
     }
 
@@ -219,11 +219,14 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      * [bookUuid] 必须是作品的 uuid（漫画详情里的 `comic.uuid`），不能传 pathword：
      * 阅读器写这张表时用的是页接口回包里的 `comic.uuid`（见 ComicStandardFragment 等处的
      * `MangaXChapterEntity.mBookUuid`），主键对不上就查不到本地进度。
-     * 登录态与未登录态都查，本地记录不随登录状态变化。
+     * 游客和登录账号分别查询。
      */
     fun findReadedBookChapterOnDB(bookUuid: String, bookType: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
-            _mChapterEntity.value = appMangaXDatabase.mChapterDao.find(bookUuid, bookType)
+        val account = MangaXPreferencesConfig.mCopyName
+        val before = _mChapterEntity.value
+        viewModelScope.launch(chapterIO) {
+            val record = appMangaXDatabase.mChapterDao.find(account, bookUuid, bookType)
+            if (account == MangaXPreferencesConfig.mCopyName) _mChapterEntity.compareAndSet(before, record)
         }
     }
 

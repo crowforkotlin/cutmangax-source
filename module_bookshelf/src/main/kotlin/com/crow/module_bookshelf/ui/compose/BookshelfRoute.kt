@@ -80,6 +80,7 @@ fun BookshelfRoute(
     onOpenHistory: () -> Unit = {},
     /** 登录态由外壳按账号对象传入（token 可能残留，不能只看 token） */
     isLoggedIn: Boolean = false,
+    readingAccount: String = MangaXPreferencesConfig.mCopyName,
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
@@ -125,7 +126,7 @@ fun BookshelfRoute(
 
     // 登录态刚变化时，旧的回包状态（401 造成的 isError、未收藏的 isEmpty）已经过期：
     // 先清空再重新拉，否则会和"登录后可查看书架"同时画出来
-    LaunchedEffect(isLoggedIn) {
+    LaunchedEffect(isLoggedIn, readingAccount) {
         isError = false
         isEmpty = false
         vm.clearLocalReadNames()

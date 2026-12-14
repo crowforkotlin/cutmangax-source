@@ -4,7 +4,10 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.crow.base.component.BaseRoomDateConverter
-import com.crow.base.tools.extensions.buildDatabase
+import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.crow.base.application.app
 import com.crow.mangax.database.dao.MangaXChapterDao
 import com.crow.mangax.database.dao.MangaXComicDao
 import com.crow.mangax.database.entity.MangaXChapterEntity
@@ -20,11 +23,7 @@ import com.crow.mangax.database.entity.MangaXMineAccountEntity
         MangaXMineReaderComicEntity::class,
         MangaXComicChapterPageEntity::class,
     ],
-    // 4：copymanga_book_chapter_table 新增 update_at（历史页合并排序需要章级时间戳）。
-    // 本库没有 migration 列表：buildDatabase 用 fallbackToDestructiveMigration，
-    // 版本变化时重建表。代价是升级后本地阅读进度被清空，但进度可以重新产生，
-    // 而服务端历史仍然在，所以这里不做逐版本迁移。
-    version = 4
+    version = 5
 )
 @TypeConverters(BaseRoomDateConverter::class)
 abstract class MangaXDatabase : RoomDatabase() {
@@ -38,4 +37,42 @@ abstract class MangaXDatabase : RoomDatabase() {
     abstract fun mangaXChapterDao() : MangaXChapterDao
 }
 
-val appMangaXDatabase by lazy { buildDatabase<MangaXDatabase>("preference.mangax.db") }
+// v3 没有时间戳。用 0 标记未知时间，恢复备份时不会盖过较新的记录。
+internal val migration3To4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE copymanga_book_chapter_table ADD COLUMN update_at INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+// v4 章表没有账号。仅归属到唯一匹配的漫画页账号，无法判定的旧记录保留在游客下。
+internal val migration4To5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE chapter_v5 (
+                book_uuid TEXT NOT NULL, book_name TEXT NOT NULL, book_type INTEGER NOT NULL,
+                chapter_name TEXT NOT NULL, chapter_uuid TEXT NOT NULL, chapter_next_uuid TEXT,
+                chapter_prev_uuid TEXT, update_at INTEGER NOT NULL, account TEXT NOT NULL,
+                PRIMARY KEY(account, book_type, book_uuid)
+            )
+        """.trimIndent())
+        db.execSQL("""
+            INSERT INTO chapter_v5
+            SELECT c.book_uuid, c.book_name, c.book_type, c.chapter_name, c.chapter_uuid,
+                   c.chapter_next_uuid, c.chapter_prev_uuid, c.update_at,
+                   CASE WHEN COUNT(p.account) = 1 THEN MAX(p.account) ELSE '' END
+            FROM copymanga_book_chapter_table c
+            LEFT JOIN copymanga_comic_reader_table p ON c.book_type = 1
+                AND p.comic_uuid = c.book_uuid AND p.chapter_uuid = c.chapter_uuid
+            GROUP BY c.book_uuid
+        """.trimIndent())
+        db.execSQL("DROP TABLE copymanga_book_chapter_table")
+        db.execSQL("ALTER TABLE chapter_v5 RENAME TO copymanga_book_chapter_table")
+    }
+}
+
+val appMangaXDatabase by lazy {
+    Room.databaseBuilder(app, MangaXDatabase::class.java, "preference.mangax.db")
+        .addMigrations(migration3To4, migration4To5)
+        .fallbackToDestructiveMigrationFrom(true, 1, 2)
+        .build()
+}

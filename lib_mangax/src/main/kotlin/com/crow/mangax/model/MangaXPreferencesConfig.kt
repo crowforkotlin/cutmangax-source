@@ -354,7 +354,7 @@ object MangaXPreferencesConfig {
     fun saveAppMode(value: Int) { baseMMKV.putInt(APP_MODE, value) }
 
     /** CopyToken */
-    var mCopyToken: String = ""
+    @Volatile var mCopyToken: String = ""
         private set
     fun saveCopyToken(value: String) {
         baseMMKV.putString(APP_COPY_TOKEN, value)
@@ -363,7 +363,7 @@ object MangaXPreferencesConfig {
     }
 
     /** CopyName */
-    var mCopyName: String = ""
+    @Volatile var mCopyName: String = ""
         private set
     fun saveCopyName(value: String) {
         baseMMKV.putString(APP_COPY_NAME, value)

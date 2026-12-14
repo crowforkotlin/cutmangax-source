@@ -75,6 +75,8 @@
 	<string name="book_download_partial">下载完成 %1$d / %2$d 话</string>
 	<string name="book_download_ready">已下载</string>
     <string name="book_download_cached">已缓存</string>
+    <string name="book_download_confirm_delete">删除《%1$s》的全部下载？</string>
+    <string name="book_download_delete_description">%1$s\n将取消这部作品的下载任务并删除本地文件。删除后需要重新下载。</string>
     <string name="book_download_delete">删除</string>
 	<string name="book_previous_chapter">上一章</string>
 	<string name="book_next_chapter">下一章</string>

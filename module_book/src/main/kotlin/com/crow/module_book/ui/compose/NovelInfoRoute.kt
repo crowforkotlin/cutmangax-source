@@ -370,6 +370,7 @@ fun NovelInfoRoute(
         if (bookUuid.isBlank()) return
         vm.updateBookChapterOnDB(
             MangaXChapterEntity(
+                mAccount = MangaXPreferencesConfig.mCopyName,
                 mBookUuid = bookUuid,
                 mBookName = novel.mName,
                 mChapterType = BookType.NOVEL,
@@ -565,8 +566,10 @@ fun NovelInfoRoute(
 
     // 本地进度：按钮态与列表高亮都以它为准，服务端历史只在没有本地进度时兜底
     val chapterEntity by vm.mChapterEntity.collectAsState()
-    LaunchedEffect(chapterEntity) {
-        val chapter = chapterEntity ?: return@LaunchedEffect
+    LaunchedEffect(chapterEntity, novelInfoPage?.mNovel?.mUuid) {
+        val chapter = chapterEntity?.takeIf {
+            it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == novelInfoPage?.mNovel?.mUuid
+        } ?: return@LaunchedEffect
         actionState = actionState.copy(readChapter = fixEncodingIfNeeded(chapter.mChapterName))
         // 刚读完的那一卷就是最新真相：列表高亮必须跟着走，
         // 否则会被"服务端历史已设置"标记挡住，表现为按钮写本地、高亮停在服务端旧卷

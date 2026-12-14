@@ -10,5 +10,6 @@ data class ComicActivityInfo(
     val mComicUuid: String = "",
     val mChapterCurrentUuid: String = "",
     val mChapterNextUuid: String = "",
-    val mChapterPrevUuid: String = ""
+    val mChapterPrevUuid: String = "",
+    val offlineOnly: Boolean = false
 )

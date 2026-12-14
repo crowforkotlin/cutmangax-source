@@ -49,7 +49,6 @@ import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
-import com.crow.mangax.tools.download.DownloadTasks
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.theme.MangaXTheme
@@ -211,8 +210,8 @@ fun ComicDownloadRoute(
         val loadErrorText = context.getString(mangaR.string.mangax_loading_error)
         toast(context.getString(R.string.book_download_started_count) + "（${chosen.size}）")
 
-        DownloadTasks.scope.launch(Dispatchers.IO) {
-            if (bookUuid.isBlank()) return@launch
+        DownloadQueue.writeMetadata(DownloadKind.COMIC, bookUuid) {
+            if (bookUuid.isBlank()) return@writeMetadata
             runCatching {
                 val resp = repo.getComicInfo(pathword).toDataNullable() ?: return@runCatching
                 if (resp.mCode != 200) return@runCatching
@@ -250,7 +249,13 @@ fun ComicDownloadRoute(
                     ?: return@enqueue "本章解析失败"
                 val urls = page.mChapter.mContents.map { it.mImageUrl }.filter { it.isNotBlank() }
                 val finalState = downloader.download(
-                    ChapterDownloadTask(bookUuid, pathword, bookName, uuid, chapter.name, urls)
+                    ChapterDownloadTask(
+                        bookUuid, pathword, bookName, uuid, chapter.name, urls,
+                        group = chapter.groupPathWord,
+                        chapterIndex = chapter.index,
+                        previous = chapter.prev.ifBlank { page.mChapter.mPrev },
+                        next = chapter.next.ifBlank { page.mChapter.mNext },
+                    )
                 ) { state ->
                     val fraction = if (state.mTotalPages > 0) {
                         (state.mSavedPages.toFloat() / state.mTotalPages).coerceIn(0f, 1f)
@@ -297,7 +302,7 @@ fun ComicDownloadRoute(
                 val uuid = chapter.uuid.orEmpty()
                 val existing = ComicDownloadStore.isDownloaded(appContext, bookUuid, uuid)
                 ChapterItem(
-                    chapter = chapter,
+                    chapter = chapter.copy(groupPathWord = chapter.groupPathWord.ifBlank { groupPathWord }),
                     selected = false,
                     existing = existing,
                 )

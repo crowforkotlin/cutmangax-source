@@ -2,12 +2,10 @@ package com.crow.mangax.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 import java.util.Date
 
-@Entity(tableName = "copymanga_book_chapter_table")
+@Entity(tableName = "copymanga_book_chapter_table", primaryKeys = ["account", "book_type", "book_uuid"])
 data class MangaXChapterEntity(
-    @PrimaryKey
     @ColumnInfo(name = "book_uuid") val mBookUuid: String,
     @ColumnInfo(name = "book_name") val mBookName: String,
     @ColumnInfo(name = "book_type") val mChapterType: Int,
@@ -19,4 +17,5 @@ data class MangaXChapterEntity(
     // 写入方（阅读器换章、详情页登记）都是整行 upsert，所以默认取构造时刻即等于
     // "最后一次读这本书"的时间，调用点不需要逐个传值（阅读器不在本次改动范围内）。
     @ColumnInfo(name = "update_at") val mUpdatedAt: Date = Date(),
+    @ColumnInfo(name = "account") val mAccount: String,
 )

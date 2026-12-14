@@ -1,5 +1,7 @@
 package com.crow.module_book.ui.activity
 
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.module_book.ui.helper.ReadingSync
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
@@ -48,6 +50,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
  * 进入时先读本地缓存（离线可读），未命中才下载并在首次阅读后落盘。
  */
 class NovelReaderActivity : BaseActivityImpl() {
+    private val readerAccount = MangaXPreferencesConfig.mCopyName
 
     /** 序列化卷信息写入缓存；与 baseJson 一致地忽略未知字段，避免服务端加字段时写失败。 */
     private val volumeJson = kotlinx.serialization.json.Json {
@@ -214,6 +217,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     NovelProgressStore.Progress(
                                         mCurrentIndex, page, 0, NovelProgressStore.MODE_PAGED,
                                     ),
+                                    account = readerAccount,
                                 )
                             },
                             onRegisterKeyHandler = { handler -> mPagedKeyHandler = handler },
@@ -239,8 +243,9 @@ class NovelReaderActivity : BaseActivityImpl() {
                                         mPathWord,
                                         mVolumeId,
                                         NovelProgressStore.Progress(
-                                        mCurrentIndex, itemIndex, offset, NovelProgressStore.MODE_SCROLL,
-                                    ),
+                                            mCurrentIndex, itemIndex, offset, NovelProgressStore.MODE_SCROLL,
+                                        ),
+                                        account = readerAccount,
                                     )
                                 }
                             },
@@ -419,11 +424,12 @@ class NovelReaderActivity : BaseActivityImpl() {
                     ?.let { meta -> runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull() }
                 if (cachedVolume != null) {
                     trace("offline: using cached volume length=${cachedText.length}")
-                    mVm.syncNovelReadProgress(mPathWord, mVolumeId)
+                    if (readerAccount == MangaXPreferencesConfig.mCopyName) mVm.syncNovelReadProgress(mPathWord, mVolumeId)
                     renderVolume(cachedVolume, cachedText)
                     return@launch
                 }
             }
+            // 本次在线目录请求本身会记录进度，避免稍后补传上次离线阅读的旧卷。
             val catalogue = runCatching {
                 val resp = mVm.getCatalogueOnce(mPathWord, mVolumeId).toDataNullable()
                 if (resp == null || resp.mCode != 200) {
@@ -432,6 +438,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                         ?: getString(com.crow.mangax.R.string.mangax_loading_error))
                     return@launch
                 }
+                if (readerAccount == MangaXPreferencesConfig.mCopyName) ReadingSync.supersedeNovel(mPathWord)
                 resp.mResults
             }.getOrNull() ?: run {
                 trace("catalogue unavailable")
@@ -507,7 +514,7 @@ class NovelReaderActivity : BaseActivityImpl() {
 
         // 章内进度优先于 intent 里的章序号：从详情页点「继续阅读」时两者通常一致，
         // 但直接点某一卷进来时应该落在上次读到的位置
-        val saved = NovelProgressStore.load(mPathWord, mVolumeId)
+        val saved = NovelProgressStore.load(mPathWord, mVolumeId, readerAccount)
         val target = saved?.chapterIndex?.coerceIn(0, chapters.lastIndex)
             ?: mInitialIndex.coerceIn(0, chapters.lastIndex)
         mChapters = chapters

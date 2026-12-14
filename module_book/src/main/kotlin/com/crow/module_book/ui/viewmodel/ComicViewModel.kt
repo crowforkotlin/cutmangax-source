@@ -1,5 +1,10 @@
 package com.crow.module_book.ui.viewmodel
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
+import com.crow.module_book.ui.helper.ReadingSync
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -59,6 +64,10 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     companion object {
         const val CHAPTER_PRELOADED_INDEX = 3
 
+        // 单个 IO 执行队列按提交顺序写入。退出阅读器时最后一笔不随 ViewModel 取消。
+        private val progressIO = Dispatchers.IO.limitedParallelism(1)
+        private val progressScope = CoroutineScope(SupervisorJob() + progressIO)
+
         /** Marker message for the locally-served page envelope. */
         const val LOCAL_SOURCE = "local"
     }
@@ -81,6 +90,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     private var mIsNext: Boolean = false
 
     private val mChapterLoader = ComicChapterLoader()
+    @Volatile private var cachedCatalog: Map<String, ComicDownloadStore.LocalChapter>? = null
 
     /**
      * UI State For InfoBar
@@ -113,7 +123,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     val mChapterPageList: List<Pair<Int, ReaderContent>> get() = mChapterLoader._mChapterPageList
     val mChapterPageMapper: Map<Int, ReaderContent> get() = mChapterLoader._mChapterPageMapper
     var mCurrentChapterPageKey: Int = 0
-    private var mLastSyncedChapterUuid: String? = null
+    val readerAccount = MangaXPreferencesConfig.mCopyName
 
 
     var mReaderComic: MangaXMineReaderComicEntity? = null
@@ -128,7 +138,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      */
     override fun dispatcher(intent: BookIntent) {
         when(intent) {
-            is BookIntent.GetComicPage -> { viewModelScope.launch { getComicPage(intent) } }
+            is BookIntent.GetComicPage -> { viewModelScope.launch { getComicPage(intent, intent.isNext.takeIf { intent.isReloadEnable }) } }
             is BookIntent.GetComicComment -> getComment(intent)
             is BookIntent.SubmitComment -> submitComment(intent)
         }
@@ -165,12 +175,12 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
         // The local payload is re-encoded as the same envelope the API returns and fed
         // through the identical success path below, rather than emitting the intent a
         // second time: `input()` would re-enter this function and loop.
-        // 登录态阅读时触发主站记录阅读进度；预加载相邻章（isNext != null）不提前上报，
-        // 真正翻入该章后再由 tryUpdateReaderComicInfo 上报。
-        if (isNext == null) {
-            syncReadProgressToServer(intent.pathword, intent.uuid)
+        val offline = withContext(Dispatchers.IO) { buildOfflineComicPage(intent) }
+        if (offline == null && mComicInfo.offlineOnly) {
+            if (isNext == null) _mInitialLoadError.value = true
+            else _mAdjacentError.value = AdjacentChapterError(isNext, intent.uuid)
+            return
         }
-        val offline = buildOfflineComicPage(intent)
         val source = if (offline != null) {
             val tree = offline.toJsonElement()
             flowOf(MangaXResultResp(mCode = 200, mMessage = LOCAL_SOURCE, mResults = tree))
@@ -193,6 +203,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                         } else {
                             intent.copy(comicpage = (toTypeEntity<ComicPageResp>(value.mResults) ?: error(app.getString(R.string.mangax_loading_error))).apply {
                                 val reader = mChapterLoader.obtainReaderContent(isNext, this)
+                                if (isNext == null && value.mCode == 200) syncReadProgressToServer(intent.pathword, intent.uuid)
                                 mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
                                 mChapterNextUuid = mChapterLoader.mLoadNextUuid
                                 _mChapterPages.value = mChapterLoader._mChapterPageList.toList()
@@ -209,7 +220,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                                     if (mCurrentChapterPageKey == 0 && _mChapterPages.value.size == 1) {
                                         mCurrentChapterPageKey = firstChapterId
                                     }
-                                    _mUnitPages.value = (_mUnitPages.value ?: 0) - 1
+                                    _mUnitPages.value = null
                                 }
                                 return@apply
                             })
@@ -245,7 +256,10 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
         val paths = ComicDownloadStore.localPagePaths(context, bookUuid, intent.uuid)
         if (paths.isEmpty()) return null
 
-        val chapterName = ComicDownloadStore.localChapterName(context, bookUuid, intent.uuid).orEmpty()
+        val catalog = cachedCatalog ?: ComicDownloadStore.localCatalog(context, bookUuid, mComicInfo.offlineOnly)
+            .associateBy { it.id }.also { cachedCatalog = it }
+        val local = catalog[intent.uuid] ?: return null
+        val chapterName = local.name
         val contents = paths.map { Content(mImageUrl = it) }.toMutableList()
         val chapter = Chapter(
             mUuid = intent.uuid,
@@ -254,8 +268,13 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
             mCount = contents.size,
             mContents = contents,
             mWords = MutableList(contents.size) { it },
-            mPrev = mChapterPrevUuid.orEmpty(),
-            mNext = mChapterNextUuid.orEmpty()
+            mIndex = local.index ?: 0,
+            mPrev = local.previous.ifBlank {
+                if (!mComicInfo.offlineOnly && intent.uuid == mCurrentChapterUuid) mComicInfo.mChapterPrevUuid else ""
+            },
+            mNext = local.next.ifBlank {
+                if (!mComicInfo.offlineOnly && intent.uuid == mCurrentChapterUuid) mComicInfo.mChapterNextUuid else ""
+            }
         )
         return ComicPageResp(
             mChapter = chapter,
@@ -328,6 +347,10 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
         loadPrevNextChapter(isNext = isNext, explicitUuid = uuid)
     }
 
+    fun consumeStandardTarget(id: Int) {
+        _mUnitPages.compareAndSet(id, null)
+    }
+
     fun loadStandardChapter(uuid: String, isNext: Boolean) {
         if (uuid.isBlank()) return
         // 如果该章已经在内存中，直接切换指针，避免重复网络请求
@@ -374,46 +397,71 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * 2024-03-10 22:44:32 周日 下午
      * @author crowforkotlin
      */
-    fun initComicReader(complete: (MangaXMineReaderComicEntity) -> Unit) {
-        viewModelScope.launch(Dispatchers.IO) {
-            mReaderComic = appMangaXDatabase.mComicDao.getComic(MangaXPreferencesConfig.mCopyName, mComicUuid, mCurrentChapterUuid)
-            mReaderComic?.let(complete)
+    fun initComicReader(complete: (MangaXMineReaderComicEntity?) -> Unit) {
+        val book = mComicUuid
+        val chapter = mCurrentChapterUuid
+        viewModelScope.launch {
+            val saved = withContext(progressIO) {
+                try {
+                    appMangaXDatabase.mComicDao.getComic(readerAccount, book, chapter)
+                } catch (_: android.database.SQLException) {
+                    null
+                }
+            }
+            mReaderComic = saved
+            complete(saved)
         }
     }
 
-    /**
-     * 更新当前漫画页面位置以及章节信息、偏移量
-     *
-     * 2024-03-10 22:41:51 周日 下午
-     * @author crowforkotlin
-     */
+    private var pendingPosition: MangaXMineReaderComicEntity? = null
+    private var scheduledSave: Job? = null
+
+    // 在主线程快照章节与页码，避免切章之后 IO 协程读到另一个 UUID。
     fun updatePos(position: Int, offset: Int, chapterID: Int) {
-        viewModelScope.launch(Dispatchers.IO) {
-            var comic = mReaderComic
-            comic = if (comic == null) {
-                val time = Date(System.currentTimeMillis())
-                MangaXMineReaderComicEntity(
-                    mAccount = MangaXPreferencesConfig.mCopyName,
-                    mComicUUID = mComicUuid,
-                    mChapterUUID = mCurrentChapterUuid,
-                    mChapterId = chapterID,
-                    mChapterPagePosition = position,
-                    mChapterPagePositionOffset = offset,
-                    mCreatedAt = time,
-                    mUpdatedAt = time
-                )
-            } else {
-                comic.copy(
-                    mChapterPagePosition = position,
-                    mChapterPagePositionOffset = offset,
-                    mChapterUUID = mCurrentChapterUuid,
-                    mChapterId = chapterID,
-                    mUpdatedAt = Date(System.currentTimeMillis())
-                )
+        val now = Date()
+        val last = mReaderComic
+        if (last != null && last.mChapterUUID == mCurrentChapterUuid &&
+            last.mChapterPagePosition == position && last.mChapterPagePositionOffset == offset) return
+        val snapshot = MangaXMineReaderComicEntity(
+            mAccount = readerAccount,
+            mComicUUID = mComicUuid,
+            mChapterUUID = mCurrentChapterUuid,
+            mChapterId = chapterID,
+            mChapterPagePosition = position,
+            mChapterPagePositionOffset = offset,
+            mCreatedAt = last?.mCreatedAt ?: now,
+            mUpdatedAt = now,
+        )
+        mReaderComic = snapshot
+        pendingPosition = snapshot
+        if (last?.mChapterUUID != snapshot.mChapterUUID) {
+            flushPosition()
+        } else if (scheduledSave?.isActive != true) {
+            scheduledSave = viewModelScope.launch {
+                delay(400)
+                scheduledSave = null
+                flushPosition()
             }
-            mReaderComic = comic
-            appMangaXDatabase.mComicDao.upSertReaderComic(comic)
         }
+    }
+
+    fun flushPosition() {
+        scheduledSave?.cancel()
+        scheduledSave = null
+        val snapshot = pendingPosition ?: return
+        pendingPosition = null
+        progressScope.launch {
+            try {
+                appMangaXDatabase.mComicDao.upSertReaderComic(snapshot)
+            } catch (error: android.database.SQLException) {
+                android.util.Log.w("ComicReader", "Cannot save reading position", error)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        flushPosition()
+        super.onCleared()
     }
 
     fun getChapterPagePos() = mReaderComic?.mChapterPagePosition ?: 1
@@ -445,11 +493,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * 登录态将当前阅读章节同步到服务端（失败静默忽略，不影响本地离线或正常阅读）。
      */
     fun syncReadProgressToServer(pathword: String, chapterUuid: String) {
-        if (MangaXPreferencesConfig.mCopyToken.isBlank()) return
-        if (pathword.isBlank() || chapterUuid.isBlank() || chapterUuid == mLastSyncedChapterUuid) return
-        mLastSyncedChapterUuid = chapterUuid
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { repository.syncComicReadProgress(pathword, chapterUuid).collect { } }
-        }
+        if (readerAccount != MangaXPreferencesConfig.mCopyName) return
+        ReadingSync.submit(repository, pathword, chapterUuid, novel = false)
     }
 }

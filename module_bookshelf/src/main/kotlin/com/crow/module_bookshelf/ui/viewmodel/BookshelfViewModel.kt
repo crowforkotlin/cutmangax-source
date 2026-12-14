@@ -1,5 +1,6 @@
 package com.crow.module_bookshelf.ui.viewmodel
 
+import com.crow.mangax.model.MangaXPreferencesConfig
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -48,15 +49,18 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
     /** 刷新本地已读章节名；调用方给出当前列表里出现的作品 */
     fun refreshLocalReadNames(items: List<MangaAdapterBean>) {
         if (items.isEmpty()) return
+        val account = MangaXPreferencesConfig.mCopyName
         viewModelScope.launch(Dispatchers.IO) {
             val names = HashMap<String, String>(items.size)
             items.forEach { item ->
                 val uuid = item.mUuid ?: return@forEach
                 // 本地章节表的 book_type：1 = 漫画、2 = 轻小说（与阅读器写入时同一套取值）
                 val type = if (item.mIsComic == true) 1 else 2
-                appMangaXDatabase.mChapterDao.find(uuid, type)?.let { names[uuid] = it.mChapterName }
+                appMangaXDatabase.mChapterDao.find(account, uuid, type)?.let { names[uuid] = it.mChapterName }
             }
-            withContext(Dispatchers.Main) { mLocalReadNames = names }
+            withContext(Dispatchers.Main) {
+                if (account == MangaXPreferencesConfig.mCopyName) mLocalReadNames = names
+            }
         }
     }
 

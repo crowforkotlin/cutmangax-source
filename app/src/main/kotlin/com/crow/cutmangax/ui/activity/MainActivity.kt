@@ -1,5 +1,7 @@
 package com.crow.cutmangax.ui.activity
 
+import com.crow.module_book.network.BookRepository
+import com.crow.module_book.ui.helper.ReadingSync
 import android.animation.ValueAnimator
 import android.os.Build
 import android.os.Bundle
@@ -155,6 +157,7 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
      */
     override fun onResume() {
         super.onResume()
+        ReadingSync.retryPending(get<BookRepository>())
         // 节流：弹窗、拉起系统界面都会回调 onResume，频繁拉取只会重复投递。
         val now = System.currentTimeMillis()
         if (now - mLastNoticePullAt < 60_000L) return

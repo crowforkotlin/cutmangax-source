@@ -2,6 +2,8 @@
 
 package com.crow.module_main.ui.compose.settings
 
+import com.crow.module_book.ui.helper.ReadingSync
+import com.crow.module_book.ui.helper.NovelProgressStore
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -316,13 +318,17 @@ private class SettingsHostActions(
         // 把同一个库删两遍、弹两次 toast
         if (mIsClearing.value) return
         mIsClearing.value = true
+        val account = MangaXPreferencesConfig.mCopyName
         mScope.launch {
             try {
                 withContext(Dispatchers.IO) {
+                    ReadingSync.clear(account, novel = !comic)
                     if (comic) {
-                        appMangaXDatabase.mComicDao.clearAllComic()
+                        appMangaXDatabase.mComicDao.clearForAccount(account)
+                    } else {
+                        NovelProgressStore.clearAccount(account)
                     }
-                    appMangaXDatabase.mChapterDao.clearByType(if (comic) BookType.COMIC else BookType.NOVEL)
+                    appMangaXDatabase.mChapterDao.clearByType(account, if (comic) BookType.COMIC else BookType.NOVEL)
                 }
                 toast(done)
             } finally {

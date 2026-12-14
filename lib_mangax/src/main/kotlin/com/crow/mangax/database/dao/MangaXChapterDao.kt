@@ -14,8 +14,11 @@ interface MangaXChapterDao {
     @Query("SELECT * FROM copymanga_book_chapter_table")
     fun getAll(): MutableList<MangaXChapterEntity>
 
-    @Query("SELECT * FROM copymanga_book_chapter_table WHERE book_uuid LIKE :bookUuid AND book_type LIKE :bookType LIMIT 1")
-    fun find(bookUuid: String, bookType: Int): MangaXChapterEntity?
+    @Query("SELECT * FROM copymanga_book_chapter_table WHERE account = :account")
+    fun forAccount(account: String): List<MangaXChapterEntity>
+
+    @Query("SELECT * FROM copymanga_book_chapter_table WHERE account = :account AND book_uuid = :bookUuid AND book_type = :bookType LIMIT 1")
+    fun find(account: String, bookUuid: String, bookType: Int): MangaXChapterEntity?
 
     /**
      * 设置页按作品类型清除本机阅读记录。
@@ -23,8 +26,8 @@ interface MangaXChapterDao {
      * 漫画与小说分成两个独立入口：一个清漫画页级表 + 漫画章表，一个只清小说章表。
      * 返回删除条数，调用方据此决定提示语（现在页面上不显示条数，但结果提示要用）。
      */
-    @Query("DELETE FROM copymanga_book_chapter_table WHERE book_type = :bookType")
-    fun clearByType(bookType: Int): Int
+    @Query("DELETE FROM copymanga_book_chapter_table WHERE account = :account AND book_type = :bookType")
+    fun clearByType(account: String, bookType: Int): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertAll(vararg mangaXChapterEntity: MangaXChapterEntity)

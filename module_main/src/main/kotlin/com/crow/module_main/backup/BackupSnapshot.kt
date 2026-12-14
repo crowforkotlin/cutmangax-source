@@ -109,6 +109,7 @@ data class ChapterProgressBackup(
     val chapterNextUuid: String? = null,
     val chapterPrevUuid: String? = null,
     val updatedAtMillis: Long = System.currentTimeMillis(),
+    val account: String = "",
 )
 
 @Serializable

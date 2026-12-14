@@ -1,5 +1,6 @@
 package com.crow.mangax.tools.download
 
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -69,6 +70,9 @@ object DownloadQueue {
     private val _isPausedAll = MutableStateFlow(false)
     val isPausedAll: StateFlow<Boolean> = _isPausedAll.asStateFlow()
 
+    // pause/cancel 会先移除 jobs 中的引用。文件删除仍须等这些写盘协程实际退出。
+    private val writers = mutableMapOf<Job, Pair<DownloadKind, String>>()
+    private val deleting = mutableSetOf<Pair<DownloadKind, String>>()
     private val jobs = ConcurrentHashMap<String, Job>()
     private val executors = ConcurrentHashMap<String, suspend ((Int, Int, Float?) -> Unit) -> String?>()
 
@@ -87,6 +91,7 @@ object DownloadQueue {
         executor: suspend (report: (saved: Int, total: Int, fraction: Float?) -> Unit) -> String?,
     ) {
         synchronized(lock) {
+            if ((item.kind to item.bookKey) in deleting) return
             val existing = _items.value[item.key]
             if (existing != null && (existing.status == DownloadStatus.QUEUED || existing.status == DownloadStatus.RUNNING)) {
                 return
@@ -285,15 +290,51 @@ object DownloadQueue {
         toCancel.forEach { it.cancel() }
     }
 
+    // 元数据下载也会创建作品目录，和章节写入一起纳入删除等待。
+    fun writeMetadata(kind: DownloadKind, bookKey: String, block: suspend () -> Unit) {
+        val book = kind to bookKey
+        synchronized(lock) {
+            if (book in deleting) return
+            val job = DownloadTasks.scope.launch(start = CoroutineStart.LAZY) { block() }
+            trackWriter(job, book)
+            job.start()
+        }
+    }
+
+    private fun trackWriter(job: Job, book: Pair<DownloadKind, String>) {
+        writers[job] = book
+        job.invokeOnCompletion { synchronized(lock) { writers.remove(job) } }
+    }
+
+    suspend fun deleteBook(kind: DownloadKind, bookKey: String, delete: () -> Boolean): Boolean {
+        val book = kind to bookKey
+        val active = synchronized(lock) {
+            if (!deleting.add(book)) return false
+            writers.filterValues { it == book }.keys.toList()
+        }
+        try {
+            clearByBook(kind, bookKey)
+            active.forEach { it.cancel() }
+            active.joinAll()
+            return delete()
+        } finally {
+            synchronized(lock) { deleting.remove(book) }
+        }
+    }
+
     private fun launchWorkerLocked(key: String) {
+        val item = _items.value[key] ?: return
+        val book = item.kind to item.bookKey
+        if (book in deleting) return
         val executor = executors[key] ?: return
         jobs.remove(key)?.cancel()
         // LAZY 启动保证 jobs[key] 在协程体 finally 运行前就已完成注册，杜绝并发覆盖误删
         val job = DownloadTasks.scope.launch(start = CoroutineStart.LAZY) {
+            val owner = coroutineContext[Job]!!
             try {
                 semaphore.withPermit {
                     val active = synchronized(lock) {
-                        val current = _items.value[key] ?: return@synchronized false
+                        val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized false
                         if (current.status != DownloadStatus.QUEUED) return@synchronized false
                         _items.value = _items.value + (
                             key to current.copy(status = DownloadStatus.RUNNING, error = null)
@@ -304,7 +345,7 @@ object DownloadQueue {
 
                     val failure = executor { saved, total, fraction ->
                         synchronized(lock) {
-                            val current = _items.value[key] ?: return@synchronized
+                            val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                             if (current.status == DownloadStatus.RUNNING) {
                                 _items.value = _items.value + (
                                     key to current.copy(
@@ -318,7 +359,7 @@ object DownloadQueue {
                     }
 
                     synchronized(lock) {
-                        val current = _items.value[key] ?: return@synchronized
+                        val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                         if (current.status != DownloadStatus.RUNNING) return@synchronized
                         if (failure == null) {
                             _items.value = _items.value + (
@@ -342,14 +383,14 @@ object DownloadQueue {
                 }
             } catch (_: CancellationException) {
                 synchronized(lock) {
-                    val current = _items.value[key] ?: return@synchronized
+                    val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                     if (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.QUEUED) {
                         _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED))
                     }
                 }
             } catch (throwable: Throwable) {
                 synchronized(lock) {
-                    val current = _items.value[key] ?: return@synchronized
+                    val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                     if (current.status == DownloadStatus.RUNNING) {
                         _items.value = _items.value + (
                             key to current.copy(
@@ -369,6 +410,7 @@ object DownloadQueue {
             }
         }
         jobs[key] = job
+        trackWriter(job, book)
         job.start()
     }
 }

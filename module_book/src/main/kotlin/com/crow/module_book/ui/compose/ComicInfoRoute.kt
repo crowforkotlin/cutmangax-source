@@ -2,6 +2,8 @@
 
 package com.crow.module_book.ui.compose
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.os.Build
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
@@ -112,6 +114,7 @@ fun ComicInfoRoute(
     // showComment 只对漫画页开：小说页没有评论入口（服务端已关闭），BookActionRow 据此决定画不画评论按钮
     var actionState by remember { mutableStateOf(BookActionState(showComment = true)) }
     var descState by remember { mutableStateOf(BookDescState()) }
+    var usingLocalCatalog by remember(pathword) { mutableStateOf(offlineOnly) }
     var chapterItems by remember { mutableStateOf<List<ComicChapterResult>>(emptyList()) }
     // 从阅读器返回本页会重建：用 rememberSaveable 记住正在读的那一卷/话，否则没有高亮
     var readChapter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -142,10 +145,6 @@ fun ComicInfoRoute(
     val bookInfoJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true } }
 
     // ---- 渲染函数（Fragment 版私有方法等价；先声明后使用，Compose 内的 LaunchedEffect 会引用它们）----
-
-    /** 从章节名取话数排序键，兼容「第01话」「第12.5话」；取不到数字排在最后 */
-    fun chapterOrderOf(chapterName: String): Double? =
-        Regex("[0-9]+(?:\\.[0-9]+)?").find(chapterName)?.value?.toDoubleOrNull()
 
     fun processChapterErrorResult(reason: String?) {
         if (!reason.isNullOrBlank()) errorText = reason
@@ -217,7 +216,14 @@ fun ComicInfoRoute(
                 themes = comicInfo.mTheme.map { it.mName },
             )
         }
-        addBookMoreSelector(comicInfoPage?.mGroups)
+        if (usingLocalCatalog) {
+            moreTabLabels = emptyList()
+            chapterTabLabels = emptyList()
+            isMoreTabAlreadyAdded = false
+            isTabAlreadyAdded = false
+        } else {
+            addBookMoreSelector(comicInfoPage?.mGroups)
+        }
     }
 
     fun addBookChapterSlector(total: Int?, isChangeGroup: Boolean?) {
@@ -240,6 +246,10 @@ fun ComicInfoRoute(
     }
 
     fun showChapterPage(chapterResp: ComicChapterResp?, invalidResp: String?, isChangeGroup: Boolean?) {
+        if (chapterResp != null && usingLocalCatalog) {
+            usingLocalCatalog = false
+            addBookMoreSelector(comicInfoPage?.mGroups)
+        }
         if (chapterResp == null) {
             processChapterFailureResult(invalidResp)
             return
@@ -334,6 +344,7 @@ fun ComicInfoRoute(
                 mSubTitle = chapterName,
                 mPathword = comicPathWord,
                 mComicUuid = comicUuid,
+                offlineOnly = usingLocalCatalog,
                 mChapterCurrentUuid = chapterUuid,
                 mChapterNextUuid = next.orEmpty(),
                 mChapterPrevUuid = prev.orEmpty(),
@@ -355,7 +366,14 @@ fun ComicInfoRoute(
 
     fun onReadNowClick() {
         if (chapterItems.isEmpty() || comicInfoPage == null) return
-        val chapter = vm.mChapterEntity.value
+        val chapter = vm.mChapterEntity.value?.takeIf {
+            it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == comicInfoPage?.mComic?.mUuid
+        }
+        if (usingLocalCatalog) {
+            val item = chapterItems.firstOrNull { it.uuid == chapter?.mChapterCurrentUuid } ?: chapterItems.first()
+            startComicActivity(item.name, item.comicPathWord, item.comicId.orEmpty(), item.uuid.orEmpty(), item.prev, item.next)
+            return
+        }
         if (chapter == null) {
             val comic = chapterItems.first()
             val browser = vm.mComicBrowser
@@ -428,46 +446,39 @@ fun ComicInfoRoute(
 
     /** 离线详情：只读本地缓存，不发网络请求（Fragment 版 loadCachedInfo 逐行等价） */
     fun loadCachedInfo() {
-        val bookUuid = ComicDownloadStore.bookUuidByPathWord(context, pathword)
-        val json = bookUuid?.let { ComicDownloadStore.readInfo(context, it) }
-        val info = json?.let {
-            runCatching { bookInfoJson.decodeFromString(ComicInfoResp.serializer(), it) }.getOrNull()
-        }
-        if (info == null) {
-            // 没有缓存说明这作品是别处下载的旧数据：保持空白并提示，不偷偷发网络请求
-            toast(context.getString(R.string.book_download_detail_unavailable))
-            return
-        }
-        vm.applyCachedComicInfo(info)
-        comicInfoPage = info
-        showComicInfoPage()
-
-        // 章节列表只列本地已下载的话：离线时没有完整目录，没下载的点了会失败
-        val uuid = bookUuid ?: return
-        // listChapters() 返回文件系统遍历顺序；详情页按话数升序排，解析不出数字的排最后
-        val downloaded = ComicDownloadStore.listChapters(context, uuid)
-            .map { chapterUuid ->
-                val chapterName = ComicDownloadStore.readChapterName(context, uuid, chapterUuid)
-                    .orEmpty().ifBlank { chapterUuid }
-                Triple(chapterUuid, chapterName, chapterOrderOf(chapterName))
+        scope.launch {
+            val cached = withContext(Dispatchers.IO) {
+                val uuid = ComicDownloadStore.bookUuidByPathWord(context, pathword) ?: return@withContext null
+                val json = ComicDownloadStore.readInfo(context, uuid) ?: return@withContext null
+                val info = runCatching { bookInfoJson.decodeFromString(ComicInfoResp.serializer(), json) }
+                    .getOrNull() ?: return@withContext null
+                val chapters = ComicDownloadStore.localCatalog(context, uuid, offlineOnly = true)
+                    .mapIndexed { position, chapter ->
+                        ComicChapterResult(
+                            comicId = uuid, comicPathWord = pathword, uuid = chapter.id,
+                            name = chapter.name, index = chapter.index ?: position, size = chapter.size,
+                            groupPathWord = chapter.group, prev = chapter.previous, next = chapter.next,
+                        )
+                    }
+                info to chapters
             }
-            .sortedWith(compareBy<Triple<String, String, Double?>> { it.third == null }.thenBy { it.third ?: Double.MAX_VALUE }.thenBy { it.second })
-            .mapIndexed { position, (chapterUuid, chapterName, _) ->
-                ComicChapterResult(
-                    comicId = uuid,
-                    comicPathWord = pathword,
-                    uuid = chapterUuid,
-                    name = chapterName,
-                    index = position,
-                    size = ComicDownloadStore.pageCount(context, uuid, chapterUuid),
-                )
+            if (cached == null) {
+                toast(context.getString(R.string.book_download_detail_unavailable))
+                return@launch
             }
-        if (downloaded.isEmpty()) {
-            processChapterFailureResult(context.getString(R.string.book_download_local_chapters_empty))
-            return
+            val (info, downloaded) = cached
+            if (downloaded.isEmpty()) {
+                processChapterFailureResult(context.getString(R.string.book_download_local_chapters_empty))
+                return@launch
+            }
+            isRefreshing = false
+            isError = false
+            usingLocalCatalog = true
+            vm.applyCachedComicInfo(info)
+            comicInfoPage = info
+            chapterItems = downloaded
+            showComicInfoPage()
         }
-        chapterItems = downloaded
-        showComicInfoPage()
     }
 
     fun refreshCachedChapterIds() {
@@ -636,8 +647,10 @@ fun ComicInfoRoute(
     // 本地进度：mChapterEntity 非 null 时无条件覆盖按钮态 readChapter。
     // 列表高亮仍尊重「已经设置过」标记（阅读器出错分支置位；本地进度优先后服务端历史不再置位）。
     val chapterEntity by vm.mChapterEntity.collectAsState()
-    LaunchedEffect(chapterEntity) {
-        val chapter = chapterEntity ?: return@LaunchedEffect
+    LaunchedEffect(chapterEntity, comicInfoPage?.mComic?.mUuid) {
+        val chapter = chapterEntity?.takeIf {
+            it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == comicInfoPage?.mComic?.mUuid
+        } ?: return@LaunchedEffect
         val fixed = fixEncodingIfNeeded(chapter.mChapterName)
         actionState = actionState.copy(readChapter = fixed)
         if (baseEvent.getBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED) != null) return@LaunchedEffect

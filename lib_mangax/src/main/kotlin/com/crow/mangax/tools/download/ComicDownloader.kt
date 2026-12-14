@@ -31,7 +31,11 @@ data class ChapterDownloadTask(
     val mBookName: String,
     val mChapterUuid: String,
     val mChapterName: String,
-    val mPageUrls: List<String>
+    val mPageUrls: List<String>,
+    val group: String,
+    val chapterIndex: Int,
+    val previous: String,
+    val next: String,
 )
 
 /** Progress of a single chapter. */
@@ -232,6 +236,10 @@ class ComicDownloader(context: Context) {
             put("book_name", task.mBookName)
             put("chapter_uuid", task.mChapterUuid)
             put("chapter_name", task.mChapterName)
+            put("group", task.group)
+            put("chapter_index", task.chapterIndex)
+            put("previous", task.previous)
+            put("next", task.next)
             put("path_word", task.mPathWord)
             put("total", task.mPageUrls.size)
             put("pages", buildJsonArray {

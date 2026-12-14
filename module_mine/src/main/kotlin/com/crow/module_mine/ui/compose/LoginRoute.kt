@@ -106,8 +106,6 @@ fun LoginRoute(
                         // updateAccount 同时写内存 StateFlow、token 与账号名偏好，
                         // 别的页面（抽屉、书架、历史）读的都是这一份
                         globalVm.updateAccount(account)
-                        // 登录后清空旧的本机阅读进度，应用服务端记录
-                        globalVm.clearLocalReadingProgressOnLogin()
                         // 登录回包里的账号可能没有头像地址，补拉一次账号信息（与「个人信息」页同一个请求）,
                         // 否则顶栏要等用户进过个人信息页才显示头像
                         vm.input(MineIntent.GetAccountUpdateInfo())
