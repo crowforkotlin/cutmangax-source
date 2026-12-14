@@ -344,6 +344,7 @@ fun SearchRoute(
 
             // 漫画 / 小说两页按左右滑动的标签页切换（TabSlideContent），方向随标签下标
             TabSlideContent(selectedIndex = tab, modifier = Modifier.fillMaxSize()) { index ->
+                // 退场列表仍可命中触摸，点击时读取最新选中项，避免打开上个标签的详情。
             if (index == 0) {
                 SearchScreen(
                     filters = comicFilters(),
@@ -375,7 +376,9 @@ fun SearchRoute(
                                             comicLoadError = error
                                             if (error != null) comicTips = null
                                         },
-                                        onComicInfo = onComicInfo,
+                                        onComicInfo = { name, pathword ->
+                                            if (index == tab) onComicInfo(name, pathword)
+                                        },
                                     )
                                 }
                             }
@@ -408,7 +411,9 @@ fun SearchRoute(
                                             novelLoadError = error
                                             if (error != null) novelTips = null
                                         },
-                                        onNovelInfo = onNovelInfo,
+                                        onNovelInfo = { name, pathword ->
+                                            if (index == tab) onNovelInfo(name, pathword)
+                                        },
                                     )
                                 }
                             }
@@ -433,7 +438,9 @@ fun SearchRoute(
                                     items = items,
                                     gridState = animeGridState,
                                     onContentLoaded = { animeTips = null },
-                                    onAnimeInfo = onAnimeInfo,
+                                    onAnimeInfo = { name, pathword ->
+                                        if (index == tab) onAnimeInfo(name, pathword)
+                                    },
                                 )
                             }
                         }
