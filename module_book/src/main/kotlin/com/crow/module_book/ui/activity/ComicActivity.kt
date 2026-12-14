@@ -494,6 +494,8 @@ class ComicActivity : BaseActivityImpl() {
 
         if (mLastEmittedChapterId != chapterId) {
             mLastEmittedChapterId = chapterId
+            // 只同步实际展示的章节，首章、离线阅读和连续翻章共用这个入口。
+            mComicVm.syncReadProgressToServer(mComicVm.mPathword, reader.mChapterInfo.mChapterUuid.orEmpty())
             lifecycleScope.launch {
                 val info = reader.mChapterInfo
                 FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).post(

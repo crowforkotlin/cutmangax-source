@@ -185,7 +185,8 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
             val tree = offline.toJsonElement()
             flowOf(MangaXResultResp(mCode = 200, mMessage = LOCAL_SOURCE, mResults = tree))
         } else {
-            repository.getComicPage(intent.pathword, intent.uuid)
+            if (isNext == null) repository.getComicPage(intent.pathword, intent.uuid)
+            else repository.getBackgroundComicPage(intent.pathword, intent.uuid)
         }
 
         return suspendCancellableCoroutine { continuation ->
@@ -203,7 +204,6 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                         } else {
                             intent.copy(comicpage = (toTypeEntity<ComicPageResp>(value.mResults) ?: error(app.getString(R.string.mangax_loading_error))).apply {
                                 val reader = mChapterLoader.obtainReaderContent(isNext, this)
-                                if (isNext == null && value.mCode == 200) syncReadProgressToServer(intent.pathword, intent.uuid)
                                 mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
                                 mChapterNextUuid = mChapterLoader.mLoadNextUuid
                                 _mChapterPages.value = mChapterLoader._mChapterPageList.toList()
@@ -475,7 +475,6 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      */
     inline fun tryUpdateReaderComicInfo(position: Int, offset: Int, chapterID: Int, readerInfo: ReaderInfo, update: (ComicActivityInfo) -> Unit) {
         if (readerInfo.mChapterUuid != mCurrentChapterUuid) {
-            syncReadProgressToServer(mPathword, readerInfo.mChapterUuid.orEmpty())
             mComicInfo = mComicInfo.copy(
                 mChapterCurrentUuid = readerInfo.mChapterUuid.orEmpty(),
                 mChapterNextUuid = readerInfo.mNextUUID.orEmpty(),

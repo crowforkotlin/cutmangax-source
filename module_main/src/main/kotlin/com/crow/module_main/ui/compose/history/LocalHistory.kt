@@ -46,11 +46,17 @@ data class LocalHistoryItem(
     val mUuid: String,
     val mName: String,
     val mChapterName: String,
-    /** 页级进度：0 起的页下标（阅读器 ViewPager 的 position）；-1 表示只有章级记录 */
+    /** 页级进度：阅读器保存的页码，从 1 开始；-1 表示只有章级记录 */
     val mPage: Int,
     /** 毫秒时间戳：本地记录用它排序 */
     val mUpdatedAt: Long,
 )
+
+internal fun historyProgress(chapterName: String, page: Int): String = when {
+    page <= 0 -> chapterName.ifBlank { "章级进度" }
+    chapterName.isBlank() -> "第 $page 页"
+    else -> "$chapterName · 第 $page 页"
+}
 
 /**
  * 本机记录卡片。
@@ -75,14 +81,7 @@ fun LocalHistoryCard(
     val time = remember(item.mUpdatedAt) {
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(item.mUpdatedAt))
     }
-    // 页级优先：有页码就写到「第 N 页」，只有章级记录时退化成章节名。
-    // 表里存的是阅读器 ViewPager 的 position（0 起），展示时要 +1。
-    val progress = when {
-        chapterName.isBlank() && item.mPage >= 0 -> "第 ${item.mPage + 1} 页"
-        chapterName.isBlank() -> "章级进度"
-        item.mPage >= 0 -> "$chapterName · 第 ${item.mPage + 1} 页"
-        else -> chapterName
-    }
+    val progress = historyProgress(chapterName, item.mPage)
 
     Column(
         modifier = modifier

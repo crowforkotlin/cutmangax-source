@@ -1,5 +1,6 @@
 package com.crow.module_book.network
 
+import com.crow.mangax.model.MangaXPreferencesConfig
 import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.resp.MangaXResultResp
 import kotlinx.coroutines.flow.Flow
@@ -36,6 +37,10 @@ class BookRepository(private val service: ComicService) {
      */
     fun getComicPage(pathword: String, uuid: String) = service.getComicPage(pathword, uuid)
 
+    // 下载和相邻章节预加载只取公开内容，不携带当前账号的阅读身份。
+    fun getBackgroundComicPage(pathword: String, uuid: String) =
+        service.getComicPage(pathword, uuid, backgroundHeaders(MangaXPreferencesConfig.mCopyDetailHeader))
+
     fun syncComicReadProgress(pathword: String, uuid: String) =
         service.syncComicReadProgress(pathword, uuid)
 
@@ -70,3 +75,7 @@ class BookRepository(private val service: ComicService) {
         const val CHAPTER_LIMIT_MAX = 500
     }
 }
+
+
+internal fun backgroundHeaders(headers: Map<String, String>): Map<String, String> =
+    headers.filterKeys { !it.equals("authorization", ignoreCase = true) }

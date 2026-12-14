@@ -240,7 +240,7 @@ fun ComicDownloadRoute(
                     total = chapter.size,
                 )
             ) { report ->
-                val resp = runCatching { repo.getComicPage(pathword, uuid).toDataNullable() }.getOrNull()
+                val resp = runCatching { repo.getBackgroundComicPage(pathword, uuid).toDataNullable() }.getOrNull()
                 if (resp == null || resp.mCode != 200) {
                     return@enqueue resp?.mMessage?.takeIf { it.isNotBlank() }?.take(60) ?: loadErrorText
                 }
