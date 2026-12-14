@@ -265,6 +265,9 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
 
     private fun getComicInfoPage(intent: BookIntent.GetComicInfoPage) {
         flowResult(intent, repository.getComicInfo(intent.pathword)) { value ->
+            // 在覆盖已有详情、写缓存或发起目录请求之前先校验业务结果。
+            DetailFailure.fromResponse(value.mCode, value.mMessage, value.mResults.mComic?.mUuid)
+                ?.let { throw IllegalStateException(it.hint) }
             mComicInfoPage = value.mResults
             mUuid = mComicInfoPage?.mComic?.mUuid
             intent.copy(comicInfo = value.mResults)
@@ -330,6 +333,9 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
 
     private fun getNovelInfoPage(intent: BookIntent.GetNovelInfoPage) {
         flowResult(intent, repository.getNovelInfo(intent.pathword)) { value ->
+            // 在覆盖已有详情、写缓存或发起目录请求之前先校验业务结果。
+            DetailFailure.fromResponse(value.mCode, value.mMessage, value.mResults.mNovel?.mUuid)
+                ?.let { throw IllegalStateException(it.hint) }
             mNovelInfoPage = value.mResults
             mUuid = mNovelInfoPage?.mNovel?.mUuid.orEmpty()
             intent.copy(novelInfo = value.mResults)

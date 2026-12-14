@@ -113,6 +113,7 @@ fun ComicInfoScreen(
                             isRefreshing = isRefreshing,
                             isError = isError,
                             errorText = errorText,
+                            onRetry = onRetry,
                             chapters = chapters,
                             readChapter = readChapter,
                             cachedChapterIds = cachedChapterIds,
@@ -198,7 +199,7 @@ fun ComicInfoScreen(
                         },
                     )
 
-                    if (isError) BookInfoErrorTips(text = errorText)
+                    if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
                     }
                 }
             }
@@ -284,6 +285,7 @@ private fun ComicChapterBox(
     isRefreshing: Boolean,
     isError: Boolean,
     errorText: String,
+    onRetry: () -> Unit,
     chapters: List<ComicChapterResult>,
     readChapter: String?,
     cachedChapterIds: Set<String> = emptySet(),
@@ -317,6 +319,6 @@ private fun ComicChapterBox(
                 }
             }
         }
-        if (isError) BookInfoErrorTips(text = errorText)
+        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
     }
 }

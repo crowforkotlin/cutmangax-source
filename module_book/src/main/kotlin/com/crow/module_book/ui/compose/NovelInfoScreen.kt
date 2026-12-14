@@ -111,6 +111,7 @@ fun NovelInfoScreen(
                             isRefreshing = isRefreshing,
                             isError = isError,
                             errorText = errorText,
+                            onRetry = onRetry,
                             volumes = volumes,
                             readChapter = readChapter,
                             cachedVolumeIds = cachedVolumeIds,
@@ -191,7 +192,7 @@ fun NovelInfoScreen(
                         },
                     )
 
-                    if (isError) BookInfoErrorTips(text = errorText)
+                    if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
                     }
                 }
             }
@@ -273,6 +274,7 @@ private fun NovelVolumeBox(
     isRefreshing: Boolean,
     isError: Boolean,
     errorText: String,
+    onRetry: () -> Unit,
     volumes: List<NovelChapterResult>,
     readChapter: String?,
     cachedVolumeIds: Set<String> = emptySet(),
@@ -306,6 +308,6 @@ private fun NovelVolumeBox(
                 }
             }
         }
-        if (isError) BookInfoErrorTips(text = errorText)
+        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
     }
 }

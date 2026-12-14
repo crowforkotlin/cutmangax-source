@@ -38,6 +38,7 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.doOnError
+import com.crow.module_book.ui.viewmodel.DetailFailure
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.R as mangaR
 import com.crow.mangax.database.entity.MangaXChapterEntity
@@ -147,7 +148,7 @@ fun ComicInfoRoute(
     // ---- 渲染函数（Fragment 版私有方法等价；先声明后使用，Compose 内的 LaunchedEffect 会引用它们）----
 
     fun processChapterErrorResult(reason: String?) {
-        if (!reason.isNullOrBlank()) errorText = reason
+        errorText = reason?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_loading_error)
         isError = true
     }
 
@@ -264,6 +265,7 @@ fun ComicInfoRoute(
     // ---- 交互回调 ----
 
     fun onRefresh() {
+        if (isRefreshing) return
         // 离线入口同样允许下拉刷新尝试联网拉取最新详情与目录；失败再回到本地缓存
         isError = false
         isRefreshing = true
@@ -274,12 +276,6 @@ fun ComicInfoRoute(
             vm.input(BookIntent.GetComicBrowserHistory(pathword))
         }
         vm.input(BookIntent.GetComicInfoPage(pathword))
-    }
-
-    fun onRetry() {
-        isError = false
-        isRefreshing = true
-        onRefresh()
     }
 
     fun onCoverClick() {
@@ -445,7 +441,8 @@ fun ComicInfoRoute(
     }
 
     /** 离线详情：只读本地缓存，不发网络请求（Fragment 版 loadCachedInfo 逐行等价） */
-    fun loadCachedInfo() {
+    fun loadCachedInfo(failure: String? = null) {
+        isRefreshing = true
         scope.launch {
             val cached = withContext(Dispatchers.IO) {
                 val uuid = ComicDownloadStore.bookUuidByPathWord(context, pathword) ?: return@withContext null
@@ -462,16 +459,17 @@ fun ComicInfoRoute(
                     }
                 info to chapters
             }
+            isRefreshing = false
             if (cached == null) {
-                toast(context.getString(R.string.book_download_detail_unavailable))
+                processChapterErrorResult(failure ?: context.getString(R.string.book_download_detail_unavailable))
                 return@launch
             }
             val (info, downloaded) = cached
             if (downloaded.isEmpty()) {
-                processChapterFailureResult(context.getString(R.string.book_download_local_chapters_empty))
+                processChapterErrorResult(failure ?: context.getString(R.string.book_download_local_chapters_empty))
                 return@launch
             }
-            isRefreshing = false
+            if (failure != null) toast("$failure 已显示本地缓存。")
             isError = false
             usingLocalCatalog = true
             vm.applyCachedComicInfo(info)
@@ -511,15 +509,13 @@ fun ComicInfoRoute(
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetComicInfoPage -> intent.mViewState
-                    // 详情失败：离线入口或已有本地章节时重扫本地缓存并不盖错误层
-                    .doOnError { _, _ ->
-                        isRefreshing = false
-                        if (offlineOnly || chapterItems.isNotEmpty()) {
-                            loadCachedInfo()
-                            refreshCachedChapterIds()
-                            toast("网络不可用，已刷新本地缓存")
+                    .doOnError { _, message ->
+                        val reason = DetailFailure.display(message)
+                        if (chapterItems.isNotEmpty()) {
+                            isRefreshing = false
+                            toast(reason)
                         } else {
-                            toast(context.getString(mangaR.string.mangax_loading_error))
+                            loadCachedInfo(reason)
                         }
                     }
                     .doOnSuccess {
@@ -554,9 +550,8 @@ fun ComicInfoRoute(
                         isRefreshing = false
                         val reason = intent.invalidResp
                         if (offlineOnly) {
-                            loadCachedInfo()
+                            loadCachedInfo(reason ?: context.getString(mangaR.string.mangax_loading_error))
                             refreshCachedChapterIds()
-                            if (wasRefreshing) toast("网络不可用，已刷新本地缓存")
                         } else if (chapterItems.isNotEmpty()) {
                             if (wasRefreshing) toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
                         } else {
@@ -688,7 +683,13 @@ fun ComicInfoRoute(
         if (cachedInfo != null) {
             comicInfoPage = cachedInfo
             showComicInfoPage()
-            vm.mComicChapterResp?.let { showChapterPage(it, null, false) }
+            val chapters = vm.mComicChapterResp
+            if (chapters != null) {
+                showChapterPage(chapters, null, false)
+            } else {
+                isRefreshing = true
+                vm.input(BookIntent.GetComicChapter(pathword))
+            }
             return@LaunchedEffect
         }
         isRefreshing = true
@@ -716,7 +717,7 @@ fun ComicInfoRoute(
             listState = listState,
             onBack = onBack,
             onRefresh = { onRefresh() },
-            onRetry = { onRetry() },
+            onRetry = { onRefresh() },
             onCoverClick = { onCoverClick() },
             onCollect = { onCollectClick() },
             onDownload = { onDownloadClick() },

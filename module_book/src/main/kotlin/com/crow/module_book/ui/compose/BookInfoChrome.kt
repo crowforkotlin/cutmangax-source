@@ -1,5 +1,8 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,25 +71,25 @@ fun BookInfoTopBar(
     }
 }
 
-/**
- * 章节加载失败的提示（整块居中）。
- *
- * 可见性仍由 Fragment 在 View 层控制（失败时淡入、成功时淡出），
- * 这里只负责把文案画出来：文案是服务端返回的原因，不能写死。
- */
+/** 详情或目录加载失败时提供明确的重试入口。 */
 @Composable
-fun BookInfoErrorTips(text: String) {
+fun BookInfoErrorTips(text: String, onRetry: () -> Unit) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = text,
-            color = MaterialTheme.colorScheme.onSurface,
-            fontWeight = FontWeight.Bold,
-            fontSize = dimensionResource(baseR.dimen.base_sp14).value.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = text,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.Bold,
+                fontSize = dimensionResource(baseR.dimen.base_sp14).value.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+            TextButton(onClick = onRetry) {
+                Text(stringResource(com.crow.module_book.R.string.book_download_retry))
+            }
+        }
     }
 }

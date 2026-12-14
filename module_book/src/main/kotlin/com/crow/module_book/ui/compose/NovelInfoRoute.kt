@@ -23,6 +23,7 @@ import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.doOnError
+import com.crow.module_book.ui.viewmodel.DetailFailure
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.R as mangaR
@@ -120,7 +121,7 @@ fun NovelInfoRoute(
     // ---- 渲染函数（Fragment 版私有方法等价；先声明后使用）----
 
     fun processChapterErrorResult(reason: String?) {
-        if (!reason.isNullOrBlank()) errorText = reason
+        errorText = reason?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_loading_error)
         isError = true
     }
 
@@ -303,6 +304,7 @@ fun NovelInfoRoute(
     // ---- 交互回调 ----
 
     fun onRefresh() {
+        if (isRefreshing) return
         // 离线入口同样允许下拉刷新尝试联网同步最新详情与卷目录；无网时自动回到本地缓存
         isError = false
         isRefreshing = true
@@ -311,12 +313,6 @@ fun NovelInfoRoute(
             vm.input(BookIntent.GetNovelBrowserHistory(pathword))
         }
         vm.input(BookIntent.GetNovelInfoPage(pathword))
-    }
-
-    fun onRetry() {
-        isError = false
-        isRefreshing = true
-        onRefresh()
     }
 
     fun onCoverClick() {
@@ -467,20 +463,21 @@ fun NovelInfoRoute(
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetNovelInfoPage -> intent.mViewState
-                    // 详情失败：如果本地已有缓存则刷新本地缓存并轻提示，不盖错误层
-                    .doOnError { _, _ ->
-                        isRefreshing = false
-                        scope.launch {
-                            val reloaded = if (novelInfoPage == null || offlineOnly) {
-                                loadCachedInfo(silentOnEmpty = true, forceReload = offlineOnly)
-                            } else {
-                                false
-                            }
-                            refreshCachedVolumeIds()
-                            if (reloaded || offlineOnly || volumes.isNotEmpty()) {
-                                toast("网络不可用，已刷新本地缓存")
-                            } else {
-                                toast(context.getString(mangaR.string.mangax_loading_error))
+                    .doOnError { _, message ->
+                        val reason = DetailFailure.display(message)
+                        if (volumes.isNotEmpty()) {
+                            isRefreshing = false
+                            toast(reason)
+                        } else {
+                            scope.launch {
+                                val restored = loadCachedInfo(silentOnEmpty = true)
+                                isRefreshing = false
+                                if (restored) {
+                                    refreshCachedVolumeIds()
+                                    toast("$reason 已显示本地缓存。")
+                                } else {
+                                    processChapterErrorResult(reason)
+                                }
                             }
                         }
                     }
@@ -500,9 +497,13 @@ fun NovelInfoRoute(
                         val reason = intent.invalidResp
                         scope.launch {
                             if (offlineOnly) {
-                                loadCachedInfo(silentOnEmpty = true, forceReload = true)
+                                val loaded = loadCachedInfo(silentOnEmpty = true, forceReload = true)
                                 refreshCachedVolumeIds()
-                                if (wasRefreshing) toast("网络不可用，已刷新本地缓存")
+                                if (loaded || volumes.isNotEmpty()) {
+                                    if (wasRefreshing) toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
+                                } else {
+                                    processChapterErrorResult(reason)
+                                }
                                 return@launch
                             }
                             // 断网时若本地已有缓存卷，自动切回离线卷列表，不让错误层遮住可读书目
@@ -580,13 +581,20 @@ fun NovelInfoRoute(
     // 小说版浏览历史只在进入页面时查一次（Fragment 无 onResume 补查；漫画版才有）
     LaunchedEffect(pathword) {
         if (offlineOnly) {
-            loadCachedInfo()
+            if (!loadCachedInfo(silentOnEmpty = true)) {
+                processChapterErrorResult(context.getString(R.string.book_download_detail_unavailable))
+            }
             return@LaunchedEffect
         }
         if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
             vm.input(BookIntent.GetNovelBrowserHistory(pathword))
         }
-        if (vm.mNovelInfoPage == null) vm.input(BookIntent.GetNovelInfoPage(pathword))
+        if (vm.mNovelInfoPage == null) {
+            // 详情成功后会加载目录，首次进入不再并发发出第二次目录请求。
+            isRefreshing = true
+            vm.input(BookIntent.GetNovelInfoPage(pathword))
+            return@LaunchedEffect
+        }
         // 从下载页返回时本页会重建：详情与卷列表在 ViewModel 里还有缓存，
         // 直接用缓存重绘，不再发请求（否则会闪一次加载，卷列表也回到初始态）
         // showNovelInfoPage() 读的是本页的 novelInfoPage 状态，所以先把缓存赋回去再重绘
@@ -621,7 +629,7 @@ fun NovelInfoRoute(
             listState = listState,
             onBack = onBack,
             onRefresh = { onRefresh() },
-            onRetry = { onRetry() },
+            onRetry = { onRefresh() },
             onCoverClick = { onCoverClick() },
             onCollect = { onCollectClick() },
             onDownload = { onDownloadClick() },
