@@ -12,6 +12,7 @@ import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
 import com.crow.module_main.model.source.ComicHistoryDataSource
 import com.crow.module_main.model.source.NovelHistoryDataSource
 import com.crow.module_main.network.MainRepository
+import com.crow.module_main.ui.compose.history.LocalHistorySnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -29,6 +30,8 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
 
     private var mOrder: String = ""
 
+    internal var localSnapshot: LocalHistorySnapshot? = null
+
 
     // 暴露的 漫画流
     var mComicHistoryFlowPager: Flow<PagingData<ComicHistoryResult>>? = null
@@ -40,6 +43,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
 
 
     private fun getComicHistory(intent: MainIntent.GetComicHistory) {
+        if (mComicHistoryFlowPager != null) return
         mComicHistoryFlowPager = Pager(
             config = PagingConfig(
                 pageSize = 30,
@@ -61,6 +65,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
     }
 
     private fun getNovelHistory(intent: MainIntent.GetNovelHistory) {
+        if (mNovelHistoryFlowPager != null) return
         mNovelHistoryFlowPager = Pager(
             config = PagingConfig(
                 pageSize = 30,

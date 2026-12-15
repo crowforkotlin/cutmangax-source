@@ -60,6 +60,12 @@ internal fun historyPath(value: String?): String? = value?.trim()?.takeIf { path
         path.none { it in "/\\?#%" || it.isWhitespace() || it.isISOControl() }
 }
 
+internal fun needsHistoryRefresh(
+    previous: List<LocalHistoryItem>?,
+    current: List<LocalHistoryItem>?,
+    cloudCount: Int,
+): Boolean = cloudCount == 0 || (current != null && previous != current)
+
 internal fun resolveHistoryPath(
     saved: String?,
     uuid: String,

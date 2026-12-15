@@ -4,6 +4,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LocalHistoryTest {
+    private val record = LocalHistoryItem("u", "book", "chapter", 1, 10L)
+
+    @Test fun unchangedHistoryKeepsCloudPages() {
+        assertEquals(false, needsHistoryRefresh(listOf(record), listOf(record.copy()), 30))
+        assertEquals(false, needsHistoryRefresh(emptyList(), emptyList(), 1))
+    }
+
+    @Test fun returningAfterReadingRefreshesChangedHistory() {
+        assertEquals(true, needsHistoryRefresh(listOf(record), listOf(record.copy(mPage = 2)), 30))
+        assertEquals(true, needsHistoryRefresh(emptyList(), listOf(record), 1))
+    }
+
+    @Test fun failedLocalReadKeepsCloudPagesButEmptyCloudRetries() {
+        assertEquals(false, needsHistoryRefresh(listOf(record), null, 30))
+        assertEquals(true, needsHistoryRefresh(listOf(record), null, 0))
+    }
+
     @Test fun savedPathDoesNotScanPagingResults() {
         assertEquals("book-1", resolveHistoryPath("book-1", "u") { error("unexpected scan") })
     }

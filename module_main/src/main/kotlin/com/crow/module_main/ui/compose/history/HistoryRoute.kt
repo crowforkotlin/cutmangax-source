@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.paging.LoadState
-import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.base.tools.extensions.toast
@@ -54,7 +53,6 @@ import com.crow.module_main.ui.viewmodel.HistoryViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
@@ -112,7 +110,22 @@ fun HistoryRoute(
     onNovelInfo: (name: String, pathword: String) -> Unit,
     onLogin: () -> Unit = {},
 ) {
-    val vm: HistoryViewModel = koinViewModel()
+    val account = MangaXPreferencesConfig.mCopyName
+    androidx.compose.runtime.key(account) {
+        val vm: HistoryViewModel = koinViewModel(key = "history:$account")
+        AccountHistory(vm, account, onBack, onComicInfo, onNovelInfo, onLogin)
+    }
+}
+
+@Composable
+private fun AccountHistory(
+    vm: HistoryViewModel,
+    account: String,
+    onBack: () -> Unit,
+    onComicInfo: (String, String) -> Unit,
+    onNovelInfo: (String, String) -> Unit,
+    onLogin: () -> Unit,
+) {
     val context = LocalContext.current
     // token 失效弹窗与兜底 SnackBar 都挂在宿主 View 上（旧实现用的 requireView()）
     val hostView = LocalView.current
@@ -128,13 +141,14 @@ fun HistoryRoute(
     val novelListState = rememberLazyListState()
 
     // 本机记录直接由 Compose 渲染（旧实现同样不走 adapter：没有作者 / 热度 / 封面，套服务端卡片会留白）
-    var localComicItems by remember { mutableStateOf<List<LocalHistoryItem>>(emptyList()) }
-    var localNovelItems by remember { mutableStateOf<List<LocalHistoryItem>>(emptyList()) }
+    var local by remember(vm) { mutableStateOf(vm.localSnapshot) }
+    val localComicItems = local?.mComics.orEmpty()
+    val localNovelItems = local?.mNovels.orEmpty()
 
     // 两条服务端分页流。HistoryViewModel 里它们是普通字段而不是 State，
     // 所以意图处理完必须写回 Compose 状态，否则分页流就绪后不会触发重新组合
-    var comicPager by remember { mutableStateOf<Flow<PagingData<ComicHistoryResult>>?>(null) }
-    var novelPager by remember { mutableStateOf<Flow<PagingData<NovelHistoryResult>>?>(null) }
+    var comicPager by remember(vm) { mutableStateOf(vm.mComicHistoryFlowPager) }
+    var novelPager by remember(vm) { mutableStateOf(vm.mNovelHistoryFlowPager) }
 
     // 已加载的服务端条目数：错误回包要靠它判断「是不是真的一条数据都没有」
     var comicCount by remember { mutableStateOf(0) }
@@ -177,15 +191,27 @@ fun HistoryRoute(
      * @param startPagingAfter 首次进入时为 true：本机记录就绪后才开分页。本机段在列表上方，
      *   晚一步出现会把用户正在看的内容整体下推，所以顺序不能反。
      */
-    fun loadLocalRecords(startPagingAfter: Boolean = false) {
-        scope.launch {
+    var localRead by remember { mutableStateOf<Job?>(null) }
+    fun loadLocalRecords(startPagingAfter: Boolean = false, returning: Boolean = false) {
+        localRead?.cancel()
+        localRead = scope.launch {
             // 读库失败不该让整页停在下拉刷新状态，退化成「没有本机记录」
             val snapshot = withContext(Dispatchers.IO) {
-                runCatching { readLocalRecords() }.getOrNull()
+                runCatching { readLocalRecords(account) }.getOrNull()
             }
+            if (account != MangaXPreferencesConfig.mCopyName) return@launch
+            val previous = local
             if (snapshot != null) {
-                localComicItems = snapshot.mComics
-                localNovelItems = snapshot.mNovels
+                vm.localSnapshot = snapshot
+                local = snapshot
+            }
+            if (returning) {
+                if (needsHistoryRefresh(previous?.mComics, snapshot?.mComics, comicItems?.itemCount ?: 0)) {
+                    comicItems?.refresh()
+                }
+                if (needsHistoryRefresh(previous?.mNovels, snapshot?.mNovels, novelItems?.itemCount ?: 0)) {
+                    novelItems?.refresh()
+                }
             }
             if (startPagingAfter) startPaging()
         }
@@ -210,15 +236,15 @@ fun HistoryRoute(
     fun refresh() {
         beginRefresh(currentState)
         if (selectedTab == 0) comicItems?.refresh() else novelItems?.refresh()
-        loadLocalRecords()
+        loadLocalRecords(startPagingAfter = comicPager == null || novelPager == null)
     }
 
     fun onLoadError(state: HistoryTabState, code: Int, msg: String?) {
         // 回包归属由发起请求的分页源确定，不随当前选中的标签变化。
         val empty = if (state === comicState) {
-            comicCount + localComicItems.size == 0
+            comicCount + local?.mComics.orEmpty().size == 0
         } else {
-            novelCount + localNovelItems.size == 0
+            novelCount + local?.mNovels.orEmpty().size == 0
         }
         state.finish(error = empty)
         hostView.processTokenError(code, msg) { onLogin() }
@@ -289,9 +315,14 @@ fun HistoryRoute(
 
     // 首次进入：首帧直接转圈，等第一条数据或错误回包再停（对应 onViewCreated 里的 mState 赋值）
     LaunchedEffect(vm) {
-        beginRefresh(comicState)
-        beginRefresh(novelState)
-        loadLocalRecords(startPagingAfter = true)
+        if (comicPager == null || novelPager == null) {
+            beginRefresh(comicState)
+            beginRefresh(novelState)
+            loadLocalRecords(startPagingAfter = true)
+        } else {
+            // 返回时先展示同一份分页和本机快照，避免首帧空列表重置滚动位置。
+            loadLocalRecords(returning = true)
+        }
     }
 
     HistoryScreen(
@@ -318,13 +349,13 @@ fun HistoryRoute(
                     onLocalComic = { openLocal(it, page) },
                     onLocalNovel = { openLocal(it, page) },
                     onComic = { name, path ->
-                        if (page == selectedTab) {
+                        if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
                             lookup?.cancel()
                             onComicInfo(name, path)
                         }
                     },
                     onNovel = { name, path ->
-                        if (page == selectedTab) {
+                        if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
                             lookup?.cancel()
                             onNovelInfo(name, path)
                         }
@@ -526,7 +557,7 @@ private fun HistoryFooter(paging: LazyPagingItems<*>) {
 }
 
 /** 本机记录的一次读取结果 */
-private data class LocalHistorySnapshot(
+internal data class LocalHistorySnapshot(
     val mComics: List<LocalHistoryItem>,
     val mNovels: List<LocalHistoryItem>,
 )
@@ -538,9 +569,8 @@ private data class LocalHistorySnapshot(
  * 小说只有章表（阅读器不写 reader_table），时间用章表的 `update_at`。
  * 不在这里逐行去下载目录反查 pathword：那要扫每本书的每章目录，行数一多整页都会卡，跳转时再查一次就够。
  */
-private fun readLocalRecords(): LocalHistorySnapshot {
+private fun readLocalRecords(account: String): LocalHistorySnapshot {
     // 章表里既有书名也有章节名，reader_table 只有 uuid，展示时要靠它补
-    val account = MangaXPreferencesConfig.mCopyName
     val chapters = appMangaXDatabase.mChapterDao.forAccount(account)
     val comicChapters = chapters.filter { it.mChapterType == BookType.COMIC }.associateBy { it.mBookUuid }
     val comics = appMangaXDatabase.mComicDao
