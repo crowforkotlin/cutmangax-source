@@ -81,8 +81,8 @@ object AppConfigs {
     // 从 1 开始、每次发版 +1，不做跳号——跳号只会让"第几个版本"这件事失去意义。
     // 注意 versionCode 必须严格大于设备上已安装的值才能覆盖安装，
     // 装过旧 2.x（code 217/218）的设备需要先卸载。
-    const val version_code_release = 2
-    const val version_name_release = "1.0.1"
+    const val version_code_release = 3
+    const val version_name_release = "1.0.2"
 
     // ndk Version；r30 对 64 位 ABI 默认按 16 KB 页链接
     const val ndk_version = "30.0.16248370"
