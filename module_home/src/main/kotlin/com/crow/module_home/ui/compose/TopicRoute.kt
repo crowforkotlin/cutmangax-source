@@ -1,17 +1,28 @@
 package com.crow.module_home.ui.compose
 
 import android.net.Uri
+import androidx.annotation.DimenRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -26,11 +37,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.paging.LoadState
 import androidx.paging.PagingData
+import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toTypeEntity
@@ -137,12 +156,15 @@ fun TopicRoute(
     // 标题与日期来自参数，第一帧就该有；等接口回来再补会先闪一下空标题。
     // 首屏进刷新态；但如果 VM 里已经有分页数据（从详情页返回、VM 还活着），就不再转圈，
     // 否则看起来像整页被重建了一次
+    val sameTopicLoaded = vm.mTopicPathWord == topic.mPathWord && vm.mTopicFlowPage != null
     var state by remember(topic) {
         mutableStateOf(
             TopicUiState(
                 title = "${topic.mJournal} ${topic.mPeriod}".trim(),
                 subtitle = topic.mDatetimeCreated,
-                isRefreshing = vm.mTopicFlowPage == null,
+                brief = if (sameTopicLoaded) vm.mTopicBrief else "",
+                isBriefVisible = sameTopicLoaded && vm.mTopicBriefLoaded,
+                isRefreshing = !sameTopicLoaded,
             )
         )
     }
@@ -197,16 +219,22 @@ fun TopicRoute(
                     val brief = intent.result?.let { element ->
                         runCatching { element.jsonObject["brief"]?.jsonPrimitive?.contentOrNull }.getOrNull()
                     }.orEmpty()
-                    if (brief.isEmpty() || state.isBriefVisible) return@doOnSuccess
-                    scope.launch {
-                        // 简介可能是繁体：开了简繁转换就转一次（转换是 suspend 的，只能放协程里）。
-                        // 只转一次：列表每次刷新都会回到这里，重复转换会白跑 native
-                        val text = if (MangaXPreferencesConfig.mChineseConvert) {
-                            MangaXChineseConverter.convert(brief)
-                        } else {
-                            brief
+                    if (brief.isNotEmpty() && !vm.mTopicBriefLoaded) {
+                        scope.launch {
+                            // 回包可能是上一个专题的：切走后不能覆盖当前专题的简介缓存
+                            if (vm.mTopicPathWord == intent.pathword) {
+                                // 简介可能是繁体：开了简繁转换就转一次（转换是 suspend 的，只能放协程里）。
+                                // 只转一次：列表每次刷新都会回到这里，重复转换会白跑 native
+                                val text = if (MangaXPreferencesConfig.mChineseConvert) {
+                                    MangaXChineseConverter.convert(brief)
+                                } else {
+                                    brief
+                                }
+                                vm.mTopicBrief = text
+                                vm.mTopicBriefLoaded = true
+                                state = state.copy(brief = text, isBriefVisible = true)
+                            }
                         }
-                        state = state.copy(brief = text, isBriefVisible = true)
                     }
                 }
             }
@@ -214,16 +242,28 @@ fun TopicRoute(
     }
 
     // 首屏转圈的兜底：专题接口卡住时不能让页面一直转。只有真的在刷新时才需要
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, topic) {
         if (!state.isRefreshing) return@LaunchedEffect
         delay(FIRST_LOAD_TIMEOUT_MS)
         state = state.copy(isRefreshing = false)
     }
 
-    // 首屏：简介与分页各发一次。VM 里已经有分页流说明本页之前已经加载过（例如从详情返回），
-    // 这时再发一次就是多余的请求，还会让列表闪一下
+    // 首屏：同一专题从详情返回时直接恢复 VM 缓存的简介与流；进入新专题才重置并重新请求
     LaunchedEffect(vm, topic) {
-        if (vm.mTopicFlowPage != null) return@LaunchedEffect
+        val sameTopicLoaded = vm.mTopicPathWord == topic.mPathWord && vm.mTopicFlowPage != null
+        if (sameTopicLoaded) {
+            state = state.copy(
+                brief = vm.mTopicBrief,
+                isBriefVisible = vm.mTopicBriefLoaded,
+                isRefreshing = false,
+                isError = false,
+            )
+            return@LaunchedEffect
+        }
+        vm.mTopicBrief = ""
+        vm.mTopicBriefLoaded = false
+        vm.mTopicPathWord = topic.mPathWord
+        state = state.copy(brief = "", isBriefVisible = false, isRefreshing = true, isError = false)
         vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
         // GetTopic 只实现带 lambda 的 dispatcher 重载：不带 lambda 会直接抛
         // 「Please use an overloaded function with a lambda」。分页流由列表宿主的
@@ -307,6 +347,8 @@ private fun TopicList(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                } else {
+                    TopicItemPlaceholder(lazyItems)
                 }
             }
             // 分页页脚：加载中 / 失败重试
@@ -335,4 +377,83 @@ private fun TopicList(
             }
         }
     }
+}
+
+/** 与 [TopicListItem] 等高的占位行：左侧定宽封面 + 右侧文字区 + 底部分隔线。 */
+@Composable
+private fun TopicItemPlaceholder(paging: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = dimensionResource(baseR.dimen.base_dp5),
+                vertical = dimensionResource(baseR.dimen.base_dp7_5),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .width(dimensionResource(baseR.dimen.base_dp120))
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                ) {
+                    TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp11), maxLines = 2, minLines = 2)
+                    Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
+                    TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp10), maxLines = 2)
+                    Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
+                    TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp10), maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
+            HorizontalDivider(
+                thickness = dimensionResource(baseR.dimen.base_dp1),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+        }
+        if (paging.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { paging.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+            }
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopicPlaceholderText(
+    fontSize: TextUnit,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    Text(
+        text = "占位",
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        minLines = minLines,
+        overflow = TextOverflow.Ellipsis,
+        color = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun topicMatchedSp(@DimenRes id: Int): TextUnit {
+    val px = LocalContext.current.resources.getDimension(id)
+    val density = LocalDensity.current
+    return with(density) { px.toSp() }
 }

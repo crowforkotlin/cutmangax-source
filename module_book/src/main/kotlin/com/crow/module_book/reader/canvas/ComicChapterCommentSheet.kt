@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -156,6 +157,8 @@ fun ComicChapterCommentSheet(
                                     val item = comments[index]
                                     if (item != null) {
                                         ChapterCommentRow(item)
+                                    } else {
+                                        ChapterCommentPlaceholder(comments)
                                     }
                                 }
 
@@ -266,4 +269,23 @@ private fun ChapterCommentRow(item: ComicCommentListResult) {
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** 评论占位行固定高度，避免一帧内组合全部空槽连续触发 Prepend。 */
+@Composable
+private fun ChapterCommentPlaceholder(comments: LazyPagingItems<*>) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (comments.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { comments.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_retry))
+            }
+        } else {
+            CircularProgressIndicator(modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)))
+        }
+    }
 }

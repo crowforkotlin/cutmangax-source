@@ -1,5 +1,8 @@
 package com.crow.module_discover.ui.compose
 
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
 import androidx.compose.ui.platform.LocalDensity
@@ -7,8 +10,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 
 import androidx.compose.animation.core.tween
 
@@ -20,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,12 +58,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -73,7 +83,10 @@ import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
 import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -221,7 +234,7 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
     fun apply() {
         vm.setTheme(themePaths.getOrNull(themeIndex - 1).orEmpty())
         vm.setRegion(regionPaths.getOrNull(regionIndex - 1).orEmpty())
-        vm.setOrder(orderParam(hot = sortByHot, ascending = ascending))
+        vm.setComicOrder(orderParam(hot = sortByHot, ascending = ascending))
         vm.input(DiscoverIntent.GetComicHome())
         // 换筛选或排序后回到顶部，避免停留在旧列表的中间位置
         scope.launch { gridState.scrollToItem(0) }
@@ -234,15 +247,6 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
         gridState = gridState,
         onRefresh = { vm.input(DiscoverIntent.GetComicHome()) },
         filters = {
-            // 类别接口失败时给一句可读提示；成功时不占版面
-            vm.mNovelTagError?.let {
-                Text(
-                    text = stringResource(R.string.discover_tag_failed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-                )
-            }
             FilterRow(
                 titleRes = R.string.discover_tag,
                 allLabel = stringResource(mangaR.string.mangax_all),
@@ -299,7 +303,7 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
 
     fun apply() {
         vm.setNovelTheme(themePaths.getOrNull(themeIndex - 1).orEmpty())
-        vm.setOrder(orderParam(hot = sortByHot, ascending = ascending))
+        vm.setNovelOrder(orderParam(hot = sortByHot, ascending = ascending))
         vm.input(DiscoverIntent.GetNovelHome())
         // 换筛选或排序后回到顶部，避免停留在旧列表的中间位置
         scope.launch { gridState.scrollToItem(0) }
@@ -366,20 +370,39 @@ private fun <T : Any> PaneGrid(
     itemContent: @Composable (T) -> Unit,
 ) {
     if (items == null) {
-        Box(modifier = Modifier.fillMaxSize())
+        // 分页流还没建立时下拉只能重新发意图兜底；流建立后必须走 items.refresh() 保留锚点
+        PullToRefreshBox(
+            isRefreshing = false,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(modifier = Modifier.fillMaxSize())
+        }
         return
     }
     // 只有"用户下拉"才显示顶部指示器：切换筛选 / 首屏加载走页内转圈，
     // 否则下拉指示器会一闪（先出现再被列表撑回去），观感与番剧 tab 也不一致
     var userRefreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(items.loadState.refresh) {
-        if (items.loadState.refresh is LoadState.NotLoading) userRefreshing = false
+    LaunchedEffect(userRefreshing) {
+        if (!userRefreshing) return@LaunchedEffect
+        val startMs = SystemClock.elapsedRealtime()
+        withTimeoutOrNull(1200L) {
+            snapshotFlow { items.loadState.refresh }.first { it is LoadState.Loading }
+        }
+        if (items.loadState.refresh is LoadState.Loading) {
+            withTimeoutOrNull(15000L) {
+                snapshotFlow { items.loadState.refresh }.first { it is LoadState.NotLoading || it is LoadState.Error }
+            }
+        }
+        val remain = 450L - (SystemClock.elapsedRealtime() - startMs)
+        if (remain > 0L) delay(remain)
+        userRefreshing = false
     }
     PullToRefreshBox(
         isRefreshing = userRefreshing,
         onRefresh = {
             userRefreshing = true
-            onRefresh()
+            items.refresh()
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -409,6 +432,31 @@ private fun <T : Any> PaneGrid(
                 }
             }
 
+            if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            val message = (items.loadState.refresh as? LoadState.Error)?.error?.message
+                            if (!message.isNullOrBlank()) {
+                                Text(
+                                    text = message,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            TextButton(onClick = { items.retry() }) {
+                                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                            }
+                        }
+                    }
+                }
+            }
+
             // 0 条：筛选组合没有结果时给一句提示，否则页面只剩三行筛选、下方一片空白
             if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -429,9 +477,19 @@ private fun <T : Any> PaneGrid(
             // 分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
             // 这样内容宽度变化（例如宽屏侧栏出现）导致重新分行时，列表会以条目为锚点而不是下标。
             // PaneGrid 对条目类型是泛型，用数据类的 hashCode 当 key（同一条数据 hash 稳定）
-            items(count = items.itemCount, key = { index -> items.peek(index)?.hashCode() ?: ("placeholder-" + index) }) { index ->
+            items(
+                count = items.itemCount,
+                key = { index ->
+                    val peeked = items.peek(index)
+                    if (peeked != null) "$index-${peeked.hashCode()}" else "placeholder-$index"
+                },
+            ) { index ->
                 val item = items[index]
-                if (item != null) itemContent(item)
+                if (item != null) {
+                    itemContent(item)
+                } else {
+                    PanePlaceholder(items)
+                }
             }
             // 分页页脚：加载中转圈、失败可重试，独占一整行
             val append = items.loadState.append
@@ -457,6 +515,72 @@ private fun <T : Any> PaneGrid(
             }
         }
     }
+}
+
+/** 与 [ComicListCard] 等高的占位卡片，prepend 失败时在中央给出重试入口。 */
+@Composable
+private fun PanePlaceholder(items: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            PanePlaceholderText(
+                fontSize = discoverDimensionSp(baseR.dimen.base_sp11),
+                maxLines = 2,
+                minLines = 2,
+                modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
+            )
+            PanePlaceholderText(
+                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+            )
+            PanePlaceholderText(
+                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
+                maxLines = 2,
+            )
+        }
+        if (items.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { items.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+            }
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PanePlaceholderText(
+    fontSize: TextUnit,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    Text(
+        text = "占位",
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        minLines = minLines,
+        overflow = TextOverflow.Ellipsis,
+        color = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 /** 一行可横向滑动的标签：行首小字 + chips，与排序行同一套排布 */

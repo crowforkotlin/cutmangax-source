@@ -8,30 +8,26 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.tools.extensions.log
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.mangax.model.resp.errorText
 import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.model.resp.DiscoverComicTagResp
 import com.crow.module_discover.model.resp.DiscoverNovelHomeResp
 import com.crow.module_discover.model.resp.DiscoverNovelTagResp
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
 import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
-import com.crow.module_discover.model.source.DiscoverComicHomeDataSource
-import com.crow.module_discover.model.source.DiscoverNovelHomeDataSource
 import com.crow.module_discover.network.DiscoverRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_discovery/src/main/kotlin/com/crow/module_discovery
- * @Time: 2023/3/9 13:24
- * @Author: CrowForKotlin
- * @Description: DiscoveryViewModel
- * @formatter:on
- **************************/
+import java.net.HttpURLConnection
+
 class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<DiscoverIntent>() {
 
     var mCurrentItem: Int = 0
@@ -60,8 +56,9 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     var mTotals: Int = 0
         private set
 
-    // 排序方式
-    private var mOrder: String = "-datetime_updated"
+    // 漫画与轻小说的排序分开存：同一个 VM 给两个标签页用，共用会让一边切排序污染另一边
+    private var mComicOrder: String = "-datetime_updated"
+    private var mNovelOrder: String = "-datetime_updated"
     private var mTheme: String = ""
     private var mRegion: String = ""
 
@@ -69,8 +66,12 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
     // 共用一份 theme 会让「漫画选了类别，切到轻小说也带着那个条件」
     private var mNovelTheme: String = ""
 
-    fun setOrder(order: String) {
-        mOrder = order
+    fun setComicOrder(order: String) {
+        mComicOrder = order
+    }
+
+    fun setNovelOrder(order: String) {
+        mNovelOrder = order
     }
 
     fun setTheme(theme: String) {
@@ -110,19 +111,22 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                DiscoverComicHomeDataSource { position, pageSize ->
-                    flowResult(
+                OffsetPagingSource<DiscoverComicHomeResult>("漫画浏览") { position, pageSize ->
+                    val result = flowResult(
                         repository.getComicHome(
                             position,
                             pageSize,
-                            order = mOrder,
+                            order = mComicOrder,
                             theme = mTheme,
                             region = mRegion,
                         ), intent
                     ) { value ->
-                        if (mTotals == 0) mTotals = value.mResults.mTotal.orZero()
+                        requireEnvelopeOk(value, "漫画浏览")
+                        mTotals = value.mResults.mTotal.orZero()
                         intent.copy(comicHomeResp = value.mResults)
-                    }.mResults
+                    }
+                    val page = result.mResults
+                    OffsetPage(items = page.mList, total = page.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -139,11 +143,17 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         mCategoryFlowPager = Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
             pagingSourceFactory = {
-                DiscoverComicHomeDataSource { position, pageSize ->
-                    flowResult(
+                OffsetPagingSource<DiscoverComicHomeResult>("漫画分类") { position, pageSize ->
+                    val result = flowResult(
                         repository.getComicHome(position, pageSize, intent.ordering, intent.theme, intent.region),
                         intent,
-                    ) { value -> intent.copy(pageResp = value.mResults) }.mResults
+                    ) { value ->
+                        requireEnvelopeOk(value, "漫画分类")
+                        mTotals = value.mResults.mTotal.orZero()
+                        intent.copy(pageResp = value.mResults)
+                    }
+                    val page = result.mResults
+                    OffsetPage(items = page.mList, total = page.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -156,11 +166,17 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         mCategoryNovelFlowPager = Pager(
             config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
             pagingSourceFactory = {
-                DiscoverNovelHomeDataSource { position, pageSize ->
-                    flowResult(
+                OffsetPagingSource<DiscoverNovelHomeResult>("轻小说分类") { position, pageSize ->
+                    val result = flowResult(
                         repository.getNovelHome(position, pageSize, intent.ordering, intent.theme),
                         intent,
-                    ) { value -> intent.copy(pageResp = value.mResults) }.mResults
+                    ) { value ->
+                        requireEnvelopeOk(value, "轻小说分类")
+                        mTotals = value.mResults.mTotal.orZero()
+                        intent.copy(pageResp = value.mResults)
+                    }
+                    val page = result.mResults
+                    OffsetPage(items = page.mList, total = page.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -173,17 +189,27 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                DiscoverNovelHomeDataSource { position, pageSize ->
-                    mNovelHomeData = flowResult(
-                        repository.getNovelHome(position, pageSize, mOrder, mNovelTheme),
+                OffsetPagingSource<DiscoverNovelHomeResult>("轻小说浏览") { position, pageSize ->
+                    val result = flowResult(
+                        repository.getNovelHome(position, pageSize, mNovelOrder, mNovelTheme),
                         intent
                     ) { value ->
+                        requireEnvelopeOk(value, "轻小说浏览")
+                        mTotals = value.mResults.mTotal.orZero()
+                        mNovelHomeData = value.mResults
                         intent.copy(novelHomeResp = value.mResults)
-                    }.mResults
-                    mNovelHomeData
+                    }
+                    val page = result.mResults
+                    OffsetPage(items = page.mList, total = page.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+    }
+
+    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+        if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
+            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+        }
     }
 
     override fun dispatcher(intent: DiscoverIntent) {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -71,6 +72,7 @@ fun AnimeCategoryRoute(
     var yearIndex by rememberSaveable { mutableIntStateOf(0) }
     var sortByHot by rememberSaveable { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(false) }
+    val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     val allLabel = stringResource(mangaR.string.mangax_all)
     val currentYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
@@ -95,11 +97,14 @@ fun AnimeCategoryRoute(
         val year = if (yearIndex == 0) "" else (currentYear - (yearIndex - 1)).toString()
         val key = "a|$theme|${ordering()}|$year"
         if (vm.mCategoryKey == key) return@LaunchedEffect
+        val hadPreviousKey = vm.mCategoryKey != null
         vm.mCategoryKey = key
         vm.setTheme(theme)
         vm.setYear(year)
         vm.setOrder(ordering())
         vm.input(AnimeIntent.DiscoverPageIntent())
+        // 页内切年份或排序才回顶；从详情返回 key 未变，保留原滚动位置
+        if (hadPreviousKey) gridState.scrollToItem(0)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -140,12 +145,19 @@ fun AnimeCategoryRoute(
         } else {
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+                state = gridState,
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(count = items.itemCount, key = { index -> items.peek(index)?.mPathWord ?: "placeholder-$index" }) { index ->
+                items(
+                    count = items.itemCount,
+                    key = { index ->
+                        val pw = items.peek(index)?.mPathWord
+                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
+                    },
+                ) { index ->
                     val item = items[index]
                     if (item != null) {
                         ComicListCard(
@@ -158,6 +170,8 @@ fun AnimeCategoryRoute(
                             onClick = { onAnimeInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    } else {
+                        AnimeCardPlaceholder(items)
                     }
                 }
 
@@ -189,6 +203,55 @@ fun AnimeCategoryRoute(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+
+                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                val message = (items.loadState.refresh as? LoadState.Error)?.error?.message
+                                if (!message.isNullOrBlank()) {
+                                    Text(
+                                        text = message,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                TextButton(onClick = { items.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val append = items.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading -> CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
+
+                                is LoadState.Error -> TextButton(onClick = { items.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
+
+                                else -> Unit
+                            }
                         }
                     }
                 }
@@ -225,14 +288,14 @@ private fun FilterChipsRow(
             item {
                 FilterChip(
                     selected = selected == 0,
-                    onClick = { onSelect(0, allLabel) },
+                    onClick = { if (selected != 0) onSelect(0, allLabel) },
                     label = { Text(text = allLabel, fontWeight = FontWeight.Bold) },
                 )
             }
             itemsIndexed(options) { index, label ->
                 FilterChip(
                     selected = selected == index + 1,
-                    onClick = { onSelect(index + 1, label) },
+                    onClick = { if (selected != index + 1) onSelect(index + 1, label) },
                     label = { Text(text = label, fontWeight = FontWeight.Bold) },
                 )
             }
@@ -261,13 +324,13 @@ private fun SortRow(
         )
         FilterChip(
             selected = !sortByHot,
-            onClick = { onToggleField(false) },
+            onClick = { if (sortByHot) onToggleField(false) },
             label = { Text(stringResource(mangaR.string.mangax_update_time), fontWeight = FontWeight.Bold) },
             modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
         )
         FilterChip(
             selected = sortByHot,
-            onClick = { onToggleField(true) },
+            onClick = { if (!sortByHot) onToggleField(true) },
             label = { Text(stringResource(mangaR.string.mangax_hot), fontWeight = FontWeight.Bold) },
             modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
         )

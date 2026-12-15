@@ -13,9 +13,13 @@ import com.crow.base.tools.extensions.DataStoreAgent
 import com.crow.base.tools.extensions.asyncDecode
 import com.crow.base.tools.extensions.error
 import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.mangax.model.resp.errorText
 import com.crow.module_anime.model.entity.AccountEntity
 import com.crow.module_anime.model.entity.AnimeCategory
 import com.crow.module_anime.model.intent.AnimeIntent
@@ -25,8 +29,6 @@ import com.crow.module_anime.model.req.RegReq
 import com.crow.module_anime.model.resp.discover.DiscoverPageResult
 import com.crow.module_anime.model.resp.login.UserLoginResp
 import com.crow.module_anime.model.resp.search.SearchResult
-import com.crow.module_anime.model.source.DiscoverPageDataSource
-import com.crow.module_anime.model.source.SearchPageDataSource
 import com.crow.module_anime.network.AnimeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -149,17 +151,28 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                SearchPageDataSource { position, pageSize ->
-                    flowResult(
+                OffsetPagingSource<SearchResult>("番剧搜索") { position, pageSize ->
+                    val result = flowResult(
                         repository.getSearchPage(
                             query = intent.queryString,
                             offset = position,
                             limit = pageSize
                         ), intent
-                    ) { value -> intent.copy(searchResp = value.mResults) }.mResults
+                    ) { value ->
+                        requireEnvelopeOk(value, "番剧搜索")
+                        intent.copy(searchResp = value.mResults)
+                    }
+                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+    }
+
+    /** 非 200 业务码不能当成空结果，抛出服务器原话让分页源落到 LoadResult.Error 显示重试。 */
+    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+        if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
+            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+        }
     }
 
     private fun onAnimeSiteIntent(intent: AnimeIntent.AnimeSiteIntent) {
@@ -240,8 +253,8 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                DiscoverPageDataSource { position, pageSize ->
-                    flowResult(
+                OffsetPagingSource<DiscoverPageResult>("番剧浏览") { position, pageSize ->
+                    val result = flowResult(
                         repository.getAnimeDiscoverPage(
                             order = mOrder,
                             year = mYear,
@@ -250,9 +263,11 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
                             limit = pageSize
                         ), intent
                     ) { value ->
-                        if (mAnimeTotalCount == 0) mAnimeTotalCount = value.mResults.mTotal
+                        requireEnvelopeOk(value, "番剧浏览")
+                        mAnimeTotalCount = value.mResults.mTotal
                         intent.copy(pages = value.mResults)
-                    }.mResults
+                    }
+                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)

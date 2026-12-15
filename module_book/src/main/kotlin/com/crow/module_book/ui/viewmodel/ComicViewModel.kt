@@ -13,7 +13,10 @@ import androidx.paging.cachedIn
 import com.crow.base.application.app
 import com.crow.base.kotlin.BaseNotNullVar
 import com.crow.base.tools.extensions.baseMMKV
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.mangax.model.resp.errorText
 import kotlinx.coroutines.flow.flowOf
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.base.tools.extensions.toJsonElement
@@ -34,7 +37,6 @@ import com.crow.module_book.model.resp.comic_page.Chapter
 import com.crow.module_book.model.resp.comic_page.Comic
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
-import com.crow.module_book.model.source.ComicCommentDataSource
 import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.viewmodel.comic.ComicChapterLoader
@@ -47,6 +49,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.net.HttpURLConnection
 import java.util.Date
 
 /** 漫画阅读器视图模型，管理章节加载、相邻章节预取、评论分页与阅读进度顺序落库。 */
@@ -141,13 +144,26 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                 enablePlaceholders = true,
             ),
             pagingSourceFactory = {
-                ComicCommentDataSource { position, pagesize ->
-                    flowResult(repository.getComicComment(mCurrentChapterUuid, position, pagesize), intent) { value -> intent.copy(commentResp = value.mResults) }.mResults
+                OffsetPagingSource<ComicCommentListResult>("章节评论") { position, pagesize ->
+                    val result = flowResult(
+                        repository.getComicComment(mCurrentChapterUuid, position, pagesize),
+                        intent,
+                    ) { value ->
+                        requireEnvelopeOk(value, "章节评论")
+                        intent.copy(commentResp = value.mResults)
+                    }
+                    val page = result.mResults
+                    OffsetPage(items = page.mList.orEmpty(), total = page.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
+    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+        if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
+            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+        }
+    }
     /**
      * 获取漫画页
      *

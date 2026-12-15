@@ -13,6 +13,8 @@ import androidx.paging.cachedIn
 import java.net.HttpURLConnection
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Banner
@@ -22,22 +24,12 @@ import com.crow.module_home.model.resp.homepage.results.ComicResultXX
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
-import com.crow.module_home.model.source.ComicSearchDataSource
-import com.crow.module_home.model.source.NovelSearchDataSource
 import com.crow.module_home.network.HomeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_home/src/main/kotlin/com/crow/module_home/view
- * @Time: 2023/3/6 0:11
- * @Author: CrowForKotlin
- * @Description: HomeViewModel
- * @formatter:on
- **************************/
 class HomeViewModel(private val repository: HomeRepository, private val mHandle: SavedStateHandle) : BaseMviViewModel<HomeIntent>() {
 
     /**
@@ -192,17 +184,17 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
                 enablePlaceholders = true,
             ),
             pagingSourceFactory = {
-                ComicSearchDataSource { position, pagesize ->
+                OffsetPagingSource<SearchComicResult>("漫画搜索") { position, pagesize ->
                     // 限流走 HTTP 200 + code 210 信封，results 为空，不在这里拦下来
                     // UI 就会把「服务器拒绝」当成「查无结果」。其他非 200 同理：
-                    // 把服务器的原话抛出去，DataSource 落到 LoadResult.Error 走重试。
+                    // 把服务器的原话抛出去，分页源落到 LoadResult.Error 走重试。
                     var envelope: MangaXResultResp<*>? = null
                     val result = flowResult(repository.doSearchComic(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value ->
                         envelope = value
                         intent.copy(searchComicResp = value.mResults)
                     }
                     requireEnvelopeOk(envelope) { "漫画搜索" }
-                    result.mResults
+                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -216,7 +208,7 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
                 enablePlaceholders = true,
             ),
             pagingSourceFactory = {
-                NovelSearchDataSource { position, pagesize ->
+                OffsetPagingSource<SearchNovelResult>("轻小说搜索") { position, pagesize ->
                     // 同漫画搜索：非 200 信封抛服务器原话，避免错误被当成空结果
                     var envelope: MangaXResultResp<*>? = null
                     val result = flowResult(repository.doSearchNovel(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value ->
@@ -224,7 +216,7 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
                         intent.copy(searchNovelResp = value.mResults)
                     }
                     requireEnvelopeOk(envelope) { "轻小说搜索" }
-                    result.mResults
+                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)

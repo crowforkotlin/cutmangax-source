@@ -1,12 +1,15 @@
 package com.crow.module_anime.ui.compose
 
 import android.os.SystemClock
+import androidx.annotation.DimenRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,9 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -37,11 +41,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -117,7 +127,7 @@ fun AnimeBrowsePane(
     var userRefreshing by remember { mutableStateOf(false) }
     var itemCount by remember { mutableStateOf(0) }
     val pagingRef = remember { mutableStateOf<LazyPagingItems<DiscoverPageResult>?>(null) }
-    val gridState = rememberLazyGridState()
+    val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     val allLabel = stringResource(mangaR.string.mangax_all)
     val categories = vm.mCategories
@@ -208,7 +218,8 @@ fun AnimeBrowsePane(
         if (vm.mCategories.isEmpty()) {
             runCatching { vm.loadCategories() }
         }
-        if (vm.mAnimePagerFlow == null || vm.mAnimeTotalCount == 0) {
+        // 只认分页流是否建立：筛选结果为 0 条时总数也是 0，不能据此在返回时重复请求
+        if (vm.mAnimePagerFlow == null) {
             vm.input(AnimeIntent.DiscoverPageIntent())
         }
     }
@@ -371,7 +382,13 @@ fun AnimeBrowsePane(
                     }
                 }
 
-                items(count = items.itemCount, key = { index -> items.peek(index)?.mPathWord ?: "placeholder-$index" }) { index ->
+                items(
+                    count = items.itemCount,
+                    key = { index ->
+                        val pw = items.peek(index)?.mPathWord
+                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
+                    },
+                ) { index ->
                     val item = items[index]
                     if (item != null) {
                         ComicListCard(
@@ -384,6 +401,8 @@ fun AnimeBrowsePane(
                             onClick = { openInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
                             modifier = Modifier.fillMaxWidth(),
                         )
+                    } else {
+                        AnimeCardPlaceholder(items)
                     }
                 }
 
@@ -555,13 +574,13 @@ private fun SortRowWithSite(
         )
         FilterChip(
             selected = !sortByHot,
-            onClick = { onToggleField(false) },
+            onClick = { if (sortByHot) onToggleField(false) },
             label = { Text(stringResource(mangaR.string.mangax_update_time), fontWeight = FontWeight.Bold) },
             modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
         )
         FilterChip(
             selected = sortByHot,
-            onClick = { onToggleField(true) },
+            onClick = { if (!sortByHot) onToggleField(true) },
             label = { Text(stringResource(mangaR.string.mangax_hot), fontWeight = FontWeight.Bold) },
             modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
         )
@@ -612,17 +631,95 @@ private fun FilterChipsRow(
             item {
                 FilterChip(
                     selected = selected == 0,
-                    onClick = { onSelect(0, allLabel) },
+                    onClick = { if (selected != 0) onSelect(0, allLabel) },
                     label = { Text(text = allLabel, fontWeight = FontWeight.Bold) },
                 )
             }
             itemsIndexed(options) { index, label ->
                 FilterChip(
                     selected = selected == index + 1,
-                    onClick = { onSelect(index + 1, label) },
+                    onClick = { if (selected != index + 1) onSelect(index + 1, label) },
                     label = { Text(text = label, fontWeight = FontWeight.Bold) },
                 )
             }
         }
     }
+}
+
+/**
+ * 与 [ComicListCard] 等高的占位卡片。
+ *
+ * 空槽高度必须和真实卡片一致，否则网格会在一帧内组合出全部占位并连续触发 Prepend。
+ * 向前加载失败时在占位中央给重试按钮，让用户能恢复被中断的翻页。
+ */
+@Composable
+internal fun AnimeCardPlaceholder(paging: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            AnimePlaceholderText(
+                fontSize = animeMatchedSp(baseR.dimen.base_sp11),
+                maxLines = 2,
+                minLines = 2,
+                modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
+            )
+            AnimePlaceholderText(
+                fontSize = animeMatchedSp(baseR.dimen.base_sp10),
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+            )
+            AnimePlaceholderText(
+                fontSize = animeMatchedSp(baseR.dimen.base_sp10),
+                maxLines = 2,
+            )
+        }
+        if (paging.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { paging.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+            }
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AnimePlaceholderText(
+    fontSize: TextUnit,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    Text(
+        text = "占位",
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        minLines = minLines,
+        overflow = TextOverflow.Ellipsis,
+        color = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun animeMatchedSp(@DimenRes id: Int): TextUnit {
+    val px = LocalContext.current.resources.getDimension(id)
+    val density = LocalDensity.current
+    return with(density) { px.toSp() }
 }

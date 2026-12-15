@@ -1,14 +1,26 @@
-package com.crow.module_main.model.source
+package com.crow.base.tools.paging
 
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import kotlinx.coroutines.CancellationException
 
-internal data class HistoryPage<T : Any>(val items: List<T>, val total: Int?)
+/**
+ * 偏移量分页接口的一页结果。
+ *
+ * [rawCount] 是服务端当页返回的原始条数，默认等于 [items] 的条数。书架等数据源会对
+ * 列表执行过滤，此时 [items] 会比服务端返回的原始条数少；偏移推进、limit 校验与
+ * 向前补齐都必须基于原始条数，否则过滤掉个别空记录后会重复请求同一偏移或死循环。
+ */
+data class OffsetPage<T : Any>(
+    val items: List<T>,
+    val total: Int?,
+    val rawCount: Int = items.size,
+)
 
-/** 漫画和轻小说接口都按偏移量分页。末页没有下一页，不能用下一页反推刷新位置。 */
-internal class HistoryPagingSource<T : Any>(
-    private val fetch: suspend (offset: Int, limit: Int) -> HistoryPage<T>?,
+/** 漫画、轻小说、番剧与历史记录共用的偏移量分页源。 */
+class OffsetPagingSource<T : Any>(
+    private val label: String = "分页",
+    private val fetch: suspend (offset: Int, limit: Int) -> OffsetPage<T>?,
 ) : PagingSource<Int, T>() {
 
     override fun getRefreshKey(state: PagingState<Int, T>): Int? {
@@ -18,7 +30,9 @@ internal class HistoryPagingSource<T : Any>(
         // 末页可能只有一两条，向前补足一屏，避免刷新时可见区域只剩占位。
         return if (page.nextKey == null && page.data.size < state.config.initialLoadSize) {
             (start + page.data.size - state.config.initialLoadSize).coerceAtLeast(0)
-        } else start
+        } else {
+            start
+        }
     }
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> {
@@ -30,27 +44,33 @@ internal class HistoryPagingSource<T : Any>(
             val limit = if (prepend) key - offset else params.loadSize
             var page = read(offset, limit)
             // 其他设备清理记录后原锚点可能已经越界，只在刷新时回到首页重读一次。
-            if (params is LoadParams.Refresh && offset > 0 && page.items.isEmpty()) {
+            if (params is LoadParams.Refresh && offset > 0 && page.rawCount == 0) {
                 offset = 0
                 page = read(offset, limit)
             }
             val data = page.items.toMutableList()
+            var consumed = page.rawCount
             // 服务端可能限制单次条数。向前加载必须补齐到已有记录之前，否则中间会漏条目。
             if (prepend) {
-                while (data.size < limit) {
-                    check(data.isNotEmpty()) { "历史记录已变化，请刷新" }
-                    val more = read(offset + data.size, limit - data.size)
-                    check(more.items.isNotEmpty()) { "历史记录已变化，请刷新" }
+                while (consumed < limit) {
+                    if (consumed == 0 || page.rawCount == 0) {
+                        throw IllegalStateException("${label}已变化，请刷新")
+                    }
+                    val more = read(offset + consumed, limit - consumed)
+                    if (more.rawCount == 0) {
+                        throw IllegalStateException("${label}已变化，请刷新")
+                    }
                     data.addAll(more.items)
+                    consumed += more.rawCount
                 }
             }
-            val end = offset + data.size
+            val end = offset + consumed
             val total = page.total?.takeIf { it > 0 }
-            val hasMore = if (total != null) end < total else data.size == limit
+            val hasMore = if (total != null) end < total else consumed == limit
             LoadResult.Page(
                 data = data,
                 prevKey = offset.takeIf { it > 0 },
-                nextKey = end.takeIf { data.isNotEmpty() && (prepend || hasMore) },
+                nextKey = end.takeIf { consumed > 0 && (prepend || hasMore) },
                 // 仅为刷新锚点之前的记录留位，尾部仍按需追加。否则刷新会压缩列表并跳顶。
                 itemsBefore = offset,
             )
@@ -61,9 +81,10 @@ internal class HistoryPagingSource<T : Any>(
         }
     }
 
-    private suspend fun read(offset: Int, limit: Int): HistoryPage<T> {
-        val page = checkNotNull(fetch(offset, limit)) { "历史记录响应缺少数据" }
-        check(page.items.size <= limit) { "历史记录条数超出请求范围" }
+    private suspend fun read(offset: Int, limit: Int): OffsetPage<T> {
+        val page = checkNotNull(fetch(offset, limit)) { "${label}响应缺少数据" }
+        check(page.rawCount >= page.items.size) { "${label}原始条数小于结果条数" }
+        check(page.rawCount <= limit) { "${label}条数超出请求范围" }
         return page
     }
 }

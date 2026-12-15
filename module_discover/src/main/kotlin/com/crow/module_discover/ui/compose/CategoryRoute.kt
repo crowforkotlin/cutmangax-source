@@ -1,16 +1,20 @@
 package com.crow.module_discover.ui.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,11 +37,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -80,6 +90,7 @@ fun CategoryRoute(
     var ascending by rememberSaveable { mutableStateOf(!initialOrdering.startsWith("-")) }
     // 地区：与浏览页同款的一行 chips；轻小说接口没有地区参数，所以只在漫画分类页出现
     var regionIndex by rememberSaveable { mutableIntStateOf(0) }
+    val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     // 分类页是独立目的地、VM 也是独立实例：浏览页那份 tags 不在这里，
     // 没拉过就先拉一次，否则地区候选只有「全部」
@@ -112,11 +123,14 @@ fun CategoryRoute(
         val region = if (isNovel) "" else regionPath()
         val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering() + "|" + region
         if (vm.mCategoryKey == key) return@LaunchedEffect
+        val hadPreviousKey = vm.mCategoryKey != null
         if (isNovel) {
             vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering()))
         } else {
             vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering(), region = region))
         }
+        // 页内切地区或排序才回顶；从详情返回首次建立或 key 未变时保留原位置
+        if (hadPreviousKey) gridState.scrollToItem(0)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -161,6 +175,7 @@ fun CategoryRoute(
             val items = vm.mCategoryNovelFlowPager?.collectAsLazyPagingItems()
             CategoryGrid(
                 items = items,
+                gridState = gridState,
                 toCard = { item ->
                     ComicCardUiState(
                         name = item.mName.orEmpty(),
@@ -180,6 +195,7 @@ fun CategoryRoute(
             val items = vm.mCategoryFlowPager?.collectAsLazyPagingItems()
             CategoryGrid(
                 items = items,
+                gridState = gridState,
                 toCard = { item ->
                     ComicCardUiState(
                         name = item.mName.orEmpty(),
@@ -203,10 +219,10 @@ fun CategoryRoute(
 @Composable
 private fun <T : Any> CategoryGrid(
     items: LazyPagingItems<T>?,
+    gridState: LazyGridState,
     toCard: (T) -> ComicCardUiState,
     onItemClick: (Int, ComicCardUiState?) -> Unit,
 ) {
-    val gridState = rememberLazyGridState()
     if (items == null) {
         Box(modifier = Modifier.fillMaxSize())
         return
@@ -222,7 +238,13 @@ private fun <T : Any> CategoryGrid(
         verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
     ) {
-        items(count = items.itemCount) { index ->
+        items(
+            count = items.itemCount,
+            key = { index ->
+                val peeked = items.peek(index)
+                if (peeked != null) "$index-${peeked.hashCode()}" else "placeholder-$index"
+            },
+        ) { index ->
             val raw = items[index]
             val card = raw?.let(toCard)
             if (card != null) {
@@ -231,6 +253,62 @@ private fun <T : Any> CategoryGrid(
                     onClick = { onItemClick(index, card) },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            } else {
+                CategoryPlaceholder(items)
+            }
+        }
+        if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                    )
+                }
+            }
+        }
+        if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        val message = (items.loadState.refresh as? LoadState.Error)?.error?.message
+                        if (!message.isNullOrBlank()) {
+                            Text(
+                                text = message,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        TextButton(onClick = { items.retry() }) {
+                            Text(text = stringResource(R.string.category_retry))
+                        }
+                    }
+                }
+            }
+        }
+        if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(mangaR.string.mangax_no_result),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         val append = items.loadState.append
@@ -254,4 +332,70 @@ private fun <T : Any> CategoryGrid(
             }
         }
     }
+}
+
+/** 与 [ComicListCard] 等高的占位卡片，prepend 失败时在中央给出重试入口。 */
+@Composable
+private fun CategoryPlaceholder(items: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            CategoryPlaceholderText(
+                fontSize = discoverDimensionSp(baseR.dimen.base_sp11),
+                maxLines = 2,
+                minLines = 2,
+                modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
+            )
+            CategoryPlaceholderText(
+                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
+                maxLines = 1,
+                modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+            )
+            CategoryPlaceholderText(
+                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
+                maxLines = 2,
+            )
+        }
+        if (items.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { items.retry() }) {
+                Text(text = stringResource(R.string.category_retry))
+            }
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryPlaceholderText(
+    fontSize: TextUnit,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    Text(
+        text = "占位",
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        minLines = minLines,
+        overflow = TextOverflow.Ellipsis,
+        color = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+    )
 }

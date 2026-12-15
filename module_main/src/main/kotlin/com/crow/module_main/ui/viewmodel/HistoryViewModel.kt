@@ -5,26 +5,18 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.module_main.model.intent.MainIntent
 import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
-import com.crow.module_main.model.source.HistoryPage
-import com.crow.module_main.model.source.HistoryPagingSource
 import com.crow.module_main.network.MainRepository
 import com.crow.module_main.ui.compose.history.LocalHistorySnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Package: com.crow.module_main.ui.viewmodel
- * @Time: 2023/10/3 19:00
- * @Author: CrowForKotlin
- * @Description: HistoryViewModel
- * @formatter:on
- **************************/
 class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIntent>() {
 
 
@@ -51,7 +43,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                HistoryPagingSource<ComicHistoryResult> { position, pageSize ->
+                OffsetPagingSource<ComicHistoryResult>("历史记录") { position, pageSize ->
                     flowResult(
                         repository.getComicHistory(
                             offset = position,
@@ -59,7 +51,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                             order = mOrder
                         ), intent
                     ) { value -> intent.copy(comic = value.mResults) }.mResults
-                        .let { HistoryPage(it.mList, it.mTotal) }
+                        .let { OffsetPage(it.mList, it.mTotal) }
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -74,7 +66,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                HistoryPagingSource<NovelHistoryResult> { position, pageSize ->
+                OffsetPagingSource<NovelHistoryResult>("历史记录") { position, pageSize ->
                     flowResult(
                         repository.getNovelHistory(
                             offset = position,
@@ -82,7 +74,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                             order = mOrder
                         ), intent
                     ) { value -> intent.copy(novel = value.mResults) }.mResults
-                        .let { HistoryPage(it.mList, it.mTotal) }
+                        .let { OffsetPage(it.mList, it.mTotal) }
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)

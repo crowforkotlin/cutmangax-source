@@ -9,12 +9,14 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig.mUpdatePrefix
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.mangax.model.resp.errorText
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
-import com.crow.module_bookshelf.model.source.BookshelfComicDataSource
-import com.crow.module_bookshelf.model.source.BookshelfNovelDataSource
 import com.crow.module_bookshelf.network.BookShelfRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,15 +24,8 @@ import kotlinx.coroutines.launch
 import com.crow.mangax.database.appMangaXDatabase
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
+import java.net.HttpURLConnection
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_bookshelf/src/main/java/com/crow/module_bookshelf
- * @Time: 2023/3/7 22:34
- * @Author: CrowForKotlin
- * @Description: BookShelfViewModel
- * @formatter:on
- **************************/
 class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel<BookshelfIntent>() {
     /**
      * 本地已读章节名（key = 作品 uuid）。
@@ -74,9 +69,9 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
         private set
 
     private var mOrder = if (mUpdatePrefix) "-datetime_updated" else "-datetime_modifier"
-
-    /** 当前排序字段（含升降序前缀）；Route 用它判断要不要重建分页流 */
-    val currentOrder: String get() = mOrder
+    private var mLoadedLoggedIn: Boolean? = null
+    private var mLoadedAccount: String? = null
+    private var mLoadedOrder: String? = null
 
     // 默认加载20页 第一次初始化加载的大小默认为 （PageSize * 3）这里也设置成20
     fun getBookshelfComic(intent: BookshelfIntent.GetComic) {
@@ -87,11 +82,28 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
                 enablePlaceholders = true,
             ),
             pagingSourceFactory = {
-                BookshelfComicDataSource { position, pagesize ->
-                    flowResult(repository.getBookshelfComic(position, pagesize, mOrder), intent) { value ->
-                        if (mComicTotal == 0) mComicTotal = value.mResults.mTotal.orZero()
+                OffsetPagingSource<MangaAdapterBean>("漫画书架") { position, pagesize ->
+                    val result = flowResult(repository.getBookshelfComic(position, pagesize, mOrder), intent) { value ->
+                        requireEnvelopeOk(value, "漫画书架")
+                        mComicTotal = value.mResults.mTotal.orZero()
                         intent.copy(bookshelfComicResp = value.mResults)
-                    }.mResults
+                    }
+                    val page = result.mResults
+                    val beans = page.mList.mapNotNull { item ->
+                        val comic = item.mComic ?: return@mapNotNull null
+                        MangaAdapterBean(
+                            mUuid = comic.mUuid.orEmpty(),
+                            mName = comic.mName.orEmpty(),
+                            mCover = comic.mCover,
+                            mDatetimeUpdated = comic.mDatetimeUpdated,
+                            mLastBrowerName = item.mLastBrowse?.mLastBrowseName.orEmpty(),
+                            mLastChapterName = comic.mLastChapterName.orEmpty(),
+                            mPathword = comic.mPathWord.orEmpty(),
+                            mIsComic = true,
+                        )
+                    }
+                    // 过滤掉空项后 items 会比原始条数少，偏移推进必须按服务端原始条数
+                    OffsetPage(items = beans, total = page.mTotal, rawCount = page.mList.size)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -105,22 +117,77 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
                 enablePlaceholders = true,
             ),
             pagingSourceFactory = {
-                BookshelfNovelDataSource { position, pagesize ->
-                    flowResult(repository.getBookshelfNovel(position, pagesize, mOrder), intent) { value ->
-                        if (mNovelTotal == 0) mNovelTotal = value.mResults.mTotal.orZero()
+                OffsetPagingSource<MangaAdapterBean>("轻小说书架") { position, pagesize ->
+                    val result = flowResult(repository.getBookshelfNovel(position, pagesize, mOrder), intent) { value ->
+                        requireEnvelopeOk(value, "轻小说书架")
+                        mNovelTotal = value.mResults.mTotal.orZero()
                         intent.copy(bookshelfNovelResp = value.mResults)
-                    }.mResults
+                    }
+                    val page = result.mResults
+                    val beans = page.mList.mapNotNull { item ->
+                        val novel = item.mNovel ?: return@mapNotNull null
+                        MangaAdapterBean(
+                            mUuid = novel.mUuid.orEmpty(),
+                            mName = novel.mName.orEmpty(),
+                            mCover = novel.mCover,
+                            mDatetimeUpdated = novel.mDatetimeUpdated,
+                            mLastBrowerName = item.mLastBrowse?.mLastBrowseName.orEmpty(),
+                            mLastChapterName = novel.mLastChapterName.orEmpty(),
+                            mPathword = novel.mPathWord.orEmpty(),
+                            mIsComic = false,
+                        )
+                    }
+                    OffsetPage(items = beans, total = page.mTotal, rawCount = page.mList.size)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
-    fun sendGetBookshelfInent(order: String) {
-
+    /** 只有登录态、账号或排序真正变化，或分页流尚未建立时才重建；详情返回复用已有流。 */
+    fun ensureLoaded(isLoggedIn: Boolean, readingAccount: String, order: String) {
+        if (!isLoggedIn) {
+            mComicFlowPager = null
+            mNovelFlowPager = null
+            mComicTotal = 0
+            mNovelTotal = 0
+            mLoadedLoggedIn = false
+            mLoadedAccount = readingAccount
+            mLoadedOrder = null
+            clearLocalReadNames()
+            return
+        }
+        val contextChanged = mLoadedLoggedIn != true || mLoadedAccount != readingAccount
+        if (contextChanged) {
+            clearLocalReadNames()
+            mComicTotal = 0
+            mNovelTotal = 0
+            mComicFlowPager = null
+            mNovelFlowPager = null
+            mLoadedOrder = null
+        }
+        mLoadedLoggedIn = true
+        mLoadedAccount = readingAccount
+        val needLoad = contextChanged || mLoadedOrder != order || mOrder != order ||
+            mComicFlowPager == null || mNovelFlowPager == null
+        if (!needLoad) return
         mOrder = order
-
-        // 发送获取书架 “漫画” 的意图 需要动态收集书架状态才可
+        mLoadedOrder = order
         input(BookshelfIntent.GetComic())
+        input(BookshelfIntent.GetNovel())
+    }
+
+    /** 显式刷新 / 重试两类书架：同时重建漫画与轻小说分页流，避免只刷新漫画或漏掉另一类。 */
+    fun reloadBookshelf(order: String) {
+        mOrder = order
+        mLoadedOrder = order
+        input(BookshelfIntent.GetComic())
+        input(BookshelfIntent.GetNovel())
+    }
+
+    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+        if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
+            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+        }
     }
 
     override fun dispatcher(intent: BookshelfIntent) {

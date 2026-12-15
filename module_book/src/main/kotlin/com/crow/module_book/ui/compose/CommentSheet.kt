@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -129,6 +130,8 @@ fun CommentSheet(
                         val item = comments[index]
                         if (item != null) {
                             CommentRow(item)
+                        } else {
+                            CommentPlaceholder(comments)
                         }
                     }
                     // 分页页脚：加载中 / 失败重试
@@ -205,4 +208,23 @@ private fun CommentRow(item: ComicTotalCommentResult) {
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** 评论占位行固定高度，避免网格 / 列表一帧内组合全部空槽连续触发 Prepend。 */
+@Composable
+private fun CommentPlaceholder(comments: LazyPagingItems<*>) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(72.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (comments.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { comments.retry() }) {
+                Text(text = "加载失败，点击重试")
+            }
+        } else {
+            CircularProgressIndicator(modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)))
+        }
+    }
 }

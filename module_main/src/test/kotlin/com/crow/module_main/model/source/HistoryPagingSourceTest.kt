@@ -4,6 +4,8 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingSource.LoadParams
 import androidx.paging.PagingSource.LoadResult
 import androidx.paging.PagingState
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -12,8 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryPagingSourceTest {
-    private fun source(total: Int, cap: Int = 30) = HistoryPagingSource<Int> { offset, limit ->
-        HistoryPage((offset until minOf(total, offset + minOf(limit, cap))).toList(), total)
+    private fun source(total: Int, cap: Int = 30) = OffsetPagingSource<Int>("历史记录") { offset, limit ->
+        OffsetPage((offset until minOf(total, offset + minOf(limit, cap))).toList(), total)
     }
 
     @Test fun lastPageRetainsRefreshOffsetAndStopsAtExactTotal() = runBlocking {
@@ -66,8 +68,8 @@ class HistoryPagingSourceTest {
     }
 
     @Test fun unknownTotalStopsOnShortPage() = runBlocking {
-        val source = HistoryPagingSource<Int> { offset, _ ->
-            HistoryPage(if (offset == 0) listOf(0, 1) else listOf(2), null)
+        val source = OffsetPagingSource<Int>("历史记录") { offset, _ ->
+            OffsetPage(if (offset == 0) listOf(0, 1) else listOf(2), null)
         }
         val first = source.load(LoadParams.Refresh(null, 2, false)) as LoadResult.Page
         assertEquals(2, first.nextKey)
@@ -76,14 +78,14 @@ class HistoryPagingSourceTest {
     }
 
     @Test fun missingResponseCanBeRetried() = runBlocking {
-        val source = HistoryPagingSource<Int> { _, _ -> null }
+        val source = OffsetPagingSource<Int>("历史记录") { _, _ -> null }
         assertTrue(source.load(LoadParams.Refresh(null, 30, false)) is LoadResult.Error)
     }
 
     @Test(expected = CancellationException::class)
     fun cancellationDoesNotBecomePageError() {
         runBlocking {
-            val source = HistoryPagingSource<Int> { _, _ -> throw CancellationException() }
+            val source = OffsetPagingSource<Int>("历史记录") { _, _ -> throw CancellationException() }
             source.load(LoadParams.Refresh(null, 30, false))
         }
     }

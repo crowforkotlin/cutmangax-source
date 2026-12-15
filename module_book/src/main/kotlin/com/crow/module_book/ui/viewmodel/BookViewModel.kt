@@ -12,6 +12,8 @@ import com.crow.base.application.app
 import com.crow.base.tools.coroutine.baseCoroutineException
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toTypeEntity
+import com.crow.base.tools.paging.OffsetPage
+import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.resp.MangaXResultResp
@@ -26,7 +28,6 @@ import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.comic_browser.Browse
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResult
-import com.crow.module_book.model.source.ComicTotalCommentDataSource
 import com.crow.module_book.network.BookRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -37,14 +38,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_comic/src/main/kotlin/com/crow/module_comic/ui/viewmodel
- * @Time: 2023/3/15 0:20
- * @Author: CrowForKotlin
- * @Description: ComicViewModel
- * @formatter:on
- **************************/
 class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookIntent>() {
 
     /**
@@ -143,13 +136,26 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
                 enablePlaceholders = true,
             ),
             pagingSourceFactory = {
-                ComicTotalCommentDataSource { position, pagesize ->
-                    flowResult(repository.getComicTotalComment(intent.comicId, position, pagesize), intent) { value -> intent.copy(resp = value.mResults) }.mResults
+                OffsetPagingSource<ComicTotalCommentResult>("作品评论") { position, pagesize ->
+                    val result = flowResult(
+                        repository.getComicTotalComment(intent.comicId, position, pagesize),
+                        intent,
+                    ) { value ->
+                        requireEnvelopeOk(value, "作品评论")
+                        intent.copy(resp = value.mResults)
+                    }
+                    val page = result.mResults
+                    OffsetPage(items = page.mList.orEmpty(), total = page.mTotal)
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
+    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+        if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
+            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+        }
+    }
 
     /**
      * 更新数据库中书页章节

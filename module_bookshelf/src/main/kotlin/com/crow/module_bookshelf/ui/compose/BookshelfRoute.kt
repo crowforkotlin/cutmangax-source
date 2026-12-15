@@ -1,18 +1,24 @@
 package com.crow.module_bookshelf.ui.compose
 
 import android.os.SystemClock
+import androidx.annotation.DimenRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -28,10 +34,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -89,8 +103,15 @@ fun BookshelfRoute(
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf(BookshelfSort.UPDATED) }
     var ascending by rememberSaveable { mutableStateOf(false) }
-    var isError by remember { mutableStateOf(false) }
-    var isEmpty by remember { mutableStateOf(false) }
+    var comicError by remember { mutableStateOf(false) }
+    var novelError by remember { mutableStateOf(false) }
+    var comicEmpty by remember { mutableStateOf(isLoggedIn && vm.mComicFlowPager != null && vm.mComicTotal == 0) }
+    var novelEmpty by remember { mutableStateOf(isLoggedIn && vm.mNovelFlowPager != null && vm.mNovelTotal == 0) }
+    var comicItemCount by remember { mutableStateOf(0) }
+    var novelItemCount by remember { mutableStateOf(0) }
+    var lastContextKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val comicGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val novelGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
@@ -109,77 +130,76 @@ fun BookshelfRoute(
         }
         vm.refreshLocalReadNames(loaded)
     }
-    // 条目数写进 Compose 状态：空态判断在回包里读它，直接读局部 val 会永远拿到 0
-    var itemCount by remember { mutableStateOf(0) }
-    SideEffect { itemCount = currentItems?.itemCount ?: 0 }
+    // 条目数写进 Compose 状态：错误判断在回包里读它，直接读局部 val 会永远拿到 0
+    SideEffect {
+        comicItemCount = comicItems?.itemCount ?: 0
+        novelItemCount = novelItems?.itemCount ?: 0
+    }
 
-    // 只有「排序真的变了」或「分页流还没建立」才重建：
-    // 从详情页返回时本页会重建，无条件重跑会重新拉一遍书架（列表闪一下、滚动位置丢失）
-    LaunchedEffect(sort, ascending) {
-        val order = sort.order(ascending)
-        val needRebuild = vm.mComicFlowPager == null || vm.mNovelFlowPager == null || vm.currentOrder != order
-        if (needRebuild) {
-            vm.sendGetBookshelfInent(order)
-            vm.input(BookshelfIntent.GetNovel())
+    // 登录态、账号、排序变化才重建分页流；从详情页返回时这几个值不变，直接复用缓存
+    LaunchedEffect(isLoggedIn, readingAccount, sort, ascending) {
+        val contextKey = "$isLoggedIn|$readingAccount"
+        if (lastContextKey != contextKey) {
+            lastContextKey = contextKey
+            comicError = false
+            novelError = false
+            comicEmpty = false
+            novelEmpty = false
         }
+        vm.ensureLoaded(isLoggedIn, readingAccount, sort.order(ascending))
     }
 
-    // 登录态刚变化时，旧的回包状态（401 造成的 isError、未收藏的 isEmpty）已经过期：
-    // 先清空再重新拉，否则会和"登录后可查看书架"同时画出来
-    LaunchedEffect(isLoggedIn, readingAccount) {
-        isError = false
-        isEmpty = false
-        vm.clearLocalReadNames()
-        if (isLoggedIn) {
-            vm.input(BookshelfIntent.GetComic())
-            vm.input(BookshelfIntent.GetNovel())
-        }
-    }
-    // 切标签时按当前收藏总数决定空态（另一半还没收集，拿不到条目数）
-    LaunchedEffect(tabIndex) {
-        val total = if (tabIndex == 0) vm.mComicTotal else vm.mNovelTotal
-        isEmpty = total == 0
-        isError = false
-    }
-
-    fun canPullRefresh(): Boolean {
+    fun canPullRefresh(isComic: Boolean): Boolean {
         // 未登录时刷新接口必然 401，直接说明原因，不要转一圈再报错
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
             return false
         }
-        isError = false
-        isEmpty = false
+        if (isComic) {
+            comicError = false
+            comicEmpty = false
+        } else {
+            novelError = false
+            novelEmpty = false
+        }
         return true
     }
 
-    fun onLoadError() {
+    fun onLoadError(isComic: Boolean) {
         // 未登录时接口一律 401：说明原因比给一个必然失败的重试更有用
         if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
-            if (itemCount == 0) isEmpty = true
+            if (isComic) {
+                if (comicItemCount == 0) comicEmpty = true
+            } else if (novelItemCount == 0) {
+                novelEmpty = true
+            }
             return
         }
-        if (itemCount == 0) isError = true
+        if (isComic) {
+            if (comicItemCount == 0) comicError = true
+        } else if (novelItemCount == 0) {
+            novelError = true
+        }
     }
 
-    // 观察回包：只更新当前标签页相关的状态
+    // 观察回包：漫画与轻小说的错误 / 空态分开维护，后台回包不会覆盖另一个标签的状态
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
                 is BookshelfIntent.GetComic -> intent.mViewState
                     .doOnSuccess {
-                        isError = false
-                        isEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0 && itemCount == 0
+                        comicError = false
+                        comicEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0
                     }
-                    .doOnError { _, _ -> onLoadError() }
+                    .doOnError { _, _ -> onLoadError(true) }
 
                 is BookshelfIntent.GetNovel -> intent.mViewState
                     .doOnSuccess {
-                        isError = false
-                        isEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0 && itemCount == 0
+                        novelError = false
+                        novelEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0
                     }
-                    .doOnError { _, _ -> onLoadError() }
+                    .doOnError { _, _ -> onLoadError(false) }
             }
         }
     }
@@ -192,15 +212,21 @@ fun BookshelfRoute(
         onSortSelect = { sort = it },
         onToggleDirection = { ascending = !ascending },
         isComicTab = tabIndex == 0,
-        isEmpty = isEmpty,
-        isError = isError,
+        isEmpty = if (tabIndex == 0) comicEmpty else novelEmpty,
+        isError = if (tabIndex == 0) comicError else novelError,
         isLoggedIn = isLoggedIn,
         onRetry = {
-            if (!canPullRefresh()) {
-                if (itemCount == 0) isEmpty = true
+            val isComic = tabIndex == 0
+            if (!canPullRefresh(isComic)) {
+                if (isComic) {
+                    if (comicItemCount == 0) comicEmpty = true
+                } else if (novelItemCount == 0) {
+                    novelEmpty = true
+                }
+            } else if (currentItems != null) {
+                currentItems.retry()
             } else {
-                vm.sendGetBookshelfInent(sort.order(ascending))
-                vm.input(BookshelfIntent.GetNovel())
+                vm.reloadBookshelf(sort.order(ascending))
             }
         },
         onSearch = onSearch,
@@ -213,9 +239,10 @@ fun BookshelfRoute(
             BookshelfList(
                 isComic = true,
                 items = comicItems,
+                gridState = comicGridState,
                 localReadNames = vm.mLocalReadNames,
                 sortKey = "${sort.name}|$ascending",
-                onPullRefreshCheck = ::canPullRefresh,
+                onPullRefreshCheck = { canPullRefresh(true) },
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -224,9 +251,10 @@ fun BookshelfRoute(
             BookshelfList(
                 isComic = false,
                 items = novelItems,
+                gridState = novelGridState,
                 localReadNames = vm.mLocalReadNames,
                 sortKey = "${sort.name}|$ascending",
-                onPullRefreshCheck = ::canPullRefresh,
+                onPullRefreshCheck = { canPullRefresh(false) },
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -238,6 +266,7 @@ fun BookshelfRoute(
 private fun BookshelfList(
     isComic: Boolean,
     items: LazyPagingItems<MangaAdapterBean>?,
+    gridState: LazyGridState,
     localReadNames: Map<String, String>,
     sortKey: String,
     onPullRefreshCheck: () -> Boolean,
@@ -248,7 +277,6 @@ private fun BookshelfList(
         Box(modifier = Modifier.fillMaxSize())
         return
     }
-    val gridState = rememberLazyGridState()
     // 切换排序后回到顶部（仅当 sortKey 实际变化时执行，避免从详情页返回时误滚动）
     var lastSortKey by rememberSaveable { mutableStateOf(sortKey) }
     LaunchedEffect(sortKey) {
@@ -294,12 +322,20 @@ private fun BookshelfList(
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
-                items(count = items.itemCount, key = { index -> items.peek(index)?.mPathword ?: "placeholder-$index" }) { index ->
+                items(
+                    count = items.itemCount,
+                    key = { index ->
+                        val pw = items.peek(index)?.mPathword
+                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
+                    },
+                ) { index ->
                     val item = items[index]
                     if (item != null) {
                         BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
                             openDetail(onComicInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
                         }
+                    } else {
+                        BookshelfPlaceholder(items)
                     }
                 }
                 // 页内加载：首屏 / 切排序时在列表里转圈
@@ -329,12 +365,20 @@ private fun BookshelfList(
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
-                items(count = items.itemCount, key = { index -> items.peek(index)?.mPathword ?: "placeholder-$index" }) { index ->
+                items(
+                    count = items.itemCount,
+                    key = { index ->
+                        val pw = items.peek(index)?.mPathword
+                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
+                    },
+                ) { index ->
                     val item = items[index]
                     if (item != null) {
                         BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
                             openDetail(onNovelInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
                         }
+                    } else {
+                        BookshelfPlaceholder(items)
                     }
                 }
                 // 页内加载：首屏 / 切排序时在列表里转圈
@@ -356,6 +400,79 @@ private fun BookshelfList(
             }
         }
     }
+}
+
+/**
+ * 与 [BookshelfCard] 等高的占位卡片。
+ *
+ * 空槽高度和真实卡片一致才能避免网格一次性组合全部占位、连续触发 Prepend。
+ * 向前加载失败时在占位中央给出重试按钮。
+ */
+@Composable
+private fun BookshelfPlaceholder(items: LazyPagingItems<MangaAdapterBean>, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            )
+            BookshelfPlaceholderText(
+                fontSize = bookshelfMatchedSp(baseR.dimen.base_sp12),
+                maxLines = 2,
+                minLines = 2,
+                modifier = Modifier.padding(2.5.dp),
+            )
+            BookshelfPlaceholderText(
+                fontSize = bookshelfMatchedSp(baseR.dimen.base_sp12),
+                maxLines = 1,
+            )
+        }
+        if (items.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { items.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+            }
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BookshelfPlaceholderText(
+    fontSize: TextUnit,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    minLines: Int = 1,
+) {
+    Text(
+        text = "占位",
+        fontSize = fontSize,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = maxLines,
+        minLines = minLines,
+        overflow = TextOverflow.Ellipsis,
+        color = Color.Transparent,
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun bookshelfMatchedSp(@DimenRes id: Int): TextUnit {
+    val px = LocalContext.current.resources.getDimension(id)
+    val density = LocalDensity.current
+    return with(density) { px.toSp() }
 }
 
 /** 书架卡片：未登录没有「已读」信息，角标一律不显示；登录后读过最新话的也不显示 */
