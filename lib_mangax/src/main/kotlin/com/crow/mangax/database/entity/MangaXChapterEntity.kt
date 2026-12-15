@@ -18,4 +18,5 @@ data class MangaXChapterEntity(
     // "最后一次读这本书"的时间，调用点不需要逐个传值（阅读器不在本次改动范围内）。
     @ColumnInfo(name = "update_at") val mUpdatedAt: Date = Date(),
     @ColumnInfo(name = "account") val mAccount: String,
+    @ColumnInfo(name = "path_word") val mPathWord: String? = null,
 )

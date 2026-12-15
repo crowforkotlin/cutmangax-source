@@ -99,6 +99,24 @@ object NovelDownloadStore {
         return runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
     }
 
+    /** 只在点击缺少链接的旧历史时查找。只读作品详情，不遍历卷正文。 */
+    fun findPathWordByUuid(context: Context, uuid: String): String? {
+        if (uuid.isBlank()) return null
+        for (dir in root(context).listFiles().orEmpty()) {
+            if (!dir.isDirectory) continue
+            val file = File(dir, INFO)
+            if (!file.isFile) continue
+            val book = runCatching {
+                mJson.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject["book"]?.jsonObject
+            }.getOrNull() ?: continue
+            val id = (book["uuid"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            if (id != uuid) continue
+            val path = (book["path_word"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            if (!path.isNullOrBlank() && sanitise(path) == dir.name) return path
+        }
+        return null
+    }
+
     /** 一个卷的缓存目录。 */
     fun volumeDir(context: Context, pathword: String, volumeId: String): File =
         File(File(root(context), sanitise(pathword)), sanitise(volumeId))

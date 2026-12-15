@@ -36,6 +36,7 @@ object BackupManager {
             ChapterProgressBackup(
                 account = it.mAccount,
                 bookUuid = it.mBookUuid,
+                pathWord = it.mPathWord,
                 bookName = it.mBookName,
                 chapterType = it.mChapterType,
                 chapterName = it.mChapterName,
@@ -108,6 +109,7 @@ object BackupManager {
                         MangaXChapterEntity(
                             mAccount = item.account,
                             mBookUuid = item.bookUuid,
+                            mPathWord = item.pathWord?.takeIf { it.isNotBlank() } ?: existing?.mPathWord,
                             mBookName = item.bookName,
                             mChapterType = item.chapterType,
                             mChapterName = item.chapterName,

@@ -368,6 +368,7 @@ fun NovelInfoRoute(
             MangaXChapterEntity(
                 mAccount = MangaXPreferencesConfig.mCopyName,
                 mBookUuid = bookUuid,
+                mPathWord = pathword.takeIf { it.isNotBlank() },
                 mBookName = novel.mName,
                 mChapterType = BookType.NOVEL,
                 mChapterName = chapter.name,

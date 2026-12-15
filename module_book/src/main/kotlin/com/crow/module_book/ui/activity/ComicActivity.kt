@@ -527,6 +527,7 @@ class ComicActivity : BaseActivityImpl() {
                         mAccount = mComicVm.readerAccount,
                         mBookName = reader.mComicName,
                         mBookUuid = reader.mComicUuid,
+                        mPathWord = mComicVm.mPathword.takeIf { it.isNotBlank() },
                         mChapterType = BookType.COMIC,
                         mChapterName = info.mChapterName,
                         mChapterCurrentUuid = info.mChapterUuid,

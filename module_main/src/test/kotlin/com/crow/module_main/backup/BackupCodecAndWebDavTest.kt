@@ -25,6 +25,7 @@ class BackupCodecAndWebDavTest {
             chapters = listOf(
                 ChapterProgressBackup(
                     bookUuid = "u-1",
+                    pathWord = "comic-one",
                     bookName = "测试漫画",
                     chapterType = 1,
                     chapterName = "第1话",
@@ -57,6 +58,16 @@ class BackupCodecAndWebDavTest {
 
         val decoded = BackupCodec.decode(BackupCodec.encode(original)).getOrThrow()
         assertEquals(original, decoded)
+    }
+
+    @Test fun oldChapterWithoutPathRemainsReadable() {
+        val legacy = """
+            {"format":"cutmangax-backup","version":1,"chapters":[
+                {"bookUuid":"u-1","bookName":"Book","chapterType":1,
+                 "chapterName":"One","chapterCurrentUuid":"c-1"}
+            ]}
+        """.trimIndent()
+        assertEquals(null, BackupCodec.decode(legacy).getOrThrow().chapters.single().pathWord)
     }
 
     @Test

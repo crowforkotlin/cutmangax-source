@@ -50,7 +50,26 @@ data class LocalHistoryItem(
     val mPage: Int,
     /** 毫秒时间戳：本地记录用它排序 */
     val mUpdatedAt: Long,
+    val mPathWord: String? = null,
+    val mAccount: String = "",
 )
+
+/** 链接作为单个路由参数使用；不接受空串、路径分隔符或查询片段。 */
+internal fun historyPath(value: String?): String? = value?.trim()?.takeIf { path ->
+    path.isNotEmpty() && path != "." && path != ".." &&
+        path.none { it in "/\\?#%" || it.isWhitespace() || it.isISOControl() }
+}
+
+internal fun resolveHistoryPath(
+    saved: String?,
+    uuid: String,
+    candidates: () -> Sequence<Pair<String?, String?>>,
+): String? {
+    historyPath(saved)?.let { return it }
+    if (uuid.isBlank()) return null
+    return candidates().filter { it.first == uuid }.mapNotNull { historyPath(it.second) }
+        .distinct().take(2).singleOrNull()
+}
 
 internal fun historyProgress(chapterName: String, page: Int): String = when {
     page <= 0 -> chapterName.ifBlank { "章级进度" }

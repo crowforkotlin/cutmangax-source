@@ -23,7 +23,7 @@ import com.crow.mangax.database.entity.MangaXMineAccountEntity
         MangaXMineReaderComicEntity::class,
         MangaXComicChapterPageEntity::class,
     ],
-    version = 5
+    version = 6
 )
 @TypeConverters(BaseRoomDateConverter::class)
 abstract class MangaXDatabase : RoomDatabase() {
@@ -70,9 +70,16 @@ internal val migration4To5 = object : Migration(4, 5) {
     }
 }
 
+// 旧记录没有可靠的作品链接，保留 NULL，点击时再尝试从缓存补齐。
+internal val migration5To6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE copymanga_book_chapter_table ADD COLUMN path_word TEXT")
+    }
+}
+
 val appMangaXDatabase by lazy {
     Room.databaseBuilder(app, MangaXDatabase::class.java, "preference.mangax.db")
-        .addMigrations(migration3To4, migration4To5)
+        .addMigrations(migration3To4, migration4To5, migration5To6)
         .fallbackToDestructiveMigrationFrom(true, 1, 2)
         .build()
 }

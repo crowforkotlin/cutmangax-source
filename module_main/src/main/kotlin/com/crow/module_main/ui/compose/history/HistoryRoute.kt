@@ -42,6 +42,7 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.processTokenError
@@ -223,34 +224,43 @@ fun HistoryRoute(
         hostView.processTokenError(code, msg) { onLogin() }
     }
 
+    var lookup by remember { mutableStateOf<Job?>(null) }
+
     fun selectTab(index: Int) {
         if (selectedTab == index) return
+        lookup?.cancel()
         selectedTab = index
     }
 
-    /**
-     * 点本机漫画记录。
-     *
-     * 本机表只有 uuid，详情页按 pathword 取数据；只有下载目录里存过 pathword 才跳得过去。
-     * 查目录要扫每章清单，放到 IO 线程，点一下不会卡主线程。
-     */
-    fun openLocalComic(item: LocalHistoryItem) {
+    fun openLocal(item: LocalHistoryItem, page: Int) {
+        if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return
+        lookup?.cancel()
         val appContext = context.applicationContext
-        scope.launch {
-            val pathword = withContext(Dispatchers.IO) {
-                ComicDownloadStore.readPathWord(appContext, item.mUuid)
-            }
-            if (pathword.isNullOrBlank()) {
-                toast("「${item.mName}」缺少作品链接，暂时无法打开")
+        val known = resolveHistoryPath(item.mPathWord, item.mUuid) {
+            if (page == 0) {
+                comicItems?.itemSnapshotList?.items.orEmpty().asSequence()
+                    .map { it.mComic.mUUID to it.mComic.mPathWord }
             } else {
-                if (selectedTab == 0) onComicInfo(item.mName, pathword)
+                novelItems?.itemSnapshotList?.items.orEmpty().asSequence()
+                    .map { it.mBook.mUUID to it.mBook.mPathWord }
             }
         }
-    }
-
-    /** 点本机小说记录：小说缓存按 pathword 分目录，本机表反查不到，先只提示 */
-    fun openLocalNovel(item: LocalHistoryItem) {
-        toast("「${item.mName}」缺少作品链接，暂时无法打开")
+        lookup = scope.launch {
+            val path = known ?: withContext(Dispatchers.IO) {
+                val cached = if (page == 0) {
+                    ComicDownloadStore.readPathWord(appContext, item.mUuid)
+                } else {
+                    NovelDownloadStore.findPathWordByUuid(appContext, item.mUuid)
+                }
+                historyPath(cached)
+            }
+            if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return@launch
+            when {
+                path == null -> toast("「${item.mName}」缺少作品链接，请搜索作品后重新阅读")
+                page == 0 -> onComicInfo(item.mName, path)
+                else -> onNovelInfo(item.mName, path)
+            }
+        }
     }
 
     // 刷新计时器挂在组合上：离开页面时把还在跑的兜底协程停掉
@@ -305,10 +315,20 @@ fun HistoryRoute(
                     localNovelItems = localNovelItems,
                     isRefreshing = if (page == 0) comicState.refreshing else novelState.refreshing,
                     onRefresh = { if (page == selectedTab) refresh() },
-                    onLocalComic = { if (page == selectedTab) openLocalComic(it) },
-                    onLocalNovel = { if (page == selectedTab) openLocalNovel(it) },
-                    onComic = { name, path -> if (page == selectedTab) onComicInfo(name, path) },
-                    onNovel = { name, path -> if (page == selectedTab) onNovelInfo(name, path) },
+                    onLocalComic = { openLocal(it, page) },
+                    onLocalNovel = { openLocal(it, page) },
+                    onComic = { name, path ->
+                        if (page == selectedTab) {
+                            lookup?.cancel()
+                            onComicInfo(name, path)
+                        }
+                    },
+                    onNovel = { name, path ->
+                        if (page == selectedTab) {
+                            lookup?.cancel()
+                            onNovelInfo(name, path)
+                        }
+                    },
                 )
             }
         },
@@ -536,6 +556,8 @@ private fun readLocalRecords(): LocalHistorySnapshot {
             }
             LocalHistoryItem(
                 mUuid = reader.mComicUUID,
+                mPathWord = book?.mPathWord,
+                mAccount = account,
                 mName = book?.mBookName?.takeIf { it.isNotBlank() } ?: shortUuid(reader.mComicUUID),
                 mChapterName = chapterName,
                 mPage = reader.mChapterPagePosition,
@@ -548,6 +570,8 @@ private fun readLocalRecords(): LocalHistorySnapshot {
         .map { chapter ->
             LocalHistoryItem(
                 mUuid = chapter.mBookUuid,
+                mPathWord = chapter.mPathWord,
+                mAccount = account,
                 mName = chapter.mBookName.ifBlank { shortUuid(chapter.mBookUuid) },
                 mChapterName = chapter.mChapterName,
                 // 小说只有章级记录，没有页级进度
