@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,6 +30,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import com.crow.mangax.tools.extensions.appComicCardWidth
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -90,7 +94,7 @@ private class HistoryTabState {
  * 渲染交给 [HistoryScreen]。
  *
  * 数据仍是两处合并展示，分页与卡片都不重写：
- * - 服务端分页：漫画 / 小说各一条流（[HistoryViewModel] 的 ComicHistoryDataSource / NovelHistoryDataSource）；
+ * - 服务端分页：漫画和轻小说复用分页规则，各自保留独立的数据流；
  * - 本机两张表：`comic_reader_table` 精确到页，`book_chapter_table` 是章级记录。
  *
  * 与 Fragment 版相比只换了宿主形态：
@@ -471,7 +475,7 @@ private fun ComicHistoryList(
                         ),
                         onClick = { onComic(comic.mName, comic.mPathWord) },
                     )
-                }
+                } else HistoryPlaceholder(paging)
             }
             item { HistoryFooter(paging) }
         }
@@ -527,9 +531,27 @@ private fun NovelHistoryList(
                         ),
                         onClick = { onNovel(novel.mName.orEmpty(), novel.mPathWord) },
                     )
-                }
+                } else HistoryPlaceholder(paging)
             }
             item { HistoryFooter(paging) }
+        }
+    }
+}
+
+// 空行也要占用卡片高度，否则 LazyColumn 会一次组合所有空行并连续请求到首页。
+@Composable
+private fun HistoryPlaceholder(paging: LazyPagingItems<*>) {
+    val cover = with(LocalDensity.current) { appComicCardWidth.toDp() }
+    Box(
+        Modifier.fillMaxWidth().height(cover * (4f / 3f) + 26.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (paging.loadState.prepend is LoadState.Error) {
+            TextButton(onClick = { paging.retry() }) {
+                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+            }
+        } else {
+            CircularProgressIndicator(Modifier.size(24.dp))
         }
     }
 }

@@ -9,8 +9,8 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.module_main.model.intent.MainIntent
 import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
-import com.crow.module_main.model.source.ComicHistoryDataSource
-import com.crow.module_main.model.source.NovelHistoryDataSource
+import com.crow.module_main.model.source.HistoryPage
+import com.crow.module_main.model.source.HistoryPagingSource
 import com.crow.module_main.network.MainRepository
 import com.crow.module_main.ui.compose.history.LocalHistorySnapshot
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +51,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                ComicHistoryDataSource { position, pageSize ->
+                HistoryPagingSource<ComicHistoryResult> { position, pageSize ->
                     flowResult(
                         repository.getComicHistory(
                             offset = position,
@@ -59,6 +59,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                             order = mOrder
                         ), intent
                     ) { value -> intent.copy(comic = value.mResults) }.mResults
+                        .let { HistoryPage(it.mList, it.mTotal) }
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
@@ -73,7 +74,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                 enablePlaceholders = true
             ),
             pagingSourceFactory = {
-                NovelHistoryDataSource { position, pageSize ->
+                HistoryPagingSource<NovelHistoryResult> { position, pageSize ->
                     flowResult(
                         repository.getNovelHistory(
                             offset = position,
@@ -81,6 +82,7 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
                             order = mOrder
                         ), intent
                     ) { value -> intent.copy(novel = value.mResults) }.mResults
+                        .let { HistoryPage(it.mList, it.mTotal) }
                 }
             }
         ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
