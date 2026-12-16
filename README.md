@@ -11,8 +11,6 @@
 <img alt="ViewCount" src="https://views.whatilearened.today/views/github/crowforkotlin/cutmangax-source.svg"/>
 </p>
 
-[![Join Telegram](https://img.shields.io/badge/-telegram-red?color=white&logo=telegram&logoColor=blue)](https://t.me/+kFkVVuDOFsFiMzQ1)
-
 - ### **编译**
   - **`OpenCC 是 git submodule，固定 tag ver.1.4.2；克隆后执行 git submodule update --init --recursive`**
   - **`换版本必须同时改三处：.gitmodules、lib_mangax/CMakeLists.txt 的源清单与 deps 路径、lib_mangax/src/main/assets/opencc_data（config 结构是单向的，1.4.x 的 config 不能被 1.1.x 解析）`**

@@ -31,7 +31,7 @@
 | `changelog.json` | 历史版本 |
 | `header-copy.json` | 拷贝站点请求头补丁 |
 | `header-hot.json` | 番剧站点请求头补丁 |
-| `group.json` | 交流群链接 |
+| `group.json` | 关于页交流群号与跳转链接 |
 | `img/comic_error.png` | 章节空页占位图（不参与签名） |
 
 ### site.json 的两组主机
@@ -66,6 +66,20 @@
 因此"上一次下发过、这次没再下发"的键等于被撤销，不需要额外补 `remove`。
 
 三个键不能被远程改写（会被静默忽略）：`authorization`（登录态）、`PmxApi`（拦截器分流标记）。
+
+### group.json
+
+关于页的交流群入口配置，所有字段均可选，缺省或为空时回退客户端本地资源默认值：
+
+```json
+{
+  "name": "闲聊、技术都可加群交流、非常欢迎^_^",
+  "qq": "554131516",
+  "url": "https://qun.qq.com/universal-share/share?ac=1&authKey=J%2FXqy%2BpQRJ53rofg7Bq4OZS0zsIgsjdwCiDY2CiF%2FfNZlpQ4SsR9rIv7SqTGhdRa&busi_data=eyJncm91cENvZGUiOiI1NTQxMzE1MTYiLCJ0b2tlbiI6Ilo0Nk9ORkkxRjZoa2N0WFlhREpFSlNyNW1BUVpnVkdhQXJDVWIxNFF4Z2JTMmo2bFBuSzV4R2RhL0MrWWNkeUoiLCJ1aW4iOiIzMDQ4NTA1OTExIn0%3D&data=nEffZdb70QToEyX_G2R2W1iKHjxvpiK_Rh7TF7Xi4OvLZRnHhgBzNtH_WCiW37DRXHW5nBrFPk-kAUrPueHAsw&svctype=4&tempid=h5_group_info"
+}
+```
+
+交流群行仅在 `qq` 非空时接管（避免线上旧版无 `qq` 的频道配置覆盖客户端新群号）；`qq` 为纯数字时界面展示为 `Group : <群号>`，复制时保留纯群号；同时提供合法 `url`（`http(s)` / `mqqapi` / `mqqopensdkapi`）时点击优先打开加群链接，长按仍复制群号。
 
 ### 用 QQ 指令改这两份配置
 

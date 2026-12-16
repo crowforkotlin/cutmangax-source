@@ -8,12 +8,22 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.crow.base.tools.extensions.base64DecodeToString
 import com.crow.base.tools.extensions.getCurrentVersionName
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.module_main.R
+import com.crow.module_main.model.config.GroupLink
+import com.crow.module_main.model.config.resolveAboutGroup
+import com.crow.module_main.model.intent.AppIntent
+import com.crow.module_main.ui.viewmodel.MainViewModel
+import org.koin.androidx.compose.koinViewModel
 
 /**
  * 关于页的路由标识。
@@ -28,65 +38,103 @@ object AboutRouteNav {
 /**
  * 关于页的 Compose Route。
  *
- * 对应旧的 [com.crow.module_main.ui.fragment.AboutFragment]：页面内容纯静态，
- * 宿主只负责三件事——取版本号、解码三段说明、把两个可点项交给系统（剪贴板 / 浏览器）。
- * 渲染全在 [AboutScreen]。
- *
- * 与 Fragment 版的差别只在宿主形态：原来 `requireActivity().onBackPressedDispatcher`
- * 与 `requireContext()` 换成回调上抛与 `LocalContext`，行为一致。
+ * 宿主负责取版本号、解码三段静态说明，并通过 [MainViewModel] 拉取签名加密的 `group.json` 动态更新交流群入口；
+ * 远程配置未返回或验签解密失败时静默回退本地字符串资源，渲染全在 [AboutScreen]。
  */
 @Composable
 fun AboutRoute(onBack: () -> Unit) {
     val context = LocalContext.current
+    val vm: MainViewModel = koinViewModel()
 
-    // 版本号与三段文案都是常量：remember 住，避免每次重组都重做 base64 解码
-    val state = remember {
-        AboutUiState(
-            // 版本号形如 1.0.0_debug，页面只显示点号前的版本部分
-            versionName = getCurrentVersionName().split("_")[0],
-            // 文案用 base64 存着，是为了避免直接以明文出现在源码里被简单 grep 到。
-            // 这三段与 AboutFragment 里的常量同源，页面迁完后 AboutFragment 可以整页删除。
-            paragraphs = listOf(
-                // 电子邮箱：unknownrealize@proton.me
-                "4qaBIOeUteWtkOmCrueuse+8mnVua25vd25yZWFsaXplQHByb3Rvbi5tZQ==".base64DecodeToString(),
-                // 如有Bug请电邮联系，感谢各位以来的长期支持！
-                "4qaBIOWmguaciUJ1Z+ivt+eUtemCruiBlOezu++8jOaEn+iwouWQhOS9jeS7peadpeeahOmVv+acn+aUr+aMge+8gQ".base64DecodeToString(),
-                // CutmangaX是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
-                "4qaBIEN1dG1hbmdhWOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7nO+8gQ==".base64DecodeToString(),
-            ),
+    var remoteGroup by remember { mutableStateOf<GroupLink?>(null) }
+
+    // 版本号形如 1.0.0_debug，页面只显示下划线前的版本部分
+    val versionName = remember { getCurrentVersionName().split("_")[0] }
+    // 文案用 base64 存着，避免直接以明文出现在源码里被简单检索命中
+    val paragraphs = remember {
+        listOf(
+            // 电子邮箱：unknownrealize@proton.me
+            "4qaBIOeUteWtkOmCrueuse+8mnVua25vd25yZWFsaXplQHByb3Rvbi5tZQ==".base64DecodeToString(),
+            // 如有Bug请电邮联系，感谢各位以来的长期支持！
+            "4qaBIOWmguaciUJ1Z+ivt+eUtemCruiBlOezu++8jOaEn+iwouWQhOS9jeS7peadpeeahOmVv+acn+aUr+aMge+8gQ".base64DecodeToString(),
+            // CutmangaX是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
+            "4qaBIEN1dG1hbmdhWOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7nO+8gQ==".base64DecodeToString(),
         )
     }
 
-    /**
-     * 复制群号。
-     *
-     * 群号在界面上是静态文本，手机上没法选中复制，只能点一下整行拷走。
-     */
-    fun copyGroupNumber() {
-        val group = context.getString(R.string.main_about_group)
+    val defaultGroupTitle = context.getString(R.string.main_about_crow_cmmunication)
+    val defaultGroupValue = context.getString(R.string.main_about_group)
+    val defaultGroupUrl = context.getString(R.string.main_about_group_url)
+
+    val resolvedGroup = remember(
+        remoteGroup,
+        defaultGroupTitle,
+        defaultGroupValue,
+        defaultGroupUrl,
+    ) {
+        resolveAboutGroup(
+            remote = remoteGroup,
+            defaultGroupTitle = defaultGroupTitle,
+            defaultGroupValue = defaultGroupValue,
+            defaultGroupUrl = defaultGroupUrl,
+        )
+    }
+
+    val state = remember(versionName, paragraphs, resolvedGroup) {
+        AboutUiState(
+            versionName = versionName,
+            paragraphs = paragraphs,
+            groupTitle = resolvedGroup.groupTitle,
+            groupValue = resolvedGroup.groupValue,
+        )
+    }
+
+    LaunchedEffect(vm) {
+        vm.output { intent ->
+            if (intent !is AppIntent.GetGroup) return@output
+            // 离线或验签失败时保留内置默认值即可，进关于页不弹错误提示打断浏览
+            intent.mViewState.doOnSuccess {
+                remoteGroup = intent.resp
+            }
+        }
+    }
+
+    LaunchedEffect(vm) {
+        vm.input(AppIntent.GetGroup())
+    }
+
+    fun copyGroupText(text: String) {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         if (clipboard == null) {
             toast("没有可用的剪贴板服务")
             return
         }
-        clipboard.setPrimaryClip(ClipData.newPlainText("QQGroup", group))
-        toast("已复制：$group")
+        clipboard.setPrimaryClip(ClipData.newPlainText("QQGroup", text))
+        toast("已复制：$text")
     }
 
-    /** 打开 Telegram 群：设备上没装 Telegram 时不让它把页面带崩，只提示一下 */
-    fun openTelegram() {
-        val url = context.getString(R.string.main_about_tg_gropu)
+    fun openExternalUrl(url: String, onFailure: () -> Unit) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         // 宿主 Context 未必是 Activity：非 Activity 启动 Activity 必须带 NEW_TASK
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
-            .onFailure { toast("没有可打开该链接的应用") }
+            .onFailure { onFailure() }
+    }
+
+    fun handleGroupClick() {
+        val url = resolvedGroup.groupUrl
+        if (url != null) {
+            // 设备未安装可处理该链接的应用时退回复制群号，保证用户仍能手动搜群
+            openExternalUrl(url) { copyGroupText(resolvedGroup.groupCopyText) }
+        } else {
+            copyGroupText(resolvedGroup.groupCopyText)
+        }
     }
 
     AboutScreen(
         state = state,
         onBack = onBack,
-        onCopyGroup = { copyGroupNumber() },
-        onOpenTelegram = { openTelegram() },
+        onClickGroup = { handleGroupClick() },
+        onLongClickGroup = { copyGroupText(resolvedGroup.groupCopyText) },
     )
 }

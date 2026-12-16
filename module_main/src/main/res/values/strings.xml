@@ -33,10 +33,10 @@
 	<string name="main_site_one" translatable="false">[直连] 站点① </string>
 	<string name="main_site_two" translatable="false">[魔术] 站点② </string>
 	<string name="main_permission_tips" translatable="false">您需要同意写入权限才可保存图片到本地！</string>
-	<string name="main_about_group" translatable="false">Group : 681109689</string>
+	<string name="main_about_group" translatable="false">Group : 554131516</string>
+	<string name="main_about_group_url" translatable="false" formatted="false">https://qun.qq.com/universal-share/share?ac=1&amp;authKey=J%2FXqy%2BpQRJ53rofg7Bq4OZS0zsIgsjdwCiDY2CiF%2FfNZlpQ4SsR9rIv7SqTGhdRa&amp;busi_data=eyJncm91cENvZGUiOiI1NTQxMzE1MTYiLCJ0b2tlbiI6Ilo0Nk9ORkkxRjZoa2N0WFlhREpFSlNyNW1BUVpnVkdhQXJDVWIxNFF4Z2JTMmo2bFBuSzV4R2RhL0MrWWNkeUoiLCJ1aW4iOiIzMDQ4NTA1OTExIn0%3D&amp;data=nEffZdb70QToEyX_G2R2W1iKHjxvpiK_Rh7TF7Xi4OvLZRnHhgBzNtH_WCiW37DRXHW5nBrFPk-kAUrPueHAsw&amp;svctype=4&amp;tempid=h5_group_info</string>
 	<string name="main_about_crow_cmmunication" translatable="false">闲聊、技术都可加群交流、非常欢迎^_^</string>
 	<string name="main_about_app_version" translatable="false">当前版本：%s</string>
-	<string name="main_about_tg_gropu" translatable="false">https://t.me/+kFkVVuDOFsFiMzQ1</string>
 	<string name="main_update_tips" translatable="false">版本已经是最新的了！</string>
 	<string name="main_update_error" translatable="false">检查版本更新错误！</string>
     <string name="main_save_local" translatable="false">保存到本地</string>

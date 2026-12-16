@@ -8,8 +8,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,12 +58,13 @@ import com.crow.mangax.R as mangaR
 /**
  * 关于页的显示内容。
  *
- * [paragraphs] 是解码后的静态文案（邮箱、反馈说明、免责声明），
- * 解码放在宿主里做：Compose 层不应该出现 base64 这种传输细节。
+ * [paragraphs] 是解码后的静态文案（邮箱、反馈说明、免责声明），交流群字段由宿主合并远程配置与本地默认值后传入。
  */
 data class AboutUiState(
     val versionName: String = "",
     val paragraphs: List<String> = emptyList(),
+    val groupTitle: String = "",
+    val groupValue: String = "",
 )
 
 /**
@@ -83,8 +84,8 @@ data class AboutUiState(
 fun AboutScreen(
     state: AboutUiState,
     onBack: () -> Unit,
-    onCopyGroup: () -> Unit,
-    onOpenTelegram: () -> Unit,
+    onClickGroup: () -> Unit,
+    onLongClickGroup: () -> Unit = onClickGroup,
 ) {
     val infinite = rememberInfiniteTransition(label = "about")
     val bounce by infinite.animateFloat(
@@ -189,15 +190,10 @@ fun AboutScreen(
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                 ) {
                     AboutLinkRow(
-                        title = stringResource(R.string.main_about_crow_cmmunication),
-                        value = stringResource(R.string.main_about_group),
-                        onClick = onCopyGroup,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    AboutLinkRow(
-                        title = "Telegram",
-                        value = stringResource(R.string.main_about_tg_gropu),
-                        onClick = onOpenTelegram,
+                        title = state.groupTitle.ifEmpty { stringResource(R.string.main_about_crow_cmmunication) },
+                        value = state.groupValue.ifEmpty { stringResource(R.string.main_about_group) },
+                        onClick = onClickGroup,
+                        onLongClick = onLongClickGroup,
                     )
                 }
             }
@@ -218,19 +214,20 @@ fun AboutScreen(
 /**
  * 可点的一行：标题 + 值 + 箭头。
  *
- * 旧布局里关于页没有可点项，群号与 Telegram 地址只是两条静态文案；
- * 做成可点行是因为这两个值在手机上没法选中复制。
+ * 点击触发默认动作（复制群号或打开群链接），长按始终复制文本，避免配置跳转链接后无法单独拷走群号。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AboutLinkRow(
     title: String,
     value: String,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 10.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

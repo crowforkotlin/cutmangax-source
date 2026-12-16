@@ -23,7 +23,7 @@
 | `changelog.json` | `Changelog` | 历史版本 |
 | `header-copy.json` | `HeaderPatch` | 拷贝站点请求头补丁 |
 | `header-hot.json` | `HeaderPatch` | 番剧站点请求头补丁 |
-| `group.json` | `GroupLink` | 交流群链接 |
+| `group.json` | `GroupLink` | 关于页交流群（`name` / `qq` / `url`），缺省回退内置字符串 |
 
 模型在 `module_main/src/main/kotlin/com/crow/module_main/model/config/`。
 
