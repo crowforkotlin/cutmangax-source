@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import java.security.cert.CertificateFactory
-import java.security.MessageDigest
 
 /**
  * 签名指纹算法的一致性测试。
@@ -21,8 +20,7 @@ class AppIntegrityHashTest {
         val certificate = requireNotNull(javaClass.getResourceAsStream("/integrity-fixture.pem")).use {
             CertificateFactory.getInstance("X.509").generateCertificate(it)
         }
-        val digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
-            .joinToString("") { "%02x".format(it) }
+        val digest = AppIntegrity.certificateHash(certificate.encoded)
 
         // keytool -printcert -file app/src/test/resources/integrity-fixture.pem
         assertEquals(
@@ -35,8 +33,8 @@ class AppIntegrityHashTest {
     @Test
     fun `不同证书的哈希必须不同`() {
         // 两个空字节序列的哈希必然不同；这条防的是"算法写错导致永远相等"
-        val a = MessageDigest.getInstance("SHA-256").digest(byteArrayOf(1)).joinToString("") { "%02x".format(it) }
-        val b = MessageDigest.getInstance("SHA-256").digest(byteArrayOf(2)).joinToString("") { "%02x".format(it) }
+        val a = AppIntegrity.certificateHash(byteArrayOf(1))
+        val b = AppIntegrity.certificateHash(byteArrayOf(2))
         assertNotEquals(a, b)
     }
 }

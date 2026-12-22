@@ -51,7 +51,7 @@ class UpdateForegroundService  :  LifecycleService() {
 
     companion object {
         private const val START_ID = 1
-        private const val CHANNEL_NAME = "PasteMangaX Update"
+        private const val CHANNEL_NAME = "CutMangaX Update"
     }
 
     private val mForegroundNF: ForegroundNF by lazy { ForegroundNF() }
@@ -64,7 +64,7 @@ class UpdateForegroundService  :  LifecycleService() {
         startForeground(START_ID, NotificationCompat.Builder(app, app.packageName)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setSmallIcon(com.crow.mangax.R.mipmap.app_ic_launcher_new)
-            .setContentTitle("PasteMangaX更新服务 - Loading...")
+            .setContentTitle("CutMangaX 更新服务 - Loading...")
             .build())
 
         if (null == intent) {

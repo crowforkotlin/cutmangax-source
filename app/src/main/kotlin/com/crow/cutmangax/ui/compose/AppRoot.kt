@@ -61,7 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -261,8 +261,9 @@ fun AppRoot() {
     val useRail = rememberWindowSizeClass().isWidthAtLeastMedium
     val context = LocalContext.current
 
+    val homeVm: com.crow.module_home.ui.viewmodel.HomeViewModel = koinViewModel()
     val mangaXVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
-    val account by mangaXVm.mAccount.collectAsState()
+    val account by mangaXVm.mAccount.collectAsStateWithLifecycle()
     val avatar = rememberAvatar(account?.mIcon)
 
     val defaultTab = remember { startRoute() }
@@ -447,6 +448,7 @@ fun AppRoot() {
                                 ) {
                                     when (tabRoute) {
                                         AppRoute.HOME -> HomeRoute(
+                                            vm = homeVm,
                                             avatar = avatar,
                                             loggedIn = account != null,
                                             onAvatarClick = onAvatarClick,
@@ -735,6 +737,7 @@ fun AppRoot() {
             composable(AppRoute.RECOMMEND) {
                 SecondaryPageHost {
                     RecommendRoute(
+                        vm = homeVm,
                         onBack = { secondaryNavController.popBackStack() },
                         onComicInfo = { name, pathword ->
                             secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
@@ -1037,13 +1040,10 @@ private fun ImagePreviewHost(imageUrl: String, name: String, onBack: () -> Unit)
         getImageUrlByProxy(url)
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissions ->
-        if (permissions.all { it.value }) {
+    fun saveCover() {
             scope.launch {
                 val current = bitmap ?: return@launch
-                imageVm.saveBitmapToDCIM(current, name).collect { state ->
+                imageVm.saveBitmapToDCIM(context, current, name).collect { state ->
                     state.second
                         .doOnLoading { isSaving = true }
                         .doOnSuccess {
@@ -1056,6 +1056,12 @@ private fun ImagePreviewHost(imageUrl: String, name: String, onBack: () -> Unit)
                         }
                 }
             }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        if (permissions.all { it.value }) {
+            saveCover()
         } else {
             toast(context.getString(mainR.string.main_permission_tips))
             // 勾了"不再询问"之后系统不会再弹框，只能引导去应用详情页手动开
@@ -1089,7 +1095,7 @@ private fun ImagePreviewHost(imageUrl: String, name: String, onBack: () -> Unit)
             onBack = onBack,
             onSave = {
                 if (finalUrl.isNotEmpty() && name.isNotEmpty()) {
-                    permissionLauncher.launch(
+                    if (android.os.Build.VERSION.SDK_INT >= 29) saveCover() else permissionLauncher.launch(
                         arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE)
                     )
                 }

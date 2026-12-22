@@ -235,7 +235,7 @@ private fun ColorWheelDialog(
                 Text("应用", color = MaterialTheme.colorScheme.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel)) } },
     )
 }
 

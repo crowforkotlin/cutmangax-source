@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   构建给用户安装的 release APK，并按时间戳命名复制到交付目录（默认 D:\1）。
 
@@ -54,7 +54,7 @@ $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
 $toolchain = Join-Path $repo '.toolchain'
-$work = Join-Path $repo 'w'
+$work = Join-Path $repo 'w\build-user-src'
 
 # ---- 构建环境：仓库自带的 JDK / SDK / Gradle 缓存，避免依赖系统安装 ----
 $env:JAVA_HOME = Join-Path $toolchain 'jdk'
@@ -89,8 +89,13 @@ if ($InPlace) {
     if (-not (Test-Path $buildDir)) { New-Item -ItemType Directory -Path $buildDir | Out-Null }
     if (-not $SkipSync) {
         Write-Host "[2/4] 同步源码 $repo -> $buildDir"
-        # /E 递归；排除构建产物、工具链和 w/ 自身；/XF 排除根目录的旧 APK
-        robocopy $repo $buildDir /E /XD w .toolchain .gradle .idea build /XF *.apk /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
+        # 只镜像到专用构建目录，清理已删除的源文件，跳过 Git、工具链和构建产物。
+        foreach ($dir in @((Split-Path -Parent $buildDir), $buildDir)) {
+            if ((Get-Item -LiteralPath $dir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                throw "拒绝镜像到链接目录 $dir"
+            }
+        }
+        robocopy $repo $buildDir /MIR /XJ /XD .git w .toolchain .gradle .idea build /XF *.apk /NFL /NDL /NJH /NJS /R:1 /W:1 | Out-Null
         # robocopy：0-7 表示成功（含"有文件被复制"），>=8 才是失败
         if ($LASTEXITCODE -ge 8) { throw "源码同步失败（robocopy exit $LASTEXITCODE）" }
     } else {

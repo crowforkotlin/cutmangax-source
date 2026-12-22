@@ -89,6 +89,7 @@ class BackupCodecAndWebDavTest {
             "https://dav.example.com/dav/app/cutmangax-backup.json",
             WebDavClient.resolveFileUrl("https://dav.example.com/dav/app/", "").getOrThrow(),
         )
+        assertTrue(WebDavClient.normalizeDirectoryUrl("http://dav.example.com/").isFailure)
         assertTrue(WebDavClient.normalizeDirectoryUrl("ftp://dav.example.com/").isFailure)
         assertTrue(WebDavClient.resolveFileUrl("https://dav.example.com/dav/", "../secret.json").isFailure)
         assertTrue(WebDavClient.resolveFileUrl("https://dav.example.com/dav/", "sub/a.json").isFailure)

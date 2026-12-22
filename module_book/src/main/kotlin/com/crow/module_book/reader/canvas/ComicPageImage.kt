@@ -119,12 +119,8 @@ private fun isLowMemoryDevice(context: Context): Boolean {
 
 private fun resolveMaxDecodeWidthPx(context: Context): Int {
     val metrics = context.resources.displayMetrics
-    val longestSide = maxOf(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1080)
-    return if (isLowMemoryDevice(context)) {
-        longestSide.coerceIn(1080, MAX_TILE_DIMENSION)
-    } else {
-        ((longestSide * 3) / 2).coerceIn(1440, MAX_TILE_DIMENSION * 2)
-    }
+    val screenWidth = metrics.widthPixels.coerceAtLeast(720)
+    return screenWidth.coerceAtMost(if (isLowMemoryDevice(context)) 1440 else MAX_TILE_DIMENSION)
 }
 
 fun clearComicImagePrefetches() {
@@ -482,10 +478,12 @@ private fun rememberComicImageState(
         val maxDecodeWidthPx = resolveMaxDecodeWidthPx(context)
         val result = withContext(Dispatchers.IO) {
             runCatching {
-                // 仅约束最大解码宽度、保持高度不限，既能在解码期对超宽扫图采样降内存，又不会把长条漫压糊
+                // 按宽高共同采样，避免超长页在切片前分配过大的位图。
                 val request = ImageRequest.Builder(context)
                     .data(resolveComicImageData(rawUrl))
-                    .size(Size(Dimension(maxDecodeWidthPx), Dimension.Undefined))
+                    .size(Size(Dimension(maxDecodeWidthPx), Dimension(minOf(8192, 12_000_000 / maxDecodeWidthPx))))
+                    .scale(coil3.size.Scale.FIT)
+                    .precision(coil3.size.Precision.EXACT)
                     .allowHardware(false)
                     .build()
                 when (val imgResult = app.imageLoader.execute(request)) {
@@ -504,7 +502,10 @@ private fun rememberComicImageState(
                     }
                     is ErrorResult -> ComicImageLoadState.Failed
                 }
-            }.getOrElse { ComicImageLoadState.Failed }
+            }.getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                ComicImageLoadState.Failed
+            }
         }
         state = result
     }

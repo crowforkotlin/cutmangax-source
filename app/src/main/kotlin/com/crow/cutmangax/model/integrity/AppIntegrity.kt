@@ -31,17 +31,20 @@ object AppIntegrity {
         val signer = signers?.singleOrNull() ?: return null
         val certificate = CertificateFactory.getInstance("X.509")
             .generateCertificate(signer.toByteArray().inputStream()) as X509Certificate
-        MessageDigest.getInstance("SHA-256").digest(certificate.encoded).toHex()
+        certificateHash(certificate.encoded)
     }.getOrNull()
 
     /**
-     * 仅未配置发布证书的 debug 构建允许跳过；release 缺少指纹或读取失败均拒绝运行。
+     * 只有独立 debug 构建允许跳过；release 缺少指纹或读取失败均拒绝运行。
      */
     fun verify(context: Context): Boolean {
         if (expectedSigningHash.isBlank()) return BuildConfig.DEBUG
         val actual = actualSigningHash(context) ?: return false
         return actual.equals(expectedSigningHash, ignoreCase = true)
     }
+
+    internal fun certificateHash(encoded: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(encoded).toHex()
 
     private fun ByteArray.toHex(): String =
         joinToString("") { byte -> "%02x".format(byte) }

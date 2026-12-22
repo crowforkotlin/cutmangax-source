@@ -38,7 +38,7 @@ import org.koin.dsl.module
  */
 val factoryModule = module {
     factory { HomeRepository(get()) }
-    single { ConfigRepository(get(), com.crow.base.tools.extensions.baseJson, MangaXStrings.Repository.MIRRORS) }
+    single { ConfigRepository(get(publicHttp), com.crow.base.tools.extensions.baseJson, MangaXStrings.Repository.MIRRORS) }
     single { AppRepository(get()) }
     factory { MainRepository(get()) }
     factory { BookRepository(get()) }

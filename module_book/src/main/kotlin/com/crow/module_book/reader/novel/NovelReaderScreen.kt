@@ -342,7 +342,7 @@ fun NovelReaderScreen(
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
+                            contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -430,10 +430,10 @@ fun NovelReaderScreen(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                 contentDescription = null,
                             )
-                            Text(text = "上一章", fontWeight = FontWeight.Bold)
+                            Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_previous_chapter), fontWeight = FontWeight.Bold)
                         }
                         TextButton(onClick = onNextChapter, enabled = chapterIndex < chapterCount - 1) {
-                            Text(text = "下一章", fontWeight = FontWeight.Bold)
+                            Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_next_chapter), fontWeight = FontWeight.Bold)
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
@@ -502,4 +502,3 @@ suspend fun scrollByDistance(state: LazyListState, distance: Float, direction: I
     if (distance <= 0f) return
     state.animateScrollBy(direction * distance)
 }
-

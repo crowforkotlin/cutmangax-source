@@ -7,7 +7,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -567,7 +567,7 @@ fun NovelInfoRoute(
     }
 
     // 本地进度：按钮态与列表高亮都以它为准，服务端历史只在没有本地进度时兜底
-    val chapterEntity by vm.mChapterEntity.collectAsState()
+    val chapterEntity by vm.mChapterEntity.collectAsStateWithLifecycle()
     LaunchedEffect(chapterEntity, novelInfoPage?.mNovel?.mUuid) {
         val chapter = chapterEntity?.takeIf {
             it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == novelInfoPage?.mNovel?.mUuid

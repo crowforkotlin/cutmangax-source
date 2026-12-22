@@ -64,8 +64,6 @@ fun RegisterRoute(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    // 两条请求各欠一次结果处理：意图流 replay = 1，重建后重新订阅会重放最后一条 intent，
-    // 没有一次性标记会重复提示、重复返回
     var regPending by remember { mutableStateOf(false) }
     var loginPending by remember { mutableStateOf(false) }
 

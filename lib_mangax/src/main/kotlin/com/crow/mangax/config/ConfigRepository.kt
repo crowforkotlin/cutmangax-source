@@ -24,7 +24,7 @@ import java.io.IOException
  * 先取签名再取内容，是为了在内容异常大或异常慢时不必先下载完再丢弃；
  * 但签名与内容之间不是原子的，所以校验的是最终拿到的那份字节，而不是下载过程中的哈希。
  *
- * 镜像按 `mirrors` 顺序回退，任意一步失败（网络、非 2xx、验签不过、解析失败）都换下一个。
+ * 304 只复用本次条件请求对应的字节，仍需完整验签、解密和解析。任一步失败都按镜像顺序回退。
  * 全部失败返回 [Result.failure]，调用方必须把它当成"没有配置"，不许回退到未验签的内容。
  */
 class ConfigRepository(
@@ -67,10 +67,19 @@ class ConfigRepository(
         return Result.failure(lastError ?: IOException("没有可用的配置镜像"))
     }
 
+    private data class Resource(val bytes: ByteArray, val etag: String?)
+    private data class Snapshot(val signature: Resource?, val payload: Resource?)
+
+    // 签名和密文可能分批发布。按镜像和文件保留同一次校验通过的快照，不缓存明文。
+    private val snapshots = LinkedHashMap<String, Snapshot>(8, 0.75f, true)
+
     private fun <T> readFrom(mirror: String, file: String, serializer: KSerializer<T>): T {
-        val signatureBytes = fetch(mirror + file + SIGNATURE_SUFFIX, MAX_SIGNATURE_SIZE)
-        val signature = decodeSignature(signatureBytes)
-        val sealed = fetch(mirror + file, MAX_CONFIG_SIZE)
+        val url = mirror + file
+        val previous = synchronized(snapshots) { snapshots[url] }
+        val sign = fetch(url + SIGNATURE_SUFFIX, MAX_SIGNATURE_SIZE, previous?.signature)
+        val signature = decodeSignature(sign.bytes)
+        val payload = fetch(url, MAX_CONFIG_SIZE, previous?.payload)
+        val sealed = payload.bytes
 
         // 顺序不能颠倒：先验签再解密。
         // 验签确认"这份密文是持私钥者发布的"，解密确认"密文没被篡改、文件名没被改过"。
@@ -78,17 +87,42 @@ class ConfigRepository(
             throw IOException("$file 验签失败")
         }
         val plain = opener.open(file, sealed) ?: throw IOException("$file 解密失败")
-        return json.decodeFromString(serializer, plain.decodeToString())
+        val result = json.decodeFromString(serializer, plain.decodeToString())
+        synchronized(snapshots) {
+            // 并发轮询时，较晚结束的旧请求不能覆盖另一轮已经更新的快照。
+            if (snapshots[url] === previous) {
+                val sigCache = sign.takeIf { it.etag != null }
+                val bodyCache = payload.takeIf { it.etag != null && it.bytes.size <= MAX_CACHED_SIZE }
+                if (sigCache == null && bodyCache == null) {
+                    snapshots.remove(url)
+                } else {
+                    snapshots[url] = Snapshot(sigCache, bodyCache)
+                    if (snapshots.size > MAX_SNAPSHOTS) snapshots.remove(snapshots.keys.first())
+                }
+            }
+        }
+        return result
     }
 
-    private fun fetch(url: String, maxBytes: Int): ByteArray {
-        val request = Request.Builder().url(url.toHttpUrl()).get().build()
+    private fun fetch(url: String, maxBytes: Int, cached: Resource?): Resource {
+        val request = Request.Builder().url(url.toHttpUrl()).apply {
+            cached?.etag?.let { header("If-None-Match", it) }
+        }.build()
         client.newCall(request).execute().use { response ->
+            // 通配符会匹配任意版本，不能当作当前文件的版本标记。
+            val etag = response.header("ETag")?.takeIf { it.length <= 512 && ENTITY_TAG.matches(it) }
+            if (response.code == 304) {
+                if (cached == null) throw IOException("配置无缓存却返回 304")
+                if (etag != null && etag.removePrefix("W/") != cached.etag?.removePrefix("W/")) {
+                    throw IOException("配置 304 响应的版本标记不一致")
+                }
+                return if (response.cacheControl.noStore) cached.copy(etag = null) else cached
+            }
             if (!response.isSuccessful) throw IOException("$url -> HTTP ${response.code}")
             val body = response.body
             if (body.contentLength() > maxBytes) throw IOException("配置响应超过 $maxBytes 字节")
             // 同时限制流式读取，覆盖 chunked 响应和不可信的 Content-Length。
-            return body.byteStream().use { input ->
+            val bytes = body.byteStream().use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
                 while (true) {
@@ -99,6 +133,7 @@ class ConfigRepository(
                 }
                 output.toByteArray()
             }
+            return Resource(bytes, etag.takeUnless { response.cacheControl.noStore })
         }
     }
 
@@ -122,9 +157,12 @@ class ConfigRepository(
     }
 
     private companion object {
+        val ENTITY_TAG = Regex("(?:W/)?\"[!#-~]*\"")
         // 配置是小型 JSON；分别限制签名与密文，避免异常响应占满内存。
         const val MAX_SIGNATURE_SIZE = 1024
         const val MAX_CONFIG_SIZE = 4 * 1024 * 1024
+        const val MAX_CACHED_SIZE = 256 * 1024
+        const val MAX_SNAPSHOTS = 8
         const val SIGNATURE_SUFFIX = ".sig"
         const val SIGNATURE_BYTES = 64
         const val SIGNATURE_HEX_LENGTH = SIGNATURE_BYTES * 2

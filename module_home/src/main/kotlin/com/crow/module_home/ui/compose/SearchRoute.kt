@@ -71,6 +71,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.tools.extensions.appComicCardWidth
@@ -184,7 +185,9 @@ fun SearchRoute(
                         // 提示优先用服务器原话（限流 / 超时的具体原因），没有再退回通用文案
                         comicSearched = false
                         comicTips = null
-                        toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                        (intent.mViewState as? BaseViewState.Error)?.showOnce {
+                            toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                        }
                     }
                     .doOnSuccess {
                         // doOnSuccess 在每次页面加载都会触发，用 searched 标记只认第一次；
@@ -208,7 +211,9 @@ fun SearchRoute(
                     .doOnError { _, msg ->
                         novelSearched = false
                         novelTips = null
-                        toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                        (intent.mViewState as? BaseViewState.Error)?.showOnce {
+                            toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                        }
                     }
                     .doOnSuccess {
                         // 同漫画：searched 标记只认第一次页面加载
@@ -236,7 +241,9 @@ fun SearchRoute(
                     .doOnError { _, msg ->
                         animeSearched = false
                         animeTips = null
-                        toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                        (intent.mViewState as? BaseViewState.Error)?.showOnce {
+                            toast(msg?.takeIf { it.isNotBlank() } ?: context.getString(mangaR.string.mangax_unknow_error))
+                        }
                     }
                     .doOnSuccess {
                         // 同漫画 / 轻小说：searched 门只认首次成功回包，后续分页不覆盖提示
@@ -514,7 +521,7 @@ private fun AnimeSearchList(
         return
     }
     LaunchedEffect(items.itemCount) { if (items.itemCount > 0) onContentLoaded() }
-    SearchPagingList(lazyItems = items, gridState = gridState, onFirstLoadError = onLoadError) { item ->
+    SearchPagingList(lazyItems = items, pathWord = { it.mPathWord }, gridState = gridState, onFirstLoadError = onLoadError) { item ->
         SearchListItem(
             state = SearchCardUiState(
                 name = item.mName,
@@ -565,7 +572,7 @@ private fun SearchTopBar(
         },
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.home_navigate_back))
             }
         },
         actions = {
@@ -647,7 +654,7 @@ private fun ComicSearchList(
     }
     LaunchedEffect(items.itemCount) { if (items.itemCount > 0) onContentLoaded() }
 
-    SearchPagingList(lazyItems = items, gridState = gridState, onFirstLoadError = onLoadError) { item ->
+    SearchPagingList(lazyItems = items, pathWord = { it.mPathWord }, gridState = gridState, onFirstLoadError = onLoadError) { item ->
         SearchListItem(
             // 与旧 SearchAdapterComicRvAdapter 一致：书名 + 作者 + 热度 + 封面
             state = SearchCardUiState(
@@ -681,7 +688,7 @@ private fun NovelSearchList(
     }
     LaunchedEffect(items.itemCount) { if (items.itemCount > 0) onContentLoaded() }
 
-    SearchPagingList(lazyItems = items, gridState = gridState, onFirstLoadError = onLoadError) { item ->
+    SearchPagingList(lazyItems = items, pathWord = { it.mPathWord }, gridState = gridState, onFirstLoadError = onLoadError) { item ->
         SearchListItem(
             state = SearchCardUiState(
                 name = item.mName,
@@ -714,6 +721,7 @@ private fun NovelSearchList(
 @Composable
 private fun <T : Any> SearchPagingList(
     lazyItems: LazyPagingItems<T>,
+    pathWord: (T) -> String,
     gridState: LazyGridState,
     onFirstLoadError: (String?) -> Unit = {},
     itemContent: @Composable (T) -> Unit,
@@ -736,6 +744,8 @@ private fun <T : Any> SearchPagingList(
             exit = fadeOut(animationSpec = tween(durationMillis = 120)),
             modifier = Modifier.fillMaxSize(),
         ) {
+            val snapshot = lazyItems.itemSnapshotList
+            val rows = remember(snapshot) { searchRows(snapshot, pathWord) }
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
                 state = gridState,
@@ -744,8 +754,11 @@ private fun <T : Any> SearchPagingList(
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
-                items(count = lazyItems.itemCount, key = { it }) { index ->
-                    val item = lazyItems[index]
+                // 网格可能在下一批数据到达后才测量，数量、标识和点击对象必须来自同一批。
+                items(count = rows.size, key = { rows[it].key }) { index ->
+                    // 仅向当前分页发送访问提示，避免刷新缩短列表后读取旧索引。
+                    if (lazyItems.itemSnapshotList === snapshot) lazyItems[index]
+                    val item = rows[index].item
                     if (item != null) {
                         itemContent(item)
                     } else {

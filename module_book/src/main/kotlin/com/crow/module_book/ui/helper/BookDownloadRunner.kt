@@ -69,7 +69,7 @@ object BookDownloadRunner {
                     bookUuid,
                     json.encodeToString(ComicInfoResp.serializer(), resp.mResults),
                 )
-            }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
     }
 
@@ -94,7 +94,7 @@ object BookDownloadRunner {
                     }
                     val resp = runCatching {
                         repository.getBackgroundComicPage(resolvedPathword, item.itemId).toDataNullable()
-                    }.getOrNull()
+                    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                     if (resp == null || resp.mCode != 200) {
                         resp?.mMessage?.takeIf { it.isNotBlank() }?.take(60) ?: loadErrorText
                     } else {
@@ -133,7 +133,7 @@ object BookDownloadRunner {
                 report(0, 100, 0f)
                 val catalogue = runCatching {
                     repository.getBackgroundNovelVolume(pathword, item.itemId).toDataNullable()
-                }.getOrNull()
+                }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
                 val catalogueVolume = catalogue?.mResults?.volume
                 val address = catalogueVolume?.txtAddr.orEmpty()
                 if (catalogueVolume == null || address.isBlank()) {

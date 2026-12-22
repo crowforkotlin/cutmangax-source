@@ -52,7 +52,7 @@ fun BookInfoTopBar(
             // 返回图标与搜索页统一：Material 的 ArrowBack，不再用旧的自绘资源
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
+                contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(21.dp),
             )

@@ -72,7 +72,7 @@ fun ReaderTopBar(
                 // 与旧 top_appbar 一致：导航图标不设 contentDescription（旧布局也没有）
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = null,
+                    contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }

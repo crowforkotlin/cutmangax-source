@@ -7,7 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +67,7 @@ fun NovelDownloadRoute(
     val selected = remember { mutableStateMapOf<String, Boolean>() }
     var downloadedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var refreshing by remember { mutableStateOf(false) }
-    val queueItems by DownloadQueue.items.collectAsState()
+    val queueItems by DownloadQueue.items.collectAsStateWithLifecycle()
     val bookQueue = remember(queueItems, pathword) {
         queueItems.values.filter { it.kind == DownloadKind.NOVEL && it.bookKey == pathword }
     }
@@ -257,4 +257,3 @@ fun NovelDownloadRoute(
 /** 拼 JSON 字面量用：只处理名称里可能出现的引号与反斜杠 */
 private fun JSONString(raw: String): String =
     "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-

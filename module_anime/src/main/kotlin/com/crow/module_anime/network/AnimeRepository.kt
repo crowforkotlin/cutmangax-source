@@ -85,7 +85,7 @@ class AnimeRepository(val service: AnimeService) {
                             toJson(
                                 AccountEntity(
                                     mUsername = user.mUsername ?: return@onEach,
-                                    mPassword = user.mUsername,
+                                    mPassword = "",
                                     mToken = user.mToken
                                 )
                             )

@@ -55,7 +55,7 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
                 intent.copy(mineResultOkResp = toTypeEntity<MineLoginResultsOkResp>(value.mResults)?.run {
                     MangaXMineAccountEntity(
                         mUsername = mUsername ?: "null",
-                        mPassword = mPassword,
+                        mPassword = null,
                         mNickname = mNickname ?: "null",
                         mGender = null,
                         // 头像缺失时给 null，不能写 "null"：loadIcon 会把它拼进 URL 变成 .../null。
@@ -86,9 +86,9 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
     }
 
     // 长度不小于6且不包含空
-    fun getUsername(text: String): String? = text.run { if (length < 6 || contains(" ")) return null else this }
+    fun getUsername(text: String): String? = validCredential(text)
 
-    fun getPassword(text: String): String? = text.run { if (length < 6 || contains(" ")) return null else this }
+    fun getPassword(text: String): String? = validCredential(text)
 
     private fun timestamp(time: String): String? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -104,3 +104,5 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
 
     fun getDate(date: String) = runCatching {timestamp(date) }.getOrElse { app.getString(mangaR.string.mangax_unknow_error) }
 }
+
+internal fun validCredential(text: String): String? = text.takeIf { it.length >= 6 && ' ' !in it }

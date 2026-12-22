@@ -19,7 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -133,7 +133,7 @@ fun ComicDownloadRoute(
     var selectedAll by remember { mutableStateOf(false) }
     var chapterItems by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
 
-    val queueItems by DownloadQueue.items.collectAsState()
+    val queueItems by DownloadQueue.items.collectAsStateWithLifecycle()
     val bookQueue = remember(queueItems, bookUuid) {
         queueItems.values.filter { it.kind == DownloadKind.COMIC && it.bookKey == bookUuid }
     }

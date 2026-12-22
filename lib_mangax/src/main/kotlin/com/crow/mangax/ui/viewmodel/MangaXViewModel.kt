@@ -1,5 +1,8 @@
 package com.crow.mangax.ui.viewmodel
 
+import com.crow.mangax.database.entity.forStorage
+import com.crow.base.tools.extensions.SecretStore
+import com.crow.mangax.database.entity.forSession
 import androidx.lifecycle.viewModelScope
 import com.crow.base.tools.extensions.DataStoreAgent
 import com.crow.base.tools.extensions.asyncDecode
@@ -29,9 +32,21 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            val db = appMangaXDatabase
+            try {
+                db.runInTransaction {
+                    db.mMineDao.getAccountList().forEach { old ->
+                        if (old.mPassword != null || !SecretStore.isSealed(old.mToken)) {
+                            old.forSession()?.let { db.mMineDao.updateAccount(it.forStorage()) }
+                        }
+                    }
+                }
+            } catch (_: java.security.GeneralSecurityException) {
+                // Keystore 暂不可用时事务回滚，下次启动重试。
+            }
             val account = toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
-            MangaXPreferencesConfig.saveCopyToken(account?.mToken ?: "")
-            MangaXPreferencesConfig.saveCopyName(account?.mUsername ?: "")
+            MangaXPreferencesConfig.saveCopyToken(account?.mToken.orEmpty())
+            MangaXPreferencesConfig.saveCopyName(account?.mUsername.orEmpty())
             _mAccount.value = account
         }
     }
@@ -48,7 +63,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
             // 优先读数据库里的账号：登录成功只把账号写进 copymanga_account_table，
             // DataStore 里的那份要等"个人信息"页拉过一次才更新——这正是头像迟迟不出现的原因
             val fromDb = runCatching {
-                appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName)
+                appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName)?.forSession()
             }.getOrNull()
             val account = fromDb ?: toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
             MangaXPreferencesConfig.saveCopyToken(account?.mToken ?: "")

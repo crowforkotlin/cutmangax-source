@@ -65,8 +65,6 @@ fun LoginRoute(
     var state by remember { mutableStateOf(LoginUiState()) }
 
     // 本次登录请求是否还欠一次结果处理。
-    // 意图流 replay = 1，重建 Activity 后重新订阅会重放最后一条 intent；
-    // 没有这个一次性标记，重放会再提示一次、再返回一次，把返回栈多退一层。
     var loginPending by remember { mutableStateOf(false) }
 
     fun doLogin() {

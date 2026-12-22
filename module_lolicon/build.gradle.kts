@@ -1,37 +1,11 @@
 plugins {
-    alias(app.plugins.android.library)
+    id("cutmangax.library")
     alias(app.plugins.kotlin.compose.compiler)
 }
 
 android {
-
-    // 配置构建功能相关的选项
-    buildFeatures {
-
-        // 开启 ViewBinding
-        viewBinding = true
-    }
-
-    // 应用程序的默认配置信息
-    defaultConfig {
-
-        compileSdk = AppConfigs.compile_sdk_version
-
-        namespace = AppConfigs.module_lolicon_namespace
-
-        buildToolsVersion = AppConfigs.build_tools_version
-
-        minSdk = AppConfigs.min_sdk_version
-
-        testInstrumentationRunner = AppConfigs.test_instrumentation_runner
-    }
-
-    compileOptions {
-
-        sourceCompatibility = JavaVersion.VERSION_11
-
-        targetCompatibility = JavaVersion.VERSION_11
-    }
+    namespace = AppConfigs.module_lolicon_namespace
+    buildFeatures.viewBinding = true
 }
 
 dependencies {

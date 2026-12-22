@@ -18,7 +18,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -146,8 +146,8 @@ class ComicActivity : BaseActivityImpl() {
         return ComposeView(this).apply {
             setContent {
                 val darkTheme = isReaderDark()
-                val chapters by mComicVm.mChapterPages.collectAsState()
-                val standardTarget by mComicVm.mUnitPages.collectAsState()
+                val chapters by mComicVm.mChapterPages.collectAsStateWithLifecycle()
+                val standardTarget by mComicVm.mUnitPages.collectAsStateWithLifecycle()
                 LaunchedEffect(standardTarget) {
                     val target = standardTarget ?: return@LaunchedEffect
                     if (mChrome.readingMode == ComicCategories.READER_MODE_STANDARD) {
@@ -155,8 +155,8 @@ class ComicActivity : BaseActivityImpl() {
                     }
                     mComicVm.consumeStandardTarget(target)
                 }
-                val adjacentError by mComicVm.mAdjacentError.collectAsState()
-                val initialLoadError by mComicVm.mInitialLoadError.collectAsState()
+                val adjacentError by mComicVm.mAdjacentError.collectAsStateWithLifecycle()
+                val initialLoadError by mComicVm.mInitialLoadError.collectAsStateWithLifecycle()
                 val lazyComments = mCommentFlow?.collectAsLazyPagingItems()
 
                 LaunchedEffect(mChrome.visible, darkTheme) {

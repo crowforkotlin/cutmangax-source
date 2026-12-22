@@ -1,6 +1,7 @@
 
 package com.crow.module_mine.network
 
+import com.crow.mangax.database.entity.forStorage
 import kotlinx.serialization.json.JsonElement
 import android.util.Base64
 import com.crow.base.tools.extensions.DataStoreAgent
@@ -40,14 +41,14 @@ class MineRepository(val service: MineService) {
             val resp = toTypeEntity<MineLoginResultsOkResp>(value.mResults) ?: return@onEach
             val accountEntity = MangaXMineAccountEntity(
                 mUsername = resp.mUsername ?: "null",
-                mPassword = resp.mPassword,
+                mPassword = null,
                 mNickname = resp.mNickname ?: "null",
                 mGender = null,
                 mIcon = resp.mIconUrl,
                 mToken = resp.mToken ?: "null",
                 mCreateDate = resp.mDatetimeCreated ?: "null",
             )
-            appMangaXDatabase.mMineDao.upSertAccount(accountEntity)
+            appMangaXDatabase.mMineDao.upSertAccount(accountEntity.forStorage())
             DataStoreAgent.DATA_USER.asyncEncode(toJson(accountEntity))
         }.flowOn(Dispatchers.IO)
     }

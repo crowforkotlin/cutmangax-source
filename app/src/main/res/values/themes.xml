@@ -1,20 +1,20 @@
 <resources>
 
-    <style name="App.Theme.PasteMangaX" parent="MangaX.Theme.Material3">
+    <style name="App.Theme.CutMangaX" parent="MangaX.Theme.Material3">
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowTranslucentNavigation">true</item>
     </style>
 
-    <style name="App.Theme.PasteMangaX.Splash" parent="Theme.SplashScreen">
+    <style name="App.Theme.CutMangaX.Splash" parent="Theme.SplashScreen">
 
         <!-- 指定App原来的主题，当SplashScreen结束时主题就能被复原，从而不影响APP的主题外观 -->
-        <item name="postSplashScreenTheme">@style/App.Theme.PasteMangaX</item>
+        <item name="postSplashScreenTheme">@style/App.Theme.CutMangaX</item>
         <item name="windowSplashScreenBackground">@color/mangax_blue_10</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/app_ic_launcher_new</item>
 <!--        <item name="android:windowBackground">@drawable/base_icon_app</item>-->
     </style>
-                        <style name="App.Theme.Preset.Green" parent="App.Theme.PasteMangaX">
+                        <style name="App.Theme.Preset.Green" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_green</item>
         <item name="colorOnPrimary">@color/preset_on_primary_green</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_green</item>
@@ -35,7 +35,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Teal" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Teal" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_teal</item>
         <item name="colorOnPrimary">@color/preset_on_primary_teal</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_teal</item>
@@ -56,7 +56,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Blue" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Blue" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_blue</item>
         <item name="colorOnPrimary">@color/preset_on_primary_blue</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_blue</item>
@@ -77,7 +77,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Indigo" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Indigo" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_indigo</item>
         <item name="colorOnPrimary">@color/preset_on_primary_indigo</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_indigo</item>
@@ -98,7 +98,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Purple" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Purple" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_purple</item>
         <item name="colorOnPrimary">@color/preset_on_primary_purple</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_purple</item>
@@ -119,7 +119,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Brand" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Brand" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_brand</item>
         <item name="colorOnPrimary">@color/preset_on_primary_brand</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_brand</item>
@@ -140,7 +140,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Magenta" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Magenta" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_magenta</item>
         <item name="colorOnPrimary">@color/preset_on_primary_magenta</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_magenta</item>
@@ -161,7 +161,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Rose" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Rose" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_rose</item>
         <item name="colorOnPrimary">@color/preset_on_primary_rose</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_rose</item>
@@ -182,7 +182,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Orange" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Orange" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_orange</item>
         <item name="colorOnPrimary">@color/preset_on_primary_orange</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_orange</item>
@@ -203,7 +203,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Lime" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Lime" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_lime</item>
         <item name="colorOnPrimary">@color/preset_on_primary_lime</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_lime</item>
@@ -224,7 +224,7 @@
         <item name="android:textColorSecondary">@color/mangax_on_surface_variant</item>
     </style>
 
-    <style name="App.Theme.Preset.Olive" parent="App.Theme.PasteMangaX">
+    <style name="App.Theme.Preset.Olive" parent="App.Theme.CutMangaX">
         <item name="colorPrimary">@color/preset_primary_olive</item>
         <item name="colorOnPrimary">@color/preset_on_primary_olive</item>
         <item name="colorPrimaryContainer">@color/preset_pcontainer_olive</item>

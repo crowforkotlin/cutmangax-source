@@ -85,7 +85,7 @@ fun CommentSheet(
                 }
             }
             TextButton(onClick = onClose) {
-                Text(text = "关闭")
+                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_close))
             }
         }
 
@@ -104,7 +104,7 @@ fun CommentSheet(
                 maxLines = 3,
             )
             TextButton(onClick = onSubmit, enabled = submitEnabled) {
-                Text(text = "发送")
+                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_send))
             }
         }
 

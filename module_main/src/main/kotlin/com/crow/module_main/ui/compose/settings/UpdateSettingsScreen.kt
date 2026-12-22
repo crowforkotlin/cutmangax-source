@@ -73,7 +73,7 @@ fun UpdateSettingsScreen(
                         },
                         navigationIcon = {
                             IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -141,7 +141,7 @@ private fun UpdateContent(
     var expanded by rememberSaveable { mutableStateOf(false) }
 
     SettingRow(
-        title = "当前版本",
+        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_current_version),
         value = currentVersion,
         showArrow = false,
         onClick = null,
@@ -163,7 +163,7 @@ private fun UpdateContent(
     ) {
         TextButton(onClick = onCheckUpdate) {
             Text(
-                text = "检查更新",
+                text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_check_update),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -171,14 +171,14 @@ private fun UpdateContent(
     }
 
     SettingSwitchRow(
-        title = "自动检查更新",
+        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_auto_update),
         description = "有新版本时主动提示，关闭后仍可手动检查",
         checked = autoCheckUpdate,
         onCheckedChange = onAutoCheckUpdateChange,
     )
 
     SettingSwitchRow(
-        title = "应用内更新",
+        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_in_app_update),
         // 当前只有 GitHub 发布一条源；以后加镜像站时，源列表随 update.json 一起下发，
         // 这个开关的语义不变：关掉就只给浏览器跳转，不在应用里下载
         description = "允许在应用内直接下载并安装新版本（目前仅 GitHub 发布）",
@@ -201,7 +201,7 @@ private fun UpdateHistorySection(
     onToggle: () -> Unit,
 ) {
     SettingRow(
-        title = "更新内容",
+        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_changes),
         description = if (releases.isEmpty()) {
             if (isLoading) "正在获取版本历史…" else "暂无版本历史"
         } else {

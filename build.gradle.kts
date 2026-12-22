@@ -1,10 +1,20 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-@Suppress("DSL_SCOPE_VIOLATION") // TODO: Remove once KTIJ-19369 is fixed
 plugins {
-    alias(app.plugins.android.application) apply false
-    alias(app.plugins.android.library) apply false
     alias(compose.plugins.about.libraries) apply false
     alias(app.plugins.kotlin.compose.compiler) apply false
     alias(app.plugins.kotlin.serialization) apply false
 }
-true // Needed to make the Suppress annotation work for the plugins block
+
+val ktlintCli by configurations.creating {
+    attributes.attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.SHADOWED))
+}
+
+dependencies {
+    ktlintCli("com.pinterest.ktlint:ktlint-cli:1.7.1")
+}
+
+tasks.register<JavaExec>("ktlintCheck") {
+    group = "verification"
+    classpath = ktlintCli
+    mainClass.set("com.pinterest.ktlint.Main")
+    args("*/src/**/*.kt", "!**/build/**", "!**/jni/**")
+}

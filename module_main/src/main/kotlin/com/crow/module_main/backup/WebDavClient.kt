@@ -1,5 +1,6 @@
 package com.crow.module_main.backup
 
+import com.crow.base.tools.extensions.SecretStore
 import com.crow.base.tools.extensions.baseMMKV
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,7 +34,7 @@ object WebDavPrefs {
     fun load(): WebDavConfig = WebDavConfig(
         serverUrl = baseMMKV.getString(APP_WEBDAV_URL, "").orEmpty(),
         username = baseMMKV.getString(APP_WEBDAV_USER, "").orEmpty(),
-        password = baseMMKV.getString(APP_WEBDAV_PASS, "").orEmpty(),
+        password = SecretStore.read(APP_WEBDAV_PASS).orEmpty(),
         remoteFileName = baseMMKV.getString(APP_WEBDAV_FILE, WebDavConfig.DEFAULT_REMOTE_FILE)
             .orEmpty()
             .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
@@ -42,7 +43,7 @@ object WebDavPrefs {
     fun save(config: WebDavConfig) {
         baseMMKV.putString(APP_WEBDAV_URL, config.serverUrl.trim())
         baseMMKV.putString(APP_WEBDAV_USER, config.username.trim())
-        baseMMKV.putString(APP_WEBDAV_PASS, config.password)
+        SecretStore.save(APP_WEBDAV_PASS, config.password)
         baseMMKV.putString(
             APP_WEBDAV_FILE,
             config.remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
@@ -66,17 +67,18 @@ object WebDavClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(true)
             .build()
     }
 
-    /** 校验并标准化 WebDAV 目录地址，只放行 http/https 并补齐结尾斜杠。 */
+    /** 校验并标准化 WebDAV 目录地址，只放行 HTTPS 并补齐结尾斜杠。 */
     fun normalizeDirectoryUrl(rawUrl: String): Result<String> = runCatching {
         val trimmed = rawUrl.trim()
         require(trimmed.isNotEmpty()) { "请先填写 WebDAV 目录地址" }
         val parsed = trimmed.toHttpUrlOrNull()
-        require(parsed != null && (parsed.scheme == "http" || parsed.scheme == "https") && parsed.host.isNotBlank()) {
-            "WebDAV 地址格式无效（需以 http:// 或 https:// 开头）"
+        require(parsed != null && parsed.isHttps && parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.host.isNotBlank()) {
+            "WebDAV 地址格式无效（请使用 HTTPS 地址并单独填写账号密码）"
         }
         if (trimmed.endsWith("/")) trimmed else "$trimmed/"
     }

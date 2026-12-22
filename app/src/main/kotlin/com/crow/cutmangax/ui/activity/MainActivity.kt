@@ -92,7 +92,7 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         val splash = if(savedInstanceState == null) installSplashScreen() else null
 
         // 这里必须要设置Theme，不然下面设置splash中find content会导致theme异常
-        setTheme(R.style.App_Theme_PasteMangaX)
+        setTheme(R.style.App_Theme_CutMangaX)
         // 上面那行是基础主题（含启动屏、窗口背景）；这一行只覆盖强调色。
         // setTheme 是整体替换而不是合并，所以必须排在基础主题之后。
         setTheme(MangaXThemeOverlay.resolveTheme(this))
@@ -218,7 +218,7 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
                         val siteList = intent.resp ?: return@doOnSuccess
                         // 探测是 IO，且不能在主线程做：放到协程里，失败就保留当前主机。
                         lifecycleScope.launch(Dispatchers.IO) {
-                            val client = app.get<okhttp3.OkHttpClient>()
+                            val client = app.get<okhttp3.OkHttpClient>(com.crow.cutmangax.model.di.publicHttp)
                             val listHost = CopySiteResolver.resolve(
                                 client,
                                 siteList.sites.map { it.url to it.level },
@@ -325,140 +325,3 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         }
     }
 }
-
-
-
-/*
-fun main() = runBlocking<Unit> {
-
-    launch {
-        delay(1000L)
-        println("------------------------------------")
-        flow { emit(1) }
-            .onStart { println("start") }
-            .onEach { println("onEach1") }
-            .onEach {throw Exception("onEach2") }
-            .catch { println("catch : $it") }
-            .collect { println(it) }
-    }
-
-    println("-----------")
-
-
-    fun getResult() : String {
-        return "Result"
-    }
-
-    Flowable.just(getResult())
-        .doOnSubscribe {
-            println("[Flowable] : doOnSubscribe")
-        }
-        .doOnComplete {
-            println("[Flowable] : doOnComplete")
-        }
-        .doOnEach {
-            println("[Flowable] : doOnEach : $it")
-        }
-        .doOnNext {
-            println("[Flowable] : doOnNext : $it")
-        }
-        .doAfterNext {
-            println("[Flowable] : doAfterNext : $it")
-        }
-        .doOnError {
-            println("[Flowable] : doOnError : $it")
-        }
-        .doAfterTerminate {
-            println("[Flowable] : doAfterTerminate")
-        }
-        .doFinally {
-            println("[Flowable] : doFinally")
-        }
-        .doOnLifecycle({
-            println("doOnLifecycle : Disposable $it")
-        }, {
-            println("[Flowable] : doOnLifecycle : Run Action")
-        }, {
-            println("[Flowable] : doOnLifecycle : Run Action")
-        })
-        .subscribe({
-            println("[Flowable] [subscribe] : value is $it")
-        }, {
-            println("[Flowable] [subscribe] : Throwable : $it")
-        }, {
-            println("[Flowable] [subscribe] : Run Action")
-        }, object : DisposableContainer {
-            override fun add(d: Disposable?): Boolean {
-                println("[Flowable] [subscribe] : Add $d")
-                return true
-            }
-
-            override fun remove(d: Disposable?): Boolean {
-                println("[Flowable] [subscribe] : Remove")
-                return true
-            }
-
-            override fun delete(d: Disposable?): Boolean {
-                println("[Flowable] [subscribe] : delete $d")
-                return true
-            }
-        })
-
-    println("------------------------")
-    Observable.create { it.onNext("onNext") }.subscribe {
-        println("123123132123123132")
-    }
-    Observable.just(getResult())
-        .doOnSubscribe {
-            println("doOnSubscribe")
-        }
-        .doOnComplete {
-            println("doOnComplete")
-        }
-        .doOnEach {
-            println("doOnEach : $it")
-        }
-        .doOnNext {
-            println("doOnNext : $it")
-        }
-        .doAfterNext {
-            println("doAfterNext : $it")
-        }
-        .doOnError {
-            println("doOnError : $it")
-        }
-        .doAfterTerminate {
-            println("doAfterTerminate")
-        }
-        .doFinally {
-            println("doFinally")
-        }
-        .doOnLifecycle({
-            println("doOnLifecycle : Disposable $it")
-        }, {
-            println("doOnLifecycle : Run Action")
-        })
-        .subscribe({
-            println("[subscribe] : value is $it")
-        }, {
-            println("[subscribe] : Throwable : $it")
-        }, {
-            println("[subscribe] : Run Action")
-        }, object : DisposableContainer {
-            override fun add(d: Disposable?): Boolean {
-                println("[subscribe] : Add $d")
-                return true
-            }
-
-            override fun remove(d: Disposable?): Boolean {
-                println("[subscribe] : Remove")
-                return true
-            }
-
-            override fun delete(d: Disposable?): Boolean {
-                println("[subscribe] : delete $d")
-                return true
-            }
-        })
-}
-*/

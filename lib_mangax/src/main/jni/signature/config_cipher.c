@@ -6,11 +6,8 @@
 /*
  * 配置文件加密。
  *
- * 目标：仓库里看到的是密文，不是明文 JSON。密钥编译进 so，与验签公钥分开。
- *
- * 必须说清楚的局限：密钥在客户端里，能反编译 so 的人就能解密。这挡的是
- * "有人直接浏览 gitee/gitlab 页面或克隆仓库读配置"，不挡专门逆向这个 app 的人。
- * 想挡住后者需要服务端下发密钥，而那会推翻"离线可用"和"无后端"两个前提。
+ * 配置随公开客户端分发，密文只用于混淆，不可在配置中放入凭据。
+ * 来源可信性由上层对完整文件的签名验证保证。
  *
  * 算法选择：
  * - ChaCha20-Poly1305（RFC 8439）：Monocypher 已带 ChaCha20 与 Poly1305，
@@ -174,7 +171,7 @@ static void hmac_sha256(uint8_t out[32],
 /* ------------------------------------------------------------ 密钥派生 */
 
 /*
- * 派生输入固定为 `context || 0x00 || fileId || 0x00 || label`，
+ * 派生输入固定为 `context || 0x00 || fileId || label`，
  * label 取 'k'（对称密钥）或 'n'（nonce）。与 Node 端逐字节一致。
  */
 static void derive(uint8_t *out, size_t out_size,
@@ -206,9 +203,8 @@ void config_cipher_derive_key(uint8_t out[CONFIG_CIPHER_KEY_SIZE],
     derive(out, CONFIG_CIPHER_KEY_SIZE, file_id, file_id_size, 'k');
 }
 
-void config_cipher_nonce(uint8_t out[12], const char *file_id, size_t file_id_size) {
-    /* 固定 nonce 配"每文件独立密钥"是安全的：ChaCha20-Poly1305 只要求同一密钥下
-     * nonce 不重复。用文件名派生而不是全 0，让不同文件即使内容相同、密文也不同。 */
+// 仅兼容已发布的旧配置。新文件由签名工具生成随机 nonce。
+static void legacy_nonce(uint8_t out[12], const char *file_id, size_t file_id_size) {
     derive(out, 12, file_id, file_id_size, 'n');
 }
 
@@ -258,27 +254,6 @@ static void aead_crypt(uint8_t *out, const uint8_t *cipher_text,
     crypto_wipe(&ctx, sizeof(ctx));
 }
 
-size_t config_cipher_seal(uint8_t *out, size_t capacity,
-                          const char *file_id, size_t file_id_size,
-                          const uint8_t *plain, size_t plain_size) {
-    if (out == NULL || plain == NULL || file_id == NULL) return 0;
-    if (file_id_size == 0 || plain_size == 0) return 0;
-    if (plain_size > CONFIG_CIPHER_MAX_PLAIN) return 0;
-    if (capacity < plain_size + CONFIG_CIPHER_MAC_SIZE) return 0;
-
-    uint8_t key[CONFIG_CIPHER_KEY_SIZE];
-    uint8_t nonce[12];
-    config_cipher_derive_key(key, file_id, file_id_size);
-    config_cipher_nonce(nonce, file_id, file_id_size);
-
-    aead_crypt(out, out, out + plain_size, key, nonce,
-               (const uint8_t *) file_id, file_id_size, plain, plain_size);
-
-    crypto_wipe(key, sizeof(key));
-    crypto_wipe(nonce, sizeof(nonce));
-    return plain_size + CONFIG_CIPHER_MAC_SIZE;
-}
-
 /* Poly1305 的常数时间比较；不用 memcmp，避免按字节提前返回泄漏前缀信息。 */
 static int mac_equal(const uint8_t *a, const uint8_t *b, size_t size) {
     uint8_t diff = 0;
@@ -292,13 +267,21 @@ size_t config_cipher_open(uint8_t *out, size_t capacity,
     if (out == NULL || sealed == NULL || file_id == NULL || file_id_size == 0) return 0;
     if (sealed_size <= CONFIG_CIPHER_MAC_SIZE) return 0;
 
+    const int v2 = memcmp(sealed, "CMX2", 4) == 0;
+    const uint8_t *stored_nonce = sealed + 4;
+    if (v2) {
+        if (sealed_size <= 16 + CONFIG_CIPHER_MAC_SIZE) return 0;
+        sealed += 16;
+        sealed_size -= 16;
+    }
     size_t plain_size = sealed_size - CONFIG_CIPHER_MAC_SIZE;
     if (plain_size > CONFIG_CIPHER_MAX_PLAIN || capacity < plain_size) return 0;
 
     uint8_t key[CONFIG_CIPHER_KEY_SIZE];
     uint8_t nonce[12];
     config_cipher_derive_key(key, file_id, file_id_size);
-    config_cipher_nonce(nonce, file_id, file_id_size);
+    if (v2) memcpy(nonce, stored_nonce, sizeof(nonce));
+    else legacy_nonce(nonce, file_id, file_id_size);
 
     /* 先解到临时区并按 RFC 布局重算 tag，认证通过才把明文交给调用方；
      * 直接写进 out 会在篡改输入时留下未认证的明文。 */

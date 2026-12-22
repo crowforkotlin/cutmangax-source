@@ -20,7 +20,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -195,7 +195,7 @@ fun MangaXTheme(
 
     // 字体全局一份、立即生效：订阅字体状态，切换后这里重组，MaterialTheme 拿到新的 Typography。
     // 不做成参数，是因为 MangaXTheme 有 6 个调用点，让每一处各传一遍字体族必然漏掉几个。
-    val fontState by MangaXFontRepository.state.collectAsState()
+    val fontState by MangaXFontRepository.state.collectAsStateWithLifecycle()
     val fontFamily = MangaXFontProvider.rememberFontFamily(fontState.selectedId)
     val typography = remember(fontFamily) { mangaXTypography(fontFamily) }
 

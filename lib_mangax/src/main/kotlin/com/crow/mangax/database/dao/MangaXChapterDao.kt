@@ -1,5 +1,6 @@
 package com.crow.mangax.database.dao
 
+import kotlinx.coroutines.flow.Flow
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -9,8 +10,13 @@ import androidx.room.Update
 import androidx.room.Upsert
 import com.crow.mangax.database.entity.MangaXChapterEntity
 
+data class ReadName(val book_type: Int, val book_uuid: String, val chapter_name: String)
+
 @Dao
 interface MangaXChapterDao {
+    @Query("SELECT book_type, book_uuid, chapter_name FROM copymanga_book_chapter_table WHERE account = :account")
+    fun observeReadNames(account: String): Flow<List<ReadName>>
+
     @Query("SELECT * FROM copymanga_book_chapter_table")
     fun getAll(): MutableList<MangaXChapterEntity>
 

@@ -25,6 +25,89 @@ import org.junit.Test
  */
 class ConfigRepositoryTest {
 
+    private fun conditionalRepository(
+        mirrors: List<String> = listOf("https://one.invalid/"),
+        respond: (okhttp3.Request, Response.Builder) -> Unit
+    ): ConfigRepository {
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val signature = request.url.encodedPath.endsWith(".sig")
+            val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").header("ETag", if (signature) "\"sig\"" else "\"body\"")
+                .body((if (signature) "0".repeat(128) else "ok").toResponseBody())
+            respond(request, response)
+            response.build()
+        }.build()
+        return ConfigRepository(client, baseJson, mirrors,
+            ConfigRepository.Verifier { _, bytes, sig -> bytes.decodeToString() == "ok" && sig.all { it == 0.toByte() } },
+            ConfigRepository.Opener { _, _ -> """{"value":"ok"}""".toByteArray() }
+        )
+    }
+
+    @Test
+    fun `同一镜像分别复用签名和密文且拒绝不匹配的更新`() {
+        var round = 0
+        val repo = conditionalRepository { request, response ->
+            val signature = request.url.encodedPath.endsWith(".sig")
+            val tag = if (signature) "\"sig\"" else "\"body\""
+            assertEquals(if (round == 0) null else tag, request.header("If-None-Match"))
+            if (round == 1 && !signature) {
+                response.header("ETag", "\"changed\"").body("invalid".toResponseBody())
+            } else if (round > 0) {
+                response.code(304).body("".toResponseBody())
+            }
+        }
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        assertEquals("ok", repo.read("notice.json", serializer).getOrThrow().value)
+        round++
+        assertTrue(repo.read("notice.json", serializer).isFailure)
+        round++
+        assertEquals("ok", repo.read("notice.json", serializer).getOrThrow().value)
+    }
+
+    @Test
+    fun `无缓存的304回退到下一镜像且不跨镜像发送标签`() {
+        var fallbackCalls = 0
+        val repo = conditionalRepository(listOf("https://one.invalid/", "https://two.invalid/")) { request, response ->
+            if (request.url.host == "one.invalid") {
+                assertNull(request.header("If-None-Match"))
+                response.code(304).body("".toResponseBody())
+            } else {
+                if (fallbackCalls++ >= 2) assertTrue(request.header("If-None-Match") != null)
+            }
+        }
+        repeat(2) { repo.read("notice.json", kotlinx.serialization.serializer<Payload>()).getOrThrow() }
+        assertEquals(4, fallbackCalls)
+    }
+
+    @Test
+    fun `通配符不可复用且304必须对应请求版本`() {
+        var second = false
+        val repo = conditionalRepository { request, response ->
+            if (request.url.encodedPath.endsWith(".sig")) {
+                assertNull(request.header("If-None-Match"))
+                response.header("ETag", "*")
+            } else if (second) {
+                assertEquals("W/\"body\"", request.header("If-None-Match"))
+                response.code(304).header("ETag", "\"other\"").body("".toResponseBody())
+            } else response.header("ETag", "W/\"body\"")
+        }
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        repo.read("notice.json", serializer).getOrThrow()
+        second = true
+        assertTrue(repo.read("notice.json", serializer).isFailure)
+    }
+
+    @Test
+    fun `禁止缓存和没有标签的资源下次依然完整请求`() {
+        val repo = conditionalRepository { request, response ->
+            assertNull(request.header("If-None-Match"))
+            if (request.url.encodedPath.endsWith(".sig")) response.header("Cache-Control", "no-store")
+            else response.removeHeader("ETag")
+        }
+        repeat(2) { repo.read("notice.json", kotlinx.serialization.serializer<Payload>()).getOrThrow() }
+    }
+
     @Serializable
     data class Payload(
         @SerialName("value") val value: String = ""

@@ -547,7 +547,7 @@ fun AnimeBrowsePane(
 }
 
 /** 番剧排序字段：与漫画 / 轻小说的 ordering 取值一致，空串以外的部分由升/降序决定前缀 */
-private fun orderOf(hot: Boolean, ascending: Boolean): String {
+internal fun orderOf(hot: Boolean, ascending: Boolean): String {
     val field = if (hot) "popular" else "datetime_updated"
     return if (ascending) field else "-$field"
 }

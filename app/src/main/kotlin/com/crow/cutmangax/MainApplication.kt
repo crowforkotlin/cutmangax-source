@@ -42,7 +42,9 @@ import com.crow.module_book.ui.helper.BookDownloadRunner
 import com.tencent.mmkv.MMKV
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,9 +121,18 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         }
 
         // init config job
-        mConfigJob = GlobalScope.launch(Dispatchers.IO) {
-            MangaXChineseConverter.initialize(this, applicationContext)
-            bindService(Intent(this@MainApplication, MainService::class.java), mServiceConnection, Context.BIND_AUTO_CREATE)
+        mConfigJob = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
+            android.util.Log.e("Startup", "初始化失败", e)
+        }).launch {
+            suspend fun step(block: suspend () -> Unit) {
+                try { block() } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("Startup", "跳过失败的初始化步骤", e)
+                }
+            }
+            step { MangaXChineseConverter.initialize(this, applicationContext) }
+            step { bindService(Intent(this@MainApplication, MainService::class.java), mServiceConnection, Context.BIND_AUTO_CREATE) }
 
             // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，
             // 不重放会让冷启动的第一个请求用旧的默认头。
@@ -134,7 +145,7 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
             val hotHeader = runCatching {
                 toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readHotHeader())
             }.getOrNull()
-            withContext(Dispatchers.Main) {
+            step { withContext(Dispatchers.Main) {
                 copyHeader?.let { patch ->
                     MangaXPreferencesConfig.applyCopyHeaderPatch(patch.remove, patch.append)
                     if (MangaXPreferencesConfig.mDynamicRoute) {
@@ -145,14 +156,14 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
                     MangaXPreferencesConfig.applyHotHeaderPatch(patch.remove, patch.append)
                     patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
                 }
-            }
+            } }
 
             // 请求头补丁重放完成后恢复上次进程遗留的下载队列，确保自动续传走最新请求头与路由。
-            BookDownloadRunner.install(applicationContext, get<BookRepository>())
+            step { BookDownloadRunner.install(applicationContext, get<BookRepository>()) }
 
             // 字体清单放最后：验签通过才覆盖缓存，失败继续用上次的缓存或内置兜底。
             // 即使这里出现意外异常，也不会挡住上面的补丁重放。
-            MangaXFontRepository.syncManifest(applicationContext)
+            step { MangaXFontRepository.syncManifest(applicationContext) }
         }
 
         // apply theme
@@ -166,7 +177,7 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: Context): ImageLoader {
         return ImageLoader.Builder(context)
-            .allowHardware(false)
+            .allowHardware(true)
             .components {
                 add(
                     OkHttpNetworkFetcherFactory(
@@ -174,7 +185,8 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
                     )
                 )
             }
-            .memoryCachePolicy(CachePolicy.DISABLED)
+            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(minOf(Runtime.getRuntime().maxMemory() / 8, 64L * 1024 * 1024)).build() }
+            .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .transitionFactory(CrossfadeTransition.Factory(200, true))
             .eventListener(object : EventListener() {
@@ -205,43 +217,4 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         mConfigJob = null
         MangaXChineseConverter.cancel()
     }
-}
-
-
-fun main() {
-    fun isPrime(num: Int): Boolean {
-        if (num <= 1) {
-            return false
-        }
-        for (i in 2 until num) {
-            if (num % i == 0) {
-                return false
-            }
-        }
-        return true
-    }
-    fun finLargestPrime(num: Int): Int {
-        if (num <= 1) {
-            return num
-        }
-        for (i in num downTo 2) {
-            if (isPrime(i)) {
-                return i
-            }
-        }
-        return -1
-    }
-    (1000 downTo 1).forEach {
-        println("$it \t ${finLargestPrime(it)}")
-    }
-
-
-    fun findLastMemberId(n: Int, m: Int): Int {
-        var f = 0
-        for (i in 2..n) {
-            f = (f + m) % i
-        }
-        return f + 1
-    }
-    println(findLastMemberId(2, 3))
 }

@@ -1,11 +1,20 @@
 plugins {
-    alias(app.plugins.android.library)
+    id("cutmangax.library")
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
     alias(app.plugins.kotlin.serialization)
 }
 
+ksp {
+    arg("room.schemaLocation", file("schemas").absolutePath)
+}
+
+extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
+}
+
 android {
+
 
     // 标识应用程序命名空间 （应用商店上的唯一标识符）
     namespace = AppConfigs.lib_mangax
@@ -29,12 +38,6 @@ android {
         // 资源前缀（所有资源前缀必须添加）
         resourcePrefix = AppConfigs.mangax_resource_prefix
 
-        // 编译的SDK版本
-        compileSdk = AppConfigs.compile_sdk_version
-
-        // 兼容最小版本的SDK
-        minSdk = AppConfigs.min_sdk_version
-
         // NDK默认配置
         ndk {
 
@@ -53,18 +56,12 @@ android {
         }
     }
 
-    // Android Gradle 构建时的编译选项
-    compileOptions {
-
-        // 源代码兼容性 Java 11 （使用Java 11特性）
-        sourceCompatibility = JavaVersion.VERSION_11
-
-        // 目标代码兼容性 Java 11 （指定可运行的Java版本兼容性）
-        targetCompatibility = JavaVersion.VERSION_11
-    }
 }
 
 dependencies {
+    androidTestImplementation(app.androidx.test.runner)
+    androidTestImplementation(app.androidx.test.junit)
+    androidTestImplementation(app.androidx.room.testing)
 
     // 引入App下libs文件下的所有Jar包
     api(fileTree("dir" to "libs", "include" to "*.jar"))
@@ -86,5 +83,3 @@ dependencies {
     // 标签页切换的左右滑动动画（TabSlideContent）用 AnimatedContent，属 compose.animation
     implementation(compose.androidx.animation)
 }
-
-

@@ -99,8 +99,7 @@
         public static final android.os.Parcelable$Creator *;
 }
 
-# 不混淆Serializable和它的实现子类、其成员变量
--keep public class * implements java.io.Serializable {*;}
+# 保留 Java 序列化回调，普通字段仍允许收缩。
 -keepclassmembers class * implements java.io.Serializable {
         static final long serialVersionUID;
         private static final java.io.ObjectStreamField[] serialPersistentFields;
@@ -173,18 +172,6 @@
 
 #-keep class kotlinx.coroutines.**
 
-# ==================glide start===================
--keep public class * implements com.bumptech.glide.module.GlideModule
--keep public class * extends com.bumptech.glide.module.AppGlideModule
--keep public enum com.bumptech.glide.load.ImageHeaderParser$** {
-  **[] $VALUES;
-  public *;
-}
-#glide如果你的API级别<=Android API 27 则需要添加
--dontwarn com.bumptech.glide.load.resource.bitmap.VideoDecoder
-# for DexGuard only
-#-keepresourcexmlelements manifest/application/meta-data@value=GlideModule
-# ==================glide end=====================
 
 # ==================okhttp start===================
 #-dontwarn okhttp3.**
@@ -209,31 +196,7 @@
 
 # ==================retrofit2 end=====================
 
-# ==================gson start=====================
--dontwarn com.google.gson.**
--keep class com.google.gson.**{*;}
--keep interface com.google.gson.**{*;}
--dontwarn sun.misc.**
--keepclassmembers,allowobfuscation class * {
-  @com.google.gson.annotations.SerializedName <fields>;
-}
 
-#实体类单独配置
-# ==================gson end=====================
-
-# ==================eventbus start===================
-#eventbus
--keepattributes *Annotation*
--keepclassmembers class * {
-    @org.greenrobot.eventbus.Subscribe <methods>;
-}
--keep enum org.greenrobot.eventbus.ThreadMode { *; }
-
-# Only required if you use AsyncExecutor
--keepclassmembers class * extends org.greenrobot.eventbus.util.ThrowableFailureEvent {
-    <init>(java.lang.Throwable);
-}
-# ==================eventbus end===================
 
 # JSR 305 annotations are for embedding nullability information.
 -dontwarn javax.annotation.**
@@ -306,11 +269,6 @@
 # is used.
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
 # ------------------------------------------------------------------
-# Copy-manga request signing, added with the cutmangax rebuild.
-# The signer is plain Kotlin crypto and must survive R8 unchanged.
--keep class com.crow.mangax.tools.digest.CopyMangaSigner { *; }
--keepclassmembers class com.crow.mangax.tools.digest.CopyMangaSigner { *; }
-
 # ---------------- 反射实例化的类 ----------------
 # res/navigation/*.xml 只按"类名字符串"引用 Fragment，Kotlin 代码里没有对它们的引用，
 # R8 会把类名混淆甚至整类删除，表现为跳转时 ClassNotFoundException、页面白屏。

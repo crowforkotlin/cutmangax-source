@@ -94,7 +94,7 @@ fun NovelChapterSheet(
                 .navigationBarsPadding(),
         ) {
             Text(
-                text = "目录",
+                text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_contents),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,

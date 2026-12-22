@@ -125,7 +125,7 @@ fun LocalHistoryCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = "本机",
+                text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_local),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )

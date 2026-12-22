@@ -4,34 +4,35 @@
 
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <application
         android:name=".MainApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/private_data_rules"
         android:icon="@mipmap/app_ic_launcher_new"
         android:roundIcon="@mipmap/app_ic_launcher_new_round"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:label="@string/base_app_name"
         android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
-        android:theme="@style/App.Theme.PasteMangaX.Splash">
+        android:theme="@style/App.Theme.CutMangaX.Splash">
 
         <!-- enable profiling by macrobenchmark -->
         <profileable
             android:shell="true"
             tools:targetApi="q" />
 
-        <service android:name=".services.MainService"/>
-        <service android:name="com.crow.module_main.ui.view.UpdateForegroundService"/>
+        <service android:name=".services.MainService" android:exported="false"/>
+        <service android:name="com.crow.module_main.ui.view.UpdateForegroundService" android:exported="false" android:foregroundServiceType="dataSync"/>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -51,10 +52,10 @@
 
         <activity
             android:name="com.crow.module_book.ui.activity.ComicActivity"
-            android:exported="true"
+            android:exported="false"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustPan"
-            android:theme="@style/Book.Theme.PasteMangaX" />
+            android:theme="@style/Book.Theme.CutMangaX" />
 
         <!--
             不在这里锁 landscape：平板上竖持时，被锁成横屏的 Activity 会被系统信箱化
@@ -62,7 +63,7 @@
         -->
         <activity
             android:name="com.crow.module_anime.ui.activity.AnimeActivity"
-            android:exported="true"
+            android:exported="false"
             android:resizeableActivity="true"
             android:theme="@style/Anime.Theme.HotManga" />
 

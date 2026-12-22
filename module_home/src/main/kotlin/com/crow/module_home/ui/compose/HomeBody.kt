@@ -36,7 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -304,7 +304,7 @@ fun TopicBannerCard(
         )
         // 原生 TextView 不在 Compose 文字系统里，LayoutInflater 的字体钩子也抓不到 new 出来的实例：
         // 订阅字体状态，换字体后本组件重组，下面的 update 才会把新的 Typeface 重新写进去
-        val fontSelectedId by MangaXFontRepository.state.collectAsState()
+        val fontSelectedId by MangaXFontRepository.state.collectAsStateWithLifecycle()
         val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
         AndroidView(
             modifier = Modifier
@@ -412,7 +412,7 @@ fun InfoCard(
             }
         }
         // 同上：原生 TextView 要自己带字体族，并且靠字体重组把新 Typeface 写进去
-        val fontSelectedId by MangaXFontRepository.state.collectAsState()
+        val fontSelectedId by MangaXFontRepository.state.collectAsStateWithLifecycle()
         val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
         AndroidView(
             modifier = Modifier

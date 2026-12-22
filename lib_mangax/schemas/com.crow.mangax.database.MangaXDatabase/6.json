@@ -1,0 +1,283 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 6,
+    "identityHash": "00184db436ca32f0c9ddcdb116755263",
+    "entities": [
+      {
+        "tableName": "copymanga_account_table",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`username` TEXT NOT NULL, `password` TEXT, `nickname` TEXT NOT NULL, `gender` TEXT, `token` TEXT NOT NULL, `icon` TEXT, `create_date` TEXT NOT NULL, PRIMARY KEY(`username`))",
+        "fields": [
+          {
+            "fieldPath": "mUsername",
+            "columnName": "username",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mPassword",
+            "columnName": "password",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mNickname",
+            "columnName": "nickname",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mGender",
+            "columnName": "gender",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mToken",
+            "columnName": "token",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mIcon",
+            "columnName": "icon",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mCreateDate",
+            "columnName": "create_date",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "username"
+          ]
+        }
+      },
+      {
+        "tableName": "copymanga_book_chapter_table",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_uuid` TEXT NOT NULL, `book_name` TEXT NOT NULL, `book_type` INTEGER NOT NULL, `chapter_name` TEXT NOT NULL, `chapter_uuid` TEXT NOT NULL, `chapter_next_uuid` TEXT, `chapter_prev_uuid` TEXT, `update_at` INTEGER NOT NULL, `account` TEXT NOT NULL, `path_word` TEXT, PRIMARY KEY(`account`, `book_type`, `book_uuid`))",
+        "fields": [
+          {
+            "fieldPath": "mBookUuid",
+            "columnName": "book_uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mBookName",
+            "columnName": "book_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterType",
+            "columnName": "book_type",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterName",
+            "columnName": "chapter_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterCurrentUuid",
+            "columnName": "chapter_uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterNextUuid",
+            "columnName": "chapter_next_uuid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mChapterPrevUuid",
+            "columnName": "chapter_prev_uuid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mUpdatedAt",
+            "columnName": "update_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mAccount",
+            "columnName": "account",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mPathWord",
+            "columnName": "path_word",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "account",
+            "book_type",
+            "book_uuid"
+          ]
+        }
+      },
+      {
+        "tableName": "copymanga_comic_reader_table",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`account` TEXT NOT NULL, `comic_uuid` TEXT NOT NULL, `chapter_uuid` TEXT NOT NULL, `chapter_id` INTEGER NOT NULL, `chapter_page_position` INTEGER NOT NULL, `chapter_page_position_offset` INTEGER NOT NULL, `update_at` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`account`, `comic_uuid`))",
+        "fields": [
+          {
+            "fieldPath": "mAccount",
+            "columnName": "account",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mComicUUID",
+            "columnName": "comic_uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterUUID",
+            "columnName": "chapter_uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterId",
+            "columnName": "chapter_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterPagePosition",
+            "columnName": "chapter_page_position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterPagePositionOffset",
+            "columnName": "chapter_page_position_offset",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mUpdatedAt",
+            "columnName": "update_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mCreatedAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "account",
+            "comic_uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_copymanga_comic_reader_table_comic_uuid",
+            "unique": false,
+            "columnNames": [
+              "comic_uuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_copymanga_comic_reader_table_comic_uuid` ON `${TABLE_NAME}` (`comic_uuid`)"
+          }
+        ]
+      },
+      {
+        "tableName": "copymanga_comic_chapter_page_table",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`mID` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` TEXT NOT NULL, `comic_name` TEXT NOT NULL, `pathword` TEXT NOT NULL, `uuid` TEXT NOT NULL, `chapter_id` TEXT NOT NULL, `chapter_name` TEXT NOT NULL, `chapter_count` INTEGER NOT NULL, `chapter_update` TEXT NOT NULL, `chapter_next_uuid` TEXT, `chapter_prev_uuid` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "mID",
+            "columnName": "mID",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mTimestamp",
+            "columnName": "timestamp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mComicName",
+            "columnName": "comic_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mPathword",
+            "columnName": "pathword",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mUUID",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterID",
+            "columnName": "chapter_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterName",
+            "columnName": "chapter_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterCount",
+            "columnName": "chapter_count",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mChapterUpdate",
+            "columnName": "chapter_update",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mNextUUID",
+            "columnName": "chapter_next_uuid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mPrevUUID",
+            "columnName": "chapter_prev_uuid",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "mID"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '00184db436ca32f0c9ddcdb116755263')"
+    ]
+  }
+}

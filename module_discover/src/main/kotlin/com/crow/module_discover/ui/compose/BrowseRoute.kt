@@ -134,7 +134,7 @@ fun BrowseRoute(
             },
             actions = {
                 IconButton(onClick = onOpenSearch) {
-                    Icon(imageVector = Icons.Filled.Search, contentDescription = null)
+                    Icon(imageVector = Icons.Filled.Search, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_search))
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -245,6 +245,7 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
     PaneGrid(
         items = items,
         gridState = gridState,
+        onRetryTags = { if (vm.mComicTagResp == null) vm.input(DiscoverIntent.GetComicTag()) },
         onRefresh = { vm.input(DiscoverIntent.GetComicHome()) },
         filters = {
             FilterRow(
@@ -314,6 +315,7 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
     PaneGrid(
         items = items,
         gridState = gridState,
+        onRetryTags = { if (vm.mNovelTagResp == null) vm.input(DiscoverIntent.GetNovelTag()) },
         onRefresh = { vm.input(DiscoverIntent.GetNovelHome()) },
         filters = {
             // 类别接口失败时给一句可读提示；成功时不占版面
@@ -365,6 +367,7 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
 private fun <T : Any> PaneGrid(
     items: LazyPagingItems<T>?,
     gridState: LazyGridState,
+    onRetryTags: () -> Unit,
     onRefresh: () -> Unit,
     filters: @Composable () -> Unit,
     itemContent: @Composable (T) -> Unit,
@@ -373,7 +376,7 @@ private fun <T : Any> PaneGrid(
         // 分页流还没建立时下拉只能重新发意图兜底；流建立后必须走 items.refresh() 保留锚点
         PullToRefreshBox(
             isRefreshing = false,
-            onRefresh = onRefresh,
+            onRefresh = { onRetryTags(); onRefresh() },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize())
@@ -402,6 +405,7 @@ private fun <T : Any> PaneGrid(
         isRefreshing = userRefreshing,
         onRefresh = {
             userRefreshing = true
+            onRetryTags()
             items.refresh()
         },
         modifier = Modifier.fillMaxSize(),
@@ -636,7 +640,7 @@ internal fun FilterRow(
  * 字段名与站点 `ordering` 取值一致（`datetime_updated` / `popular`），
  * ViewModel 的默认值也是 `-datetime_updated`，所以这里按同一套拼。
  */
-private fun orderParam(hot: Boolean, ascending: Boolean): String {
+internal fun orderParam(hot: Boolean, ascending: Boolean): String {
     val field = if (hot) "popular" else "datetime_updated"
     return if (ascending) field else "-$field"
 }

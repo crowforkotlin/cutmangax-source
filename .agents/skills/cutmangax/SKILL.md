@@ -99,8 +99,8 @@ metadata:
 | 项 | 值 | 来源 |
 | --- | --- | --- |
 | applicationId / namespace | `com.crow.cutmangax` | `buildSrc/src/main/kotlin/AppConfigs.kt` |
-| versionName / versionCode | `1.0.0` / `1` | 同上。版本号从 1 起算，每次发版 +1 |
-| minSdk / targetSdk / compileSdk | 23 / 33 / 36 | 同上 |
+| versionName / versionCode | `1.0.3` / `4` | 同上。版本号从 1 起算，每次发版 +1 |
+| minSdk / targetSdk / compileSdk | 23 / 35 / 36 | 同上 |
 | NDK / buildTools | `30.0.16248370` / `36.0.0` | 同上 |
 | AGP / Kotlin / Gradle | 9.3.0 / 2.4.0（内置）/ 9.5.0 | `gradle/app.versions.toml`、`gradle/wrapper/gradle-wrapper.properties` |
 | ABI | 仅 `arm64-v8a`（`splits.abi.include`） | `app/build.gradle.kts` |
@@ -187,4 +187,3 @@ powershell -ExecutionPolicy Bypass -File scripts\build-user-apk.ps1
   `buildSrc/.gradle/buildOutputCleanup` 报 AccessDenied；脚本先把源码镜像到 `w/` 再构建。
   换机器或 ACL 修好后可用 `-InPlace`。
 - 只改文档/注释也要交付时同样跑这条命令；构建日志落在 `.toolchain/build-user-*.log`。
-

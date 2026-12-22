@@ -292,10 +292,11 @@ object NovelDownloadStore {
     /** 删除一个卷的缓存，并清理书名目录变空的情况。 */
     @Synchronized
     fun delete(context: Context, pathword: String, volumeId: String): Boolean {
-        val deleted = volumeDir(context, pathword, volumeId).deleteRecursively()
+        if (pathword.isBlank() || pathword == "." || pathword == "..") return false
+        val deleted = deleteChild(File(root(context), sanitise(pathword)), volumeId)
         val bookDir = File(root(context), sanitise(pathword))
         if (deleted && bookDir.listFiles()?.all { !it.isDirectory && it.name in BOOK_META_FILES } == true) {
-            bookDir.deleteRecursively()
+            deleteChild(root(context), pathword)
         }
         return deleted
     }
@@ -303,7 +304,7 @@ object NovelDownloadStore {
     /** 删除整本轻小说的本地缓存（含所有卷正文、book.json 与 info.json）。 */
     @Synchronized
     fun deleteBook(context: Context, pathword: String): Boolean =
-        File(root(context), sanitise(pathword)).deleteRecursively()
+        deleteChild(root(context), pathword)
 
     /**
      * 列出单本轻小说已缓存卷的 `volume.json` 原文，供详情页/下载页离线重建卷目录。
@@ -435,6 +436,13 @@ object NovelDownloadStore {
         mJson.parseToJsonElement(this).jsonObject["contents"]?.jsonArray?.size
     }.getOrNull()
 
+    internal fun deleteChild(parent: File, raw: String): Boolean {
+        if (raw.isBlank() || raw == "." || raw == "..") return false
+        val dir = File(parent, sanitise(raw))
+        if (dir.canonicalFile != dir.absoluteFile || dir.canonicalFile.parentFile != parent.canonicalFile) return false
+        return dir.deleteRecursively()
+    }
+
     private fun sanitise(raw: String): String =
-        raw.replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "unknown" }
+        raw.replace(Regex("[^A-Za-z0-9._-]"), "_").takeUnless { it.isBlank() || it == "." || it == ".." } ?: "_invalid_"
 }

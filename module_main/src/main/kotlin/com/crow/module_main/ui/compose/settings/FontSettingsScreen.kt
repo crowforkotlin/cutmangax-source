@@ -19,7 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,7 +91,7 @@ fun FontSettingsSection(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val fontState by MangaXFontRepository.state.collectAsState()
+    val fontState by MangaXFontRepository.state.collectAsStateWithLifecycle()
 
     // 进页面重扫一遍磁盘：可能在别处删过字体，也可能上次下载没走完就退出了。
     // 同时拉一次远程清单：这是「新增字体不装新版」的入口，失败静默沿用缓存。
@@ -165,10 +165,10 @@ fun FontSettingsSection(
                     } else {
                         onNotify("没有找到可删除的字体文件")
                     }
-                }) { Text("删除") }
+                }) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+                TextButton(onClick = { pendingDelete = null }) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel)) }
             },
         )
     }
@@ -245,13 +245,13 @@ private fun FontRow(
                 }
             }
             when {
-                progress != null -> TextButton(onClick = onCancel) { Text("取消") }
+                progress != null -> TextButton(onClick = onCancel) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel)) }
                 // 跟随系统没有文件可删，这一格留空，免得点了弹"没有找到可删除的字体文件"
                 font.isSystem -> Unit
                 // 导入项没有下载地址，文件要是丢了只能删掉记录重导一次
-                imported -> TextButton(onClick = onDelete) { Text("删除") }
+                imported -> TextButton(onClick = onDelete) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_delete)) }
                 !usable -> TextButton(onClick = onDownload) { Text("下载") }
-                else -> TextButton(onClick = onDelete) { Text("删除") }
+                else -> TextButton(onClick = onDelete) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_delete)) }
             }
         }
 

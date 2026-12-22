@@ -19,6 +19,12 @@ sealed class BaseViewState {
 
     // 加载失败
     class Error(val code: Int = DEFAULT, val msg: String? = null) : BaseViewState() {
+        private val messageConsumed = java.util.concurrent.atomic.AtomicBoolean()
+
+        fun showOnce(show: () -> Unit) {
+            if (messageConsumed.compareAndSet(false, true)) show()
+        }
+
         companion object {
             const val DEFAULT = -1
             const val UNKNOW_HOST = -2

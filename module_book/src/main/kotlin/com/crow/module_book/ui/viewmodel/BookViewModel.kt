@@ -84,6 +84,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
     var mNovelChapterResp: NovelChapterResp? = null
         private set
 
+    private var commentJob: kotlinx.coroutines.Job? = null
     var mComicCommentFlowPage : Flow<PagingData<ComicTotalCommentResult>>? = null
 
     /**
@@ -129,6 +130,10 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
     }
 
     private fun getComicTotalComment(intent: BookIntent.GetComicTotalComment) {
+        commentJob?.cancel()
+        val context = viewModelScope.coroutineContext
+        val job = kotlinx.coroutines.SupervisorJob(context[kotlinx.coroutines.Job])
+        commentJob = job
         mComicCommentFlowPage = Pager(
             config = PagingConfig(
                 pageSize = 20,
@@ -148,7 +153,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
                     OffsetPage(items = page.mList.orEmpty(), total = page.mTotal)
                 }
             }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+        ).flow.flowOn(Dispatchers.IO).cachedIn(kotlinx.coroutines.CoroutineScope(context + job))
     }
 
     private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {

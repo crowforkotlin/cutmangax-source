@@ -94,7 +94,7 @@ fun RegisterScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
                     }
                 },
                 colors = MangaXThemeDefaults.topAppBarColors(),
@@ -158,7 +158,7 @@ fun RegisterScreen(
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码",
+                            contentDescription = if (passwordVisible) androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_hide_password) else androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_show_password),
                         )
                     }
                 },

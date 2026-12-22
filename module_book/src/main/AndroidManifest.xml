@@ -1,11 +1,11 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
         <activity
             android:name="com.crow.module_book.ui.activity.NovelReaderActivity"
             android:exported="false"
-            android:theme="@style/Book.Theme.PasteMangaX" />
+            android:theme="@style/Book.Theme.CutMangaX" />
     </application>
 
 </manifest>

@@ -102,7 +102,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
      * 2023-10-15 12:09:27 周日 下午
      */
     private val mVM by viewModel<AnimeViewModel>()
-    
+
     /**
      * VB
      *
@@ -116,15 +116,20 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
      * 2023-10-15 14:50:46 周日 下午
      */
     override fun onCreate(savedInstanceState: Bundle?) {
-        val error = getString(mangaR.string.mangax_loading_error)
-        mChapterUUIDS = toTypeEntity<List<String>>(intent.getStringExtra(ANIME_CHAPTER_UUIDS)) ?: return run { finishActivity(error) }
-        mPathword = intent.getStringExtra(MangaXStrings.PATH_WORD) ?: return run { finishActivity(error) }
-        mName = intent.getStringExtra(MangaXStrings.NAME) ?: return run { finishActivity(error) }
+        val ids = runCatching { toTypeEntity<List<String>>(intent.getStringExtra(ANIME_CHAPTER_UUIDS)) }.getOrNull()
+        mChapterUUIDS = ids.orEmpty()
+        mPathword = intent.getStringExtra(MangaXStrings.PATH_WORD).orEmpty()
+        mName = intent.getStringExtra(MangaXStrings.NAME).orEmpty()
         mPos = intent.getIntExtra(ANIME_CHAPTER_UUID_POSITION, 0)
-
-        if (mPlayer.isPlaying) { mPlayer.stop() }
-
+        val valid = mChapterUUIDS.getOrNull(mPos)?.isNotBlank() == true &&
+            mPathword.isNotBlank() && mName.isNotBlank()
+        if (!valid) mChapterUUIDS = emptyList()
         super.onCreate(savedInstanceState)
+        if (!valid) {
+            toast(getString(mangaR.string.mangax_loading_error))
+            finish()
+            return
+        }
 
         if (savedInstanceState != null) {
             mPosition = savedInstanceState.getLong("POSITION")
@@ -166,6 +171,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
      */
     @androidx.media3.common.util.UnstableApi
     override fun initView(savedInstanceState: Bundle?) {
+        if (mChapterUUIDS.isEmpty()) return
 
         // 竖屏铺满宽度、横屏铺满高度；用 Configuration 判断而不是 requestedOrientation：
         // 大屏上不再主动请求方向，requestedOrientation 会一直是 UNSPECIFIED
@@ -204,6 +210,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     @Suppress("DEPRECATION")
     @androidx.media3.common.util.UnstableApi
     override fun initListener() {
+        if (mChapterUUIDS.isEmpty()) return
 
         mBinding.back.setClickListener { finish() }
 
@@ -248,6 +255,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
      * 2023-10-15 14:50:19 周日 下午
      */
     override fun initData(savedInstanceState: Bundle?) {
+        if (mChapterUUIDS.isEmpty()) return
 
         mVM.input(AnimeIntent.AnimeVideoIntent(mPathword, mChapterUUIDS[mPos]))
     }
@@ -258,6 +266,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
      * 2023-10-15 14:50:10 周日 下午
      */
     override fun initObserver(savedInstanceState: Bundle?) {
+        if (mChapterUUIDS.isEmpty()) return
         mVM.onOutput { intent ->
             when(intent) {
                 is AnimeIntent.AnimeVideoIntent -> {
@@ -330,10 +339,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
      *
      * 2023-10-15 14:49:44 周日 下午
      */
-    private fun finishActivity(msg: String? = null) {
-        msg?.let(::toast)
-        finishActivity()
-    }
+
 
     /**
      * 沉浸式工具栏、导航栏、状态栏样式

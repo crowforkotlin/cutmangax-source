@@ -98,7 +98,10 @@ class DiscoverViewModel(val repository: DiscoverRepository) : BaseMviViewModel<D
         // 需要能落到界面提示上，而 flowResult 的异常分支不便于在这里定制文案
         viewModelScope.launch {
             runCatching { repository.getNovelTag().first() }
-                .onSuccess { value -> mNovelTagResp = value.mResults }
+                .onSuccess { value ->
+                    mNovelTagError = null
+                    mNovelTagResp = value.mResults
+                }
                 .onFailure { error -> mNovelTagError = error.message?.take(80) }
         }
     }

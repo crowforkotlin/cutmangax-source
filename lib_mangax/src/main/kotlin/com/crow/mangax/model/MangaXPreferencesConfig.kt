@@ -5,6 +5,7 @@
 
 package com.crow.mangax.model
 
+import com.crow.base.tools.extensions.SecretStore
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -276,15 +277,17 @@ object MangaXPreferencesConfig {
 
     /** 路线 "0", "1" */
     val mCopyRoute: String get() = baseMMKV.getString(APP_COPY_ROUTE, "1") ?: "1"
+    @Synchronized
     fun saveCopyRoute(value: String) {
         baseMMKV.putString(APP_COPY_ROUTE, value)
-        _mCopyHeader["region"] = value
+        _mCopyHeader = _mCopyHeader + ("region" to value)
     }
 
     val mHotRoute: String get() = baseMMKV.getString(APP_HOT_ROUTE, "1") ?: "1"
+    @Synchronized
     fun saveHotRoute(value: String) {
         baseMMKV.putString(APP_HOT_ROUTE, value)
-        _mHotHeader["region"] = value
+        _mHotHeader = _mHotHeader + ("region" to value)
     }
 
     /** 分辨率 800、1200、1500 */
@@ -312,10 +315,10 @@ object MangaXPreferencesConfig {
     }
 
     /** API密钥 */
-    var mApiSecret: String? = null
+    @Volatile var mApiSecret: String? = null
         private set
     fun saveApiSecret(value: String?) {
-        baseMMKV.putString(APP_API_PROXY_KEY, value)
+        SecretStore.save(APP_API_PROXY_KEY, value)
         mApiSecret = value
     }
 
@@ -356,10 +359,11 @@ object MangaXPreferencesConfig {
     /** CopyToken */
     @Volatile var mCopyToken: String = ""
         private set
+    @Synchronized
     fun saveCopyToken(value: String) {
-        baseMMKV.putString(APP_COPY_TOKEN, value)
+        if (value.isEmpty() || value != mCopyToken) SecretStore.save(APP_COPY_TOKEN, value)
         mCopyToken = value
-        applyAuthorizationHeader(_mCopyHeader, value)
+        _mCopyHeader = _mCopyHeader.toMutableMap().also { applyAuthorizationHeader(it, value) }
     }
 
     /** CopyName */
@@ -373,15 +377,16 @@ object MangaXPreferencesConfig {
     }
 
     /** HotToken */
-    var mHotToken: String =  ""
+    @Volatile var mHotToken: String =  ""
         private set
+    @Synchronized
     fun saveHotToken(value: String) {
-        baseMMKV.putString(APP_HOT_TOKEN, value)
+        SecretStore.save(APP_HOT_TOKEN, value)
         mHotToken = value
-        applyAuthorizationHeader(_mHotHeader, value)
+        _mHotHeader = _mHotHeader.toMutableMap().also { applyAuthorizationHeader(it, value) }
     }
 
-    private val _mCopyHeader by lazy { defaultCopyHeader() }
+    @Volatile private var _mCopyHeader: Map<String, String> = defaultCopyHeader()
     val mCopyHeader : Map<String, String> get() = _mCopyHeader
 
     /**
@@ -441,6 +446,7 @@ object MangaXPreferencesConfig {
      * - [MangaXStrings.PMXAPI] 是拦截器的分流标记，删掉请求会发到默认域名；
      * - `authorization` 由登录态决定，补丁只允许清空（登录失效时），不允许注入。
      */
+    @Synchronized
     fun applyCopyHeaderPatch(remove: Collection<String>, append: Map<String, String>) {
         // 从默认值重建：上一份补丁改过的键不会留在这里，所以"这次不再下发"等于撤销。
         val rebuilt = LinkedHashMap(
@@ -449,8 +455,7 @@ object MangaXPreferencesConfig {
         // 登录态与开发者模式是本地状态，最后重新落到头表上，保证补丁不会把它们覆盖掉
         applyAuthorizationHeader(rebuilt, mCopyToken)
         if (mDeveloperModeEnable) rebuilt["X-Forwarded-For"] = "127.0.0.1"
-        _mCopyHeader.clear()
-        _mCopyHeader.putAll(rebuilt)
+        _mCopyHeader = rebuilt
     }
 
     fun saveCopyHeader(value: String) { baseMMKV.putString(APP_COPY_HEADER, value) }
@@ -459,7 +464,7 @@ object MangaXPreferencesConfig {
     fun saveHotHeader(value: String) { baseMMKV.putString(APP_HOT_HEADER, value) }
     fun readHotHeader() : String { return baseMMKV.getString(APP_HOT_HEADER, "") ?: "" }
 
-    private val _mHotHeader by lazy { defaultHotHeader() }
+    @Volatile private var _mHotHeader: Map<String, String> = defaultHotHeader()
     val mHotHeader: Map<String, String> get() = _mHotHeader
 
     /**
@@ -487,13 +492,13 @@ object MangaXPreferencesConfig {
      * 与 [applyCopyHeaderPatch] 同一套语义：从默认值重建后套用，撤销即"不再下发"。
      * 番剧侧多一道限制——`authorization` 由登录态写入，`PmxApi` 决定主机改写，两者都不可被补丁改动。
      */
+    @Synchronized
     fun applyHotHeaderPatch(remove: Collection<String>, append: Map<String, String>) {
         val rebuilt = LinkedHashMap(
             HeaderPatchRules.apply(defaultHotHeader(), remove, append)
         )
         applyAuthorizationHeader(rebuilt, mHotToken)
-        _mHotHeader.clear()
-        _mHotHeader.putAll(rebuilt)
+        _mHotHeader = rebuilt
     }
 
     /** Developer mode */
@@ -503,19 +508,20 @@ object MangaXPreferencesConfig {
         baseMMKV.putBoolean(APP_DEVELOPER_MODE, value)
         mDeveloperModeEnable = value
         if (value) {
-            _mCopyHeader["X-Forwarded-For"] = "127.0.0.1"
+            _mCopyHeader = _mCopyHeader + ("X-Forwarded-For" to "127.0.0.1")
         } else {
-            _mCopyHeader.remove("X-Forwarded-For")
+            _mCopyHeader = _mCopyHeader - "X-Forwarded-For"
         }
     }
 
+    @Synchronized
     fun sync() {
         mChineseConvert = baseMMKV.getBoolean(APP_CHINESE_CONVERT, true)
         mResolution = baseMMKV.getInt(APP_RESOLUTION, 1500)
-        mApiSecret = baseMMKV.getString(APP_API_PROXY_KEY, null)
+        mApiSecret = SecretStore.read(APP_API_PROXY_KEY)
         mCoverOriginal = baseMMKV.getBoolean(APP_COVER_ORIGINAL, false)
-        mCopyToken = baseMMKV.getString(APP_COPY_TOKEN, "") ?: ""
-        mHotToken = baseMMKV.getString(APP_HOT_TOKEN, "") ?: ""
+        mCopyToken = SecretStore.read(APP_COPY_TOKEN) ?: ""
+        mHotToken = SecretStore.read(APP_HOT_TOKEN) ?: ""
         mCopyName = baseMMKV.getString(APP_COPY_NAME, "") ?: ""
         mDeveloperModeEnable = baseMMKV.getBoolean(APP_DEVELOPER_MODE, false)
         mGridColumns = baseMMKV.getInt(APP_GRID_COLUMNS, 0)
@@ -529,12 +535,12 @@ object MangaXPreferencesConfig {
         mFontLock = baseMMKV.getString(APP_FONT_LOCK, "") ?: ""
         // 默认头表可能已创建，这里把已恢复的 token 写回去；
         // token 为空时不放该头，避免发出 "Token " 被服务端判为非法凭证。
-        applyAuthorizationHeader(_mCopyHeader, mCopyToken)
-        applyAuthorizationHeader(_mHotHeader, mHotToken)
+        _mCopyHeader = _mCopyHeader.toMutableMap().also { applyAuthorizationHeader(it, mCopyToken) }
+        _mHotHeader = _mHotHeader.toMutableMap().also { applyAuthorizationHeader(it, mHotToken) }
         if (mDeveloperModeEnable) {
-            _mCopyHeader["X-Forwarded-For"] = "127.0.0.1"
+            _mCopyHeader = _mCopyHeader + ("X-Forwarded-For" to "127.0.0.1")
         } else {
-            _mCopyHeader.remove("X-Forwarded-For")
+            _mCopyHeader = _mCopyHeader - "X-Forwarded-For"
         }
     }
 }

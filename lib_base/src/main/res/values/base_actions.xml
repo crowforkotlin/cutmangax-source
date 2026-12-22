@@ -1,0 +1,25 @@
+<resources>
+    <string name="base_action_back">返回</string>
+    <string name="base_action_search">搜索</string>
+    <string name="base_action_cancel">取消</string>
+    <string name="base_action_delete">删除</string>
+    <string name="base_action_clear">清除</string>
+    <string name="base_action_settings">设置</string>
+    <string name="base_action_contents">目录</string>
+    <string name="base_action_confirm">确定</string>
+    <string name="base_action_previous_chapter">上一章</string>
+    <string name="base_action_next_chapter">下一章</string>
+    <string name="base_action_close">关闭</string>
+    <string name="base_action_send">发送</string>
+    <string name="base_action_local">本机</string>
+    <string name="base_action_user">用户名</string>
+    <string name="base_action_test_connection">测试连接</string>
+    <string name="base_action_check_update">检查更新</string>
+    <string name="base_action_hide_password">隐藏密码</string>
+    <string name="base_action_show_password">显示密码</string>
+    <string name="base_action_auto_update">自动检查更新</string>
+    <string name="base_action_in_app_update">应用内更新</string>
+    <string name="base_action_current_version">当前版本</string>
+    <string name="base_action_software_update">软件更新</string>
+    <string name="base_action_changes">更新内容</string>
+</resources>

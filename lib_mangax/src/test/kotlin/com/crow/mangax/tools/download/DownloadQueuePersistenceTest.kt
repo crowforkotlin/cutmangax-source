@@ -1,7 +1,7 @@
 package com.crow.mangax.tools.download
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -125,9 +125,7 @@ class DownloadQueuePersistenceTest {
                 assertEquals("book-1", autoItem.pathword)
                 assertEquals("c0", autoItem.previous)
                 assertEquals("c2", autoItem.next)
-                while (DownloadQueue.items.value[interrupted.key]?.status != DownloadStatus.COMPLETED) {
-                    delay(10)
-                }
+                DownloadQueue.items.first { it[interrupted.key]?.status == DownloadStatus.COMPLETED }
             }
 
             val snapshotAfterAuto = DownloadQueue.items.value
@@ -147,11 +145,9 @@ class DownloadQueuePersistenceTest {
             withTimeout(5_000) {
                 assertEquals("novel-1", finishedResumed.await())
                 assertEquals(failed.key, finishedRetried.await())
-                while (
-                    DownloadQueue.items.value[paused.key]?.status != DownloadStatus.COMPLETED ||
-                    DownloadQueue.items.value[failed.key]?.status != DownloadStatus.COMPLETED
-                ) {
-                    delay(10)
+                DownloadQueue.items.first { items ->
+                    items[paused.key]?.status == DownloadStatus.COMPLETED &&
+                        items[failed.key]?.status == DownloadStatus.COMPLETED
                 }
             }
 

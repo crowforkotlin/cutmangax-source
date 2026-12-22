@@ -19,10 +19,11 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.crow.base.R
 import com.crow.base.application.app
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -78,22 +79,13 @@ suspend fun <T> DataStore<Preferences>.asyncDecode(preferencesKey: Preferences.K
     return data.map { it[preferencesKey] }.first()
 }
 
-fun <T> DataStore<Preferences>.decode(key: Preferences.Key<T>): T? {
-    return runBlocking {
-        data.map { it[key] }.first()
-    }
-}
-
-/*
-* @Description: DataStore 扩展
-* @author: lei
-*/
-fun <T> DataStore<Preferences>.encode(key: Preferences.Key<T>, value: T) {
-    runBlocking { edit { it[key] = value } }
-}
-
 suspend fun <T> Preferences.Key<T>.asyncEncode(value: T) {
-    app.appDataStore.edit { it[this] = value }
+    if (this == DataStoreAgent.DATA_USER || this == DataStoreAgent.DATA_USER_RELA) {
+        val encoded = withContext(Dispatchers.IO) { SecretStore.seal(name, value as String) }
+        app.appDataStore.edit { it[stringPreferencesKey(name)] = encoded }
+    } else {
+        app.appDataStore.edit { it[this] = value }
+    }
 }
 
 suspend fun <T> Preferences.Key<T>.asyncRemove() {
@@ -101,22 +93,19 @@ suspend fun <T> Preferences.Key<T>.asyncRemove() {
 }
 
 suspend fun <T> Preferences.Key<T>.asyncDecode(): T? {
-    return app.appDataStore.data.map { it[this] }.firstOrNull()
-}
-
-fun <T> Preferences.Key<T>.encode(value: T) {
-    runBlocking { app.appDataStore.edit { it[this@encode] = value } }
-}
-
-fun <T> Preferences.Key<T>.decode(): T? {
-    return runBlocking { app.appDataStore.data.map { it[this@decode] }.firstOrNull() }
-}
-
-fun <T> clear() {
-    runBlocking { app.appDataStore.edit { it.clear() } }
-}
-suspend fun<T> Preferences.Key<T>.remove(): Preferences {
-    return runBlocking { app.appDataStore.edit { it.remove(this@remove) } }
+    val stored = app.appDataStore.data.firstOrNull()?.get(this) ?: return null
+    if (this != DataStoreAgent.DATA_USER && this != DataStoreAgent.DATA_USER_RELA) return stored
+    val raw = stored as String
+    if (raw.isNotEmpty() && !SecretStore.isSealed(raw)) {
+        val encrypted = withContext(Dispatchers.IO) {
+            runCatching { SecretStore.seal(name, raw) }.getOrNull()
+        } ?: return stored
+        app.appDataStore.edit { prefs ->
+            if (prefs[this] == stored) prefs[stringPreferencesKey(name)] = encrypted
+        }
+    }
+    @Suppress("UNCHECKED_CAST")
+    return withContext(Dispatchers.IO) { SecretStore.open(name, raw) } as T?
 }
 
 fun String.getSharedPreferences(): SharedPreferences {

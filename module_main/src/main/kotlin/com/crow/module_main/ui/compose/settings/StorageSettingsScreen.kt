@@ -75,12 +75,12 @@ fun StorageSettingsScreen(
                         }
                     },
                 ) {
-                    Text(text = "清除")
+                    Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_clear))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirming = null }) {
-                    Text(text = "取消")
+                    Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel))
                 }
             },
         )

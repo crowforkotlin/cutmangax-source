@@ -106,12 +106,12 @@ fun NovelColorPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(color.toArgb()) }) {
-                Text(text = "确定", fontWeight = FontWeight.Bold)
+                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_confirm), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "取消", fontWeight = FontWeight.Bold)
+                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel), fontWeight = FontWeight.Bold)
             }
         },
     )

@@ -19,7 +19,7 @@ import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
 import com.crow.module_bookshelf.network.BookShelfRepository
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.crow.mangax.database.appMangaXDatabase
 import kotlinx.coroutines.flow.Flow
@@ -27,35 +27,21 @@ import kotlinx.coroutines.flow.flowOn
 import java.net.HttpURLConnection
 
 class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel<BookshelfIntent>() {
-    /**
-     * 本地已读章节名（key = 作品 uuid）。
-     *
-     * 书架上的 NEW 角标要「读完最新话立刻消失」：阅读器把进度写进本地章节表后，
-     * 如果只看服务端的 last_browse_name，得等下一次拉收藏列表才更新。
-     */
+    private var readJob: kotlinx.coroutines.Job? = null
     var mLocalReadNames by mutableStateOf<Map<String, String>>(emptyMap())
         private set
 
-    /** 登录态变化后清空内存中的本机已读缓存，避免遮蔽新账号服务端进度 */
-    fun clearLocalReadNames() {
+    private fun clearLocalReadNames() {
+        readJob?.cancel()
         mLocalReadNames = emptyMap()
     }
 
-    /** 刷新本地已读章节名；调用方给出当前列表里出现的作品 */
-    fun refreshLocalReadNames(items: List<MangaAdapterBean>) {
-        if (items.isEmpty()) return
-        val account = MangaXPreferencesConfig.mCopyName
-        viewModelScope.launch(Dispatchers.IO) {
-            val names = HashMap<String, String>(items.size)
-            items.forEach { item ->
-                val uuid = item.mUuid ?: return@forEach
-                // 本地章节表的 book_type：1 = 漫画、2 = 轻小说（与阅读器写入时同一套取值）
-                val type = if (item.mIsComic == true) 1 else 2
-                appMangaXDatabase.mChapterDao.find(account, uuid, type)?.let { names[uuid] = it.mChapterName }
-            }
-            withContext(Dispatchers.Main) {
-                if (account == MangaXPreferencesConfig.mCopyName) mLocalReadNames = names
-            }
+    private fun observeReadNames(account: String) {
+        readJob = viewModelScope.launch {
+            appMangaXDatabase.mChapterDao.observeReadNames(account)
+                .map { rows -> rows.associate { "${it.book_type}:${it.book_uuid}" to it.chapter_name } }
+                .flowOn(Dispatchers.IO)
+                .collect { mLocalReadNames = it }
         }
     }
 
@@ -159,6 +145,7 @@ class BookshelfViewModel(val repository: BookShelfRepository) : BaseMviViewModel
         val contextChanged = mLoadedLoggedIn != true || mLoadedAccount != readingAccount
         if (contextChanged) {
             clearLocalReadNames()
+            observeReadNames(readingAccount)
             mComicTotal = 0
             mNovelTotal = 0
             mComicFlowPager = null

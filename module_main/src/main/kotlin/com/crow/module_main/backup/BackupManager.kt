@@ -100,7 +100,7 @@ object BackupManager {
 
         var mergedChapters = 0
         var mergedComicPages = 0
-        if (restoreHistory) {
+        if (restoreHistory) appMangaXDatabase.runInTransaction {
             val localChapterMap = appMangaXDatabase.mChapterDao.getAll().associateBy { Triple(it.mAccount, it.mChapterType, it.mBookUuid) }
             for (item in snapshot.chapters) {
                 val existing = localChapterMap[Triple(item.account, item.chapterType, item.bookUuid)]
@@ -172,10 +172,6 @@ object BackupManager {
             resolution = mResolution,
             apiProxyEnable = mApiProxyEnable,
             apiImageProxyEnable = mApiImageProxyEnable,
-            copyMangaSite = mCopyMangaSite,
-            copyDetailSite = mCopyDetailSite,
-            hotMangaSite = mHotMangaSite,
-            dynamicSite = mDynamicSite,
             dynamicRoute = mDynamicRoute,
             copyRoute = mCopyRoute,
             hotRoute = mHotRoute,
@@ -205,10 +201,6 @@ object BackupManager {
         saveResolution(prefs.resolution)
         saveApiProxyEnable(prefs.apiProxyEnable)
         saveApiImageProxyEnable(prefs.apiImageProxyEnable)
-        if (prefs.copyMangaSite.isNotBlank()) saveCopyMangaSite(prefs.copyMangaSite)
-        if (prefs.copyDetailSite.isNotBlank()) saveCopyDetailSite(prefs.copyDetailSite)
-        if (prefs.hotMangaSite.isNotBlank()) saveHotMangaSite(prefs.hotMangaSite)
-        saveDynamicSite(prefs.dynamicSite)
         saveDynamicRoute(prefs.dynamicRoute)
         saveCopyRoute(prefs.copyRoute)
         saveHotRoute(prefs.hotRoute)

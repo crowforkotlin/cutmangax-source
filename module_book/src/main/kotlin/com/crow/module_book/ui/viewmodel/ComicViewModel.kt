@@ -117,6 +117,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     var mReaderComic: MangaXMineReaderComicEntity? = null
         private set
 
+    private var commentJob: kotlinx.coroutines.Job? = null
     var mComicCommentFlowPage : Flow<PagingData<ComicCommentListResult>>? = null
 
     /**
@@ -137,6 +138,10 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
     }
 
     private fun getComment(intent: BookIntent.GetComicComment) {
+        commentJob?.cancel()
+        val context = viewModelScope.coroutineContext
+        val job = kotlinx.coroutines.SupervisorJob(context[kotlinx.coroutines.Job])
+        commentJob = job
         mComicCommentFlowPage = Pager(
             config = PagingConfig(
                 pageSize = 20,
@@ -156,7 +161,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
                     OffsetPage(items = page.mList.orEmpty(), total = page.mTotal)
                 }
             }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+        ).flow.flowOn(Dispatchers.IO).cachedIn(kotlinx.coroutines.CoroutineScope(context + job))
     }
 
     private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
@@ -248,7 +253,7 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
             mUuid = intent.uuid,
             mName = chapterName,
             mComicPathWord = intent.pathword,
-            mCount = contents.size,
+            mCount = maxOf(catalog.size, (local.index ?: 0) + 1),
             mContents = contents,
             mWords = MutableList(contents.size) { it },
             mIndex = local.index ?: 0,
@@ -275,8 +280,8 @@ class ComicViewModel(val repository: BookRepository) : BaseMviViewModel<BookInte
      * 2023-09-02 21:49:09 周六 下午
      */
     fun computePercent(pageIndex: Int, totalPage: Int, info: ReaderInfo): Float {
-        val ppc = 1f / info.mChapterCount
-        return ppc * info.mChapterIndex + ppc * (pageIndex / totalPage.toFloat())
+        val ppc = 1f / info.mChapterCount.coerceAtLeast(1)
+        return (ppc * info.mChapterIndex + ppc * (pageIndex / totalPage.coerceAtLeast(1).toFloat())).coerceIn(0f, 1f)
     }
 
     /**

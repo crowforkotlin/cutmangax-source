@@ -30,11 +30,33 @@ class ImageViewModel : BaseMviViewModel<BaseMviIntent>() {
         private const val DCIM_NAME = "PasteMangaX"
     }
 
-    fun saveBitmapToDCIM(bitmap: Bitmap, name: String): Flow<Pair<String?, BaseViewState>> {
+    fun saveBitmapToDCIM(context: android.content.Context, bitmap: Bitmap, name: String): Flow<Pair<String?, BaseViewState>> {
         return flow<Pair<String?, BaseViewState>> {
-            val file = File(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), DCIM_NAME).also { it.mkdirs() }, "${name}_${System.currentTimeMillis()}.png")
-            FileOutputStream(file).use {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            val filename = "${name.substringAfterLast('/').take(80)}_${System.currentTimeMillis()}.png"
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val resolver = context.contentResolver
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                    put("mime_type", "image/png")
+                    put("relative_path", "DCIM/$DCIM_NAME")
+                    put("is_pending", 1)
+                }
+                val uri = checkNotNull(resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+                try {
+                    checkNotNull(resolver.openOutputStream(uri)).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                    values.clear()
+                    values.put("is_pending", 0)
+                    check(resolver.update(uri, values, null, null) > 0)
+                } catch (e: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw e
+                }
+                emit("DCIM/$DCIM_NAME/$filename" to BaseViewState.Success)
+            } else {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), DCIM_NAME)
+                dir.mkdirs()
+                val file = File(dir, filename)
+                FileOutputStream(file).use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
                 emit(file.absolutePath to BaseViewState.Success)
             }
         }

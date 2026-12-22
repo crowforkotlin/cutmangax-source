@@ -38,6 +38,8 @@ import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
@@ -208,7 +210,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                             // 相邻章正文用于空闲预分页与换章页预渲染
                             prevParagraphs = mChapters.getOrNull(mCurrentIndex - 1)?.mParagraphs.orEmpty(),
                             nextParagraphs = mChapters.getOrNull(mCurrentIndex + 1)?.mParagraphs.orEmpty(),
-                            onPageChanged = { page, total ->
+                            onPageChanged = changed@{ page, total ->
+                                if (mLoading || mChapters.isEmpty() || total <= 0) return@changed
                                 mPageIndex = page
                                 mPageCount = total
                                 NovelProgressStore.save(
@@ -238,7 +241,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             onScrollSettled = { itemIndex, offset ->
                                 // 还没恢复完就别记：首帧的 settle 回调会把位置写成 0|0，
                                 // 万一进程在这之间被杀，上次的进度就被清零了
-                                if (mPendingRestore == null) {
+                                if (!mLoading && mChapters.isNotEmpty() && mPendingRestore == null) {
                                     NovelProgressStore.save(
                                         mPathWord,
                                         mVolumeId,
@@ -418,10 +421,14 @@ class NovelReaderActivity : BaseActivityImpl() {
             mLoading = true
             // 先看本地：已缓存的卷连目录接口都不用请求，断网也能读。
             // 章节行区间随正文一起存在 meta 里（NovelDownloadStore.save 时写入），所以这里能离线还原
-            val cachedText = NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, mVolumeId)
+            val cachedText = withContext(Dispatchers.IO) {
+                NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, mVolumeId)
+            }
             if (cachedText != null) {
-                val cachedVolume = NovelDownloadStore.readMeta(this@NovelReaderActivity, mPathWord, mVolumeId)
-                    ?.let { meta -> runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull() }
+                val cachedVolume = withContext(Dispatchers.IO) {
+                    NovelDownloadStore.readMeta(this@NovelReaderActivity, mPathWord, mVolumeId)
+                        ?.let { meta -> runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull() }
+                }
                 if (cachedVolume != null) {
                     trace("offline: using cached volume length=${cachedText.length}")
                     if (readerAccount == MangaXPreferencesConfig.mCopyName) mVm.syncNovelReadProgress(mPathWord, mVolumeId)
@@ -433,6 +440,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             val catalogue = runCatching {
                 val resp = mVm.getCatalogueOnce(mPathWord, mVolumeId).toDataNullable()
                 if (resp == null || resp.mCode != 200) {
+                    mLoading = false
                     trace("catalogue code=${resp?.mCode} message=${resp?.mMessage?.take(80)}")
                     toast(resp?.mMessage?.takeIf { it.isNotBlank() }
                         ?: getString(com.crow.mangax.R.string.mangax_loading_error))
@@ -462,7 +470,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             }
 
             // 先看本地：已缓存的卷不再走网络，断网也能读。
-            val cached = NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, mVolumeId)
+            val cached = cachedText
             if (cached != null) {
                 trace("using cached volume text, length=${cached.length}")
                 renderVolume(volume, cached)
@@ -471,7 +479,7 @@ class NovelReaderActivity : BaseActivityImpl() {
 
             // One file per volume; each chapter is a line range inside it.
             val (text, reason) = textFetcher.fetchTextResult(address)
-            trace("text length=${text?.length ?: -1} reason=$reason address=$address")
+            trace("text length=${text?.length ?: -1} reason=$reason")
             if (text.isNullOrEmpty()) {
                 toast(getString(com.crow.mangax.R.string.mangax_loading_error))
                 mLoading = false
@@ -479,14 +487,16 @@ class NovelReaderActivity : BaseActivityImpl() {
             }
 
             // 首次在线阅读即落盘，下次进入同一卷直接读本地。
-            val saved = NovelDownloadStore.save(
-                context = this@NovelReaderActivity,
-                pathword = mPathWord,
-                volumeId = mVolumeId,
-                text = text,
-                // 卷信息随正文一起存：章节行区间都在里面，离线时不必再请求目录接口。
-                meta = volumeJson.encodeToString(Volume.serializer(), volume)
-            )
+            val saved = withContext(Dispatchers.IO) {
+                NovelDownloadStore.save(
+                    context = this@NovelReaderActivity,
+                    pathword = mPathWord,
+                    volumeId = mVolumeId,
+                    text = text,
+                    // 卷信息随正文一起存：章节行区间都在里面，离线时不必再请求目录接口。
+                    meta = volumeJson.encodeToString(Volume.serializer(), volume)
+                )
+            }
             trace("cached volume saved=$saved")
 
             renderVolume(volume, text)
@@ -494,20 +504,21 @@ class NovelReaderActivity : BaseActivityImpl() {
     }
 
     /** 把卷正文按各章行区间切片并渲染。 */
-    private fun renderVolume(volume: Volume, text: String) {
-        val lines = text.split('\n')
-        val chapters = volume.contents.mapNotNull { entry ->
-            val start = (entry.startLines ?: 0).coerceIn(0, lines.size)
-            val end = entry.endLines.coerceIn(start, lines.size)
-            val body = lines.subList(start, end)
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-            if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), body)
+    private suspend fun renderVolume(volume: Volume, text: String) {
+        val chapters = withContext(Dispatchers.Default) {
+            val lines = text.split('\n')
+            volume.contents.mapNotNull { entry ->
+                val start = (entry.startLines ?: 0).coerceIn(0, lines.size)
+                val end = entry.endLines.coerceIn(start, lines.size)
+                val body = lines.subList(start, end)
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), body)
+            }
         }
-
         mLoading = false
         if (chapters.isEmpty()) {
-            trace("no chapters after slicing: lines=${lines.size} contents=${volume.contents.size}")
+            trace("no chapters after slicing: contents=${volume.contents.size}")
             toast(getString(com.crow.mangax.R.string.mangax_loading_error))
             return
         }

@@ -18,11 +18,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.take
@@ -36,9 +36,15 @@ import kotlin.coroutines.EmptyCoroutineContext
  */
 abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
 
-    @PublishedApi internal val _mSharedFlow: MutableSharedFlow<I> = MutableSharedFlow (1, 2, BufferOverflow.DROP_OLDEST)
+    // 登录意图可能带密码，长期状态只保留操作类型和执行状态。
+    data class RequestState(val operation: Class<out BaseMviIntent>, val state: BaseViewState)
 
-    val mSharedFlow: SharedFlow<I> get() = _mSharedFlow
+    private val current = MutableStateFlow<RequestState?>(null)
+    val requestState = current.asStateFlow()
+
+    // 每个页面由一个消费者处理提示和导航，重建后只能读取尚未消费的事件。
+    private val events = Channel<I>(Channel.BUFFERED)
+    val effects = events.receiveAsFlow()
 
     open fun dispatcher(intent: I) { }
 
@@ -49,17 +55,17 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
     fun input(intent: I, onEndAction: () -> Unit) = dispatcher(intent, onEndAction)
 
     suspend fun output(baseMviSuspendResult: BaseMviSuspendResult<I>) {
-        _mSharedFlow.collect { baseMviSuspendResult.onResult(it) }
+        effects.collect { baseMviSuspendResult.onResult(it) }
     }
 
-    /** 订阅 [flow] 并将加载、成功与异常状态写入 [intent] 后发射到共享事件流。 */
+    /** 订阅 [flow] 并将加载、成功与异常状态写入 [intent] 后发射到页面事件流。 */
     fun <T> flowResult(intent: I, flow: Flow<T>, result: BaseMviFlowResult<I, T>) {
         viewModelScope.launch {
             flow
-                .onStart { emitValueMoreoverDelayAfter(intent.also { it.mViewState = Loading }) }
+                .onStart { publish(intent.also { it.mViewState = Loading }) }
                 .catch { catch ->
                     if (catch is CancellationException) throw catch
-                    emitValueMoreoverDelayAfter(
+                    publish(
                         intent.also {
                             it.mViewState = Error(
                                 if (catch is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT,
@@ -70,10 +76,10 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
                 }
                 .collect {
                     runCatching {
-                        emitValueMoreoverDelayAfter(result.onResult(it).also { event -> event.mViewState = Success })
+                        publish(result.onResult(it).also { event -> event.mViewState = Success })
                     }.onFailure { cause ->
                         if (cause is CancellationException) throw cause
-                        emitValueMoreoverDelayAfter(intent.also { it.mViewState = Error(Error.DEFAULT, msg = cause.message) })
+                        publish(intent.also { it.mViewState = Error(Error.DEFAULT, msg = cause.message) })
                     }
                 }
         }
@@ -99,7 +105,7 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
                 firstValue = value
                 hasValue = true
                 if (intent != null) {
-                    emitValueMoreoverDelayAfter(result.onResult(value).also { event -> event.mViewState = Success })
+                    publish(result.onResult(value).also { event -> event.mViewState = Success })
                 }
             }
             if (!hasValue) {
@@ -119,15 +125,17 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
     private suspend inline fun trySendIntent(intent: I?, state: BaseViewState, endLogic: () -> Unit = {}): I? {
         if (intent != null) {
             intent.mViewState = state
-            emitValueMoreoverDelayAfter(intent)
+            publish(intent)
         }
         endLogic()
         return intent
     }
 
-    private suspend  fun emitValueMoreoverDelayAfter(result: I, delayMs: Long = 1L) {
-        _mSharedFlow.emit(result)
-        delay(delayMs)
+    private suspend fun publish(result: I) {
+        @Suppress("UNCHECKED_CAST")
+        val snapshot = result.snapshot() as I
+        current.value = RequestState(snapshot.javaClass, snapshot.mViewState)
+        events.send(snapshot)
     }
 
     inline fun launchJob(

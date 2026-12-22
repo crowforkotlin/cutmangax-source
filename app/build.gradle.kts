@@ -5,7 +5,7 @@ import java.security.cert.X509Certificate
 import java.util.Properties
 
 plugins {
-    alias(app.plugins.android.application)
+    id("com.android.application")
     alias(app.plugins.android.ksp)
     alias(app.plugins.kotlin.compose.compiler)
     alias(app.plugins.kotlin.serialization)
@@ -75,9 +75,6 @@ android {
     // 配置构建功能相关的选项
     buildFeatures {
 
-        // 开启 ViewBinding
-        viewBinding = true
-
         // AGP 9 默认不生成 BuildConfig，签名自检需要读取其中的证书指纹。
         buildConfig = true
     }
@@ -109,7 +106,7 @@ android {
         // 指定运行测试的工具
         testInstrumentationRunner = AppConfigs.test_instrumentation_runner
 
-        // debug 配置了发布密钥时也沿用发布签名，各变体必须使用同一个期望指纹。
+        // 发布包校验证书，独立调试包在下方覆盖此字段。
         buildConfigField("String", "SIGNING_SHA256", "\"$releaseSigningSha256\"")
 
         // NDK默认配置
@@ -161,18 +158,8 @@ android {
             }
         }
     }
-    val isDebugOptimize = true
     lint {
-        if (isDebugOptimize) {
-            checkAllWarnings = false
-            checkReleaseBuilds = false
-            checkTestSources = false
-            checkGeneratedSources = false
-            checkDependencies = false
-            ignoreTestSources = true
-            ignoreWarnings = true
-            ignoreTestFixturesSources = true
-        }
+        checkReleaseBuilds = true
     }
     // 应用程序的构建类型
     buildTypes {
@@ -192,8 +179,9 @@ android {
             isJniDebuggable = false
             isProfileable = false
 
-            // 有发布密钥时沿用发布签名，便于覆盖安装；未配置时用 AGP 默认 debug 密钥
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+            applicationIdSuffix = ".phase1"
+            buildConfigField("String", "SIGNING_SHA256", "\"\"")
+            signingConfig = signingConfigs.getByName("debug")
         }
 
         // 发行版本：混淆 + 关闭调试
@@ -253,11 +241,12 @@ gradle.taskGraph.whenReady {
 }
 
 dependencies {
+    implementation(app.androidx.lifecycle.process)
 
     // Material3 adaptive 的导航套壳（底栏/侧栏切换由库统一处理，内容宽度稳定）
-implementation(compose.androidx.material3.adaptive.navigation.suite)
+    implementation(compose.androidx.material3.adaptive.navigation.suite)
 
-// 引入lib_base库
+    // 引入lib_base库
     implementation(project(":lib_base"))
 
     // 引入lib_mangax库

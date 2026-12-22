@@ -281,7 +281,7 @@ fun NovelSettingsSheet(
                             onBackgroundUriChange("")
                         },
                     ) {
-                        Text(text = "清除", fontWeight = FontWeight.Bold)
+                        Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_clear), fontWeight = FontWeight.Bold)
                     }
                 }
             }

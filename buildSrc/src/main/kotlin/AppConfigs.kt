@@ -26,7 +26,7 @@ object AppConfigs {
     // Base库的命名空间
     const val base_namespace = "com.crow.base"
 
-    // Lib PasteMangaX 命名空间
+    // Lib CutMangaX 命名空间
     const val lib_mangax = "com.crow.mangax"
 
     // App 资源前缀
@@ -72,7 +72,7 @@ object AppConfigs {
     const val min_sdk_version = 23
 
     // 目标支持版本 Android 13 T（保持既有运行时行为，不随编译SDK升级）
-    const val target_sdk_version = 33
+    const val target_sdk_version = 35
 
     val version_code get() = version_code_release
     val version_name get() = version_name_release

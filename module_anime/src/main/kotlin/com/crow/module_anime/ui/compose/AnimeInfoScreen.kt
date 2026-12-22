@@ -155,7 +155,7 @@ fun AnimeInfoScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "返回",
+                        contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(21.dp),
                     )

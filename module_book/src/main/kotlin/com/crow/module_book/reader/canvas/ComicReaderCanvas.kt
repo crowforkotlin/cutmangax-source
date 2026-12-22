@@ -361,8 +361,8 @@ private fun ComicStripCanvas(
             .distinctUntilChanged()
             .collect { state ->
                 if (state == null) return@collect
-                val item = items.getOrNull(state.centerIndex) ?: return@collect
-                onProgress(item.chapterId, item.pagePos, state.centerOffset)
+                val item = items.getOrNull(state.firstIndex) ?: return@collect
+                onProgress(item.chapterId, item.pagePos, -state.firstOffset)
                 val movedForward = when {
                     lastFirstIndex == -1 -> true
                     state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex

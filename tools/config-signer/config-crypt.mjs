@@ -4,7 +4,7 @@
  *
  * 仓库里放的是**密文**，不是明文 JSON：
  *
- *   site.json       ← ChaCha20-Poly1305 密文（ciphertext || tag[16]）
+ *   site.json       ← ChaCha20-Poly1305 密文（CMX2 || nonce[12] || ciphertext || tag[16]）
  *   site.json.sig   ← 对密文字节的 Ed25519 分离签名，128 位小写十六进制
  *
  * 客户端顺序固定：先验签，再解密。两步都无法跳过——密钥与公钥都在 so 里。
@@ -23,7 +23,7 @@ import { readFile, writeFile, readdir, unlink } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createCipheriv, createDecipheriv, createHmac, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import * as ed25519 from '@noble/ed25519';
 
 /** 默认主密钥文件：仓库外，与签名私钥同一个 secrets 目录。 */
@@ -87,6 +87,8 @@ export const PLAIN_SUFFIX = '.plain';
 
 /** Poly1305 标签长度。 */
 const MAC_SIZE = 16;
+const MAGIC = Buffer.from('CMX2');
+const HEADER_SIZE = MAGIC.length + 12;
 
 /* -------------------------------------------------------------- 密钥派生 */
 
@@ -95,7 +97,7 @@ const MASTER_KEY = Buffer.from(MASTER_KEY_HEX, 'hex');
 /**
  * 派生密钥或 nonce。
  *
- * 输入布局 `context || 0x00 || fileId || 0x00 || label`，与 native 的 derive() 逐字节一致。
+ * 输入布局 `context || 0x00 || fileId || label`，与 native 的 derive() 逐字节一致。
  * 注意 context 不带结尾 NUL：JS 字符串没有隐式 NUL，C 侧用 strlen 语义对齐。
  *
  * @param {string} fileId 文件名（含扩展名）
@@ -125,7 +127,7 @@ export function nonceOf(fileId) {
 /* ---------------------------------------------------------------- 加解密 */
 
 /**
- * 加密。输出布局 `ciphertext || tag[16]`，与 native 完全一致。
+ * 加密。输出布局 `CMX2 || nonce[12] || ciphertext || tag[16]`，与 native 完全一致。
  *
  * AAD 用 fileId：把密文绑定到文件名，改名字后解密会失败，而不是解出错误内容。
  *
@@ -134,12 +136,14 @@ export function nonceOf(fileId) {
  * @returns {Buffer} 密文
  */
 export function seal(fileId, plain) {
-  const cipher = createCipheriv('chacha20-poly1305', keyOf(fileId), nonceOf(fileId), {
+  if (!plain.length || plain.length > 256 * 1024) throw new RangeError('配置大小超出范围');
+  const nonce = randomBytes(12);
+  const cipher = createCipheriv('chacha20-poly1305', keyOf(fileId), nonce, {
     authTagLength: MAC_SIZE,
   });
   cipher.setAAD(Buffer.from(fileId, 'utf8'));
   const ciphertext = Buffer.concat([cipher.update(Buffer.from(plain)), cipher.final()]);
-  return Buffer.concat([ciphertext, cipher.getAuthTag()]);
+  return Buffer.concat([MAGIC, nonce, ciphertext, cipher.getAuthTag()]);
 }
 
 /**
@@ -152,10 +156,14 @@ export function seal(fileId, plain) {
 export function unseal(fileId, sealed) {
   const buffer = Buffer.from(sealed);
   if (buffer.length <= MAC_SIZE) return null;
-  const ciphertext = buffer.subarray(0, buffer.length - MAC_SIZE);
+  const v2 = buffer.subarray(0, MAGIC.length).equals(MAGIC);
+  const start = v2 ? HEADER_SIZE : 0;
+  if (buffer.length <= start + MAC_SIZE || buffer.length > start + MAC_SIZE + 256 * 1024) return null;
+  const nonce = v2 ? buffer.subarray(MAGIC.length, HEADER_SIZE) : nonceOf(fileId);
+  const ciphertext = buffer.subarray(start, buffer.length - MAC_SIZE);
   const tag = buffer.subarray(buffer.length - MAC_SIZE);
   try {
-    const decipher = createDecipheriv('chacha20-poly1305', keyOf(fileId), nonceOf(fileId), {
+    const decipher = createDecipheriv('chacha20-poly1305', keyOf(fileId), nonce, {
       authTagLength: MAC_SIZE,
     });
     decipher.setAAD(Buffer.from(fileId, 'utf8'));

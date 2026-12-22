@@ -15,7 +15,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
-import okhttp3.logging.HttpLoggingInterceptor
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -24,7 +24,32 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 
+internal val publicHttp = named("config-and-site-probes")
+
+// 只记录请求类型和状态码，重定向地址可能携带临时签名。
+private fun OkHttpClient.Builder.debugStatus() = apply {
+    if (BuildConfig.DEBUG) addInterceptor { chain ->
+        val request = chain.request()
+        val name = request.url.pathSegments.last()
+        val label = when {
+            name in setOf("notice.json", "update.json", "notice.json.sig", "update.json.sig", "site.json", "site.json.sig") -> name
+            "bookshelf" in request.url.pathSegments || "subscribe" in request.url.pathSegments -> "bookshelf"
+            else -> request.url.host
+        }
+        Log.d("CutmangaxHttp", "--> ${request.method} $label")
+        chain.proceed(request).also { Log.d("CutmangaxHttp", "<-- ${it.code} $label") }
+    }
+}
+
 val networkModule = module {
+
+    single<OkHttpClient>(publicHttp) {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .debugStatus()
+            .build()
+    }
 
     /**
      * 默认Okhttp
@@ -32,6 +57,18 @@ val networkModule = module {
      */
     single<OkHttpClient> {
         OkHttpClient.Builder()
+            // 每次重定向都重新核对目标，避免代理凭据被转发给第三方。
+            .addNetworkInterceptor { chain ->
+                val original = chain.request()
+                val url = original.url
+                val builder = original.newBuilder().removeHeader("x-api-key")
+                if (url.isHttps && url.port == 443 && url.host == URL.WUYA_API_IMAGE &&
+                    MangaXPreferencesConfig.mApiImageProxyEnable) {
+                    MangaXPreferencesConfig.mApiSecret?.takeIf { it.length >= 20 }
+                        ?.let { builder.header("x-api-key", it) }
+                }
+                chain.proceed(builder.build())
+            }
             .addInterceptor { chain ->
                 var request = chain.request()
                 val api = request.header(PMXAPI)
@@ -146,25 +183,8 @@ val networkModule = module {
                     }
                     else -> {
                         // 图片或者其他
-                        request = if (MangaXPreferencesConfig.mApiImageProxyEnable) {
-                            val secret = MangaXPreferencesConfig.mApiSecret
-                            if ((secret?.length ?: 0) >= 20) {
-                                request.newBuilder()
-                                    .addHeader("x-api-key", secret ?: "")
-                                    .build()
-                            } else {
-                                request
-                            }
-                        } else {
-                            request
-                        }
                         val urlString = request.url.toString()
                         val progressFactory = MangaXProgressFactory.getProgressFactory(urlString)
-                        // 图片下载进度是否生效，取决于这里能否按 URL 查到工厂：
-                        // 查不到就不会包装 response body，界面上的百分比会一直停在 0%。
-                        if (BuildConfig.DEBUG) {
-                            Log.d("CutmangaxHttp", "img progress factory for $urlString -> ${progressFactory != null}")
-                        }
                         val response = chain.proceed(request)
                         if (progressFactory == null) {
                             response
@@ -179,21 +199,7 @@ val networkModule = module {
             }
             // 这里刻意使用 OkHttp 默认解析器：自定义的 OkHttpDNS 会拿解析结果里的
             // 最后一个地址再解析一次，把请求发到 API 主机不可达的地址，见类注释。
-            .addInterceptor(
-                HttpLoggingInterceptor(object : HttpLoggingInterceptor.Logger {
-                    override fun log(message: String) {
-                        Log.d("CutmangaxHttp", message)
-                    }
-                }).apply {
-                    // BASIC 不读取正文，避免图片/更新包在交给调用者前被日志完整缓冲。
-                    // 发布版关闭 HTTP 日志；调试版只记录请求行与响应摘要，不记录头和正文。
-                    level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC
-                        else HttpLoggingInterceptor.Level.NONE
-                    redactHeader("Authorization")
-                    redactHeader("Token")
-                    redactHeader("x-api-key")
-                }
-            )
+            .debugStatus()
             // 不覆盖 sslSocketFactory / hostnameVerifier：用 OkHttp 默认（系统信任链 + 主机名校验）。
             // 曾经这里挂的是"信任一切"的 TrustManager，等于允许任意自签证书冒充 API 与配置主机，
             // 明文读得到登录 token。实测所有在用的主机证书链都能通过系统根校验，不需要宽松策略。

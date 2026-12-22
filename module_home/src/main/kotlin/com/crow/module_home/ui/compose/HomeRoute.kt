@@ -17,6 +17,7 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.view.event.BaseEventEntity
 import com.crow.base.ui.view.event.click.BaseIEventIntervalExt
+import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.module_home.model.intent.HomeIntent
@@ -40,6 +41,7 @@ import com.crow.mangax.R as mangaR
  */
 @Composable
 fun HomeRoute(
+    vm: HomeViewModel = koinViewModel(),
     avatar: Drawable?,
     onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
@@ -51,7 +53,6 @@ fun HomeRoute(
     onOpenRecommend: () -> Unit,
     onTopic: (topic: Topices) -> Unit,
 ) {
-    val vm: HomeViewModel = koinViewModel()
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     // 从详情返回时本页会重建、视口尺寸也会变，滚动偏移必须自己记住再放回去
@@ -86,7 +87,11 @@ fun HomeRoute(
 
                 // 刷新获取推荐：不启用加载动画，失败只提示
                 is HomeIntent.GetRecPageByRefresh -> intent.mViewState
-                    .doOnError { _, _ -> toast(context.getString(mangaR.string.mangax_loading_error)) }
+                    .doOnError { _, _ ->
+                        (intent.mViewState as? BaseViewState.Error)?.showOnce {
+                            toast(context.getString(mangaR.string.mangax_loading_error))
+                        }
+                    }
                     .doOnSuccess { }
 
                 else -> Unit

@@ -119,15 +119,14 @@ fun SettingsRoute(
     }
 
     // 本次检查更新请求是否还欠一次处理。
-    // 意图流 replay = 1，重新订阅（返回本页、重建 Activity）会重放最后一条 intent；
-    // 没有这个一次性标记，重放会把用户再弹一次更新窗。
+    // 只有用户主动检查时才显示检查结果。
     var updatePending by remember { mutableStateOf(false) }
 
     // 当前版本：从包信息读，避免依赖各模块自己的 BuildConfig
     val currentVersion = remember(context) {
         runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            "${info.versionName} (${info.longVersionCode})"
+            "${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
         }.getOrDefault("")
     }
 

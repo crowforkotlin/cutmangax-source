@@ -195,7 +195,7 @@ fun BackupSettingsScreen(
                 onValueChange = { username = it },
                 enabled = !isBusy,
                 singleLine = true,
-                label = { Text("用户名") },
+                label = { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_user)) },
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
@@ -252,7 +252,7 @@ fun BackupSettingsScreen(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("测试连接")
+                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_test_connection))
                 }
                 Button(
                     enabled = !isBusy,
@@ -380,7 +380,7 @@ fun BackupSettingsScreen(
             },
             dismissButton = {
                 TextButton(enabled = !isBusy, onClick = { pendingRestore = null }) {
-                    Text("取消")
+                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel))
                 }
             },
         )

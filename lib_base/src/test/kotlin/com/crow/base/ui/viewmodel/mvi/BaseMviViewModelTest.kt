@@ -4,6 +4,7 @@ import com.crow.base.ui.viewmodel.BaseViewState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -17,6 +18,29 @@ import org.junit.Test
 
 class BaseMviViewModelTest {
 
+    @Test
+    fun replayedErrorShowsOnceAndLaterFailuresStillShow() {
+        var count = 0
+        val error = BaseViewState.Error()
+        repeat(2) { error.showOnce { count++ } }
+        BaseViewState.Error().showOnce { count++ }
+        assertEquals(2, count)
+    }
+
+    @Test
+    fun consumedEventsAreNotReplayedAndStateSurvives() = runBlocking {
+        val vm = SampleViewModel()
+        suspend fun request(id: Int) {
+            vm.flowResult(flowOf(id), SampleIntent(id), Dispatchers.Unconfined) { SampleIntent(it) }
+        }
+        request(1)
+        assertEquals(BaseViewState.Loading, vm.effects.first().mViewState)
+        assertEquals(BaseViewState.Success, vm.effects.first().mViewState)
+        assertEquals(BaseViewState.Success, vm.requestState.value?.state)
+        request(2)
+        assertEquals(2, vm.effects.first().payload)
+    }
+
     private data class SampleIntent(val payload: Int = 0) : BaseMviIntent()
 
     private class SampleViewModel : BaseMviViewModel<SampleIntent>()
@@ -29,7 +53,7 @@ class BaseMviViewModelTest {
         val upstreamCancelled = CompletableDeferred<Unit>()
 
         val collector = launch(Dispatchers.Unconfined) {
-            vm.mSharedFlow.collect { states.add(it.mViewState) }
+            vm.effects.collect { states.add(it.mViewState) }
         }
         val caller = launch(Dispatchers.Unconfined) {
             vm.flowResult(
@@ -62,7 +86,7 @@ class BaseMviViewModelTest {
         val vm = SampleViewModel()
         val states = mutableListOf<BaseViewState>()
         val collector = launch(Dispatchers.Unconfined) {
-            vm.mSharedFlow.collect { states.add(it.mViewState) }
+            vm.effects.collect { states.add(it.mViewState) }
         }
 
         try {
@@ -90,7 +114,7 @@ class BaseMviViewModelTest {
         val vm = SampleViewModel()
         val states = mutableListOf<BaseViewState>()
         val collector = launch(Dispatchers.Unconfined) {
-            vm.mSharedFlow.collect { states.add(it.mViewState) }
+            vm.effects.collect { states.add(it.mViewState) }
         }
 
         try {
@@ -121,7 +145,7 @@ class BaseMviViewModelTest {
         val vm = SampleViewModel()
         val states = mutableListOf<BaseViewState>()
         val collector = launch(Dispatchers.Unconfined) {
-            vm.mSharedFlow.collect { states.add(it.mViewState) }
+            vm.effects.collect { states.add(it.mViewState) }
         }
 
         val value = withTimeout(3_000) {

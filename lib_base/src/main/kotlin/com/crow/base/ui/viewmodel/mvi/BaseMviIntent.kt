@@ -10,7 +10,10 @@ import com.crow.base.ui.viewmodel.BaseViewState
  * @Description: BaseMviEvent
  * @formatter:on
  **************************/
-open class BaseMviIntent(var mViewState: BaseViewState = BaseViewState.Default, private var mState: Boolean = true) {
+open class BaseMviIntent(var mViewState: BaseViewState = BaseViewState.Default, private var mState: Boolean = true) : Cloneable {
+    // 请求对象会被继续写入终态，排队中的加载事件必须保留发出时的状态。
+    internal fun snapshot(): BaseMviIntent = super.clone() as BaseMviIntent
+
     fun withState(state: () -> Unit) {
         if (mState) {
             state()

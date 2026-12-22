@@ -2,6 +2,7 @@
 
 package com.crow.module_mine.ui.compose
 
+import com.crow.mangax.database.entity.forSession
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,7 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -132,7 +133,7 @@ fun MineRoute(onBack: () -> Unit) {
     }
 
     // 本地账户：登录、改头像后由全局 VM 推送，页面跟着更新（对应旧的 collectLatest）
-    val account by globalVm.mAccount.collectAsState()
+    val account by globalVm.mAccount.collectAsStateWithLifecycle()
 
     /** 拉取账号信息。刷新失败时的身份过期弹窗与旧实现一致：两个按钮都通向退出登录 */
     fun requestAccount() {
@@ -159,7 +160,7 @@ fun MineRoute(onBack: () -> Unit) {
         scope.launch {
             val latest = withContext(Dispatchers.IO) {
                 MangaXPreferencesConfig.mCopyName.takeIf { it.isNotEmpty() }?.let {
-                    appMangaXDatabase.mMineDao.findAccount(it)
+                    appMangaXDatabase.mMineDao.findAccount(it)?.forSession()
                 }
             } ?: return@launch
             globalVm.updateAccount(latest)
@@ -279,8 +280,6 @@ fun MineRoute(onBack: () -> Unit) {
 
                 is MineIntent.UploadIcon -> intent.mViewState
                     .doOnError { _, _ ->
-                        // withState 保证同一条 intent 只处理一次（意图流 replay = 1，
-                        // 重建后会重放最后一条，不能重复关浮层、重复提示）
                         intent.withState {
                             dismissLoading()
                             toast(context.getString(R.string.mine_upload_icon_failure))

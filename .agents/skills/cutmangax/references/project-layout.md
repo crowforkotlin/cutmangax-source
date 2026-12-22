@@ -9,13 +9,13 @@
 | `app` | 应用外壳：Koin 容器、OkHttp/Retrofit、崩溃页、下载与更新服务 | `com/crow/cutmangax/MainApplication.kt`、`model/di/NetworkModule.kt` |
 | `lib_base` | 通用扩展、Json 实例、DataStore、MMKV、基类 ViewModel/Adapter | `com/crow/base/tools/extensions/JsonExt.kt`、`DataStoreExt.kt`、`application/BaseApp.kt` |
 | `lib_mangax` | 拷贝漫画的模型、路径常量、签名、JNI 简繁转换、本地 Room 数据库 | `model/MangaXStrings.kt`、`model/MangaXPreferencesConfig.kt`、`tools/digest/CopyMangaSigner.kt`、`tools/language/` |
-| `module_main` | 主页、设置、历史、更新、应用级 Repository | `ui/fragment/SettingsFragment.kt`、`network/AppRepository.kt` |
+| `module_main` | 主页、设置、历史、更新、应用级 Repository | `ui/compose/settings/SettingsRoute.kt`、`network/AppRepository.kt` |
 | `module_home` | 首页推荐与专题 | `ui/compose/HomeBody.kt` |
 | `module_discover` | 分类检索 | `ui/viewmodel/DiscoverViewModel.kt` |
 | `module_bookshelf` | 书架 | `ui/viewmodel/BookshelfViewModel.kt` |
 | `module_book` | 漫画/小说详情、阅读器、章节下载、离线阅读 | `ui/activity/ComicActivity.kt`、`ui/activity/NovelReaderActivity.kt`、`ui/viewmodel/comic/ComicChapterLoader.kt` |
-| `module_mine` | 登录、注册、个人资料 | `ui/fragment/MineLoginFragment.kt` |
-| `module_anime` | 番剧列表与播放 | `ui/fragment/AnimeInfoFragment.kt` |
+| `module_mine` | 登录、注册、个人资料 | `ui/compose/LoginRoute.kt` |
+| `module_anime` | 番剧列表与播放 | `ui/compose/AnimeInfoRoute.kt` |
 
 `module_lolicon` 在 `settings.gradle.kts` 中被注释掉，不参与构建。
 
@@ -42,7 +42,7 @@ module_x/src/main/kotlin/com/crow/module_x/
   （默认 `app`）与 variant 名拼成，例如 `app-debug.apk`、`app-universal-release.apk`。
   `defaultConfig` 里没有可用的 `archivesBaseName`：AGP 9 已删除该扩展属性，改名请用 Gradle 的 `base { archivesName = ... }`。
 - `release`：`isMinifyEnabled` + `isShrinkResources` + `isDebuggable = false`，规则在 `app/proguard-rules.pro`。
-- `debug`：不混淆、`isDebuggable = true`；配置了发布密钥时同样使用 release 签名（便于覆盖安装）。
+- `debug`：不混淆、`isDebuggable = true`；使用 debug 签名与独立包名后缀 `.phase1`。
 - 任务名：`:app:assembleDebug`、`:app:assembleRelease`。
 
 ## 关键常量位置
@@ -73,8 +73,14 @@ module_x/src/main/kotlin/com/crow/module_x/
 | `buildFeatures.buildConfig` | 在 `:app`、`:lib_base`、`:lib_mangax` 显式开启 | AGP 9 默认关闭，但三处都有 `buildConfigField` |
 | `testApi` / `androidTestApi` | 改为 `testImplementation` / `androidTestImplementation` | AGP 9 删除这两个配置 |
 | OpenCC | git submodule，固定 `ver.1.4.2` | 版本对照与换版本步骤见 `native-build.md` |
-| `sourceSets` | 不再手写 | AGP 默认已包含 `src/main/java` 与 `src/main/kotlin`；AGP 9.3 的 `sourceSets.named()` 在库模块会因 `AndroidLibrarySourceSet` 类型转换失败而抛 `ClassCastException` |
+| `sourceSets` | 业务目录使用默认值 | 仅通过 `com.android.build.api.dsl.LibraryExtension` 为迁移测试添加 schemas 资产，避免旧版 AGP API 类型转换失败。 |
 | `multiDexEnabled` / `androidx.multidex` | 已删除 | minSdk 23 上 multidex 由系统原生支持；AGP 9 会警告该依赖多余，`MultiDex.install()` 也已一并移除 |
 | 发布签名 | 四项 `key.*` 齐全才启用 | 密钥属本地私有配置；缺失时 `assembleDebug` 仍可构建，仅 release 打包失败并说明缺哪项 |
-| `android.enableJetifier` | 保留 `true` | `refresh-layout-kernel` 的 `SmartRefreshLayout` 仍实现 `android.support.v4.view.NestedScrollingParent` |
-| 新的 Kotlin 语法限制 | 构造参数不能写 `inline`；`PackageInfo.versionName`、`signingInfo`、`signatures` 均可空 | Kotlin 2.4 / targetSdk 33 的可空标注 |
+| `android.enableJetifier` | 默认关闭 | 已移除 SmartRefreshLayout |
+| 新的 Kotlin 语法限制 | 构造参数不能写 `inline`；`PackageInfo.versionName`、`signingInfo`、`signatures` 均可空 | Kotlin 2.4 / targetSdk 35 的可空标注 |
+
+## 公共构建与网络
+
+- Android 库共用 `buildSrc/src/main/kotlin/cutmangax.library.gradle.kts`。仅保留引用生成绑定的模块的 ViewBinding 开关。
+- `NetworkModule.kt` 中的 `publicHttp` 只供配置与站点探测，不能附加业务认证头。公告的并发合并在 `AppRepository`。
+- `BaseMviViewModel.requestState` 保存最近一次请求状态。每个页面用单一消费者接收 `effects`，不可把导航、提示放进可重放状态。

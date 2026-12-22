@@ -10,7 +10,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withStateAtLeast
-import androidx.navigation.NavOptions
 import com.crow.base.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -68,22 +67,8 @@ suspend inline fun <T> T.doAfterDelay(delayMs: Long, crossinline block: suspend 
     delay(delayMs)
     block()
 }
-/*
-fun Fragment.navigate(
-    @IdRes idRes: Int, bundle: Bundle? = null,
-    navOptions: NavOptions = NavOptions.Builder()
-        .setEnterAnim(anim.fade_in)
-        .setExitAnim(anim.fade_out)
-        .setPopEnterAnim(anim.fade_in)
-        .setPopExitAnim(anim.fade_out)
-        .build(),
-) {
-    findNavController().navigate(idRes, bundle, navOptions)
-}
-*/
-/*
-fun Fragment.navigateBack() = findNavController().navigateBack()
-*/
+
+
 
 fun FragmentTransaction.setFadeAnimation() =
     setCustomAnimations(R.anim.base_anim_fade_in, 0, R.anim.base_anim_fade_in, 0)
@@ -225,14 +210,4 @@ fun FragmentManager.popAsyncWithClear(vararg backStackName: String?, flags: Int 
         popBackStack(it, flags)
         clearBackStack(it ?: return)
     }
-}
-
-fun buildDefaultNavOption(option: (NavOptions.Builder.() -> Unit)? = null): NavOptions {
-    return NavOptions.Builder()
-        .setEnterAnim(R.animator.nav_default_enter_anim)
-        .setExitAnim(R.animator.nav_default_exit_anim)
-        .setPopEnterAnim(R.animator.nav_default_pop_enter_anim)
-        .setPopExitAnim(R.animator.nav_default_pop_exit_anim)
-        .apply { option?.invoke(this) }
-        .build()
 }

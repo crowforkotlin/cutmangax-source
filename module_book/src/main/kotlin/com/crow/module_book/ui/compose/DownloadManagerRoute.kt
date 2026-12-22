@@ -31,7 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,7 +115,7 @@ fun DownloadManagerRoute(
     var comicTotalBytes by remember { mutableStateOf(0L) }
     var novelTotalBytes by remember { mutableStateOf(0L) }
 
-    val queueMap by DownloadQueue.items.collectAsState()
+    val queueMap by DownloadQueue.items.collectAsStateWithLifecycle()
     val queueList = remember(queueMap) {
         queueMap.values.sortedWith(
             compareBy<DownloadQueueItem> {

@@ -117,19 +117,6 @@ fun BookshelfRoute(
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
     val currentItems = if (tabIndex == 0) comicItems else novelItems
 
-    // 列表数据变化、或从详情 / 阅读器返回时刷新本地已读章节名：
-    // NEW 角标依赖它，读完最新一卷后要立刻消失
-    LaunchedEffect(comicItems?.itemCount ?: 0, novelItems?.itemCount ?: 0, tabIndex) {
-        val loaded = buildList {
-            comicItems?.let { list ->
-                for (index in 0 until list.itemCount) list.peek(index)?.let { add(it) }
-            }
-            novelItems?.let { list ->
-                for (index in 0 until list.itemCount) list.peek(index)?.let { add(it) }
-            }
-        }
-        vm.refreshLocalReadNames(loaded)
-    }
     // 条目数写进 Compose 状态：错误判断在回包里读它，直接读局部 val 会永远拿到 0
     SideEffect {
         comicItemCount = comicItems?.itemCount ?: 0
@@ -331,7 +318,7 @@ private fun BookshelfList(
                 ) { index ->
                     val item = items[index]
                     if (item != null) {
-                        BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
+                        BookshelfItem(item, localReadNames["${if (item.mIsComic == true) 1 else 2}:${item.mUuid}"].orEmpty()) {
                             openDetail(onComicInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
                         }
                     } else {
@@ -374,7 +361,7 @@ private fun BookshelfList(
                 ) { index ->
                     val item = items[index]
                     if (item != null) {
-                        BookshelfItem(item, localReadNames[item.mUuid].orEmpty()) {
+                        BookshelfItem(item, localReadNames["${if (item.mIsComic == true) 1 else 2}:${item.mUuid}"].orEmpty()) {
                             openDetail(onNovelInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
                         }
                     } else {
@@ -482,8 +469,7 @@ private fun BookshelfItem(item: MangaAdapterBean, localReadName: String, onClick
     // 本地进度优先：阅读器写进本地章节表后角标立刻消失，不必等下一次拉收藏列表。
     val latest = item.mLastChapterName.orEmpty()
     val readName = localReadName.ifEmpty { item.mLastBrowerName.orEmpty() }
-    val showNew = MangaXPreferencesConfig.mCopyToken.isNotEmpty() &&
-        latest.isNotEmpty() && readName.isNotEmpty() && readName != latest
+    val showNew = showUpdateBadge(MangaXPreferencesConfig.mCopyToken.isNotEmpty(), latest, readName)
     BookshelfCard(
         state = BookshelfCardUiState(
             name = item.mName.orEmpty(),
@@ -527,3 +513,6 @@ private fun openDetail(
     if (name.isEmpty() || pathword.isEmpty()) return
     onOpen(name, pathword)
 }
+
+internal fun showUpdateBadge(loggedIn: Boolean, latest: String, read: String): Boolean =
+    loggedIn && latest.isNotEmpty() && read.isNotEmpty() && read != latest

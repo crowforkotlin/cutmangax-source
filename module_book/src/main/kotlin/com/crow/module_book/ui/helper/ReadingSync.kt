@@ -88,11 +88,13 @@ object ReadingSync {
                             }
                         } catch (e: CancellationException) {
                             throw e
+                        } catch (e: retrofit2.HttpException) {
+                            e.code()
                         } catch (_: Exception) {
                             null
                         }
                     }
-                    if (code == 200) {
+                    if (code != null && code !in 500..599 && code != 429 && code != 408) {
                         synchronized(this@ReadingSync) {
                             if (running[key] === owner && baseMMKV.getString(key, null) == id) {
                                 baseMMKV.removeValueForKey(key)
@@ -100,7 +102,7 @@ object ReadingSync {
                         }
                         return@launch
                     }
-                    if (code != null && code !in 500..599 && code != 429) return@launch
+
                 }
             } finally {
                 synchronized(this@ReadingSync) {

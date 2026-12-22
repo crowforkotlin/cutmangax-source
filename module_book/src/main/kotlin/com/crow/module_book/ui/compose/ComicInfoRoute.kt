@@ -16,7 +16,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -646,7 +646,7 @@ fun ComicInfoRoute(
 
     // 本地进度：mChapterEntity 非 null 时无条件覆盖按钮态 readChapter。
     // 列表高亮仍尊重「已经设置过」标记（阅读器出错分支置位；本地进度优先后服务端历史不再置位）。
-    val chapterEntity by vm.mChapterEntity.collectAsState()
+    val chapterEntity by vm.mChapterEntity.collectAsStateWithLifecycle()
     LaunchedEffect(chapterEntity, comicInfoPage?.mComic?.mUuid) {
         val chapter = chapterEntity?.takeIf {
             it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == comicInfoPage?.mComic?.mUuid

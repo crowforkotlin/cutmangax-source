@@ -1,6 +1,6 @@
 @file:Suppress("UnstableApiUsage")
 
-rootProject.name = "pastemangax-source"
+rootProject.name = "cutmangax-source"
 include(":app")
 include(":lib_base")
 include(":lib_mangax")
@@ -18,7 +18,6 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
-        maven { setUrl("https://jitpack.io") }
     }
 }
 
@@ -37,7 +36,12 @@ dependencyResolutionManagement {
         mavenCentral()
         gradlePluginPortal()
         maven { setUrl("https://plugins.gradle.org/m2/") }
-        maven { setUrl("https://maven.aliyun.com/nexus/content/groups/public/") }
-        maven { setUrl("https://jitpack.io") }
+        maven("https://jitpack.io") {
+            content {
+                includeGroup("com.github.KotatsuApp")
+                includeGroup("com.github.chrisbanes")
+                includeGroup("com.github.leandroborgesferreira")
+            }
+        }
     }
 }

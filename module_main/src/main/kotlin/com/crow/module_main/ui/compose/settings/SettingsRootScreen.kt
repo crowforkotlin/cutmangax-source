@@ -222,13 +222,13 @@ private fun SettingsSinglePaneLayout(sections: List<SettingsMenuSection>, onBack
         topBar = {
             TopAppBar(
                 title = {
-                    Text("设置", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_settings), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                 },
                 // 单栏没有双栏那条左栏返回箭头，顶栏必须自己给一个出口：
                 // 设置页是整屏目的地，只靠系统返回键的话，用户找不到可见的退出方式
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -291,11 +291,11 @@ private fun SettingsTwoPaneLayout(
         ) {
             TopAppBar(
                 title = {
-                    Text("设置", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_settings), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
