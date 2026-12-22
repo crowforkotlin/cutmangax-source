@@ -27,16 +27,16 @@ import retrofit2.Retrofit
  */
 class LenientConverterFactory(
     private val json: Json,
-    private val delegateFactory: Converter.Factory
+    private val delegateFactory: Converter.Factory,
 ) : Converter.Factory() {
-
     override fun responseBodyConverter(
         type: java.lang.reflect.Type,
         annotations: Array<out Annotation>,
-        retrofit: Retrofit
+        retrofit: Retrofit,
     ): Converter<ResponseBody, *>? {
-        val delegate = delegateFactory.responseBodyConverter(type, annotations, retrofit)
-            ?: return null
+        val delegate =
+            delegateFactory.responseBodyConverter(type, annotations, retrofit)
+                ?: return null
         return LenientConverter(json, delegate, resolveDescriptor(type))
     }
 
@@ -44,14 +44,13 @@ class LenientConverterFactory(
         type: java.lang.reflect.Type,
         parameterAnnotations: Array<out Annotation>,
         methodAnnotations: Array<out Annotation>,
-        retrofit: Retrofit
-    ): Converter<*, RequestBody>? =
-        delegateFactory.requestBodyConverter(type, parameterAnnotations, methodAnnotations, retrofit)
+        retrofit: Retrofit,
+    ): Converter<*, RequestBody>? = delegateFactory.requestBodyConverter(type, parameterAnnotations, methodAnnotations, retrofit)
 
     override fun stringConverter(
         type: java.lang.reflect.Type,
         annotations: Array<out Annotation>,
-        retrofit: Retrofit
+        retrofit: Retrofit,
     ): Converter<*, String>? = delegateFactory.stringConverter(type, annotations, retrofit)
 }
 
@@ -64,9 +63,8 @@ class LenientConverterFactory(
 class LenientConverter(
     private val json: Json,
     private val delegate: Converter<ResponseBody, *>,
-    private val descriptor: kotlinx.serialization.descriptors.SerialDescriptor?
+    private val descriptor: kotlinx.serialization.descriptors.SerialDescriptor?,
 ) : Converter<ResponseBody, Any?> {
-
     override fun convert(value: ResponseBody): Any? {
         val text = value.string()
         return try {
@@ -96,12 +94,13 @@ class LenientConverter(
      * 恰好丢掉 210 里唯一有用的文案。这里按真实类型的描述符补一个空值给缺失成员，
      * 让错误信封也能走通。
      */
-    private fun repair(text: String): String? = runCatching {
-        val element = json.parseToJsonElement(text)
-        val withoutNulls = element.withoutNulls()
-        val patched = if (descriptor != null) withoutNulls.repairFor(descriptor, json) else withoutNulls
-        json.encodeToString(JsonElement.serializer(), patched)
-    }.getOrNull()
+    private fun repair(text: String): String? =
+        runCatching {
+            val element = json.parseToJsonElement(text)
+            val withoutNulls = element.withoutNulls()
+            val patched = if (descriptor != null) withoutNulls.repairFor(descriptor, json) else withoutNulls
+            json.encodeToString(JsonElement.serializer(), patched)
+        }.getOrNull()
 }
 
 /**
@@ -114,5 +113,4 @@ class LenientConverter(
 private fun resolveDescriptor(type: java.lang.reflect.Type): kotlinx.serialization.descriptors.SerialDescriptor? =
     runCatching { serializer(type).descriptor }.getOrNull()
 
-private fun String.toJsonResponseBody(): ResponseBody =
-    toResponseBody("application/json; charset=utf-8".toMediaType())
+private fun String.toJsonResponseBody(): ResponseBody = toResponseBody("application/json; charset=utf-8".toMediaType())

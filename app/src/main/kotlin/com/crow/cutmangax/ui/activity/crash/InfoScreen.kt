@@ -47,27 +47,27 @@ fun InfoScreen(
             val strokeWidth = Dp.Hairline
             val borderColor = MaterialTheme.colorScheme.outline
             Column(
-                modifier = Modifier
-                    .background(MaterialTheme.colorScheme.background)
-                    .drawBehind {
-                        drawLine(
-                            borderColor,
-                            Offset(0f, 0f),
-                            Offset(size.width, 0f),
-                            strokeWidth.value,
-                        )
-                    }
-                    .windowInsetsPadding(NavigationBarDefaults.windowInsets)
-                    .padding(
-                        horizontal = MaterialTheme.padding.medium,
-                        vertical = MaterialTheme.padding.small,
-                    ),
+                modifier =
+                    Modifier
+                        .background(MaterialTheme.colorScheme.background)
+                        .drawBehind {
+                            drawLine(
+                                borderColor,
+                                Offset(0f, 0f),
+                                Offset(size.width, 0f),
+                                strokeWidth.value,
+                            )
+                        }.windowInsetsPadding(NavigationBarDefaults.windowInsets)
+                        .padding(
+                            horizontal = MaterialTheme.padding.medium,
+                            vertical = MaterialTheme.padding.small,
+                        ),
             ) {
                 Button(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = onAcceptClick,
                 ) {
-                    Text(text = acceptText,fontWeight = FontWeight.Bold)
+                    Text(text = acceptText, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     modifier = Modifier.fillMaxWidth(),
@@ -80,42 +80,46 @@ fun InfoScreen(
     ) { paddingValues ->
         // Status bar scrim
         Box(
-            modifier = Modifier
-                .zIndex(2f)
-                .secondaryItemAlpha()
-                .background(MaterialTheme.colorScheme.background)
-                .fillMaxWidth()
-                .height(paddingValues.calculateTopPadding()),
+            modifier =
+                Modifier
+                    .zIndex(2f)
+                    .secondaryItemAlpha()
+                    .background(MaterialTheme.colorScheme.background)
+                    .fillMaxWidth()
+                    .height(paddingValues.calculateTopPadding()),
         )
 
         Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .fillMaxWidth()
-                .padding(paddingValues)
-                .padding(top = 48.dp)
-                .padding(horizontal = MaterialTheme.padding.medium),
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth()
+                    .padding(paddingValues)
+                    .padding(top = 48.dp)
+                    .padding(horizontal = MaterialTheme.padding.medium),
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier
-                    .padding(bottom = MaterialTheme.padding.small)
-                    .size(48.dp),
+                modifier =
+                    Modifier
+                        .padding(bottom = MaterialTheme.padding.small)
+                        .size(48.dp),
                 tint = MaterialTheme.colorScheme.primary,
             )
             Text(
                 text = headingText,
                 style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 text = subtitleText,
-                modifier = Modifier
-                    .secondaryItemAlpha()
-                    .padding(vertical = MaterialTheme.padding.small),
+                modifier =
+                    Modifier
+                        .secondaryItemAlpha()
+                        .padding(vertical = MaterialTheme.padding.small),
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Black
+                fontWeight = FontWeight.Black,
             )
 
             content()
@@ -138,7 +142,7 @@ private fun InfoScreenPreview() {
         ) {
             Text(
                 "Hello world",
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }

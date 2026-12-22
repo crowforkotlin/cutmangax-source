@@ -27,11 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import com.crow.base.R as baseR
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
+import com.crow.base.R as baseR
 
 /**
  * 一个章节分组。
@@ -73,22 +75,28 @@ fun ComicDownloadScreen(
             // 标题沿用旧布局里写死的文案，没有对应的字符串资源
             title = {
                 Text(
-                    text = "下载漫画",
+                    text = uiString(UiR.string.base_ui_download_comic),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge,
                 )
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             actions = {
                 TextButton(onClick = onToggleSelectAll) {
                     Text(
-                        text = stringResource(
-                            if (selectAll) R.string.book_select_none_bold else R.string.book_select_all_bold
-                        ),
+                        text =
+                            stringResource(
+                                if (selectAll) R.string.book_select_none_bold else R.string.book_select_all_bold,
+                            ),
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -156,11 +164,12 @@ fun ComicDownloadScreen(
 private fun GroupTabText(name: String) {
     var text by remember(name) { mutableStateOf(name) }
     LaunchedEffect(name) {
-        text = if (MangaXPreferencesConfig.mChineseConvert) {
-            MangaXChineseConverter.convert(name)
-        } else {
-            name
-        }
+        text =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(name)
+            } else {
+                name
+            }
     }
     Text(text = text, fontWeight = FontWeight.Bold)
 }

@@ -1,9 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import com.crow.module_home.model.resp.homepage.results.PathwordResult
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.crow.module_home.model.resp.homepage.results.PathwordResult
-
 
 /**
  * Banner
@@ -18,19 +17,14 @@ import com.crow.module_home.model.resp.homepage.results.PathwordResult
 
 @Serializable
 data class Banner(
-
     @SerialName("brief")
     val mBrief: String = "",
-
     @SerialName("comic")
     val mComic: PathwordResult? = null,
-
     @SerialName("cover")
     val mImgUrl: String? = null,
-
     @SerialName("out_uuid")
     val mOutUuid: String? = null,
-
     @SerialName("type")
     val mType: Int = 0,
 )

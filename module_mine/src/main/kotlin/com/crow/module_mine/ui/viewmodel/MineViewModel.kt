@@ -24,9 +24,9 @@ import com.crow.mangax.R as mangaR
  * @Description: UserViewModel
  * @formatter:on
  **************************/
-class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<MineIntent>() {
-
-
+class MineViewModel(
+    private val repository: MineRepository,
+) : BaseMviViewModel<MineIntent>() {
     override fun dispatcher(intent: MineIntent) {
         when (intent) {
             is MineIntent.Login -> doLogin(intent)
@@ -37,11 +37,13 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
             is MineIntent.UploadIcon -> uploadIcon(intent)
         }
     }
+
     private fun uploadIcon(intent: MineIntent.UploadIcon) {
         flowResult(intent, repository.uploadIcon(intent.file)) {
             intent.copy(url = it.mResults.toString())
         }
     }
+
     private fun uploadInfo(intent: MineIntent.UpdateInfo) {
         flowResult(intent, repository.updateInfo(intent.nickname, intent.avatar, intent.gender)) {
             intent.copy(message = it.mMessage)
@@ -52,20 +54,22 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
         // 200代表 登录 请求成功
         flowResult(intent, repository.login(intent.username, intent.password)) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
-                intent.copy(mineResultOkResp = toTypeEntity<MineLoginResultsOkResp>(value.mResults)?.run {
-                    MangaXMineAccountEntity(
-                        mUsername = mUsername ?: "null",
-                        mPassword = null,
-                        mNickname = mNickname ?: "null",
-                        mGender = null,
-                        // 头像缺失时给 null，不能写 "null"：loadIcon 会把它拼进 URL 变成 .../null。
-                        mIcon = mIconUrl?.takeIf { it.isNotBlank() },
-                        mToken = mToken ?: "null",
-                        mCreateDate = mDatetimeCreated ?: "null",
-                    )
-                })
-            }
-            else {
+                intent.copy(
+                    mineResultOkResp =
+                        toTypeEntity<MineLoginResultsOkResp>(value.mResults)?.run {
+                            MangaXMineAccountEntity(
+                                mUsername = mUsername ?: "null",
+                                mPassword = null,
+                                mNickname = mNickname ?: "null",
+                                mGender = null,
+                                // 头像缺失时给 null，不能写 "null"：loadIcon 会把它拼进 URL 变成 .../null。
+                                mIcon = mIconUrl?.takeIf { it.isNotBlank() },
+                                mToken = mToken ?: "null",
+                                mCreateDate = mDatetimeCreated ?: "null",
+                            )
+                        },
+                )
+            } else {
                 intent.copy(mineResultErrorResp = (toTypeEntity<MineResultErrorResp>(value.mResults) ?: return@flowResult intent))
             }
         }
@@ -73,11 +77,15 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
 
     private fun doReg(intent: MineIntent.Reg) {
         flowResult(intent, repository.reg(intent.username, intent.password)) { value ->
-            if (value.mCode == HttpURLConnection.HTTP_OK) intent.copy(mineResultsResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
-            else intent.copy(mineResultErrorResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            if (value.mCode ==
+                HttpURLConnection.HTTP_OK
+            ) {
+                intent.copy(mineResultsResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            } else {
+                intent.copy(mineResultErrorResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            }
         }
     }
-
 
     private fun getAccountUpdateInfo(intent: MineIntent.GetAccountUpdateInfo) {
         flowResult(intent, repository.getAccountUpdateInfo()) { value ->
@@ -90,19 +98,23 @@ class MineViewModel(private val repository: MineRepository) : BaseMviViewModel<M
 
     fun getPassword(text: String): String? = validCredential(text)
 
-    private fun timestamp(time: String): String? {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    private fun timestamp(time: String): String? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             OffsetDateTime
                 .parse(time, DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSX"))
                 .toLocalDate()
                 .withDayOfMonth(1)
                 .toString()
         } else {
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSSSS", Locale.US).parse(time) ?: throw NullPointerException("parse time is null"))
+            SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.US,
+            ).format(
+                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSSSS", Locale.US).parse(time) ?: throw NullPointerException("parse time is null"),
+            )
         }
-    }
 
-    fun getDate(date: String) = runCatching {timestamp(date) }.getOrElse { app.getString(mangaR.string.mangax_unknow_error) }
+    fun getDate(date: String) = runCatching { timestamp(date) }.getOrElse { app.getString(mangaR.string.mangax_unknow_error) }
 }
 
 internal fun validCredential(text: String): String? = text.takeIf { it.length >= 6 && ' ' !in it }

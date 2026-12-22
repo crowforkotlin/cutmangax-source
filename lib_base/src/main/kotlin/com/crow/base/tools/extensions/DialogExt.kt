@@ -12,7 +12,7 @@ import android.view.Window
 import androidx.annotation.FloatRange
 import androidx.fragment.app.DialogFragment
 import androidx.viewbinding.ViewBinding
-import com.crow.base.application.GlobalEvent
+import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.component.IMaterialBindingDialog
 import com.crow.base.tools.coroutine.FlowBus
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -48,7 +48,10 @@ fun Context.newMaterialDialog(iMaterialDialogCallback: IMaterialDialogCallback):
 }
 
 // 重写onStart并在内部使用
-fun Window.setLayoutWidthAndHeight(@FloatRange(from = 0.0, to = 1.0) width: Float, @FloatRange(from = 0.0, to = 1.0) height: Float) {
+fun Window.setLayoutWidthAndHeight(
+    @FloatRange(from = 0.0, to = 1.0) width: Float,
+    @FloatRange(from = 0.0, to = 1.0) height: Float,
+) {
     val displayMetrics = context.resources.displayMetrics
     setLayout((displayMetrics.widthPixels * width).toInt(), (displayMetrics.heightPixels * height).toInt())
 }
@@ -59,7 +62,9 @@ fun Window.setLayoutWarp() = setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, View
 
 fun Window.setBackgroundTransparent() = setBackgroundDrawableResource(android.R.color.transparent)
 
-fun Window.setMaskAmount(@FloatRange(from = 0.0, to = 1.0) amount: Float) = setDimAmount(amount)
+fun Window.setMaskAmount(
+    @FloatRange(from = 0.0, to = 1.0) amount: Float,
+) = setDimAmount(amount)
 
 /*suspend inline fun showAppDialog(
     crossinline onDialogConfig: () -> Unit,
@@ -71,5 +76,3 @@ fun Window.setMaskAmount(@FloatRange(from = 0.0, to = 1.0) amount: Float) = setD
             override fun onDialog(dialog: androidx.appcompat.app.AlertDialog) { dialog.onDialog() }
         })
 }*/
-
-

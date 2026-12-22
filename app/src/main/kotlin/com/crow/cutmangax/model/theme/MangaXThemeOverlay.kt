@@ -19,22 +19,21 @@ import com.crow.mangax.tools.extensions.MangaXThemeExt
  * 3. 用户手选/自定义的色系
  */
 object MangaXThemeOverlay {
-
     /** 取当前应使用的主题样式 */
     fun resolveTheme(context: Context? = null): Int {
         // 自定义色在 XML 侧只能吸附到最近的一档（主题是编译期资源）
-        val index = if (isDynamicActive()) {
-            dynamicPresetIndex(context)
-        } else if (MangaXPreferencesConfig.mUsingCustomSeed) {
-            MangaXPalettePresets.nearestIndex(MangaXPreferencesConfig.mEffectiveSeed)
-        } else {
-            MangaXPalettePresets.indexOf(MangaXPreferencesConfig.mThemeSeed)
-        }
+        val index =
+            if (isDynamicActive()) {
+                dynamicPresetIndex(context)
+            } else if (MangaXPreferencesConfig.mUsingCustomSeed) {
+                MangaXPalettePresets.nearestIndex(MangaXPreferencesConfig.mEffectiveSeed)
+            } else {
+                MangaXPalettePresets.indexOf(MangaXPreferencesConfig.mThemeSeed)
+            }
         return MangaXPresetStyles.THEMES[index]
     }
 
-    fun isDynamicActive(): Boolean =
-        MangaXPreferencesConfig.mDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    fun isDynamicActive(): Boolean = MangaXPreferencesConfig.mDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     /**
      * 系统壁纸强调色 → 最近的一档。
@@ -46,8 +45,9 @@ object MangaXThemeOverlay {
      */
     private fun dynamicPresetIndex(context: Context?): Int {
         val ctx = context ?: return MangaXPalettePresets.BRAND_INDEX
-        val accent = runCatching { ctx.getColor(android.R.color.system_accent1_500) }
-            .getOrElse { return MangaXPalettePresets.BRAND_INDEX }
+        val accent =
+            runCatching { ctx.getColor(android.R.color.system_accent1_500) }
+                .getOrElse { return MangaXPalettePresets.BRAND_INDEX }
         return MangaXPalettePresets.nearestIndex(accent)
     }
 
@@ -56,6 +56,5 @@ object MangaXThemeOverlay {
      *
      * 只按"高对比度 + 深色"判断：浅色下没有"纯黑背景"的语义。
      */
-    fun shouldApplyBlackOverlay(): Boolean =
-        MangaXPreferencesConfig.mBlackBackground && MangaXThemeExt.isDarkMode()
+    fun shouldApplyBlackOverlay(): Boolean = MangaXPreferencesConfig.mBlackBackground && MangaXThemeExt.isDarkMode()
 }

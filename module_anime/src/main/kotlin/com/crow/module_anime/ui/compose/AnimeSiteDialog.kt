@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_anime.R as animeR
@@ -78,24 +80,30 @@ fun AnimeSiteDialog(
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(animeR.string.anime_site_setting),
+                        text =
+                            androidx.compose.ui.res
+                                .stringResource(animeR.string.anime_site_setting),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                        Icon(imageVector = Icons.Filled.Close, contentDescription = uiString(UiR.string.base_action_close))
                     }
                 }
                 Text(
-                    text = androidx.compose.ui.res.stringResource(mangaR.string.mangax_site_tips),
+                    text =
+                        androidx.compose.ui.res
+                            .stringResource(mangaR.string.mangax_site_tips),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
                     item {
                         Text(
-                            text = androidx.compose.ui.res.stringResource(mangaR.string.mangax_site_static),
+                            text =
+                                androidx.compose.ui.res
+                                    .stringResource(mangaR.string.mangax_site_static),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
@@ -105,14 +113,16 @@ fun AnimeSiteDialog(
                         SiteRow(
                             label = staticSiteLabel(index),
                             // 内置列表里有的带 `=` 填充、有的不带，两边都去掉填充再比
-selected = site.trimEnd('=') == state.currentSite.trimEnd('='),
+                            selected = site.trimEnd('=') == state.currentSite.trimEnd('='),
                             onClick = { onPickStatic(index) },
                         )
                     }
                     item {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
-                            text = androidx.compose.ui.res.stringResource(mangaR.string.mangax_site_dynamic),
+                            text =
+                                androidx.compose.ui.res
+                                    .stringResource(mangaR.string.mangax_site_dynamic),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
@@ -125,9 +135,10 @@ selected = site.trimEnd('=') == state.currentSite.trimEnd('='),
                                 horizontalArrangement = Arrangement.Center,
                             ) {
                                 CircularProgressIndicator(
-                                    modifier = Modifier
-                                        .padding(vertical = 12.dp)
-                                        .size(24.dp),
+                                    modifier =
+                                        Modifier
+                                            .padding(vertical = 12.dp)
+                                            .size(24.dp),
                                 )
                             }
                         }
@@ -135,7 +146,11 @@ selected = site.trimEnd('=') == state.currentSite.trimEnd('='),
                     if (state.error) {
                         item {
                             TextButton(onClick = onReload) {
-                                Text(text = androidx.compose.ui.res.stringResource(baseR.string.base_retry))
+                                Text(
+                                    text =
+                                        androidx.compose.ui.res
+                                            .stringResource(baseR.string.base_retry),
+                                )
                             }
                         }
                     }
@@ -155,24 +170,44 @@ selected = site.trimEnd('=') == state.currentSite.trimEnd('='),
 
 /** 内置站点的显示名：首选站点 / 站点①…⑥ */
 @Composable
-private fun staticSiteLabel(index: Int): String = when (index) {
-    0 -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_main)
-    1 -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_one)
-    2 -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_two)
-    3 -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_three)
-    4 -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_four)
-    5 -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_five)
-    else -> androidx.compose.ui.res.stringResource(animeR.string.anime_site_six)
-}
+private fun staticSiteLabel(index: Int): String =
+    when (index) {
+        0 ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_main)
+        1 ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_one)
+        2 ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_two)
+        3 ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_three)
+        4 ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_four)
+        5 ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_five)
+        else ->
+            androidx.compose.ui.res
+                .stringResource(animeR.string.anime_site_six)
+    }
 
 /** 一行站点：单选圈 + 名称 */
 @Composable
-private fun SiteRow(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SiteRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = 6.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+                .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onClick)

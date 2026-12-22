@@ -18,7 +18,6 @@ import com.crow.mangax.R
  * 系统无障碍字体缩放（系统那一层已经在解析布局时结算完了）。
  */
 object MangaXUiScale {
-
     const val MIN = 0.8f
     const val MAX = 1.6f
 
@@ -35,18 +34,29 @@ object MangaXUiScale {
      *
      * 用 tag 记录原始字号，避免重复调用（切换页面、无效重新布局）时被反复放大。
      */
-    fun apply(root: View, scale: Float) {
+    fun apply(
+        root: View,
+        scale: Float,
+    ) {
         val safe = scale.coerceIn(MIN, MAX)
         if (safe == 1f) return
         scaleTree(root, safe)
     }
 
-    private fun scaleTree(view: View, scale: Float) {
+    private fun scaleTree(
+        view: View,
+        scale: Float,
+    ) {
         if (view is TextView) {
             val tag = view.getTag(R.id.mangax_tag_font_scale)
-            val base = if (tag is Float) tag else view.textSize.also {
-                view.setTag(R.id.mangax_tag_font_scale, it)
-            }
+            val base =
+                if (tag is Float) {
+                    tag
+                } else {
+                    view.textSize.also {
+                        view.setTag(R.id.mangax_tag_font_scale, it)
+                    }
+                }
             view.setTextSize(TypedValue.COMPLEX_UNIT_PX, base * scale)
         }
         if (view is ViewGroup) {

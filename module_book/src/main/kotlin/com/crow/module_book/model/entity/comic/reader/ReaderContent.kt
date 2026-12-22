@@ -2,7 +2,6 @@ package com.crow.module_book.model.entity.comic.reader
 
 import com.crow.module_book.model.resp.comic_page.Content
 
-
 /**
  * Reader content
  *
@@ -18,5 +17,5 @@ data class ReaderContent(
     val mComicUuid: String = "",
     val mComicPathword: String = "",
     val mPages: List<Content> = emptyList(),
-    val mChapterInfo: ReaderInfo = ReaderInfo()
+    val mChapterInfo: ReaderInfo = ReaderInfo(),
 )

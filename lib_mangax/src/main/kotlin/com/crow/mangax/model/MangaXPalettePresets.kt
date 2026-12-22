@@ -11,24 +11,24 @@ package com.crow.mangax.model
  * 本文件由 .toolchain/sync-seeds.js 自动生成，勿手改。
  */
 object MangaXPalettePresets {
-
     /** 顺序即调色板展示顺序，也是主题样式的下标顺序 */
-    val SEEDS = intArrayOf(
-        0xFF2FDA68.toInt(),
-        0xFF2FDACC.toInt(),
-        0xFF2F85DA.toInt(),
-        0xFF3D2FDA.toInt(),
-        0xFFA12FDA.toInt(),
-        0xFF2F5BD6.toInt(),
-        0xFFDA2FAF.toInt(),
-        0xFFDA2F4B.toInt(),
-        0xFFDA932F.toInt(),
-        0xFFBEDA2F.toInt(),
-        0xFF5ADA2F.toInt(),
-    )
+    val SEEDS =
+        intArrayOf(
+            0xFF2FDA68.toInt(),
+            0xFF2FDACC.toInt(),
+            0xFF2F85DA.toInt(),
+            0xFF3D2FDA.toInt(),
+            0xFFA12FDA.toInt(),
+            0xFF2F5BD6.toInt(),
+            0xFFDA2FAF.toInt(),
+            0xFFDA2F4B.toInt(),
+            0xFFDA932F.toInt(),
+            0xFFBEDA2F.toInt(),
+            0xFF5ADA2F.toInt(),
+        )
 
     /** 每档对应的色相（0~360），用于自定义取色时吸附最近档 */
-    val HUES = intArrayOf(140,175,210,245,280,224,315,350,35,70,105)
+    val HUES = intArrayOf(140, 175, 210, 245, 280, 224, 315, 350, 35, 70, 105)
 
     /** 品牌蓝下标 */
     val BRAND_INDEX: Int = SEEDS.indexOf(0xFF2F5BD6.toInt()).takeIf { it >= 0 } ?: 0
@@ -48,7 +48,10 @@ object MangaXPalettePresets {
         HUES.forEachIndexed { i, h ->
             var d = kotlin.math.abs(h - hsv[0])
             if (d > 180f) d = 360f - d
-            if (d < bestDiff) { bestDiff = d; best = i }
+            if (d < bestDiff) {
+                bestDiff = d
+                best = i
+            }
         }
         return best
     }

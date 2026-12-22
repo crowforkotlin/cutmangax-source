@@ -121,8 +121,8 @@ GitHub Actions 默认仅构建调试包。签名发布需要在 main 手动勾�
 使用 JDK 21，在仓库根目录运行。Windows 可将 `./gradlew` 换成 `gradlew.bat`。
 
 - `./gradlew :app:assembleDebug testDebugUnitTest :app:lintDebug` 构建独立测试版并检查所有模块。
-- `./gradlew ktlintCheck` 运行 Kotlin 风格检查，不改写文件。此任务独立于构建，便于逐步处理已有格式问题。
-- `python scripts/test_migration.py` 在本地 SQLite 中检查迁移数据。
+- `./gradlew ktlintCheck` 运行 Kotlin 风格检查，不改写文件。CI 会检查各模块 src 目录的 Kotlin 源文件，Compose 函数保留大写开头的命名惯例。
+- `python -m unittest discover -s scripts -p 'test_*.py'` 检查 SQLite 迁移数据和中英文界面文案的参数。
 - 已连接的测试设备上可用 `./gradlew :lib_mangax:connectedDebugAndroidTest` 运行 Room 迁移测试。测试数据库独立于应用，使用已导出的 v6 表和重建的 v4 章节表。
 - `tools/config-signer` 下运行 `npm ci --ignore-scripts` 和 `node --test` 检查配置兼容性。原生用例需要 C 编译器。
 

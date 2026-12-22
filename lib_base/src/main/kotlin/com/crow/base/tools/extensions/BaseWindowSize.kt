@@ -10,7 +10,6 @@ import android.content.Context
  * 两处阈值容易改漏，也不方便表达「宽中等 + 高紧凑」这类组合条件。
  */
 object BaseWindowSize {
-
     /** Material 3 的 medium 断点（600dp），保留常量方便旧代码引用 */
     const val MEDIUM_WIDTH_DP = WindowSizeClass.WIDTH_MEDIUM
 

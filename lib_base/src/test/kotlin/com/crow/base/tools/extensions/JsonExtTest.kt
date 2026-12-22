@@ -24,25 +24,24 @@ import org.junit.Test
  * 5. 编码时不输出 null 成员
  */
 class JsonExtTest {
-
     @Serializable
     data class Inner(
         @SerialName("name") val mName: String = "",
-        @SerialName("n") val mN: Int = 0
+        @SerialName("n") val mN: Int = 0,
     )
 
     @Serializable
     data class Envelope<T>(
         @SerialName("code") val mCode: Int = 0,
         @SerialName("message") val mMessage: String = "",
-        @SerialName("results") val mResults: T
+        @SerialName("results") val mResults: T,
     )
 
     @Serializable
     data class Payload(
         @SerialName("list") val mList: List<Inner> = emptyList(),
         @SerialName("prev") val mPrev: String = "",
-        @SerialName("free_type") val mFreeType: Int = 7
+        @SerialName("free_type") val mFreeType: Int = 7,
     )
 
     @Test
@@ -52,7 +51,12 @@ class JsonExtTest {
         assertNotNull(parsed)
         assertEquals(200, parsed!!.mCode)
         assertEquals(1, parsed.mResults.mList.size)
-        assertEquals("a", parsed.mResults.mList.first().mName)
+        assertEquals(
+            "a",
+            parsed.mResults.mList
+                .first()
+                .mName,
+        )
         assertEquals("x", parsed.mResults.mPrev)
     }
 
@@ -104,9 +108,10 @@ class JsonExtTest {
 
     @Test
     fun `withoutNulls 删除对象里的 null 但保留 false 与 0`() {
-        val element: JsonElement = baseJson.parseToJsonElement(
-            """{"a":null,"b":false,"c":0,"d":{"e":null,"f":"x"},"g":[{"h":null}]}"""
-        )
+        val element: JsonElement =
+            baseJson.parseToJsonElement(
+                """{"a":null,"b":false,"c":0,"d":{"e":null,"f":"x"},"g":[{"h":null}]}""",
+            )
         val cleaned = element.withoutNulls().toString()
         assertTrue(cleaned, !cleaned.contains("\"a\""))
         assertTrue(cleaned, !cleaned.contains("\"e\""))
@@ -137,14 +142,14 @@ class JsonExtTest {
     @Serializable
     data class Nested(
         @SerialName("cover") val mCover: String = "default-cover",
-        @SerialName("total") val mTotal: Int = 42
+        @SerialName("total") val mTotal: Int = 42,
     )
 
     @Serializable
     data class WithNested(
         @SerialName("item") val mItem: Nested = Nested(),
         @SerialName("tags") val mTags: List<Nested> = emptyList(),
-        @SerialName("raw") val mRaw: JsonElement = JsonPrimitive("")
+        @SerialName("raw") val mRaw: JsonElement = JsonPrimitive(""),
     )
 
     @Test

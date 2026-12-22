@@ -19,6 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 界面（Compose 版）：繁简转换、初始页面、字号、列数。
@@ -48,27 +50,48 @@ fun InterfaceSettingsScreen(
     var columns by remember { mutableIntStateOf(MangaXPreferencesConfig.mGridColumns) }
 
     // 与底栏 / 侧栏的命名保持一致；番剧已并入浏览页的 tab，不再单独提供
-    val startPageLabels = listOf("主页", "浏览", "书架")
-    val gridColumnOptions = listOf("自适应" to 0, "2 列" to 2, "3 列" to 3, "4 列" to 4, "5 列" to 5, "6 列" to 6)
-    val detailFontOptions = listOf("小" to 0.90f, "标准" to 1.00f, "偏大" to 1.10f, "大" to 1.20f)
-    val fontLabels = listOf("特小" to 0.85f, "小" to 1.00f, "标准" to 1.15f, "大" to 1.30f, "特大" to 1.45f)
+    val startPageLabels = listOf(uiString(UiR.string.base_ui_home), uiString(UiR.string.base_ui_browse), uiString(UiR.string.base_ui_shelf))
+    val gridColumnOptions =
+        listOf(
+            uiString(UiR.string.base_ui_adaptive) to 0,
+            uiString(UiR.string.base_ui_grid_count, 2) to 2,
+            uiString(UiR.string.base_ui_grid_count, 3) to 3,
+            uiString(UiR.string.base_ui_grid_count, 4) to 4,
+            uiString(UiR.string.base_ui_grid_count, 5) to 5,
+            uiString(UiR.string.base_ui_grid_count, 6) to 6,
+        )
+    val detailFontOptions =
+        listOf(
+            uiString(UiR.string.base_ui_small) to 0.90f,
+            uiString(UiR.string.base_ui_normal) to 1.00f,
+            uiString(UiR.string.base_ui_larger) to 1.10f,
+            uiString(UiR.string.base_ui_large) to 1.20f,
+        )
+    val fontLabels =
+        listOf(
+            uiString(UiR.string.base_ui_tiny) to 0.85f,
+            uiString(UiR.string.base_ui_small) to 1.00f,
+            uiString(UiR.string.base_ui_normal) to 1.15f,
+            uiString(UiR.string.base_ui_large) to 1.30f,
+            uiString(UiR.string.base_ui_huge) to 1.45f,
+        )
 
     var updatePrefix by remember { mutableStateOf(MangaXPreferencesConfig.mUpdatePrefix) }
     var coverOriginal by remember { mutableStateOf(MangaXPreferencesConfig.mCoverOriginal) }
     var hotAccurate by remember { mutableStateOf(MangaXPreferencesConfig.mHotAccurateDisplay) }
-    SettingPageScaffold(title = "界面", onBack = onBack, embedded = embedded) {
+    SettingPageScaffold(title = uiString(UiR.string.base_ui_interface), onBack = onBack, embedded = embedded) {
         SettingSwitchRow(
-            title = "繁体转简体",
-            description = "把繁体章节标题与正文转成简体",
+            title = uiString(UiR.string.base_ui_simplify),
+            description = uiString(UiR.string.base_ui_simplify_hint),
             checked = chineseConvert,
             onCheckedChange = {
                 chineseConvert = it
                 onChineseConvertChange(it)
             },
         )
-        SettingSectionTitle("初始页面")
+        SettingSectionTitle(uiString(UiR.string.base_ui_start))
         SettingSelectRow(
-            title = "启动页",
+            title = uiString(UiR.string.base_ui_start_page),
             value = startPageLabels[startPage.coerceIn(0, startPageLabels.lastIndex)],
             options = startPageLabels,
             onSelect = { index ->
@@ -76,11 +99,11 @@ fun InterfaceSettingsScreen(
                 onStartPageChange(index)
             },
         )
-        SettingSectionTitle("显示")
+        SettingSectionTitle(uiString(UiR.string.base_ui_display))
         // 按影响面排序：更新排序 > 封面清晰度 > 热度格式 > 列表列数 > 详情字号
         SettingSwitchRow(
-            title = "书架更新前置",
-            description = "最新更新的作品排在最前面",
+            title = uiString(UiR.string.base_ui_recent_first),
+            description = uiString(UiR.string.base_ui_recent_first_hint),
             checked = updatePrefix,
             onCheckedChange = {
                 updatePrefix = it
@@ -88,8 +111,8 @@ fun InterfaceSettingsScreen(
             },
         )
         SettingSwitchRow(
-            title = "封面原图显示",
-            description = "列表与详情页加载原图，更清晰，也更耗流量",
+            title = uiString(UiR.string.base_ui_original),
+            description = uiString(UiR.string.base_ui_original_hint),
             checked = coverOriginal,
             onCheckedChange = {
                 coverOriginal = it
@@ -97,8 +120,8 @@ fun InterfaceSettingsScreen(
             },
         )
         SettingSwitchRow(
-            title = "热度精准显示",
-            description = "显示精确热度，而不是「1.2w」这样的简写",
+            title = uiString(UiR.string.base_ui_exact),
+            description = uiString(UiR.string.base_ui_exact_hint),
             checked = hotAccurate,
             onCheckedChange = {
                 hotAccurate = it
@@ -107,7 +130,7 @@ fun InterfaceSettingsScreen(
         )
         val columnIndex = gridColumnOptions.indexOfFirst { it.second == columns }.coerceAtLeast(0)
         SettingSelectRow(
-            title = "列表网格列数",
+            title = uiString(UiR.string.base_ui_columns),
             value = gridColumnOptions[columnIndex].first,
             options = gridColumnOptions.map { it.first },
             onSelect = { index ->
@@ -116,10 +139,12 @@ fun InterfaceSettingsScreen(
                 onGridColumnsChange(picked)
             },
         )
-        val detailFontIndex = detailFontOptions.indexOfFirst { kotlin.math.abs(it.second - fontDetail) < 0.01f }
-            .takeIf { it >= 0 } ?: 1
+        val detailFontIndex =
+            detailFontOptions
+                .indexOfFirst { kotlin.math.abs(it.second - fontDetail) < 0.01f }
+                .takeIf { it >= 0 } ?: 1
         SettingSelectRow(
-            title = "详情页字号",
+            title = uiString(UiR.string.base_ui_detail_size),
             value = detailFontOptions[detailFontIndex].first,
             options = detailFontOptions.map { it.first },
             onSelect = { index ->
@@ -130,9 +155,9 @@ fun InterfaceSettingsScreen(
         )
         /* 字体大小设置暂时停用：全局缩放适配起来问题太多（设置页、列表、详情页各有一套倍率），
            先回到系统默认字号，等宽屏/自适应那套做完再统一处理。
-        SettingSectionTitle("字体大小")
+        SettingSectionTitle(uiString(UiR.string.base_ui_font_size))
         SettingSelectRow(
-            title = "界面字体大小",
+            title = uiString(UiR.string.base_ui_app_size),
             value = fontLabels[fontLabels.indexOfFirst { kotlin.math.abs(it.second - fontSettings) < 0.01f }.coerceAtLeast(0)].first,
             options = fontLabels.map { it.first },
             onSelect = { index ->
@@ -146,30 +171,36 @@ fun InterfaceSettingsScreen(
         )        */
 
         // 字体设置排在原有设置项之后：之前是设置首页里的独立入口，
-        // 内容与"界面"高度相关，合到这一页可以减少一层跳转
-        SettingSectionTitle("字体")
+        // 内容与「界面」高度相关，合到这一页可以减少一层跳转
+        SettingSectionTitle(uiString(UiR.string.base_ui_font))
         FontSettingsSection(onFontSelected = onFontSelected, onNotify = onFontNotify)
     }
 }
 
 @Composable
-private fun RadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
+private fun RadioRow(
+    label: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .selectable(selected = selected, onClick = onSelect)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, onClick = onSelect)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = onSelect)
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+            color =
+                if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             modifier = Modifier.padding(start = 8.dp),
         )
     }

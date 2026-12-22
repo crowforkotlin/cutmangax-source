@@ -19,12 +19,13 @@ import retrofit2.Retrofit
  * @formatter:off
  **************************/
 
-val servicesModule = module {
-    single { get<Retrofit>().create(MainService::class.java) }
-    single { get<Retrofit>().create(HomeService::class.java) }
-    single { get<Retrofit>().create(ComicService::class.java) }
-    single { get<Retrofit>().create(MineService::class.java) }
-    single { get<Retrofit>().create(BookShelfService::class.java) }
-    single { get<Retrofit>().create(DiscoverService::class.java) }
-    single { get<Retrofit>().create(AnimeService::class.java) }
-}
+val servicesModule =
+    module {
+        single { get<Retrofit>().create(MainService::class.java) }
+        single { get<Retrofit>().create(HomeService::class.java) }
+        single { get<Retrofit>().create(ComicService::class.java) }
+        single { get<Retrofit>().create(MineService::class.java) }
+        single { get<Retrofit>().create(BookShelfService::class.java) }
+        single { get<Retrofit>().create(DiscoverService::class.java) }
+        single { get<Retrofit>().create(AnimeService::class.java) }
+    }

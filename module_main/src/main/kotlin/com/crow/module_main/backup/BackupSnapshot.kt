@@ -140,24 +140,24 @@ data class DownloadedBookBackup(
  * 读取时校验格式标识与版本号，拒绝把无关 JSON 或高于当前版本 Schema 的文件直接写进数据库。
  */
 object BackupCodec {
-
-    private val json = Json {
-        prettyPrint = true
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
-    fun encode(snapshot: BackupSnapshot): String =
-        json.encodeToString(BackupSnapshot.serializer(), snapshot)
-
-    fun decode(raw: String): Result<BackupSnapshot> = runCatching {
-        val parsed = json.decodeFromString(BackupSnapshot.serializer(), raw)
-        require(parsed.format == BackupSnapshot.FORMAT) {
-            "不是 CutmangaX 备份文件（format=${parsed.format}）"
+    private val json =
+        Json {
+            prettyPrint = true
+            ignoreUnknownKeys = true
+            encodeDefaults = true
         }
-        require(parsed.version in 1..BackupSnapshot.CURRENT_VERSION) {
-            "备份版本过新（version=${parsed.version}），请升级应用后再恢复"
+
+    fun encode(snapshot: BackupSnapshot): String = json.encodeToString(BackupSnapshot.serializer(), snapshot)
+
+    fun decode(raw: String): Result<BackupSnapshot> =
+        runCatching {
+            val parsed = json.decodeFromString(BackupSnapshot.serializer(), raw)
+            require(parsed.format == BackupSnapshot.FORMAT) {
+                "不是 CutmangaX 备份文件（format=${parsed.format}）"
+            }
+            require(parsed.version in 1..BackupSnapshot.CURRENT_VERSION) {
+                "备份版本过新（version=${parsed.version}），请升级应用后再恢复"
+            }
+            parsed
         }
-        parsed
-    }
 }

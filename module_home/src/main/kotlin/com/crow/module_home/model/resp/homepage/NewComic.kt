@@ -1,9 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import com.crow.module_home.model.resp.homepage.results.ComicResultX
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.crow.module_home.model.resp.homepage.results.ComicResultX
-
 
 /**
  * New comic
@@ -16,14 +15,10 @@ import com.crow.module_home.model.resp.homepage.results.ComicResultX
 
 @Serializable
 data class NewComic(
-
     @SerialName("name")
     val mName: String = "",
-
     @SerialName("datetime_created")
     val mDatetimeCreated: String? = null,
-
     @SerialName("comic")
     val mComic: ComicResultX? = null,
 )
-

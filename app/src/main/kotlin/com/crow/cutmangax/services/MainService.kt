@@ -5,7 +5,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import com.crow.base.application.GlobalEvent
+import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.getCurrentVersionCode
@@ -29,7 +29,6 @@ import org.koin.android.ext.android.get
  * "取到就用、取不到就等下一轮"，没有解密、没有密钥协商。
  */
 class MainService : LifecycleService() {
-
     private var mServiceJob: Job? = null
     private var mObserver: MainServiceObserver? = null
 
@@ -53,8 +52,10 @@ class MainService : LifecycleService() {
     private val mPendingRetryLimit = 12
 
     inner class MainServiceObserver : LifecycleEventObserver {
-
-        override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+        override fun onStateChanged(
+            source: LifecycleOwner,
+            event: Lifecycle.Event,
+        ) {
             when (event) {
                 Lifecycle.Event.ON_START -> onCreate(get<AppRepository>())
                 Lifecycle.Event.ON_STOP -> mServiceJob?.cancel()
@@ -65,28 +66,30 @@ class MainService : LifecycleService() {
         private fun onCreate(repository: AppRepository) {
             mServiceJob?.cancel()
             // 任何未捕获异常都会结束协程，这里重建一次而不是让服务静默失活
-            mServiceJob = lifecycleScope.launch(Dispatchers.IO) {
-                var pendingRetries = 0
-                var failures = 0
-                while (isActive) {
-                    val noticePending = try {
-                        poll(repository).also { failures = 0 }
-                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        failures = (failures + 1).coerceAtMost(4)
-                        delay(mIdleInterval * (1 shl failures))
-                        continue
-                    }
-                    if (noticePending && pendingRetries < mPendingRetryLimit) {
-                        pendingRetries++
-                        delay(mPendingInterval)
-                    } else {
-                        if (!noticePending) pendingRetries = 0
-                        delay(mIdleInterval)
+            mServiceJob =
+                lifecycleScope.launch(Dispatchers.IO) {
+                    var pendingRetries = 0
+                    var failures = 0
+                    while (isActive) {
+                        val noticePending =
+                            try {
+                                poll(repository).also { failures = 0 }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                failures = (failures + 1).coerceAtMost(4)
+                                delay(mIdleInterval * (1 shl failures))
+                                continue
+                            }
+                        if (noticePending && pendingRetries < mPendingRetryLimit) {
+                            pendingRetries++
+                            delay(mPendingInterval)
+                        } else {
+                            if (!noticePending) pendingRetries = 0
+                            delay(mIdleInterval)
+                        }
                     }
                 }
-            }
         }
 
         /**
@@ -101,25 +104,30 @@ class MainService : LifecycleService() {
                 if (notice.isUnread()) {
                     noticePending = true
                     // 粘性通道（replay = 1）：界面此刻没订阅也没关系，订阅时会补收最近一条。
-                    FlowBus.withStick<Any>(FlowBus.ANNOUNCEMENT)
+                    FlowBus
+                        .withStick<Any>(FlowBus.ANNOUNCEMENT)
                         .postViewScope(BaseValue(MangaXStrings.NoticeDialog, notice))
                 }
             }
             // 关掉"自动检查更新"就不轮询版本：公告仍照常拉，只是不再主动弹更新窗。
             // 设置页里的「检查更新」走另一条路径，不受这个开关影响。
-            if (MangaXPreferencesConfig.mAutoCheckUpdate) repository.update().onFailure { failure = it }.onSuccess { update ->
-                // 后台每分钟轮询一次：用户点过"暂不更新"就跳过该版本，
-                // 否则同一个版本会每分钟弹一次，直到用户被逼着更新。
-                // 用户主动在设置页点"检查更新"走的是另一条路径，不受这里的过滤影响。
-                val shouldPrompt = shouldPromptUpdate(
-                    currentVersionCode = getCurrentVersionCode(),
-                    latestVersionCode = update.latest.versionCode,
-                    force = update.force,
-                    skippedVersionCode = MangaXPreferencesConfig.mSkipUpdateVersion
-                )
-                if (!shouldPrompt) return@onSuccess
-                FlowBus.withUnSafety<Any>(GlobalEvent)
-                    .postViewScope(BaseValue(MangaXStrings.UpdateDialog, update))
+            if (MangaXPreferencesConfig.mAutoCheckUpdate) {
+                repository.update().onFailure { failure = it }.onSuccess { update ->
+                    // 后台每分钟轮询一次：用户点过"暂不更新"就跳过该版本，
+                    // 否则同一个版本会每分钟弹一次，直到用户被逼着更新。
+                    // 用户主动在设置页点"检查更新"走的是另一条路径，不受这里的过滤影响。
+                    val shouldPrompt =
+                        shouldPromptUpdate(
+                            currentVersionCode = getCurrentVersionCode(),
+                            latestVersionCode = update.latest.versionCode,
+                            force = update.force,
+                            skippedVersionCode = MangaXPreferencesConfig.mSkipUpdateVersion,
+                        )
+                    if (!shouldPrompt) return@onSuccess
+                    FlowBus
+                        .withUnSafety<Any>(GLOBAL_EVENT)
+                        .postViewScope(BaseValue(MangaXStrings.UpdateDialog, update))
+                }
             }
             failure?.let { throw it }
             return noticePending
@@ -134,13 +142,21 @@ class MainService : LifecycleService() {
         if (mObserver == null) {
             val observer = MainServiceObserver()
             mObserver = observer
-            androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+            androidx.lifecycle.ProcessLifecycleOwner
+                .get()
+                .lifecycle
+                .addObserver(observer)
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         mServiceJob?.cancel()
-        mObserver?.let { androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(it) }
+        mObserver?.let {
+            androidx.lifecycle.ProcessLifecycleOwner
+                .get()
+                .lifecycle
+                .removeObserver(it)
+        }
     }
 }

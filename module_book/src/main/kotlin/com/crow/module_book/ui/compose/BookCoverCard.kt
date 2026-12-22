@@ -3,10 +3,10 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -76,13 +76,14 @@ fun BookCoverCard(
     // 进度是按 URL 索引的全局监听：换封面或离开页面必须注销，否则这张 URL 会一直留在全局表里，
     // 之后同 URL 的请求会把进度回调打到已经销毁的页面上。
     DisposableEffect(state.cover) {
-        val factory = if (state.cover.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(state.cover) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (state.cover.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(state.cover) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
@@ -91,10 +92,11 @@ fun BookCoverCard(
         modifier = modifier.width(cardWidth).aspectRatio(3f / 4f),
         shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-        border = BorderStroke(
-            width = dimensionResource(baseR.dimen.base_dp1),
-            color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
-        ),
+        border =
+            BorderStroke(
+                width = dimensionResource(baseR.dimen.base_dp1),
+                color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
+            ),
         elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -102,15 +104,21 @@ fun BookCoverCard(
             // 页面刚打开就会闪一下 -1%（旧实现此时显示的是 0% 的转圈）。
             if (state.cover.isNotEmpty()) {
                 AsyncImage(
-                    model = ImageRequest.Builder(context).data(state.cover).allowHardware(false).build(),
+                    model =
+                        ImageRequest
+                            .Builder(context)
+                            .data(state.cover)
+                            .allowHardware(false)
+                            .build(),
                     imageLoader = app.imageLoader,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
                     // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                     onLoading = { loading = true },
                     onSuccess = { loading = false },
                     onError = {
@@ -121,9 +129,10 @@ fun BookCoverCard(
             }
             if (loading || failed) {
                 CircularProgressIndicator(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(dimensionResource(baseR.dimen.base_dp36)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(dimensionResource(baseR.dimen.base_dp36)),
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(

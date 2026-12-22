@@ -71,6 +71,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -165,7 +167,7 @@ fun TopicRoute(
                 brief = if (sameTopicLoaded) vm.mTopicBrief else "",
                 isBriefVisible = sameTopicLoaded && vm.mTopicBriefLoaded,
                 isRefreshing = !sameTopicLoaded,
-            )
+            ),
         )
     }
 
@@ -192,10 +194,11 @@ fun TopicRoute(
     fun refresh() {
         state = state.copy(isRefreshing = true, isError = false)
         refreshTimeout?.cancel()
-        refreshTimeout = scope.launch {
-            delay(REFRESH_TIMEOUT_MS)
-            state = state.copy(isRefreshing = false)
-        }
+        refreshTimeout =
+            scope.launch {
+                delay(REFRESH_TIMEOUT_MS)
+                state = state.copy(isRefreshing = false)
+            }
         host.refresh?.invoke()
         vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
     }
@@ -205,38 +208,42 @@ fun TopicRoute(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is TopicIntent.GetTopic -> intent.mViewState
-                    .doOnError { _, _ ->
-                        finishRefresh()
-                        state = state.copy(isRefreshing = false, isError = true)
-                    }
-                    .doOnSuccess {
-                        finishRefresh()
-                        state = state.copy(isRefreshing = false, isError = false)
-                    }
+                is TopicIntent.GetTopic ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            finishRefresh()
+                            state = state.copy(isRefreshing = false, isError = true)
+                        }.doOnSuccess {
+                            finishRefresh()
+                            state = state.copy(isRefreshing = false, isError = false)
+                        }
 
-                is TopicIntent.GetTopicInfo -> intent.mViewState.doOnSuccess {
-                    val brief = intent.result?.let { element ->
-                        runCatching { element.jsonObject["brief"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-                    }.orEmpty()
-                    if (brief.isNotEmpty() && !vm.mTopicBriefLoaded) {
-                        scope.launch {
-                            // 回包可能是上一个专题的：切走后不能覆盖当前专题的简介缓存
-                            if (vm.mTopicPathWord == intent.pathword) {
-                                // 简介可能是繁体：开了简繁转换就转一次（转换是 suspend 的，只能放协程里）。
-                                // 只转一次：列表每次刷新都会回到这里，重复转换会白跑 native
-                                val text = if (MangaXPreferencesConfig.mChineseConvert) {
-                                    MangaXChineseConverter.convert(brief)
-                                } else {
-                                    brief
+                is TopicIntent.GetTopicInfo ->
+                    intent.mViewState.doOnSuccess {
+                        val brief =
+                            intent.result
+                                ?.let { element ->
+                                    runCatching { element.jsonObject["brief"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+                                }.orEmpty()
+                        if (brief.isNotEmpty() && !vm.mTopicBriefLoaded) {
+                            scope.launch {
+                                // 回包可能是上一个专题的：切走后不能覆盖当前专题的简介缓存
+                                if (vm.mTopicPathWord == intent.pathword) {
+                                    // 简介可能是繁体：开了简繁转换就转一次（转换是 suspend 的，只能放协程里）。
+                                    // 只转一次：列表每次刷新都会回到这里，重复转换会白跑 native
+                                    val text =
+                                        if (MangaXPreferencesConfig.mChineseConvert) {
+                                            MangaXChineseConverter.convert(brief)
+                                        } else {
+                                            brief
+                                        }
+                                    vm.mTopicBrief = text
+                                    vm.mTopicBriefLoaded = true
+                                    state = state.copy(brief = text, isBriefVisible = true)
                                 }
-                                vm.mTopicBrief = text
-                                vm.mTopicBriefLoaded = true
-                                state = state.copy(brief = text, isBriefVisible = true)
                             }
                         }
                     }
-                }
             }
         }
     }
@@ -252,12 +259,13 @@ fun TopicRoute(
     LaunchedEffect(vm, topic) {
         val sameTopicLoaded = vm.mTopicPathWord == topic.mPathWord && vm.mTopicFlowPage != null
         if (sameTopicLoaded) {
-            state = state.copy(
-                brief = vm.mTopicBrief,
-                isBriefVisible = vm.mTopicBriefLoaded,
-                isRefreshing = false,
-                isError = false,
-            )
+            state =
+                state.copy(
+                    brief = vm.mTopicBrief,
+                    isBriefVisible = vm.mTopicBriefLoaded,
+                    isRefreshing = false,
+                    isError = false,
+                )
             return@LaunchedEffect
         }
         vm.mTopicBrief = ""
@@ -333,12 +341,13 @@ private fun TopicList(
                 val item = lazyItems[index]
                 if (item != null) {
                     TopicListItem(
-                        state = TopicCardUiState(
-                            name = item.mName,
-                            author = item.mAuthor.joinToString { it.mName },
-                            hot = formatHotValue(item.mPopular),
-                            cover = item.mCover,
-                        ),
+                        state =
+                            TopicCardUiState(
+                                name = item.mName,
+                                author = item.mAuthor.joinToString { it.mName },
+                                hot = formatHotValue(item.mPopular),
+                                cover = item.mCover,
+                            ),
                         // 缺书名或路径词时接口必然拿不到内容，不过去（与 Fragment 版同一条判断）
                         onClick = {
                             if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
@@ -356,19 +365,22 @@ private fun TopicList(
             if (append is LoadState.Loading || append is LoadState.Error) {
                 item {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                         contentAlignment = Alignment.Center,
                     ) {
                         when (append) {
-                            is LoadState.Loading -> CircularProgressIndicator(
-                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                            )
+                            is LoadState.Loading ->
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
 
-                            is LoadState.Error -> TextButton(onClick = { lazyItems.retry() }) {
-                                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                            }
+                            is LoadState.Error ->
+                                TextButton(onClick = { lazyItems.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
 
                             else -> Unit
                         }
@@ -381,29 +393,35 @@ private fun TopicList(
 
 /** 与 [TopicListItem] 等高的占位行：左侧定宽封面 + 右侧文字区 + 底部分隔线。 */
 @Composable
-private fun TopicItemPlaceholder(paging: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+private fun TopicItemPlaceholder(
+    paging: LazyPagingItems<*>,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp5),
-                vertical = dimensionResource(baseR.dimen.base_dp7_5),
-            ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp5),
+                    vertical = dimensionResource(baseR.dimen.base_dp7_5),
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 Box(
-                    modifier = Modifier
-                        .width(dimensionResource(baseR.dimen.base_dp120))
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    modifier =
+                        Modifier
+                            .width(dimensionResource(baseR.dimen.base_dp120))
+                            .aspectRatio(3f / 4f)
+                            .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 )
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(start = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
                     TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp11), maxLines = 2, minLines = 2)
                     Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
@@ -439,7 +457,7 @@ private fun TopicPlaceholderText(
     minLines: Int = 1,
 ) {
     Text(
-        text = "占位",
+        text = uiString(UiR.string.base_ui_placeholder),
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
@@ -452,7 +470,9 @@ private fun TopicPlaceholderText(
 }
 
 @Composable
-private fun topicMatchedSp(@DimenRes id: Int): TextUnit {
+private fun topicMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

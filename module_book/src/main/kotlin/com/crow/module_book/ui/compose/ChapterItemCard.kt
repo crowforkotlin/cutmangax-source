@@ -61,11 +61,12 @@ fun ChapterItemCard(
     // 组合期直接调用会把主线程卡在 JNI 上。
     var name by remember(state.name) { mutableStateOf(state.name) }
     LaunchedEffect(state.name) {
-        name = if (MangaXPreferencesConfig.mChineseConvert) {
-            MangaXChineseConverter.convert(state.name)
-        } else {
-            state.name
-        }
+        name =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(state.name)
+            } else {
+                state.name
+            }
     }
 
     // 当前阅读进度那一行用强调色，其余用正文色；旧实现从主题属性里取这两个值，
@@ -73,11 +74,12 @@ fun ChapterItemCard(
     val textColor = if (state.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            // 先 clickable 再加左右内边距：水波纹要铺满整行，而旧布局的 10dp 边距只让内容缩进
-            .clickable(onClick = onClick)
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                // 先 clickable 再加左右内边距：水波纹要铺满整行，而旧布局的 10dp 边距只让内容缩进
+                .clickable(onClick = onClick)
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -92,9 +94,10 @@ fun ChapterItemCard(
         )
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

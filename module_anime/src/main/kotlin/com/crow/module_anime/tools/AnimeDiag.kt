@@ -13,7 +13,6 @@ import java.io.File
  * 只在初始化链路里调用，正常运行时几乎没有开销。
  */
 object AnimeDiag {
-
     private const val FILE_NAME = "anime_init.log"
 
     /** 超过这个大小就整体清空重来，避免长期累积。 */

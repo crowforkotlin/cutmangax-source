@@ -17,7 +17,6 @@ import java.io.File
  * @formatter:on
  **************************/
 open class MineIntent : BaseMviIntent() {
-
     data class Login(
         var username: String = "",
         var password: String = "",
@@ -32,17 +31,23 @@ open class MineIntent : BaseMviIntent() {
         val mineResultErrorResp: MineResultErrorResp? = null,
     ) : MineIntent()
 
+    data class GetAccountUpdateInfo(
+        val resp: MineUpdateInfoResp? = null,
+    ) : MineIntent()
 
-    data class GetAccountUpdateInfo(val resp: MineUpdateInfoResp? = null) : MineIntent()
+    data class GetMineInfo(
+        val userInfo: MineLoginResultsOkResp? = null,
+    ) : MineIntent()
 
-    data class GetMineInfo(val userInfo: MineLoginResultsOkResp? = null) : MineIntent()
+    data class UploadIcon(
+        val file: File,
+        val url: String? = null,
+    ) : MineIntent()
 
-    data class UploadIcon(val file: File, val url: String? = null) : MineIntent()
     data class UpdateInfo(
         val nickname: String? = null,
         val gender: Int? = null,
         val avatar: String? = null,
         val message: String? = null,
     ) : MineIntent()
-
 }

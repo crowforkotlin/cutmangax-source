@@ -58,37 +58,42 @@ fun DownloadCard(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            border = BorderStroke(
-                width = dimensionResource(baseR.dimen.base_dp1),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            ),
+            border =
+                BorderStroke(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                ),
             elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(state.cover?.takeIf { it.isNotBlank() })
-                    .allowHardware(false)
-                    .build(),
+                model =
+                    ImageRequest
+                        .Builder(LocalContext.current)
+                        .data(state.cover?.takeIf { it.isNotBlank() })
+                        .allowHardware(false)
+                        .build(),
                 imageLoader = app.imageLoader,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
                 error = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
             )
         }
         Text(
@@ -99,9 +104,10 @@ fun DownloadCard(
             minLines = 2,
             overflow = TextOverflow.Ellipsis,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(2.5.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(2.5.dp),
         )
         if (!state.subtitle.isNullOrBlank()) {
             Text(
@@ -111,9 +117,10 @@ fun DownloadCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.5.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.5.dp),
             )
         }
     }

@@ -14,19 +14,21 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
  * @Description: BaseVBBottomSheetDfImpl
  * @formatter:on
  **************************/
-abstract class BaseBottomSheetDialogFragmentImpl : BottomSheetDialogFragment(), IBaseFragment {
-
+abstract class BaseBottomSheetDialogFragmentImpl :
+    BottomSheetDialogFragment(),
+    IBaseFragment {
     override fun initData(savedInstanceState: Bundle?) {}
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View? {
-        return getView(inflater, container, savedInstanceState)
-    }
+    ): View? = getView(inflater, container, savedInstanceState)
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
         super.onViewCreated(view, savedInstanceState)
         initView(savedInstanceState)
         initData(savedInstanceState)

@@ -7,7 +7,6 @@ package com.crow.base.ui.viewmodel
  * @author crowforkotlin
  */
 sealed class BaseViewState {
-
     // 用于预构建
     data object Default : BaseViewState()
 
@@ -18,8 +17,13 @@ sealed class BaseViewState {
     data object Success : BaseViewState()
 
     // 加载失败
-    class Error(val code: Int = DEFAULT, val msg: String? = null) : BaseViewState() {
-        private val messageConsumed = java.util.concurrent.atomic.AtomicBoolean()
+    class Error(
+        val code: Int = DEFAULT,
+        val msg: String? = null,
+    ) : BaseViewState() {
+        private val messageConsumed =
+            java.util.concurrent.atomic
+                .AtomicBoolean()
 
         fun showOnce(show: () -> Unit) {
             if (messageConsumed.compareAndSet(false, true)) show()
@@ -30,8 +34,6 @@ sealed class BaseViewState {
             const val UNKNOW_HOST = -2
         }
     }
-
-
 }
 
 fun interface IViewStateCallBack {
@@ -39,20 +41,28 @@ fun interface IViewStateCallBack {
 }
 
 fun interface IViewStateErrorCallBack {
-    fun callback(code: Int, msg: String?)
+    fun callback(
+        code: Int,
+        msg: String?,
+    )
 }
-
 
 fun interface IViewStateSuspendCallBack {
     suspend fun callback()
 }
 
 fun interface IViewStateErrorSuspendCallBack {
-    suspend fun callback(code: Int, msg: String?)
+    suspend fun callback(
+        code: Int,
+        msg: String?,
+    )
 }
 
-//自定义error 可以抛出来结束流的运行
-class ViewStateException(msg: String, throwable: Throwable? = null) : Exception(msg, throwable)
+// 自定义error 可以抛出来结束流的运行
+class ViewStateException(
+    msg: String,
+    throwable: Throwable? = null,
+) : Exception(msg, throwable)
 
 suspend inline fun BaseViewState.doOnLoadingInCoroutine(crossinline block: suspend () -> Unit): BaseViewState {
     if (this is BaseViewState.Loading) block()
@@ -98,7 +108,6 @@ fun BaseViewState.doOnError(iViewStateErrorCallBack: IViewStateErrorCallBack): B
     if (this is BaseViewState.Error) iViewStateErrorCallBack.callback(code, msg)
     return this
 }
-
 
 suspend fun BaseViewState.doOnLoadingSuspend(iViewStateCallBack: IViewStateSuspendCallBack): BaseViewState {
     if (this is BaseViewState.Loading) iViewStateCallBack.callback()

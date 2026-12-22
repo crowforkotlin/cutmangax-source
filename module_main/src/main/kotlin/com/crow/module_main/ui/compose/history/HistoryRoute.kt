@@ -28,14 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.crow.mangax.ui.compose.animation.TabSlideContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
-import com.crow.mangax.tools.extensions.appComicCardWidth
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -46,9 +44,11 @@ import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.NovelDownloadStore
+import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.processTokenError
+import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_main.model.intent.MainIntent
 import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_book.R as bookR
@@ -196,29 +197,35 @@ private fun AccountHistory(
      *   晚一步出现会把用户正在看的内容整体下推，所以顺序不能反。
      */
     var localRead by remember { mutableStateOf<Job?>(null) }
-    fun loadLocalRecords(startPagingAfter: Boolean = false, returning: Boolean = false) {
+
+    fun loadLocalRecords(
+        startPagingAfter: Boolean = false,
+        returning: Boolean = false,
+    ) {
         localRead?.cancel()
-        localRead = scope.launch {
-            // 读库失败不该让整页停在下拉刷新状态，退化成「没有本机记录」
-            val snapshot = withContext(Dispatchers.IO) {
-                runCatching { readLocalRecords(account) }.getOrNull()
-            }
-            if (account != MangaXPreferencesConfig.mCopyName) return@launch
-            val previous = local
-            if (snapshot != null) {
-                vm.localSnapshot = snapshot
-                local = snapshot
-            }
-            if (returning) {
-                if (needsHistoryRefresh(previous?.mComics, snapshot?.mComics, comicItems?.itemCount ?: 0)) {
-                    comicItems?.refresh()
+        localRead =
+            scope.launch {
+                // 读库失败不该让整页停在下拉刷新状态，退化成「没有本机记录」
+                val snapshot =
+                    withContext(Dispatchers.IO) {
+                        runCatching { readLocalRecords(account) }.getOrNull()
+                    }
+                if (account != MangaXPreferencesConfig.mCopyName) return@launch
+                val previous = local
+                if (snapshot != null) {
+                    vm.localSnapshot = snapshot
+                    local = snapshot
                 }
-                if (needsHistoryRefresh(previous?.mNovels, snapshot?.mNovels, novelItems?.itemCount ?: 0)) {
-                    novelItems?.refresh()
+                if (returning) {
+                    if (needsHistoryRefresh(previous?.mComics, snapshot?.mComics, comicItems?.itemCount ?: 0)) {
+                        comicItems?.refresh()
+                    }
+                    if (needsHistoryRefresh(previous?.mNovels, snapshot?.mNovels, novelItems?.itemCount ?: 0)) {
+                        novelItems?.refresh()
+                    }
                 }
+                if (startPagingAfter) startPaging()
             }
-            if (startPagingAfter) startPaging()
-        }
     }
 
     /**
@@ -231,10 +238,11 @@ private fun AccountHistory(
         state.timeout?.cancel()
         state.refreshing = true
         state.failed = false
-        state.timeout = scope.launch {
-            delay(REFRESH_TIMEOUT_MS)
-            state.refreshing = false
-        }
+        state.timeout =
+            scope.launch {
+                delay(REFRESH_TIMEOUT_MS)
+                state.refreshing = false
+            }
     }
 
     fun refresh() {
@@ -243,13 +251,18 @@ private fun AccountHistory(
         loadLocalRecords(startPagingAfter = comicPager == null || novelPager == null)
     }
 
-    fun onLoadError(state: HistoryTabState, code: Int, msg: String?) {
+    fun onLoadError(
+        state: HistoryTabState,
+        code: Int,
+        msg: String?,
+    ) {
         // 回包归属由发起请求的分页源确定，不随当前选中的标签变化。
-        val empty = if (state === comicState) {
-            comicCount + local?.mComics.orEmpty().size == 0
-        } else {
-            novelCount + local?.mNovels.orEmpty().size == 0
-        }
+        val empty =
+            if (state === comicState) {
+                comicCount + local?.mComics.orEmpty().size == 0
+            } else {
+                novelCount + local?.mNovels.orEmpty().size == 0
+            }
         state.finish(error = empty)
         hostView.processTokenError(code, msg) { onLogin() }
     }
@@ -262,35 +275,50 @@ private fun AccountHistory(
         selectedTab = index
     }
 
-    fun openLocal(item: LocalHistoryItem, page: Int) {
+    fun openLocal(
+        item: LocalHistoryItem,
+        page: Int,
+    ) {
         if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return
         lookup?.cancel()
         val appContext = context.applicationContext
-        val known = resolveHistoryPath(item.mPathWord, item.mUuid) {
-            if (page == 0) {
-                comicItems?.itemSnapshotList?.items.orEmpty().asSequence()
-                    .map { it.mComic.mUUID to it.mComic.mPathWord }
-            } else {
-                novelItems?.itemSnapshotList?.items.orEmpty().asSequence()
-                    .map { it.mBook.mUUID to it.mBook.mPathWord }
-            }
-        }
-        lookup = scope.launch {
-            val path = known ?: withContext(Dispatchers.IO) {
-                val cached = if (page == 0) {
-                    ComicDownloadStore.readPathWord(appContext, item.mUuid)
+        val known =
+            resolveHistoryPath(item.mPathWord, item.mUuid) {
+                if (page == 0) {
+                    comicItems
+                        ?.itemSnapshotList
+                        ?.items
+                        .orEmpty()
+                        .asSequence()
+                        .map { it.mComic.mUUID to it.mComic.mPathWord }
                 } else {
-                    NovelDownloadStore.findPathWordByUuid(appContext, item.mUuid)
+                    novelItems
+                        ?.itemSnapshotList
+                        ?.items
+                        .orEmpty()
+                        .asSequence()
+                        .map { it.mBook.mUUID to it.mBook.mPathWord }
                 }
-                historyPath(cached)
             }
-            if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return@launch
-            when {
-                path == null -> toast("「${item.mName}」缺少作品链接，请搜索作品后重新阅读")
-                page == 0 -> onComicInfo(item.mName, path)
-                else -> onNovelInfo(item.mName, path)
+        lookup =
+            scope.launch {
+                val path =
+                    known ?: withContext(Dispatchers.IO) {
+                        val cached =
+                            if (page == 0) {
+                                ComicDownloadStore.readPathWord(appContext, item.mUuid)
+                            } else {
+                                NovelDownloadStore.findPathWordByUuid(appContext, item.mUuid)
+                            }
+                        historyPath(cached)
+                    }
+                if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return@launch
+                when {
+                    path == null -> toast(context.getString(UiR.string.base_ui_no_link, item.mName))
+                    page == 0 -> onComicInfo(item.mName, path)
+                    else -> onNovelInfo(item.mName, path)
+                }
             }
-        }
     }
 
     // 刷新计时器挂在组合上：离开页面时把还在跑的兜底协程停掉
@@ -306,13 +334,15 @@ private fun AccountHistory(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is MainIntent.GetComicHistory -> intent.mViewState
-                    .doOnError { code, msg -> onLoadError(comicState, code, msg) }
-                    .doOnSuccess { comicState.finish() }
+                is MainIntent.GetComicHistory ->
+                    intent.mViewState
+                        .doOnError { code, msg -> onLoadError(comicState, code, msg) }
+                        .doOnSuccess { comicState.finish() }
 
-                is MainIntent.GetNovelHistory -> intent.mViewState
-                    .doOnError { code, msg -> onLoadError(novelState, code, msg) }
-                    .doOnSuccess { novelState.finish() }
+                is MainIntent.GetNovelHistory ->
+                    intent.mViewState
+                        .doOnError { code, msg -> onLoadError(novelState, code, msg) }
+                        .doOnSuccess { novelState.finish() }
             }
         }
     }
@@ -330,11 +360,12 @@ private fun AccountHistory(
     }
 
     HistoryScreen(
-        state = HistoryUiState(
-            selectedTab = selectedTab,
-            isRefreshing = currentState.refreshing,
-            isError = currentState.failed,
-        ),
+        state =
+            HistoryUiState(
+                selectedTab = selectedTab,
+                isRefreshing = currentState.refreshing,
+                isError = currentState.failed,
+            ),
         onBack = onBack,
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
@@ -449,33 +480,41 @@ private fun ComicHistoryList(
                 if (item != null) {
                     val comic = item.mComic
                     HistoryCard(
-                        state = HistoryCardUiState(
-                            name = comic.mName,
-                            author = stringResource(
-                                bookR.string.book_author,
-                                comic.mAuthor.joinToString { it.mName },
+                        state =
+                            HistoryCardUiState(
+                                name = comic.mName,
+                                author =
+                                    stringResource(
+                                        bookR.string.book_author,
+                                        comic.mAuthor.joinToString { it.mName },
+                                    ),
+                                hot =
+                                    stringResource(
+                                        bookR.string.book_hot,
+                                        formatHotValue(comic.mPopular),
+                                    ),
+                                time =
+                                    stringResource(
+                                        bookR.string.book_update,
+                                        comic.mDatetimeUpdated.orEmpty(),
+                                    ),
+                                readed =
+                                    stringResource(
+                                        bookR.string.book_readed_chapter,
+                                        fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
+                                    ),
+                                lastest =
+                                    stringResource(
+                                        bookR.string.book_new_chapter,
+                                        comic.mLastChapterName.orEmpty(),
+                                    ),
+                                cover = comic.mCover.orEmpty(),
                             ),
-                            hot = stringResource(
-                                bookR.string.book_hot,
-                                formatHotValue(comic.mPopular),
-                            ),
-                            time = stringResource(
-                                bookR.string.book_update,
-                                comic.mDatetimeUpdated.orEmpty(),
-                            ),
-                            readed = stringResource(
-                                bookR.string.book_readed_chapter,
-                                fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
-                            ),
-                            lastest = stringResource(
-                                bookR.string.book_new_chapter,
-                                comic.mLastChapterName.orEmpty(),
-                            ),
-                            cover = comic.mCover.orEmpty(),
-                        ),
                         onClick = { onComic(comic.mName, comic.mPathWord) },
                     )
-                } else HistoryPlaceholder(paging)
+                } else {
+                    HistoryPlaceholder(paging)
+                }
             }
             item { HistoryFooter(paging) }
         }
@@ -505,33 +544,41 @@ private fun NovelHistoryList(
                 if (item != null) {
                     val novel = item.mBook
                     HistoryCard(
-                        state = HistoryCardUiState(
-                            name = novel.mName.orEmpty(),
-                            author = stringResource(
-                                bookR.string.book_author,
-                                novel.mAuthor.joinToString { it.mName },
+                        state =
+                            HistoryCardUiState(
+                                name = novel.mName.orEmpty(),
+                                author =
+                                    stringResource(
+                                        bookR.string.book_author,
+                                        novel.mAuthor.joinToString { it.mName },
+                                    ),
+                                hot =
+                                    stringResource(
+                                        bookR.string.book_hot,
+                                        formatHotValue(novel.mPopular),
+                                    ),
+                                time =
+                                    stringResource(
+                                        bookR.string.book_update,
+                                        novel.mDatetimeUpdated.orEmpty(),
+                                    ),
+                                readed =
+                                    stringResource(
+                                        bookR.string.book_readed_chapter,
+                                        fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
+                                    ),
+                                lastest =
+                                    stringResource(
+                                        bookR.string.book_new_chapter,
+                                        novel.mLastChapterName.orEmpty(),
+                                    ),
+                                cover = novel.mCover.orEmpty(),
                             ),
-                            hot = stringResource(
-                                bookR.string.book_hot,
-                                formatHotValue(novel.mPopular),
-                            ),
-                            time = stringResource(
-                                bookR.string.book_update,
-                                novel.mDatetimeUpdated.orEmpty(),
-                            ),
-                            readed = stringResource(
-                                bookR.string.book_readed_chapter,
-                                fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
-                            ),
-                            lastest = stringResource(
-                                bookR.string.book_new_chapter,
-                                novel.mLastChapterName.orEmpty(),
-                            ),
-                            cover = novel.mCover.orEmpty(),
-                        ),
                         onClick = { onNovel(novel.mName.orEmpty(), novel.mPathWord) },
                     )
-                } else HistoryPlaceholder(paging)
+                } else {
+                    HistoryPlaceholder(paging)
+                }
             }
             item { HistoryFooter(paging) }
         }
@@ -562,18 +609,21 @@ private fun HistoryFooter(paging: LazyPagingItems<*>) {
     val append = paging.loadState.append
     if (append !is LoadState.Loading && append !is LoadState.Error) return
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
         contentAlignment = Alignment.Center,
     ) {
         when (append) {
-            is LoadState.Loading -> CircularProgressIndicator(
-                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-            )
-            is LoadState.Error -> TextButton(onClick = { paging.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            is LoadState.Loading ->
+                CircularProgressIndicator(
+                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                )
+            is LoadState.Error ->
+                TextButton(onClick = { paging.retry() }) {
+                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                }
         }
     }
 }
@@ -595,42 +645,45 @@ private fun readLocalRecords(account: String): LocalHistorySnapshot {
     // 章表里既有书名也有章节名，reader_table 只有 uuid，展示时要靠它补
     val chapters = appMangaXDatabase.mChapterDao.forAccount(account)
     val comicChapters = chapters.filter { it.mChapterType == BookType.COMIC }.associateBy { it.mBookUuid }
-    val comics = appMangaXDatabase.mComicDao
-        .getComicsByAccountOrdered(account)
-        .map { reader ->
-            val book = comicChapters[reader.mComicUUID]
-            // 章名只有在本机章表记的正是这一章时才对得上；对不上就只显示页码，
-            // 免得把「第 N 页」配到别的章节名上
-            val chapterName = if (book != null && book.mChapterCurrentUuid == reader.mChapterUUID) {
-                book.mChapterName
-            } else {
-                ""
+    val comics =
+        appMangaXDatabase.mComicDao
+            .getComicsByAccountOrdered(account)
+            .map { reader ->
+                val book = comicChapters[reader.mComicUUID]
+                // 章名只有在本机章表记的正是这一章时才对得上；对不上就只显示页码，
+                // 免得把「第 N 页」配到别的章节名上
+                val chapterName =
+                    if (book != null && book.mChapterCurrentUuid == reader.mChapterUUID) {
+                        book.mChapterName
+                    } else {
+                        ""
+                    }
+                LocalHistoryItem(
+                    mUuid = reader.mComicUUID,
+                    mPathWord = book?.mPathWord,
+                    mAccount = account,
+                    mName = book?.mBookName?.takeIf { it.isNotBlank() } ?: shortUuid(reader.mComicUUID),
+                    mChapterName = chapterName,
+                    mPage = reader.mChapterPagePosition,
+                    mUpdatedAt = reader.mUpdatedAt.time,
+                )
             }
-            LocalHistoryItem(
-                mUuid = reader.mComicUUID,
-                mPathWord = book?.mPathWord,
-                mAccount = account,
-                mName = book?.mBookName?.takeIf { it.isNotBlank() } ?: shortUuid(reader.mComicUUID),
-                mChapterName = chapterName,
-                mPage = reader.mChapterPagePosition,
-                mUpdatedAt = reader.mUpdatedAt.time,
-            )
-        }
-    val novels = chapters
-        .filter { it.mChapterType == BookType.NOVEL }
-        .sortedByDescending { it.mUpdatedAt.time }
-        .map { chapter ->
-            LocalHistoryItem(
-                mUuid = chapter.mBookUuid,
-                mPathWord = chapter.mPathWord,
-                mAccount = account,
-                mName = chapter.mBookName.ifBlank { shortUuid(chapter.mBookUuid) },
-                mChapterName = chapter.mChapterName,
-                // 小说只有章级记录，没有页级进度
-                mPage = -1,
-                mUpdatedAt = chapter.mUpdatedAt.time,
-            )
-        }
+    val novels =
+        chapters
+            .filter { it.mChapterType == BookType.NOVEL }
+            .sortedByDescending { it.mUpdatedAt.time }
+            .map { chapter ->
+                LocalHistoryItem(
+                    mUuid = chapter.mBookUuid,
+                    mPathWord = chapter.mPathWord,
+                    mAccount = account,
+                    mName = chapter.mBookName.ifBlank { shortUuid(chapter.mBookUuid) },
+                    mChapterName = chapter.mChapterName,
+                    // 小说只有章级记录，没有页级进度
+                    mPage = -1,
+                    mUpdatedAt = chapter.mUpdatedAt.time,
+                )
+            }
     return LocalHistorySnapshot(mComics = comics, mNovels = novels)
 }
 

@@ -1,24 +1,9 @@
 package com.crow.module_discover.ui.compose
 
 import android.os.SystemClock
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
-
-import androidx.compose.ui.platform.LocalDensity
-
-import androidx.compose.ui.platform.LocalConfiguration
-
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
-
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.clip
-
-import androidx.compose.animation.core.tween
-
 import androidx.compose.animation.core.animateFloatAsState
-
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,13 +47,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -88,6 +81,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -134,7 +129,12 @@ fun BrowseRoute(
             },
             actions = {
                 IconButton(onClick = onOpenSearch) {
-                    Icon(imageVector = Icons.Filled.Search, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_search))
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_search),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -171,31 +171,38 @@ fun BrowseRoute(
             animationSpec = tween(240),
             label = "browseTab",
         )
-        val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+        val widthPx =
+            with(LocalDensity.current) {
+                LocalConfiguration.current.screenWidthDp.dp
+                    .toPx()
+            }
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             if (visitedMask and 1 != 0) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationX = -progress * widthPx },
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { translationX = -progress * widthPx },
                 ) {
                     ComicPane(vm, onComicInfo)
                 }
             }
             if (visitedMask and 2 != 0) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationX = (1f - progress) * widthPx },
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { translationX = (1f - progress) * widthPx },
                 ) {
                     NovelPane(vm, onNovelInfo)
                 }
             }
             if (animePane != null && visitedMask and 4 != 0) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationX = (2f - progress) * widthPx },
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { translationX = (2f - progress) * widthPx },
                 ) {
                     animePane()
                 }
@@ -206,7 +213,10 @@ fun BrowseRoute(
 
 /** 漫画：类别 + 地区 + 排序 */
 @Composable
-private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathword: String) -> Unit) {
+private fun ComicPane(
+    vm: DiscoverViewModel,
+    onComicInfo: (name: String, pathword: String) -> Unit,
+) {
     val tag = vm.mComicTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
     val rawThemes = remember(tag) { tag?.theme.orEmpty().take(25) }
@@ -253,30 +263,43 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
                 allLabel = stringResource(mangaR.string.mangax_all),
                 options = themes,
                 selectedIndex = themeIndex,
-                onSelect = { themeIndex = it; apply() },
+                onSelect = {
+                    themeIndex = it
+                    apply()
+                },
             )
             FilterRow(
                 titleRes = R.string.discover_location,
                 allLabel = stringResource(mangaR.string.mangax_all),
                 options = regions,
                 selectedIndex = regionIndex,
-                onSelect = { regionIndex = it; apply() },
+                onSelect = {
+                    regionIndex = it
+                    apply()
+                },
             )
             SortRow(
                 byHot = sortByHot,
                 ascending = ascending,
-                onToggleField = { sortByHot = it; apply() },
-                onToggleDirection = { ascending = it; apply() },
+                onToggleField = {
+                    sortByHot = it
+                    apply()
+                },
+                onToggleDirection = {
+                    ascending = it
+                    apply()
+                },
             )
         },
         itemContent = { item ->
             ComicListCard(
-                state = ComicCardUiState(
-                    name = item.mName.orEmpty(),
-                    hot = formatHotValue(item.mPopular),
-                    time = item.mDatetimeUpdated.orEmpty(),
-                    cover = item.mImageUrl.orEmpty(),
-                ),
+                state =
+                    ComicCardUiState(
+                        name = item.mName.orEmpty(),
+                        hot = formatHotValue(item.mPopular),
+                        time = item.mDatetimeUpdated.orEmpty(),
+                        cover = item.mImageUrl.orEmpty(),
+                    ),
                 onClick = { onComicInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -286,7 +309,10 @@ private fun ComicPane(vm: DiscoverViewModel, onComicInfo: (name: String, pathwor
 
 /** 轻小说：接口只支持类别与排序，没有地区 */
 @Composable
-private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathword: String) -> Unit) {
+private fun NovelPane(
+    vm: DiscoverViewModel,
+    onNovelInfo: (name: String, pathword: String) -> Unit,
+) {
     val tag = vm.mNovelTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
     val rawThemes = remember(tag) { tag?.mTheme.orEmpty().take(25) }
@@ -332,23 +358,33 @@ private fun NovelPane(vm: DiscoverViewModel, onNovelInfo: (name: String, pathwor
                 allLabel = stringResource(mangaR.string.mangax_all),
                 options = themes,
                 selectedIndex = themeIndex,
-                onSelect = { themeIndex = it; apply() },
+                onSelect = {
+                    themeIndex = it
+                    apply()
+                },
             )
             SortRow(
                 byHot = sortByHot,
                 ascending = ascending,
-                onToggleField = { sortByHot = it; apply() },
-                onToggleDirection = { ascending = it; apply() },
+                onToggleField = {
+                    sortByHot = it
+                    apply()
+                },
+                onToggleDirection = {
+                    ascending = it
+                    apply()
+                },
             )
         },
         itemContent = { item ->
             ComicListCard(
-                state = ComicCardUiState(
-                    name = item.mName.orEmpty(),
-                    hot = formatHotValue(item.mPopular),
-                    time = item.mDatetimeUpdated.orEmpty(),
-                    cover = item.mImageUrl.orEmpty(),
-                ),
+                state =
+                    ComicCardUiState(
+                        name = item.mName.orEmpty(),
+                        hot = formatHotValue(item.mPopular),
+                        time = item.mDatetimeUpdated.orEmpty(),
+                        cover = item.mImageUrl.orEmpty(),
+                    ),
                 onClick = { onNovelInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -376,7 +412,10 @@ private fun <T : Any> PaneGrid(
         // 分页流还没建立时下拉只能重新发意图兜底；流建立后必须走 items.refresh() 保留锚点
         PullToRefreshBox(
             isRefreshing = false,
-            onRefresh = { onRetryTags(); onRefresh() },
+            onRefresh = {
+                onRetryTags()
+                onRefresh()
+            },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize())
@@ -424,9 +463,10 @@ private fun <T : Any> PaneGrid(
             if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
@@ -439,9 +479,10 @@ private fun <T : Any> PaneGrid(
             if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -465,9 +506,10 @@ private fun <T : Any> PaneGrid(
             if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -500,19 +542,22 @@ private fun <T : Any> PaneGrid(
             if (append is LoadState.Loading || append is LoadState.Error) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                         contentAlignment = Alignment.Center,
                     ) {
                         when (append) {
-                            is LoadState.Loading -> CircularProgressIndicator(
-                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                            )
+                            is LoadState.Loading ->
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                )
 
-                            is LoadState.Error -> TextButton(onClick = { items.retry() }) {
-                                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                            }
+                            is LoadState.Error ->
+                                TextButton(onClick = { items.retry() }) {
+                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                }
                         }
                     }
                 }
@@ -523,20 +568,25 @@ private fun <T : Any> PaneGrid(
 
 /** 与 [ComicListCard] 等高的占位卡片，prepend 失败时在中央给出重试入口。 */
 @Composable
-private fun PanePlaceholder(items: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+private fun PanePlaceholder(
+    items: LazyPagingItems<*>,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
             PanePlaceholderText(
                 fontSize = discoverDimensionSp(baseR.dimen.base_sp11),
@@ -575,7 +625,7 @@ private fun PanePlaceholderText(
     minLines: Int = 1,
 ) {
     Text(
-        text = "占位",
+        text = uiString(UiR.string.base_ui_placeholder),
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
@@ -597,13 +647,14 @@ internal fun FilterRow(
     onSelect: (Int) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = dimensionResource(baseR.dimen.base_dp10),
-                top = dimensionResource(baseR.dimen.base_dp2_5),
-                end = dimensionResource(baseR.dimen.base_dp10),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = dimensionResource(baseR.dimen.base_dp10),
+                    top = dimensionResource(baseR.dimen.base_dp2_5),
+                    end = dimensionResource(baseR.dimen.base_dp10),
+                ),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -640,7 +691,10 @@ internal fun FilterRow(
  * 字段名与站点 `ordering` 取值一致（`datetime_updated` / `popular`），
  * ViewModel 的默认值也是 `-datetime_updated`，所以这里按同一套拼。
  */
-internal fun orderParam(hot: Boolean, ascending: Boolean): String {
+internal fun orderParam(
+    hot: Boolean,
+    ascending: Boolean,
+): String {
     val field = if (hot) "popular" else "datetime_updated"
     return if (ascending) field else "-$field"
 }

@@ -3,13 +3,13 @@ package com.crow.mangax.tools.download
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -44,7 +44,7 @@ data class ChapterDownloadState(
     val mChapterName: String,
     val mSavedPages: Int,
     val mTotalPages: Int,
-    val mFailure: String? = null
+    val mFailure: String? = null,
 ) {
     val isComplete: Boolean get() = mFailure == null && mTotalPages > 0 && mSavedPages == mTotalPages
 }
@@ -60,15 +60,18 @@ data class ChapterDownloadState(
  * domains and must not receive the API headers (the `platform`/`version` pair is
  * rejected by anything but the API host).
  */
-class ComicDownloader(context: Context) {
-
+class ComicDownloader(
+    context: Context,
+) {
     private val appContext = context.applicationContext
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .retryOnConnectionFailure(true)
-        .build()
+    private val client =
+        OkHttpClient
+            .Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
 
     /**
      * Downloads [task] and reports progress through [onProgress].
@@ -78,23 +81,28 @@ class ComicDownloader(context: Context) {
      */
     suspend fun download(
         task: ChapterDownloadTask,
-        onProgress: (ChapterDownloadState) -> Unit = {}
-    ): ChapterDownloadState = withContext(Dispatchers.IO) {
-        val total = task.mPageUrls.size
-        if (total == 0) {
-            return@withContext ChapterDownloadState(
-                task.mChapterUuid, task.mChapterName, 0, 0, "本章没有图片"
-            )
-        }
+        onProgress: (ChapterDownloadState) -> Unit = {},
+    ): ChapterDownloadState =
+        withContext(Dispatchers.IO) {
+            val total = task.mPageUrls.size
+            if (total == 0) {
+                return@withContext ChapterDownloadState(
+                    task.mChapterUuid,
+                    task.mChapterName,
+                    0,
+                    0,
+                    "本章没有图片",
+                )
+            }
 
-        val dir = ComicDownloadStore.chapterDir(appContext, task.mBookUuid, task.mChapterUuid).canonicalFile
-        withChapterLock(dir.path) { downloadChapter(task, dir, onProgress) }
-    }
+            val dir = ComicDownloadStore.chapterDir(appContext, task.mBookUuid, task.mChapterUuid).canonicalFile
+            withChapterLock(dir.path) { downloadChapter(task, dir, onProgress) }
+        }
 
     private suspend fun downloadChapter(
         task: ChapterDownloadTask,
         dir: File,
-        onProgress: (ChapterDownloadState) -> Unit
+        onProgress: (ChapterDownloadState) -> Unit,
     ): ChapterDownloadState {
         currentCoroutineContext().ensureActive()
         val total = task.mPageUrls.size
@@ -105,7 +113,11 @@ class ComicDownloader(context: Context) {
         }
         if (!dir.exists() && !dir.mkdirs()) {
             return ChapterDownloadState(
-                task.mChapterUuid, task.mChapterName, 0, total, "无法创建下载目录"
+                task.mChapterUuid,
+                task.mChapterName,
+                0,
+                total,
+                "无法创建下载目录",
             )
         }
 
@@ -120,9 +132,14 @@ class ComicDownloader(context: Context) {
             }
             val failure = fetch(url, target)
             if (failure != null) {
-                val state = ChapterDownloadState(
-                    task.mChapterUuid, task.mChapterName, saved, total, failure
-                )
+                val state =
+                    ChapterDownloadState(
+                        task.mChapterUuid,
+                        task.mChapterName,
+                        saved,
+                        total,
+                        failure,
+                    )
                 onProgress(state)
                 return state
             }
@@ -135,9 +152,14 @@ class ComicDownloader(context: Context) {
             writeManifest(task, dir)
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
-            val state = ChapterDownloadState(
-                task.mChapterUuid, task.mChapterName, saved, total, "清单写入失败"
-            )
+            val state =
+                ChapterDownloadState(
+                    task.mChapterUuid,
+                    task.mChapterName,
+                    saved,
+                    total,
+                    "清单写入失败",
+                )
             onProgress(state)
             return state
         }
@@ -145,11 +167,19 @@ class ComicDownloader(context: Context) {
     }
 
     /** Returns null on success, or a short reason on failure. */
-    private suspend fun fetch(url: String, target: File): String? {
+    private suspend fun fetch(
+        url: String,
+        target: File,
+    ): String? {
         val temp = File(target.parentFile, "${target.name}.part")
         val context = currentCoroutineContext()
         return try {
-            val request = Request.Builder().url(url).get().build()
+            val request =
+                Request
+                    .Builder()
+                    .url(url)
+                    .get()
+                    .build()
             requestResult(request) { response ->
                 try {
                     if (!response.isSuccessful) return@requestResult "HTTP ${response.code}"
@@ -181,36 +211,48 @@ class ComicDownloader(context: Context) {
     }
 
     /** Keep cancellation attached until the response body has been consumed and closed. */
-    private suspend fun <T> requestResult(request: Request, read: (Response) -> T): T {
+    private suspend fun <T> requestResult(
+        request: Request,
+        read: (Response) -> T,
+    ): T {
         val finished = CompletableDeferred<Unit>()
         try {
             return suspendCancellableCoroutine { continuation ->
                 try {
                     val call = client.newCall(request)
                     continuation.invokeOnCancellation { call.cancel() }
-                    call.enqueue(object : Callback {
-                        override fun onFailure(call: Call, e: IOException) {
-                            try {
-                                continuation.resumeWith(Result.failure(e))
-                            } finally {
-                                finished.complete(Unit)
-                            }
-                        }
-
-                        override fun onResponse(call: Call, response: Response) {
-                            try {
-                                val result = runCatching {
-                                    response.use {
-                                        continuation.context.ensureActive()
-                                        read(it)
-                                    }
+                    call.enqueue(
+                        object : Callback {
+                            override fun onFailure(
+                                call: Call,
+                                e: IOException,
+                            ) {
+                                try {
+                                    continuation.resumeWith(Result.failure(e))
+                                } finally {
+                                    finished.complete(Unit)
                                 }
-                                continuation.resumeWith(result)
-                            } finally {
-                                finished.complete(Unit)
                             }
-                        }
-                    })
+
+                            override fun onResponse(
+                                call: Call,
+                                response: Response,
+                            ) {
+                                try {
+                                    val result =
+                                        runCatching {
+                                            response.use {
+                                                continuation.context.ensureActive()
+                                                read(it)
+                                            }
+                                        }
+                                    continuation.resumeWith(result)
+                                } finally {
+                                    finished.complete(Unit)
+                                }
+                            }
+                        },
+                    )
                 } catch (failure: Exception) {
                     finished.complete(Unit)
                     continuation.resumeWith(Result.failure(failure))
@@ -230,28 +272,37 @@ class ComicDownloader(context: Context) {
      * guest read and a logged-in read. Storing the page count with the URLs keeps
      * the offline reader on the same numbering the images were saved under.
      */
-    private fun writeManifest(task: ChapterDownloadTask, dir: File) {
-        val manifest = buildJsonObject {
-            put("book_uuid", task.mBookUuid)
-            put("book_name", task.mBookName)
-            put("chapter_uuid", task.mChapterUuid)
-            put("chapter_name", task.mChapterName)
-            put("group", task.group)
-            put("chapter_index", task.chapterIndex)
-            put("previous", task.previous)
-            put("next", task.next)
-            put("path_word", task.mPathWord)
-            put("total", task.mPageUrls.size)
-            put("pages", buildJsonArray {
-                task.mPageUrls.forEachIndexed { index, url ->
-                    add(buildJsonObject {
-                        put("index", index)
-                        put("url", url)
-                        put("file", pageFileName(index, url))
-                    })
-                }
-            })
-        }
+    private fun writeManifest(
+        task: ChapterDownloadTask,
+        dir: File,
+    ) {
+        val manifest =
+            buildJsonObject {
+                put("book_uuid", task.mBookUuid)
+                put("book_name", task.mBookName)
+                put("chapter_uuid", task.mChapterUuid)
+                put("chapter_name", task.mChapterName)
+                put("group", task.group)
+                put("chapter_index", task.chapterIndex)
+                put("previous", task.previous)
+                put("next", task.next)
+                put("path_word", task.mPathWord)
+                put("total", task.mPageUrls.size)
+                put(
+                    "pages",
+                    buildJsonArray {
+                        task.mPageUrls.forEachIndexed { index, url ->
+                            add(
+                                buildJsonObject {
+                                    put("index", index)
+                                    put("url", url)
+                                    put("file", pageFileName(index, url))
+                                },
+                            )
+                        }
+                    },
+                )
+            }
         val temp = File(dir, "pages.json.part")
         try {
             temp.writeText(manifest.toString(), Charsets.UTF_8)
@@ -262,10 +313,15 @@ class ComicDownloader(context: Context) {
         }
     }
 
-    private fun pageFileName(index: Int, url: String): String {
-        val extension = url.substringAfterLast('.', "jpg")
-            .substringBefore('?')
-            .takeIf { it.length in 1..5 } ?: "jpg"
+    private fun pageFileName(
+        index: Int,
+        url: String,
+    ): String {
+        val extension =
+            url
+                .substringAfterLast('.', "jpg")
+                .substringBefore('?')
+                .takeIf { it.length in 1..5 } ?: "jpg"
         return "%04d.%s".format(index, extension)
     }
 
@@ -292,7 +348,12 @@ class ComicDownloader(context: Context) {
     suspend fun fetchTextResult(address: String): Pair<String?, String> =
         withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(address).get().build()
+                val request =
+                    Request
+                        .Builder()
+                        .url(address)
+                        .get()
+                        .build()
                 val context = currentCoroutineContext()
                 requestResult(request) { response ->
                     if (!response.isSuccessful) return@requestResult null to "HTTP ${response.code}"
@@ -300,8 +361,11 @@ class ComicDownloader(context: Context) {
                     context.ensureActive()
                     if (bytes.isEmpty()) return@requestResult null to "zero bytes"
                     val decoded = decode(bytes)
-                    if (decoded == null) null to "decode failed (${bytes.size} bytes)"
-                    else decoded to "ok ${bytes.size} bytes"
+                    if (decoded == null) {
+                        null to "decode failed (${bytes.size} bytes)"
+                    } else {
+                        decoded to "ok ${bytes.size} bytes"
+                    }
                 }
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
@@ -344,10 +408,14 @@ class ComicDownloader(context: Context) {
         private val chapterLocks = mutableMapOf<String, ChapterLock>()
 
         /** 持有者和等待者都计数；最后一个调用退出时移除，避免章节数持续增加缓存。 */
-        private suspend fun <T> withChapterLock(path: String, action: suspend () -> T): T {
-            val entry = synchronized(chapterLocks) {
-                chapterLocks.getOrPut(path) { ChapterLock() }.also { it.users++ }
-            }
+        private suspend fun <T> withChapterLock(
+            path: String,
+            action: suspend () -> T,
+        ): T {
+            val entry =
+                synchronized(chapterLocks) {
+                    chapterLocks.getOrPut(path) { ChapterLock() }.also { it.users++ }
+                }
             try {
                 return entry.mutex.withLock { action() }
             } finally {
@@ -358,11 +426,16 @@ class ComicDownloader(context: Context) {
             }
         }
 
-        val TEXT_CHARSETS = listOf(
-            java.nio.charset.Charset.forName("UTF-8"),
-            java.nio.charset.Charset.forName("GBK"),
-            java.nio.charset.Charset.forName("GB18030"),
-            java.nio.charset.Charset.forName("BIG5")
-        )
+        val TEXT_CHARSETS =
+            listOf(
+                java.nio.charset.Charset
+                    .forName("UTF-8"),
+                java.nio.charset.Charset
+                    .forName("GBK"),
+                java.nio.charset.Charset
+                    .forName("GB18030"),
+                java.nio.charset.Charset
+                    .forName("BIG5"),
+            )
     }
 }

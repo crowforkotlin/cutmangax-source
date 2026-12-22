@@ -22,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +65,10 @@ import com.crow.base.R as baseR
  * [value] 直接就是接口的 `type` 参数：空串表示不限字段，芯片文案与它一一对应，
  * 这样芯片选中项和请求参数之间不需要再维护一张映射表。
  */
-data class SearchFilter(val value: String, @StringRes val labelRes: Int)
+data class SearchFilter(
+    val value: String,
+    @StringRes val labelRes: Int,
+)
 
 /** 搜索结果条目的显示内容。漫画与轻小说两个列表字段不同，卡片内容却是同一份。 */
 data class SearchCardUiState(
@@ -98,41 +101,44 @@ fun SearchScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         // 没有任何筛选项时整行连同分隔线都不画：番剧接口只有关键词，不该留一条空标签行
         if (filters.isNotEmpty()) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-            horizontalArrangement = Arrangement.spacedBy(
-                dimensionResource(baseR.dimen.base_dp10),
-                Alignment.CenterHorizontally,
-            ),
-        ) {
-            filters.forEach { filter ->
-                // 筛选 chip 用默认 M3 InputChip —— 未选中透明底 + outline 描边，
-                // 选中时描边消失并出现勾选标记，文字从 onSurfaceVariant 变成 onSurface
-                InputChip(
-                    selected = filter == selected,
-                    onClick = { onSelect(filter) },
-                    label = {
-                        Text(
-                            text = stringResource(filter.labelRes),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                )
+            FlowRow(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                horizontalArrangement =
+                    Arrangement.spacedBy(
+                        dimensionResource(baseR.dimen.base_dp10),
+                        Alignment.CenterHorizontally,
+                    ),
+            ) {
+                filters.forEach { filter ->
+                    // 筛选 chip 用默认 M3 InputChip —— 未选中透明底 + outline 描边，
+                    // 选中时描边消失并出现勾选标记，文字从 onSurfaceVariant 变成 onSurface
+                    InputChip(
+                        selected = filter == selected,
+                        onClick = { onSelect(filter) },
+                        label = {
+                            Text(
+                                text = stringResource(filter.labelRes),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                    )
+                }
             }
-        }
 
-        HorizontalDivider(
-            modifier = Modifier.padding(
-                start = dimensionResource(baseR.dimen.base_dp10),
-                top = dimensionResource(baseR.dimen.base_dp5),
-                end = dimensionResource(baseR.dimen.base_dp10),
-                bottom = dimensionResource(baseR.dimen.base_dp1),
-            ),
-            thickness = dimensionResource(baseR.dimen.base_dp1),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        )
+            HorizontalDivider(
+                modifier =
+                    Modifier.padding(
+                        start = dimensionResource(baseR.dimen.base_dp10),
+                        top = dimensionResource(baseR.dimen.base_dp5),
+                        end = dimensionResource(baseR.dimen.base_dp10),
+                        bottom = dimensionResource(baseR.dimen.base_dp1),
+                    ),
+                thickness = dimensionResource(baseR.dimen.base_dp1),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -149,7 +155,10 @@ fun SearchScreen(
  * 会命中 ColumnScope 的扩展重载（要求显式接收者）而编译失败。
  */
 @Composable
-private fun SearchTips(tips: String?, modifier: Modifier = Modifier) {
+private fun SearchTips(
+    tips: String?,
+    modifier: Modifier = Modifier,
+) {
     AnimatedVisibility(
         visible = tips != null,
         enter = fadeIn(animationSpec = tween(durationMillis = 220)),
@@ -185,18 +194,20 @@ fun SearchListItem(
     // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
     var name by remember(state.name) { mutableStateOf(state.name) }
     LaunchedEffect(state.name) {
-        name = if (MangaXPreferencesConfig.mChineseConvert) {
-            MangaXChineseConverter.convert(state.name)
-        } else {
-            state.name
-        }
+        name =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(state.name)
+            } else {
+                state.name
+            }
     }
 
     Column(
-        modifier = modifier.padding(
-            horizontal = dimensionResource(baseR.dimen.base_dp5),
-            vertical = dimensionResource(baseR.dimen.base_dp12_5),
-        ),
+        modifier =
+            modifier.padding(
+                horizontal = dimensionResource(baseR.dimen.base_dp5),
+                vertical = dimensionResource(baseR.dimen.base_dp12_5),
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Card(
@@ -204,17 +215,19 @@ fun SearchListItem(
             modifier = Modifier.width(cardWidth),
             shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            border = BorderStroke(
-                width = dimensionResource(baseR.dimen.base_dp1),
-                color = MaterialTheme.colorScheme.outlineVariant,
-            ),
+            border =
+                BorderStroke(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                ),
             elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
         ) {
             SearchCover(
                 url = state.cover,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f),
             )
         }
         SearchCardText(
@@ -267,27 +280,37 @@ private fun SearchCardText(
  * 卡片回收时必须注销，否则 URL 会一直留在全局表里。
  */
 @Composable
-private fun SearchCover(url: String, modifier: Modifier = Modifier) {
+private fun SearchCover(
+    url: String,
+    modifier: Modifier = Modifier,
+) {
     var loading by remember(url) { mutableStateOf(true) }
     var progress by remember(url) { mutableIntStateOf(0) }
-    val cover = remember(url) {
-        if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
-    }
+    val cover =
+        remember(url) {
+            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+        }
 
     DisposableEffect(cover) {
-        val factory = if (cover.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (cover.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
     Box(modifier) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(cover).allowHardware(false).build(),
+            model =
+                ImageRequest
+                    .Builder(LocalContext.current)
+                    .data(cover)
+                    .allowHardware(false)
+                    .build(),
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -299,9 +322,10 @@ private fun SearchCover(url: String, modifier: Modifier = Modifier) {
         )
         if (loading) {
             CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(dimensionResource(baseR.dimen.base_dp36)),
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(dimensionResource(baseR.dimen.base_dp36)),
                 strokeWidth = dimensionResource(baseR.dimen.base_dp3),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -323,7 +347,9 @@ private fun SearchCover(url: String, modifier: Modifier = Modifier) {
  * 直接写死 sp 会和旁边仍是 XML 的控件差一截。
  */
 @Composable
-internal fun dimensionSp(@DimenRes id: Int): TextUnit {
+internal fun dimensionSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

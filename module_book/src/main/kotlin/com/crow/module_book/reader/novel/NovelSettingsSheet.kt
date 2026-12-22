@@ -14,26 +14,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
-import com.crow.module_book.ui.helper.NovelBackgroundStore
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Box
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -53,13 +43,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.crow.base.R as baseR
+import androidx.compose.ui.unit.dp
 import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.module_book.R
@@ -69,6 +62,10 @@ import com.crow.module_book.reader.chrome.ReaderHint
 import com.crow.module_book.reader.chrome.ReaderSectionTitle
 import com.crow.module_book.reader.chrome.ReaderSliderRow
 import com.crow.module_book.reader.chrome.ReaderSwitchRow
+import com.crow.module_book.ui.helper.NovelBackgroundStore
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
+import com.crow.base.R as baseR
 
 /**
  * 小说阅读设置。
@@ -142,12 +139,14 @@ fun NovelSettingsSheet(
             if (path != null) onBackgroundUriChange(path)
         }
     }
-    val pickFromGallery = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia(),
-    ) { uri -> importPicked(uri) }
-    val pickFromFiles = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> importPicked(uri) }
+    val pickFromGallery =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.PickVisualMedia(),
+        ) { uri -> importPicked(uri) }
+    val pickFromFiles =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri -> importPicked(uri) }
 
     // 三段式：打开时停在半屏（便于边改边看），上拉可占满整屏，回拉回到半屏，
     // 再往下才收回。这靠 Material 的「半展开 + 全展开」两个锚点实现，
@@ -159,35 +158,38 @@ fun NovelSettingsSheet(
         // 抽屉固定高度、只有顶部手柄能拖：内容区怎么滑都不会把面板顶上去
         dragHandle = {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(dimensionResource(baseR.dimen.base_dp32)),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(dimensionResource(baseR.dimen.base_dp32)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .width(dimensionResource(baseR.dimen.base_dp32))
-                        .height(dimensionResource(baseR.dimen.base_dp4))
-                        .background(
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
-                        ),
+                    modifier =
+                        Modifier
+                            .width(dimensionResource(baseR.dimen.base_dp32))
+                            .height(dimensionResource(baseR.dimen.base_dp4))
+                            .background(
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
+                            ),
                 )
             }
         },
         scrimColor = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = (screenHeight * 0.6f).dp)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp15),
-                    end = dimensionResource(baseR.dimen.base_dp15),
-                    bottom = dimensionResource(baseR.dimen.base_dp15),
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = (screenHeight * 0.6f).dp)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(
+                        start = dimensionResource(baseR.dimen.base_dp15),
+                        end = dimensionResource(baseR.dimen.base_dp15),
+                        bottom = dimensionResource(baseR.dimen.base_dp15),
+                    ),
         ) {
             Text(
                 text = stringResource(R.string.book_reader_settings),
@@ -232,26 +234,26 @@ fun NovelSettingsSheet(
                 FilterChip(
                     selected = textColor == -1,
                     onClick = { onTextColorChange(-1) },
-                    label = { Text(text = "跟随背景", fontWeight = FontWeight.Bold) },
+                    label = { Text(text = uiString(UiR.string.base_ui_background), fontWeight = FontWeight.Bold) },
                 )
                 FilterChip(
                     selected = textColor != -1,
                     onClick = { pickerTarget = PickerTarget.Text },
-                    label = { Text(text = "自定义", fontWeight = FontWeight.Bold) },
+                    label = { Text(text = uiString(UiR.string.base_ui_custom), fontWeight = FontWeight.Bold) },
                 )
                 if (textColor != -1) {
                     Box(
-                        modifier = Modifier
-                            .size(dimensionResource(baseR.dimen.base_dp24))
-                            .background(
-                                NovelAppearance.colorOfArgb(textColor),
-                                androidx.compose.foundation.shape.CircleShape,
-                            )
-                            .border(
-                                width = dimensionResource(baseR.dimen.base_dp1),
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = androidx.compose.foundation.shape.CircleShape,
-                            ),
+                        modifier =
+                            Modifier
+                                .size(dimensionResource(baseR.dimen.base_dp24))
+                                .background(
+                                    NovelAppearance.colorOfArgb(textColor),
+                                    androidx.compose.foundation.shape.CircleShape,
+                                ).border(
+                                    width = dimensionResource(baseR.dimen.base_dp1),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                ),
                     )
                 }
             }
@@ -269,10 +271,10 @@ fun NovelSettingsSheet(
                         )
                     },
                 ) {
-                    Text(text = "从相册选择", fontWeight = FontWeight.Bold)
+                    Text(text = uiString(UiR.string.base_ui_gallery), fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = { pickFromFiles.launch(arrayOf("image/*")) }) {
-                    Text(text = "从文件选择", fontWeight = FontWeight.Bold)
+                    Text(text = uiString(UiR.string.base_ui_choose_file), fontWeight = FontWeight.Bold)
                 }
                 if (backgroundUri.isNotEmpty()) {
                     TextButton(
@@ -281,7 +283,12 @@ fun NovelSettingsSheet(
                             onBackgroundUriChange("")
                         },
                     ) {
-                        Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_clear), fontWeight = FontWeight.Bold)
+                        Text(
+                            text =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_clear),
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -419,11 +426,12 @@ fun NovelSettingsSheet(
                 ReaderHint(stringResource(R.string.book_novel_page_distance_hint))
                 ReaderSliderRow(
                     value = pageLines.toFloat(),
-                    valueText = if (pageLines <= 0) {
-                        stringResource(R.string.book_novel_page_distance_screen)
-                    } else {
-                        stringResource(R.string.book_novel_page_distance_lines, pageLines)
-                    },
+                    valueText =
+                        if (pageLines <= 0) {
+                            stringResource(R.string.book_novel_page_distance_screen)
+                        } else {
+                            stringResource(R.string.book_novel_page_distance_lines, pageLines)
+                        },
                     range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
                     onValueChange = { onPageLinesChange(it.toInt()) },
                 )
@@ -442,11 +450,12 @@ fun NovelSettingsSheet(
         val target = pickerTarget
         if (target != null) {
             NovelColorPickerDialog(
-                title = if (target == PickerTarget.Background) {
-                    stringResource(R.string.book_novel_background_custom)
-                } else {
-                    stringResource(R.string.book_novel_text_color)
-                },
+                title =
+                    if (target == PickerTarget.Background) {
+                        stringResource(R.string.book_novel_background_custom)
+                    } else {
+                        stringResource(R.string.book_novel_text_color)
+                    },
                 initialArgb = if (target == PickerTarget.Background) backgroundCustom else textColor,
                 onDismiss = { pickerTarget = null },
                 onConfirm = { argb ->
@@ -481,41 +490,45 @@ private fun NovelBackgroundSwatch(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(dimensionResource(baseR.dimen.base_dp36))
-            .background(fill, CircleShape)
-            .border(
-                width = if (selected) dimensionResource(baseR.dimen.base_dp2_5) else dimensionResource(baseR.dimen.base_dp1),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant
-                },
-                shape = CircleShape,
-            )
-            .clickable(onClick = onClick),
+        modifier =
+            Modifier
+                .size(dimensionResource(baseR.dimen.base_dp36))
+                .background(fill, CircleShape)
+                .border(
+                    width = if (selected) dimensionResource(baseR.dimen.base_dp2_5) else dimensionResource(baseR.dimen.base_dp1),
+                    color =
+                        if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    shape = CircleShape,
+                ).clickable(onClick = onClick),
     ) {
         when {
-            selected -> Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp18)),
-            )
+            selected ->
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp18)),
+                )
             // 跟随主题：画一个"T"，表示由主题决定，而不是某个固定色
-            isFollowTheme -> Text(
-                text = "T",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            isFollowTheme ->
+                Text(
+                    text = "T",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             // 自定义：画一个"+"，点开取色器
-            isCustom -> Text(
-                text = "+",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            isCustom ->
+                Text(
+                    text = "+",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
         }
     }
 }
@@ -531,19 +544,21 @@ private fun NovelFontRow(
     // 只列「能真的渲染出来」的字体。
     // MangaXFontProvider.fontFamilyOf 在字体文件缺失时返回 null，此时正文会退回主题字体，
     // 用户看到的现象就是"换了字体没反应"——把没装的字体从列表里去掉，并给出说明。
-    val installed = remember(fontId) {
-        MangaXFontCatalog.all().filter { font ->
-            font.isSystem || MangaXFontProvider.fontFamilyOf(context, font) != null
+    val installed =
+        remember(fontId) {
+            MangaXFontCatalog.all().filter { font ->
+                font.isSystem || MangaXFontProvider.fontFamilyOf(context, font) != null
+            }
         }
-    }
     val current = remember(fontId, installed) { MangaXFontCatalog.findOrSystem(fontId) }
     val currentInstalled = installed.any { it.id == current.id }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = dimensionResource(baseR.dimen.base_dp5)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = dimensionResource(baseR.dimen.base_dp5)),
     ) {
         Text(
             text = stringResource(R.string.book_novel_font),
@@ -554,11 +569,12 @@ private fun NovelFontRow(
         Box {
             TextButton(onClick = { expanded = true }) {
                 Text(
-                    text = if (currentInstalled) {
-                        current.name
-                    } else {
-                        stringResource(R.string.book_novel_font_missing, current.name)
-                    },
+                    text =
+                        if (currentInstalled) {
+                            current.name
+                        } else {
+                            stringResource(R.string.book_novel_font_missing, current.name)
+                        },
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -578,9 +594,10 @@ private fun NovelFontRow(
                             Text(
                                 text = font.name,
                                 // 每行用自己的字体渲染，下拉里才看得出差别
-                                fontFamily = remember(font.id) {
-                                    MangaXFontProvider.fontFamilyOf(context, font)
-                                },
+                                fontFamily =
+                                    remember(font.id) {
+                                        MangaXFontProvider.fontFamilyOf(context, font)
+                                    },
                             )
                         },
                         onClick = {
@@ -604,8 +621,9 @@ private fun NovelFontRow(
 }
 
 /** 阅读器主题可选项：取值与 `ReaderSetting.THEME_*` 一致。 */
-private val novelThemes = listOf(
-    ReaderSetting.THEME_FOLLOW to R.string.book_reader_theme_follow,
-    ReaderSetting.THEME_LIGHT to R.string.book_reader_theme_light,
-    ReaderSetting.THEME_DARK to R.string.book_reader_theme_dark,
-)
+private val novelThemes =
+    listOf(
+        ReaderSetting.THEME_FOLLOW to R.string.book_reader_theme_follow,
+        ReaderSetting.THEME_LIGHT to R.string.book_reader_theme_light,
+        ReaderSetting.THEME_DARK to R.string.book_reader_theme_dark,
+    )

@@ -1,9 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import com.crow.module_home.model.resp.homepage.results.SeriesResult
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.crow.module_home.model.resp.homepage.results.SeriesResult
-
 
 /**
  * Topices
@@ -22,31 +21,22 @@ import com.crow.module_home.model.resp.homepage.results.SeriesResult
 
 @Serializable
 data class Topices(
-
     @SerialName("title")
     val mTitle: String = "",
-
     @SerialName("series")
     val mSeries: SeriesResult? = null,
-
     @SerialName("journal")
     val mJournal: String = "",
-
     @SerialName("cover")
     val mImageUrl: String = "",
-
     @SerialName("period")
     val mPeriod: String = "",
-
     @SerialName("type")
     val mType: Int = 0,
-
     @SerialName("brief")
     val mBrief: String = "",
-
     @SerialName("path_word")
     val mPathWord: String = "",
-
     @SerialName("datetime_created")
     val mDatetimeCreated: String = "",
 )

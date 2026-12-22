@@ -1,10 +1,8 @@
 package com.crow.module_book.model.resp.novel_catelogue
 
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-
-
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class Volume(
@@ -31,5 +29,5 @@ data class Volume(
     @SerialName("txt_addr")
     val txtAddr: String? = null,
     @SerialName("txt_encoding")
-    val txtEncoding: String? = null
+    val txtEncoding: String? = null,
 )

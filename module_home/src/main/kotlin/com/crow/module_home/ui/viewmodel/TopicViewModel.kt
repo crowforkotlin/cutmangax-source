@@ -21,8 +21,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import java.net.HttpURLConnection
 
-class TopicViewModel(private val repository: HomeRepository) : BaseMviViewModel<TopicIntent>() {
-
+class TopicViewModel(
+    private val repository: HomeRepository,
+) : BaseMviViewModel<TopicIntent>() {
     var mTopicFlowPage: Flow<PagingData<TopicResult>>? by mutableStateOf(null)
 
     /** 当前专题 pathword；Route 用它区分「同一专题从详情返回」与「进入新专题」 */
@@ -39,7 +40,10 @@ class TopicViewModel(private val repository: HomeRepository) : BaseMviViewModel<
         }
     }
 
-    override fun dispatcher(intent: TopicIntent, onEndAction: () -> Unit) {
+    override fun dispatcher(
+        intent: TopicIntent,
+        onEndAction: () -> Unit,
+    ) {
         when (intent) {
             is TopicIntent.GetTopic -> getTopic(intent)
             else -> {}
@@ -48,25 +52,28 @@ class TopicViewModel(private val repository: HomeRepository) : BaseMviViewModel<
     }
 
     private fun getTopic(intent: TopicIntent.GetTopic) {
-        mTopicFlowPage = Pager(
-            config = PagingConfig(
-                pageSize = 20,
-                initialLoadSize = 20,
-                enablePlaceholders = true,
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<TopicResult>("专题列表") { position, pagesize ->
-                    val result = flowResult(
-                        repository.getTopic(intent.pathword.orEmpty(), position, pagesize),
-                        intent,
-                    ) { value ->
-                        requireEnvelopeOk(value)
-                        intent.copy(topicResp = value.mResults)
+        mTopicFlowPage =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 20,
+                        initialLoadSize = 20,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<TopicResult>("专题列表") { position, pagesize ->
+                        val result =
+                            flowResult(
+                                repository.getTopic(intent.pathword.orEmpty(), position, pagesize),
+                                intent,
+                            ) { value ->
+                                requireEnvelopeOk(value)
+                                intent.copy(topicResp = value.mResults)
+                            }
+                        OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
-                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     private fun onTopicInfo(intent: TopicIntent.GetTopicInfo) {

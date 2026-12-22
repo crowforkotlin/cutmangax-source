@@ -25,14 +25,23 @@ inline fun <reified T> Context.startActivity(lambda: Intent.() -> Unit) {
     startActivity(intent)
 }
 
-fun AppCompatActivity.repeatOnLifecycle(state: Lifecycle.State = Lifecycle.State.STARTED, lifecycleStateCallBack: LifecycleStateCallBack) {
+fun AppCompatActivity.repeatOnLifecycle(
+    state: Lifecycle.State = Lifecycle.State.STARTED,
+    lifecycleStateCallBack: LifecycleStateCallBack,
+) {
     lifecycleScope.launch { repeatOnLifecycle(state) { lifecycleStateCallBack.onLifeCycle(this) } }
 }
 
-fun ComponentActivity.repeatOnLifecycle(state: Lifecycle.State = Lifecycle.State.STARTED, lifecycleStateCallBack: LifecycleStateCallBack) {
+fun ComponentActivity.repeatOnLifecycle(
+    state: Lifecycle.State = Lifecycle.State.STARTED,
+    lifecycleStateCallBack: LifecycleStateCallBack,
+) {
     lifecycleScope.launch { repeatOnLifecycle(state) { lifecycleStateCallBack.onLifeCycle(this) } }
 }
 
-fun FragmentActivity.repeatOnLifecycle(state: Lifecycle.State = Lifecycle.State.STARTED, lifecycleStateCallBack: LifecycleStateCallBack) {
+fun FragmentActivity.repeatOnLifecycle(
+    state: Lifecycle.State = Lifecycle.State.STARTED,
+    lifecycleStateCallBack: LifecycleStateCallBack,
+) {
     lifecycleScope.launch { repeatOnLifecycle(state) { lifecycleStateCallBack.onLifeCycle(this) } }
 }

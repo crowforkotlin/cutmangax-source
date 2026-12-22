@@ -110,7 +110,12 @@ fun TopicScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -131,10 +136,11 @@ fun TopicScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable { onRetry() }
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .clickable { onRetry() }
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }
         }
@@ -156,9 +162,10 @@ private fun BriefHeader(brief: String) {
             textAlign = TextAlign.Center,
             maxLines = 10,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(dimensionResource(baseR.dimen.base_dp10)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(dimensionResource(baseR.dimen.base_dp10)),
         )
         HorizontalDivider(
             thickness = dimensionResource(baseR.dimen.base_dp1),
@@ -207,47 +214,53 @@ fun TopicListItem(
     // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
     var name by remember(state.name) { mutableStateOf(state.name) }
     LaunchedEffect(state.name) {
-        name = if (MangaXPreferencesConfig.mChineseConvert) {
-            MangaXChineseConverter.convert(state.name)
-        } else {
-            state.name
-        }
+        name =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(state.name)
+            } else {
+                state.name
+            }
     }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp5),
-                vertical = dimensionResource(baseR.dimen.base_dp7_5),
-            ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp5),
+                    vertical = dimensionResource(baseR.dimen.base_dp7_5),
+                ),
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
             Card(
-                modifier = Modifier
-                    .width(dimensionResource(baseR.dimen.base_dp120))
-                    .aspectRatio(TOPIC_COVER_ASPECT_RATIO),
+                modifier =
+                    Modifier
+                        .width(dimensionResource(baseR.dimen.base_dp120))
+                        .aspectRatio(TOPIC_COVER_ASPECT_RATIO),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                border = BorderStroke(
-                    width = dimensionResource(baseR.dimen.base_dp1),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                ),
+                border =
+                    BorderStroke(
+                        width = dimensionResource(baseR.dimen.base_dp1),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
                 TopicCover(
                     url = state.cover,
                     // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                 )
             }
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(start = dimensionResource(baseR.dimen.base_dp10)),
             ) {
                 TopicLine(name, screenMatchedSp(baseR.dimen.base_sp11), maxLines = 2)
                 Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
@@ -266,7 +279,11 @@ fun TopicListItem(
 
 /** 右侧信息的一行：书名允许折两行，作者与热度各一行 */
 @Composable
-private fun TopicLine(text: String, fontSize: TextUnit, maxLines: Int) {
+private fun TopicLine(
+    text: String,
+    fontSize: TextUnit,
+    maxLines: Int,
+) {
     Text(
         text = text,
         fontSize = fontSize,
@@ -285,27 +302,37 @@ private fun TopicLine(text: String, fontSize: TextUnit, maxLines: Int) {
  * 条目回收时必须注销，否则 URL 会一直留在全局表里。
  */
 @Composable
-private fun TopicCover(url: String, modifier: Modifier = Modifier) {
+private fun TopicCover(
+    url: String,
+    modifier: Modifier = Modifier,
+) {
     var loading by remember(url) { mutableStateOf(true) }
     var progress by remember(url) { mutableIntStateOf(0) }
-    val cover = remember(url) {
-        if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
-    }
+    val cover =
+        remember(url) {
+            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+        }
 
     DisposableEffect(cover) {
-        val factory = if (cover.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (cover.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
     Box(modifier) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(cover).allowHardware(false).build(),
+            model =
+                ImageRequest
+                    .Builder(LocalContext.current)
+                    .data(cover)
+                    .allowHardware(false)
+                    .build(),
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -317,9 +344,10 @@ private fun TopicCover(url: String, modifier: Modifier = Modifier) {
         )
         if (loading) {
             CircularProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .size(dimensionResource(baseR.dimen.base_dp36)),
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .size(dimensionResource(baseR.dimen.base_dp36)),
                 strokeWidth = dimensionResource(baseR.dimen.base_dp3),
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -342,7 +370,9 @@ private fun TopicCover(url: String, modifier: Modifier = Modifier) {
  * `MangaXTheme` 已经在 LocalDensity 里做过全局缩放。
  */
 @Composable
-private fun screenMatchedSp(@DimenRes id: Int): TextUnit {
+private fun screenMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

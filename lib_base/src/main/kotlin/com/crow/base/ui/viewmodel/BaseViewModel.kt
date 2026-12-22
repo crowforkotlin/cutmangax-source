@@ -22,41 +22,48 @@ import kotlinx.coroutines.launch
  * @Description: ViewModel 父类
  * @formatter:off
  **************************/
-open class BaseViewModel : ViewModel(), IBaseViewModel {
+open class BaseViewModel :
+    ViewModel(),
+    IBaseViewModel {
+    private var mutableViewState = MutableLiveData<BaseViewState>()
+    val baseViewState: LiveData<BaseViewState> get() = mutableViewState
 
-    private var _Base_viewState = MutableLiveData<BaseViewState>()
-    val baseViewState: LiveData<BaseViewState> get() = _Base_viewState
-
-    /* 带有失败结果的流启动方式 */
-    fun <T> flowLaunch(flow: Flow<T>, successEvent: IBaseVMEvent.OnSuccess<T>, failureEvent: IBaseVMEvent.OnFailure<Throwable>) = viewModelScope.launch {
+    // 带有失败结果的流启动方式
+    fun <T> flowLaunch(
+        flow: Flow<T>,
+        successEvent: IBaseVMEvent.OnSuccess<T>,
+        failureEvent: IBaseVMEvent.OnFailure<Throwable>,
+    ) = viewModelScope.launch {
         try {
             flow
-                .onStart { _Base_viewState.setState(BaseViewState.Loading) }
-                .onCompletion { cause -> if (cause == null) _Base_viewState.setState(BaseViewState.Success) }
+                .onStart { mutableViewState.setState(BaseViewState.Loading) }
+                .onCompletion { cause -> if (cause == null) mutableViewState.setState(BaseViewState.Success) }
                 .catch {
-                    _Base_viewState.setState(BaseViewState.Error(msg = it.localizedMessage))
+                    mutableViewState.setState(BaseViewState.Error(msg = it.localizedMessage))
                     failureEvent.onFailure(it)
-                }
-                .flowOn(Dispatchers.IO)
+                }.flowOn(Dispatchers.IO)
                 .collect { successEvent.onSuccess(it) }
         } catch (e: Exception) {
-            _Base_viewState.setState(BaseViewState.Error(msg = e.localizedMessage))
+            mutableViewState.setState(BaseViewState.Error(msg = e.localizedMessage))
             failureEvent.onFailure(e)
             "[flowLaunch] : $e".error()
         }
     }
 
-    /* 只有成功结果的流启动方式 */
-    fun <T> flowLaunch(flow: Flow<T>, successEvent: IBaseVMEvent.OnSuccess<T>) = viewModelScope.launch {
+    // 只有成功结果的流启动方式
+    fun <T> flowLaunch(
+        flow: Flow<T>,
+        successEvent: IBaseVMEvent.OnSuccess<T>,
+    ) = viewModelScope.launch {
         try {
             flow
-                .onStart { _Base_viewState.setState(BaseViewState.Loading) }
-                .onCompletion { cause -> if (cause == null) _Base_viewState.setState(BaseViewState.Success) }
-                .catch { _Base_viewState.setState(BaseViewState.Error(msg = it.localizedMessage)) }
+                .onStart { mutableViewState.setState(BaseViewState.Loading) }
+                .onCompletion { cause -> if (cause == null) mutableViewState.setState(BaseViewState.Success) }
+                .catch { mutableViewState.setState(BaseViewState.Error(msg = it.localizedMessage)) }
                 .flowOn(Dispatchers.IO)
                 .collect { successEvent.onSuccess(it) }
         } catch (e: Exception) {
-            _Base_viewState.setState(BaseViewState.Error(msg = e.localizedMessage))
+            mutableViewState.setState(BaseViewState.Error(msg = e.localizedMessage))
             "[flowLaunch] : $e".error()
         }
     }

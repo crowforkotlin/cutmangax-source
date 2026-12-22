@@ -1,7 +1,5 @@
 package com.crow.cutmangax.ui.activity
 
-import com.crow.module_book.network.BookRepository
-import com.crow.module_book.ui.helper.ReadingSync
 import android.animation.ValueAnimator
 import android.os.Build
 import android.os.Bundle
@@ -17,25 +15,28 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
 import androidx.lifecycle.lifecycleScope
 import androidx.viewbinding.ViewBinding
-import com.crow.base.tools.extensions.dpToPx
-import com.crow.base.application.GlobalEvent
+import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.app
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
+import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.immerureCutoutCompat
 import com.crow.base.ui.activity.BaseMviActivity
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.cutmangax.R
+import com.crow.cutmangax.model.theme.MangaXThemeOverlay
+import com.crow.cutmangax.ui.compose.AppRoot
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.copy.CopySiteResolver
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.ui.compose.theme.MangaXTheme
-import com.crow.cutmangax.model.theme.MangaXThemeOverlay
-import com.crow.cutmangax.ui.compose.AppRoot
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
+import com.crow.module_book.network.BookRepository
+import com.crow.module_book.ui.helper.ReadingSync
 import com.crow.module_main.databinding.MainNoticeLayoutBinding
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.view.initContent
@@ -43,7 +44,6 @@ import com.crow.module_main.ui.view.initFailureView
 import com.crow.module_main.ui.view.initRetryView
 import com.crow.module_main.ui.view.showNoticeDialog
 import com.crow.module_main.ui.viewmodel.MainViewModel
-import com.crow.cutmangax.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -51,8 +51,7 @@ import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
-class MainActivity : BaseMviActivity<ViewBinding>()  {
-
+class MainActivity : BaseMviActivity<ViewBinding>() {
     private var mBackDispatcher: OnBackPressedCallback? = null
     private var mNoticeBinding: MainNoticeLayoutBinding? = null
 
@@ -79,17 +78,18 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     private val mComposeRoot by lazy { ComposeView(this@MainActivity) }
 
     /** 包一层匿名 ViewBinding，让 getRoot() 恒定返回 [mComposeRoot] 这个唯一实例。 */
-    override fun getViewBinding(): ViewBinding = object : ViewBinding {
-        // 兜底：万一基类与子类各调用一次 setContentView，同一个 ComposeView 会以
-        // 「The specified child already has a parent」崩掉；挂之前先摘掉旧父容器
-        override fun getRoot(): View {
-            (mComposeRoot.parent as? android.view.ViewGroup)?.removeView(mComposeRoot)
-            return mComposeRoot
+    override fun getViewBinding(): ViewBinding =
+        object : ViewBinding {
+            // 兜底：万一基类与子类各调用一次 setContentView，同一个 ComposeView 会以
+            // 「The specified child already has a parent」崩掉；挂之前先摘掉旧父容器
+            override fun getRoot(): View {
+                (mComposeRoot.parent as? android.view.ViewGroup)?.removeView(mComposeRoot)
+                return mComposeRoot
+            }
         }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splash = if(savedInstanceState == null) installSplashScreen() else null
+        val splash = if (savedInstanceState == null) installSplashScreen() else null
 
         // 这里必须要设置Theme，不然下面设置splash中find content会导致theme异常
         setTheme(R.style.App_Theme_CutMangaX)
@@ -136,7 +136,6 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 
     /** 初始化视图 */
     override fun initView(savedInstanceState: Bundle?) {
-
         // 沉浸式Edge To Edge
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -181,15 +180,19 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
     }
 
     override fun initObserver(savedInstanceState: Bundle?) {
-
         lifecycleScope {
             mMangaXVm.mEvent.collectLatest { event ->
-                when(event.first) {
-                    MangaXEvent.APP_NOTICE_DIALOG -> { showNoticeDialog() }
-                    MangaXEvent.UPDATE_ROUTE -> { mVm.input(AppIntent.GetHeaderCopy()) }
-                    MangaXEvent.UPDATE_SITE -> { mVm.input(AppIntent.GetSite()) }
+                when (event.first) {
+                    MangaXEvent.APP_NOTICE_DIALOG -> {
+                        showNoticeDialog()
+                    }
+                    MangaXEvent.UPDATE_ROUTE -> {
+                        mVm.input(AppIntent.GetHeaderCopy())
+                    }
+                    MangaXEvent.UPDATE_SITE -> {
+                        mVm.input(AppIntent.GetSite())
+                    }
                 }
-
             }
         }
 
@@ -208,47 +211,58 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
 
         mVm.onOutput { intent ->
             when (intent) {
-                is AppIntent.GetSite -> intent.mViewState
-                    .doOnError { _, _ ->
-                        // 远程配置取不到时只回退到内置首项，不去探测：这条路径通常意味着网络
-                        // 本身不可用，再探测只会多等几秒才显示错误。
-                        MangaXStrings.URL.setCopyMangaUrl(MangaXStrings.URL.CopyManga01)
-                    }
-                    .doOnSuccess {
-                        val siteList = intent.resp ?: return@doOnSuccess
-                        // 探测是 IO，且不能在主线程做：放到协程里，失败就保留当前主机。
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            val client = app.get<okhttp3.OkHttpClient>(com.crow.cutmangax.model.di.publicHttp)
-                            val listHost = CopySiteResolver.resolve(
-                                client,
-                                siteList.sites.map { it.url to it.level },
-                                MangaXStrings.URL.CANDIDATE_COPY_HOSTS
-                            )
-                            val detailHost = CopySiteResolver.resolve(
-                                client,
-                                siteList.detailSites.map { it.url to it.level },
-                                MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS
-                            )
-                            withContext(Dispatchers.Main) {
-                                listHost?.let { MangaXStrings.URL.setCopyMangaUrl(it) }
-                                detailHost?.let { MangaXStrings.URL.setCopyDetailUrl(it) }
+                is AppIntent.GetSite ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            // 远程配置取不到时只回退到内置首项，不去探测：这条路径通常意味着网络
+                            // 本身不可用，再探测只会多等几秒才显示错误。
+                            MangaXStrings.URL.setCopyMangaUrl(MangaXStrings.URL.CopyManga01)
+                        }.doOnSuccess {
+                            val siteList = intent.resp ?: return@doOnSuccess
+                            // 探测是 IO，且不能在主线程做：放到协程里，失败就保留当前主机。
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                val client = app.get<okhttp3.OkHttpClient>(com.crow.cutmangax.model.di.publicHttp)
+                                val listHost =
+                                    CopySiteResolver.resolve(
+                                        client,
+                                        siteList.sites.map { it.url to it.level },
+                                        MangaXStrings.URL.CANDIDATE_COPY_HOSTS,
+                                    )
+                                val detailHost =
+                                    CopySiteResolver.resolve(
+                                        client,
+                                        siteList.detailSites.map { it.url to it.level },
+                                        MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS,
+                                    )
+                                withContext(Dispatchers.Main) {
+                                    listHost?.let { MangaXStrings.URL.setCopyMangaUrl(it) }
+                                    detailHost?.let { MangaXStrings.URL.setCopyDetailUrl(it) }
+                                }
                             }
                         }
-                    }
 
-                is AppIntent.GetNotice -> intent.mViewState
-                    .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
-                    .doOnSuccess {
-                        val resp = intent.resp ?: return@doOnSuccess
-                        // 首页铃铛这条路径不知道版本号，从响应里取，关闭弹窗时写进已读。
-                        mPendingNoticeVersion = resp.version
-                        mNoticeBinding?.let { binding -> lifecycleScope.initContent(binding, resp) }
-                    }
+                is AppIntent.GetNotice ->
+                    intent.mViewState
+                        .doOnError { _, _ -> mNoticeBinding?.initFailureView() }
+                        .doOnSuccess {
+                            val resp = intent.resp ?: return@doOnSuccess
+                            // 首页铃铛这条路径不知道版本号，从响应里取，关闭弹窗时写进已读。
+                            mPendingNoticeVersion = resp.version
+                            mNoticeBinding?.let { binding -> lifecycleScope.initContent(binding, resp) }
+                        }
 
-                is AppIntent.GetUpdate -> intent.mViewState
-                    .doOnSuccess {
-                        lifecycleScope { FlowBus.withUnSafety<Any>(GlobalEvent).postViewScope(BaseValue(MangaXStrings.UpdateDialog, intent.resp ?: return@lifecycleScope)) }
-                    }
+                is AppIntent.GetUpdate ->
+                    intent.mViewState
+                        .doOnSuccess {
+                            lifecycleScope {
+                                FlowBus.withUnSafety<Any>(GLOBAL_EVENT).postViewScope(
+                                    BaseValue(
+                                        MangaXStrings.UpdateDialog,
+                                        intent.resp ?: return@lifecycleScope,
+                                    ),
+                                )
+                            }
+                        }
 
                 else -> Unit
             }
@@ -274,19 +288,22 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
         // 每条都可能重复投递。已经有一个在显示时直接返回，否则会叠出多份。
         if (mNoticeBinding != null) return
         var pair: Pair<MainNoticeLayoutBinding, AlertDialog>? = null
-        pair = showNoticeDialog(layoutInflater, false,
-            dismissCallback = {
-                // 这条路径（NoticeView.kt:36 的重载）本身不写已读版本，必须在这里补上，
-                // 否则点"已知晓"只是关掉弹窗，下次启动同一条公告还会再弹。
-                if (mPendingNoticeVersion > MangaXPreferencesConfig.mNoticeVersion) {
-                    MangaXPreferencesConfig.saveNoticeVersion(mPendingNoticeVersion)
-                }
-                mPendingNoticeVersion = 0
-                mNoticeBinding = null
-                pair?.second?.dismiss()
-            },
-            retry = { pair?.first?.initRetryView { mVm.input(AppIntent.GetNotice()) } }
-        )
+        pair =
+            showNoticeDialog(
+                layoutInflater,
+                false,
+                dismissCallback = {
+                    // 这条路径（NoticeView.kt:36 的重载）本身不写已读版本，必须在这里补上，
+                    // 否则点"已知晓"只是关掉弹窗，下次启动同一条公告还会再弹。
+                    if (mPendingNoticeVersion > MangaXPreferencesConfig.mNoticeVersion) {
+                        MangaXPreferencesConfig.saveNoticeVersion(mPendingNoticeVersion)
+                    }
+                    mPendingNoticeVersion = 0
+                    mNoticeBinding = null
+                    pair?.second?.dismiss()
+                },
+                retry = { pair?.first?.initRetryView { mVm.input(AppIntent.GetNotice()) } },
+            )
         mNoticeBinding = pair.first
         mVm.input(AppIntent.GetNotice())
     }
@@ -299,25 +316,27 @@ class MainActivity : BaseMviActivity<ViewBinding>()  {
                 // For some reason the SplashScreen applies (incorrect) Y translation to the iconView
                 splashProvider.iconView.translationY = 0F
 
-                val activityAnim = ValueAnimator.ofFloat(1F, 0F).apply {
-                    interpolator = LinearOutSlowInInterpolator()
-                    duration = 1000L
-                    addUpdateListener { va ->
-                        val value = va.animatedValue as Float
-                        root.translationY = value * 16.dpToPx
+                val activityAnim =
+                    ValueAnimator.ofFloat(1F, 0F).apply {
+                        interpolator = LinearOutSlowInInterpolator()
+                        duration = 1000L
+                        addUpdateListener { va ->
+                            val value = va.animatedValue as Float
+                            root.translationY = value * 16.dpToPx
+                        }
                     }
-                }
-                val splashAnim = ValueAnimator.ofFloat(1F, 0F).apply {
-                    interpolator = FastOutSlowInInterpolator()
-                    duration = 1000L
-                    addUpdateListener { va ->
-                        val value = va.animatedValue as Float
-                        splashProvider.view.alpha = value
+                val splashAnim =
+                    ValueAnimator.ofFloat(1F, 0F).apply {
+                        interpolator = FastOutSlowInInterpolator()
+                        duration = 1000L
+                        addUpdateListener { va ->
+                            val value = va.animatedValue as Float
+                            splashProvider.view.alpha = value
+                        }
+                        doOnEnd {
+                            splashProvider.remove()
+                        }
                     }
-                    doOnEnd {
-                        splashProvider.remove()
-                    }
-                }
 
                 activityAnim.start()
                 splashAnim.start()

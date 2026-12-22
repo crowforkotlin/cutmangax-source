@@ -8,7 +8,6 @@ import retrofit2.Call
 import retrofit2.CallAdapter
 import java.lang.reflect.Type
 
-
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
  * @Path: lib_base/src/main/java/cn/barry/base/network
@@ -16,14 +15,14 @@ import java.lang.reflect.Type
  * @Author: CrowForKotlin
  * @Description:
  **************************/
-class FlowCallAdapter<R>(private val responseType: Type) : CallAdapter<R, Flow<R?>> {
-
+class FlowCallAdapter<R>(
+    private val responseType: Type,
+) : CallAdapter<R, Flow<R?>> {
     override fun responseType(): Type = responseType
 
-    override fun adapt(call: Call<R>): Flow<R?> {
-        return callbackFlow<R> {
+    override fun adapt(call: Call<R>): Flow<R?> =
+        callbackFlow<R> {
             callEnqueueFlow(call)
             awaitClose { call.cancel() }
         }
-    }
 }

@@ -48,12 +48,13 @@ fun UpdateHistoryRoute(onBack: () -> Unit) {
     var state by remember { mutableStateOf(UpdateHistoryUiState(isLoading = true)) }
 
     fun requestChangelog(isRefresh: Boolean = false) {
-        state = state.copy(
-            isLoading = !isRefresh,
-            isRefreshing = isRefresh,
-            // 重新请求前先撤掉上一次的错误提示，否则失败提示会一直压在列表上
-            isError = false,
-        )
+        state =
+            state.copy(
+                isLoading = !isRefresh,
+                isRefreshing = isRefresh,
+                // 重新请求前先撤掉上一次的错误提示，否则失败提示会一直压在列表上
+                isError = false,
+            )
         vm.input(AppIntent.GetChangelog())
     }
 
@@ -65,14 +66,14 @@ fun UpdateHistoryRoute(onBack: () -> Unit) {
                 .doOnLoading { state = state.copy(isLoading = true) }
                 .doOnError { _, _ ->
                     state = state.copy(isLoading = false, isRefreshing = false, isError = true)
-                }
-                .doOnSuccess {
-                    state = state.copy(
-                        isLoading = false,
-                        isRefreshing = false,
-                        isError = false,
-                        releases = intent.resp?.releases.orEmpty(),
-                    )
+                }.doOnSuccess {
+                    state =
+                        state.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            isError = false,
+                            releases = intent.resp?.releases.orEmpty(),
+                        )
                 }
         }
     }

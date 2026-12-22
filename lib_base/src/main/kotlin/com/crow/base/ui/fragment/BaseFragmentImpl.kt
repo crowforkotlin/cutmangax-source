@@ -22,8 +22,9 @@ import kotlin.coroutines.CoroutineContext
  * @Description: BaseVBFragmentImpl
  * @formatter:off
  **************************/
-abstract class BaseFragmentImpl : Fragment(), IBaseFragment {
-
+abstract class BaseFragmentImpl :
+    Fragment(),
+    IBaseFragment {
     /** UI Handler */
     protected val mHandler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -36,10 +37,11 @@ abstract class BaseFragmentImpl : Fragment(), IBaseFragment {
     // 初始化数据
     override fun initData(savedInstanceState: Bundle?) { }
 
-
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        return getView(inflater, container, savedInstanceState)
-    }
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View? = getView(inflater, container, savedInstanceState)
 
     /**
      * Fragment在销毁时需要对引用进行置空防止泄漏，如果Fragment走重启状态，并且Observer中 启用了lifecycleScope，那么需要在Observer前初始化引用数据
@@ -48,7 +50,10 @@ abstract class BaseFragmentImpl : Fragment(), IBaseFragment {
      * 2024-02-16 23:33:26 周五 下午
      * @author crowforkotlin
      */
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?){
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
         initObserver(savedInstanceState)
         super.onViewCreated(view, savedInstanceState)
         initView(savedInstanceState)
@@ -61,17 +66,24 @@ abstract class BaseFragmentImpl : Fragment(), IBaseFragment {
         super.onDestroyView()
     }
 
-    inline fun viewLifecycleScope(coroutineContext: CoroutineContext? = null, initializeDelay: Long? = null, crossinline scope: suspend CoroutineScope.() -> Unit):Job {
-        return if (coroutineContext == null) {
+    inline fun viewLifecycleScope(
+        coroutineContext: CoroutineContext? = null,
+        initializeDelay: Long? = null,
+        crossinline scope: suspend CoroutineScope.() -> Unit,
+    ): Job =
+        if (coroutineContext == null) {
             viewLifecycleOwner.lifecycleScope.launch {
-                if (initializeDelay != null) { delay(initializeDelay) }
+                if (initializeDelay != null) {
+                    delay(initializeDelay)
+                }
                 scope()
             }
         } else {
             viewLifecycleOwner.lifecycleScope.launch(coroutineContext) {
-                if (initializeDelay != null) { delay(initializeDelay) }
+                if (initializeDelay != null) {
+                    delay(initializeDelay)
+                }
                 scope()
             }
         }
-    }
 }

@@ -26,20 +26,24 @@ import kotlinx.coroutines.launch
  * @Description: BaseMviActivity
  * @formatter:on
  **************************/
-abstract class BaseMviActivity<out VB: ViewBinding> : BaseActivityImpl(), IBaseMvi {
-
+abstract class BaseMviActivity<out VB : ViewBinding> :
+    BaseActivityImpl(),
+    IBaseMvi {
     protected val mBinding by lazy { getViewBinding() }
 
     override fun initView(savedInstanceState: Bundle?) {}
 
     override fun initListener() {}
 
-    /* 子类强制重写下方三个函数 获取ViewModel ViewBinding OnCreate初始化 */
+    // 子类强制重写下方三个函数 获取ViewModel ViewBinding OnCreate初始化
     abstract fun getViewBinding(): VB
 
     open fun initObserver(savedInstanceState: Bundle?) {}
 
-    override fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(state: Lifecycle.State, baseMviSuspendResult: BaseMviSuspendResult<I>) {
+    override fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(
+        state: Lifecycle.State,
+        baseMviSuspendResult: BaseMviSuspendResult<I>,
+    ) {
         repeatOnLifecycle(state) { output { intent -> baseMviSuspendResult.onResult(intent) } }
     }
 

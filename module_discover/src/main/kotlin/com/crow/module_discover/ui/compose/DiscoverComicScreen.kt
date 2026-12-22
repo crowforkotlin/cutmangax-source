@@ -51,6 +51,8 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -108,23 +110,35 @@ fun DiscoverComicScreen(
             },
             actions = {
                 // 类别 / 地区原本是 toolbar 的两个 action，这里保留成两个文字按钮
-                TextButton(onClick = { menuExpanded = false; onSelectTag() }) {
+                TextButton(onClick = {
+                    menuExpanded = false
+                    onSelectTag()
+                }) {
                     Text(text = stringResource(R.string.discover_tag), fontWeight = FontWeight.Bold)
                 }
-                TextButton(onClick = { menuExpanded = false; onSelectRegion() }) {
+                TextButton(onClick = {
+                    menuExpanded = false
+                    onSelectRegion()
+                }) {
                     Text(text = stringResource(R.string.discover_location), fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null)
+                    Icon(imageVector = Icons.Filled.MoreVert, contentDescription = uiString(UiR.string.base_ui_more))
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.discover_update_time), fontWeight = FontWeight.Bold) },
-                        onClick = { menuExpanded = false; onSortByUpdate() },
+                        onClick = {
+                            menuExpanded = false
+                            onSortByUpdate()
+                        },
                     )
                     DropdownMenuItem(
                         text = { Text(text = stringResource(R.string.discover_hot), fontWeight = FontWeight.Bold) },
-                        onClick = { menuExpanded = false; onSortByPopular() },
+                        onClick = {
+                            menuExpanded = false
+                            onSortByPopular()
+                        },
                     )
                 }
             },
@@ -142,10 +156,11 @@ fun DiscoverComicScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable { onRetry() }
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .clickable { onRetry() }
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }
         }
@@ -189,12 +204,13 @@ private fun DiscoverFilterDialog(
                         text = title,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(start = dimensionResource(baseR.dimen.base_dp10)),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                        Icon(imageVector = Icons.Filled.Close, contentDescription = uiString(UiR.string.base_action_close))
                     }
                 }
                 HorizontalDivider(
@@ -203,10 +219,11 @@ private fun DiscoverFilterDialog(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(dimensionResource(baseR.dimen.base_dp5)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(dimensionResource(baseR.dimen.base_dp5)),
                     horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 ) {
                     items.forEachIndexed { index, label ->
@@ -224,14 +241,19 @@ private fun DiscoverFilterDialog(
 
 /** 单个筛选芯片：文案可能是繁体，转换是 suspend 的，只能放协程里做一次。 */
 @Composable
-private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun FilterChipItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     var text by remember(label) { mutableStateOf(label) }
     LaunchedEffect(label) {
-        text = if (MangaXPreferencesConfig.mChineseConvert) {
-            MangaXChineseConverter.convert(label)
-        } else {
-            label
-        }
+        text =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(label)
+            } else {
+                label
+            }
     }
     FilterChip(
         selected = selected,
@@ -253,7 +275,9 @@ private fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit
  * 旁边仍是 XML 的控件差一截。
  */
 @Composable
-internal fun discoverDimensionSp(@DimenRes id: Int): TextUnit {
+internal fun discoverDimensionSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

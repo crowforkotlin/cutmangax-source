@@ -11,16 +11,15 @@ import android.os.Handler
  * @formatter:on
  **************************/
 interface IBaseActivity {
-
-    /* Handler异步 */
+    // Handler异步
     var mHandler: Handler?
 
-    /* 是否需要延时加载数据 */
+    // 是否需要延时加载数据
     fun isNeedLazyData(): Boolean
 
-    /* 延时加载数据的时间 */
+    // 延时加载数据的时间
     fun doLazyDataDelayTime(): Long
 
-    /* 执行延时逻辑 */
+    // 执行延时逻辑
     fun doLazyData()
 }

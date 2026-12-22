@@ -20,33 +20,44 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
  * @Description: BaseMviBottomSheetDF
  * @formatter:on
  **************************/
-abstract class BaseMviBottomSheetDialogFragment<out VB : ViewBinding> : BaseBottomSheetDialogFragmentImpl(), IBaseFragment {
-
-    private var _mBinding: VB? = null
-    protected val mBinding get() = _mBinding!!
+abstract class BaseMviBottomSheetDialogFragment<out VB : ViewBinding> :
+    BaseBottomSheetDialogFragmentImpl(),
+    IBaseFragment {
+    private var bindingRef: VB? = null
+    protected val mBinding get() = bindingRef!!
 
     lateinit var mContext: Context
 
     abstract fun getViewBinding(inflater: LayoutInflater): VB
 
-    fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(state: Lifecycle.State = Lifecycle.State.CREATED, baseMviSuspendResult: BaseMviSuspendResult<I>) {
+    fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(
+        state: Lifecycle.State = Lifecycle.State.CREATED,
+        baseMviSuspendResult: BaseMviSuspendResult<I>,
+    ) {
         repeatOnLifecycle(state) { output { intent -> baseMviSuspendResult.onResult(intent) } }
     }
 
+    override fun getView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View? =
+        getViewBinding(inflater)
+            .also {
+                bindingRef = it
+            }.root
 
-
-    override fun getView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        return getViewBinding(inflater).also { _mBinding = it }.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
         mContext = requireContext()
         initObserver(savedInstanceState)
         super.onViewCreated(view, savedInstanceState)
     }
 
     override fun onDestroyView() {
-        _mBinding = null
+        bindingRef = null
         super.onDestroyView()
     }
 
@@ -55,5 +66,4 @@ abstract class BaseMviBottomSheetDialogFragment<out VB : ViewBinding> : BaseBott
     override fun initListener() { }
 
     override fun initObserver(saveInstanceState: Bundle?) { }
-
 }

@@ -102,28 +102,32 @@ fun ComicReaderCanvas(
 
     val isStrip = readingMode == ComicCategories.READER_MODE_STRIPT
     val isStandard = readingMode == ComicCategories.READER_MODE_STANDARD
-    val isVerticalPager = readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_TTB ||
-        readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_BTT
-    val isDouble = readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR ||
-        readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
-    val isReverse = readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL ||
-        readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_BTT ||
-        readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+    val isVerticalPager =
+        readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_TTB ||
+            readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_BTT
+    val isDouble =
+        readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR ||
+            readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
+    val isReverse =
+        readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL ||
+            readingMode == ComicCategories.READER_MODE_PAGE_VERTICAL_BTT ||
+            readingMode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL
 
-    val items = remember(
-        chapters,
-        activeChapterId,
-        readingMode,
-        firstPageAlone,
-        adjacentError,
-    ) {
-        when {
-            isStrip -> buildStripItems(context, chapters, adjacentError)
-            isStandard -> buildStandardItems(context, chapters, activeChapterId)
-            isDouble -> buildDoubleItems(context, chapters, isReverse, firstPageAlone, adjacentError)
-            else -> buildPagerItems(context, chapters, isReverse, isVerticalPager, adjacentError)
+    val items =
+        remember(
+            chapters,
+            activeChapterId,
+            readingMode,
+            firstPageAlone,
+            adjacentError,
+        ) {
+            when {
+                isStrip -> buildStripItems(context, chapters, adjacentError)
+                isStandard -> buildStandardItems(context, chapters, activeChapterId)
+                isDouble -> buildDoubleItems(context, chapters, isReverse, firstPageAlone, adjacentError)
+                else -> buildPagerItems(context, chapters, isReverse, isVerticalPager, adjacentError)
+            }
         }
-    }
 
     if (items.isEmpty()) {
         Box(modifier = modifier.fillMaxSize())
@@ -133,20 +137,22 @@ fun ComicReaderCanvas(
     val handleTap: (Offset, IntSize) -> Unit = { tapOffset, viewportSize ->
         if (!latestCanHandleTap(tapOffset)) {
             // 控件栏（顶栏/底栏）处于展开态且命中了面板矩形时，忽略背景透传点击
-        } else when (
-            resolveTapAction(
-                x = tapOffset.x,
-                y = tapOffset.y,
-                width = viewportSize.width,
-                height = viewportSize.height,
-                readingMode = latestReadingMode,
-                areaMode = latestAreaMode,
-                areaRatio = latestAreaRatio,
-            )
-        ) {
-            ComicTapAction.TOGGLE_CHROME -> latestToggleChrome()
-            ComicTapAction.PREV -> actions.turnPage?.invoke(false)
-            ComicTapAction.NEXT -> actions.turnPage?.invoke(true)
+        } else {
+            when (
+                resolveTapAction(
+                    x = tapOffset.x,
+                    y = tapOffset.y,
+                    width = viewportSize.width,
+                    height = viewportSize.height,
+                    readingMode = latestReadingMode,
+                    areaMode = latestAreaMode,
+                    areaRatio = latestAreaRatio,
+                )
+            ) {
+                ComicTapAction.TOGGLE_CHROME -> latestToggleChrome()
+                ComicTapAction.PREV -> actions.turnPage?.invoke(false)
+                ComicTapAction.NEXT -> actions.turnPage?.invoke(true)
+            }
         }
     }
 
@@ -230,17 +236,20 @@ private fun ComicStripCanvas(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val initialIndex = remember {
-        val targetPos = initialRestore?.first ?: anchorPagePos
-        resolveTargetIndex(items, anchorChapterId, targetPos)
-    }
-    val initialOffsetPx = remember {
-        initialRestore?.second?.let { (-it).coerceAtLeast(0) } ?: 0
-    }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialIndex,
-        initialFirstVisibleItemScrollOffset = initialOffsetPx,
-    )
+    val initialIndex =
+        remember {
+            val targetPos = initialRestore?.first ?: anchorPagePos
+            resolveTargetIndex(items, anchorChapterId, targetPos)
+        }
+    val initialOffsetPx =
+        remember {
+            initialRestore?.second?.let { (-it).coerceAtLeast(0) } ?: 0
+        }
+    val listState =
+        rememberLazyListState(
+            initialFirstVisibleItemIndex = initialIndex,
+            initialFirstVisibleItemScrollOffset = initialOffsetPx,
+        )
 
     var prevHeadChapterId by remember {
         mutableIntStateOf(
@@ -270,9 +279,10 @@ private fun ComicStripCanvas(
                     val firstPageIdx = resolveTargetIndex(items, currentHeadPage.value.chapterId, 1)
                     listState.scrollToItem(firstPageIdx, 0)
                 } else {
-                    val oldHeadNewIdx = items.indexOfFirst {
-                        it is ComicCanvasItem.SinglePage && it.chapterId == prevHeadChapterId
-                    }
+                    val oldHeadNewIdx =
+                        items.indexOfFirst {
+                            it is ComicCanvasItem.SinglePage && it.chapterId == prevHeadChapterId
+                        }
                     if (oldHeadNewIdx > prevHeadFirstPageIdx) {
                         val shift = oldHeadNewIdx - prevHeadFirstPageIdx
                         listState.scrollToItem(
@@ -296,12 +306,13 @@ private fun ComicStripCanvas(
             val currentItems = items
             val layoutInfo = listState.layoutInfo
             val visible = layoutInfo.visibleItemsInfo
-            val centerIdx = if (visible.isNotEmpty()) {
-                val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }?.index ?: 0
-            } else {
-                listState.firstVisibleItemIndex
-            }
+            val centerIdx =
+                if (visible.isNotEmpty()) {
+                    val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                    visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }?.index ?: 0
+                } else {
+                    listState.firstVisibleItemIndex
+                }
             val currentChapterId = currentItems.getOrNull(centerIdx)?.chapterId ?: anchorChapterId
             val targetIdx = resolveTargetIndex(currentItems, currentChapterId, page1Based)
             scope.launch { listState.scrollToItem(targetIdx) }
@@ -322,14 +333,16 @@ private fun ComicStripCanvas(
                     }
                     ComicCategories.PAGE -> {
                         val visible = layoutInfo.visibleItemsInfo
-                        val centerIdx = if (visible.isNotEmpty()) {
-                            val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                            visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }?.index ?: listState.firstVisibleItemIndex
-                        } else {
-                            listState.firstVisibleItemIndex
-                        }
-                        val target = (if (forward) centerIdx + 1 else centerIdx - 1)
-                            .coerceIn(0, items.lastIndex)
+                        val centerIdx =
+                            if (visible.isNotEmpty()) {
+                                val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                                visible.minByOrNull { abs((it.offset + it.size / 2) - mid) }?.index ?: listState.firstVisibleItemIndex
+                            } else {
+                                listState.firstVisibleItemIndex
+                            }
+                        val target =
+                            (if (forward) centerIdx + 1 else centerIdx - 1)
+                                .coerceIn(0, items.lastIndex)
                         if (areaAnimation) listState.animateScrollToItem(target) else listState.scrollToItem(target)
                     }
                 }
@@ -357,17 +370,17 @@ private fun ComicStripCanvas(
                     listState.firstVisibleItemScrollOffset,
                 )
             }
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { state ->
                 if (state == null) return@collect
                 val item = items.getOrNull(state.firstIndex) ?: return@collect
                 onProgress(item.chapterId, item.pagePos, -state.firstOffset)
-                val movedForward = when {
-                    lastFirstIndex == -1 -> true
-                    state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex
-                    else -> state.firstOffset >= lastFirstOffset
-                }
+                val movedForward =
+                    when {
+                        lastFirstIndex == -1 -> true
+                        state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex
+                        else -> state.firstOffset >= lastFirstOffset
+                    }
                 // 仅在视口中心条目真正换页时触发预取，避免像素级滚动每帧重复入队
                 if (state.centerIndex != lastCenterIndex) {
                     prefetchComicImages(context, items, state.centerIndex, prefetchCount, movedForward)
@@ -407,26 +420,29 @@ private fun ComicStripCanvas(
                 },
             ) { item ->
                 when (item) {
-                    is ComicCanvasItem.SinglePage -> ComicSinglePageView(
-                        rawUrl = item.content.mImageUrl,
-                        fitWidth = true,
-                    )
-                    is ComicCanvasItem.StripBanner -> StripBannerItem(
-                        item = item,
-                        onRetry = {
-                            item.retryUuid?.let { uuid ->
-                                onRetryAdjacent(uuid, item.retryIsNext)
-                            }
-                        },
-                    )
-                    is ComicCanvasItem.StandardNavCard -> StandardNavCardItem(
-                        item = item,
-                        onClick = {
-                            if (item.targetUuid.isNotEmpty()) {
-                                onLoadStandardChapter(item.targetUuid, item.isNext)
-                            }
-                        },
-                    )
+                    is ComicCanvasItem.SinglePage ->
+                        ComicSinglePageView(
+                            rawUrl = item.content.mImageUrl,
+                            fitWidth = true,
+                        )
+                    is ComicCanvasItem.StripBanner ->
+                        StripBannerItem(
+                            item = item,
+                            onRetry = {
+                                item.retryUuid?.let { uuid ->
+                                    onRetryAdjacent(uuid, item.retryIsNext)
+                                }
+                            },
+                        )
+                    is ComicCanvasItem.StandardNavCard ->
+                        StandardNavCardItem(
+                            item = item,
+                            onClick = {
+                                if (item.targetUuid.isNotEmpty()) {
+                                    onLoadStandardChapter(item.targetUuid, item.isNext)
+                                }
+                            },
+                        )
                     else -> Unit
                 }
             }
@@ -455,27 +471,31 @@ private fun ComicPagedCanvas(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val initialIndex = remember {
-        val targetPos = initialRestore?.first ?: anchorPagePos
-        resolveTargetIndex(items, anchorChapterId, targetPos)
-    }
-    val pagerState = rememberPagerState(
-        initialPage = initialIndex,
-        pageCount = { items.size },
-    )
+    val initialIndex =
+        remember {
+            val targetPos = initialRestore?.first ?: anchorPagePos
+            resolveTargetIndex(items, anchorChapterId, targetPos)
+        }
+    val pagerState =
+        rememberPagerState(
+            initialPage = initialIndex,
+            pageCount = { items.size },
+        )
 
     var prevHeadChapterId by remember {
         mutableIntStateOf(
-            items.firstOrNull {
-                it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
-            }?.chapterId ?: -1,
+            items
+                .firstOrNull {
+                    it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
+                }?.chapterId ?: -1,
         )
     }
     var prevHeadFirstPageIdx by remember {
         mutableIntStateOf(
-            items.indexOfFirst {
-                it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
-            }.coerceAtLeast(0),
+            items
+                .indexOfFirst {
+                    it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
+                }.coerceAtLeast(0),
         )
     }
     var restoreApplied by remember { mutableStateOf(false) }
@@ -487,14 +507,16 @@ private fun ComicPagedCanvas(
             restoreApplied = true
             onRestoreConsumed()
         } else {
-            val currentHeadPage = items.withIndex().firstOrNull {
-                it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
-            }
-            if (currentHeadPage != null && prevHeadChapterId != -1 && currentHeadPage.value.chapterId != prevHeadChapterId) {
-                val oldHeadNewIdx = items.indexOfFirst {
-                    (it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread) &&
-                        it.chapterId == prevHeadChapterId
+            val currentHeadPage =
+                items.withIndex().firstOrNull {
+                    it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
                 }
+            if (currentHeadPage != null && prevHeadChapterId != -1 && currentHeadPage.value.chapterId != prevHeadChapterId) {
+                val oldHeadNewIdx =
+                    items.indexOfFirst {
+                        (it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread) &&
+                            it.chapterId == prevHeadChapterId
+                    }
                 if (oldHeadNewIdx > prevHeadFirstPageIdx) {
                     val shift = oldHeadNewIdx - prevHeadFirstPageIdx
                     pagerState.scrollToPage(
@@ -503,9 +525,10 @@ private fun ComicPagedCanvas(
                 }
             }
         }
-        val newHead = items.withIndex().firstOrNull {
-            it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
-        }
+        val newHead =
+            items.withIndex().firstOrNull {
+                it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
+            }
         if (newHead != null) {
             prevHeadChapterId = newHead.value.chapterId
             prevHeadFirstPageIdx = newHead.index
@@ -519,8 +542,9 @@ private fun ComicPagedCanvas(
             scope.launch { pagerState.scrollToPage(targetIdx) }
         }
         actions.turnPage = { forward ->
-            val target = (if (forward) pagerState.currentPage + 1 else pagerState.currentPage - 1)
-                .coerceIn(0, items.lastIndex)
+            val target =
+                (if (forward) pagerState.currentPage + 1 else pagerState.currentPage - 1)
+                    .coerceIn(0, items.lastIndex)
             scope.launch {
                 if (areaAnimation) pagerState.animateScrollToPage(target) else pagerState.scrollToPage(target)
             }
@@ -589,19 +613,22 @@ private fun PagerItemContent(
     onRetryAdjacent: (uuid: String, isNext: Boolean) -> Unit,
 ) {
     when (item) {
-        is ComicCanvasItem.SinglePage -> ComicSinglePageView(
-            rawUrl = item.content.mImageUrl,
-            fitWidth = false,
-        )
-        is ComicCanvasItem.DoubleSpread -> ComicDoubleSpreadView(
-            pages = item.pages,
-            reverse = item.reverse,
-            pagePos = item.pagePos,
-        )
-        is ComicCanvasItem.PagerTransition -> PagerTransitionPage(
-            item = item,
-            onRetry = onRetryAdjacent,
-        )
+        is ComicCanvasItem.SinglePage ->
+            ComicSinglePageView(
+                rawUrl = item.content.mImageUrl,
+                fitWidth = false,
+            )
+        is ComicCanvasItem.DoubleSpread ->
+            ComicDoubleSpreadView(
+                pages = item.pages,
+                reverse = item.reverse,
+                pagePos = item.pagePos,
+            )
+        is ComicCanvasItem.PagerTransition ->
+            PagerTransitionPage(
+                item = item,
+                onRetry = onRetryAdjacent,
+            )
         else -> Unit
     }
 }
@@ -612,10 +639,11 @@ private fun StripBannerItem(
     onRetry: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(112.dp)
-            .padding(horizontal = 24.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(112.dp)
+                .padding(horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -672,9 +700,10 @@ private fun StandardNavCardItem(
     onClick: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 24.dp, horizontal = 24.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 24.dp, horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (item.targetUuid.isNotEmpty()) {

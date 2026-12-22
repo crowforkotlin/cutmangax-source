@@ -16,43 +16,42 @@ import com.crow.base.tools.extensions.log
  * @author crowforkotlin
  * @formatter:on
  */
-class HomeBannerComposeView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : AbstractComposeView(context, attrs, defStyleAttr) {
+class HomeBannerComposeView
+    @JvmOverloads
+    constructor(
+        context: Context,
+        attrs: AttributeSet? = null,
+        defStyleAttr: Int = 0,
+    ) : AbstractComposeView(context, attrs, defStyleAttr) {
+        private val content = mutableStateOf<(@Composable () -> Unit)?>(null)
 
-    private val content = mutableStateOf<(@Composable () -> Unit)?>(null)
+        @Suppress("RedundantVisibilityModifier")
+        protected override var shouldCreateCompositionOnAttachedToWindow: Boolean = false
+            private set
 
-    @Suppress("RedundantVisibilityModifier")
-    protected override var shouldCreateCompositionOnAttachedToWindow: Boolean = false
-        private set
+        @Composable
+        override fun Content() {
+            content.value?.invoke()
+        }
 
-    @Composable
-    override fun Content() {
-        content.value?.invoke()
-    }
+        override fun getAccessibilityClassName(): CharSequence = javaClass.name
 
-    override fun getAccessibilityClassName(): CharSequence {
-        return javaClass.name
-    }
+        /**
+         * Set the Jetpack Compose UI content for this view.
+         * Initial composition will occur when the view becomes attached to a window or when
+         * [createComposition] is called, whichever comes first.
+         */
+        fun setContent(content: @Composable () -> Unit) {
+            shouldCreateCompositionOnAttachedToWindow = true
+            this.content.value = content
+            if (isAttachedToWindow) {
+                createComposition()
+            }
+        }
 
-    /**
-     * Set the Jetpack Compose UI content for this view.
-     * Initial composition will occur when the view becomes attached to a window or when
-     * [createComposition] is called, whichever comes first.
-     */
-    fun setContent(content: @Composable () -> Unit) {
-        shouldCreateCompositionOnAttachedToWindow = true
-        this.content.value = content
-        if (isAttachedToWindow) {
-            createComposition()
+        override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+            super.dispatchTouchEvent(ev)
+            requestDisallowInterceptTouchEvent(true)
+            return true
         }
     }
-
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        super.dispatchTouchEvent(ev)
-        requestDisallowInterceptTouchEvent(true)
-        return true
-    }
-}

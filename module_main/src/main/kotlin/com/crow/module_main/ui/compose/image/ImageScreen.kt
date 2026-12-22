@@ -66,27 +66,31 @@ fun ImageScreen(
     // 进度监听按 url 注册在全局工厂里，离开页面必须摘掉，
     // 否则回调会继续往一个已经销毁的 State 里写值。
     DisposableEffect(url) {
-        val factory = if (url.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(url) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (url.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(url) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black),
     ) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(url)
-                // 保存到本地要把解码结果当 Bitmap 取出来，硬件位图取不出来，必须关掉
-                .allowHardware(false)
-                .build(),
+            model =
+                ImageRequest
+                    .Builder(LocalContext.current)
+                    .data(url)
+                    // 保存到本地要把解码结果当 Bitmap 取出来，硬件位图取不出来，必须关掉
+                    .allowHardware(false)
+                    .build(),
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Fit,
@@ -138,23 +142,31 @@ fun ImageScreen(
         IconButton(
             onClick = onBack,
             colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(10.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription =
+                    androidx.compose.ui.res
+                        .stringResource(com.crow.base.R.string.base_action_back),
+            )
         }
 
         Button(
             onClick = onSave,
             enabled = !isSaving,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xBF4D4D4D),
-                contentColor = Color.White,
-            ),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 60.dp),
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = Color(0xBF4D4D4D),
+                    contentColor = Color.White,
+                ),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 60.dp),
         ) {
             // 保存是磁盘写入，秒级以内，但大图仍可能卡一下；
             // 旧实现用下拉刷新头部当进度条，这里用按钮自身表示。

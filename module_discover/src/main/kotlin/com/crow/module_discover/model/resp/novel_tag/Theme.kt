@@ -1,9 +1,8 @@
 package com.crow.module_discover.model.resp.novel_tag
 
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class Theme(
@@ -18,5 +17,5 @@ data class Theme(
     @SerialName("name")
     val name: String = "",
     @SerialName("path_word")
-    val pathWord: String? = null
+    val pathWord: String? = null,
 )

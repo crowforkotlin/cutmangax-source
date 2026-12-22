@@ -20,20 +20,22 @@ import com.crow.base.ui.viewmodel.doOnSuccess
  * @formatter:on
  **************************/
 abstract class BaseMvvmFragment<VB : ViewBinding, out VM : BaseViewModel> : BaseFragmentImpl() {
-
-    private var _mBinding: VB? = null
-    protected val mBinding get() = _mBinding!!
+    private var bindingRef: VB? = null
+    protected val mBinding get() = bindingRef!!
     protected val mViewModel by lazy { getViewModel().value }
 
     abstract fun getViewBinding(inflater: LayoutInflater): VB
+
     abstract fun getViewModel(): Lazy<VM>
+
     abstract fun showLoadingAnim()
+
     abstract fun dismissLoadingAnim()
 
     override fun initObserver(saveInstanceState: Bundle?) {
         mViewModel.baseViewState.observe(viewLifecycleOwner) { viewState ->
             viewState
-                .doOnLoading{ showLoadingAnim() }
+                .doOnLoading { showLoadingAnim() }
                 .doOnSuccess { dismissLoadingAnim() }
                 .doOnError { _, msg ->
                     dismissLoadingAnim()
@@ -43,15 +45,28 @@ abstract class BaseMvvmFragment<VB : ViewBinding, out VM : BaseViewModel> : Base
     }
 
     override fun initListener() {}
+
     override fun initView(savedInstanceState: Bundle?) {}
+
     override fun onDestroyView() {
         super.onDestroyView()
-        _mBinding = null
+        bindingRef = null
     }
-    override fun getView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        return getViewBinding(inflater).also { _mBinding = it }.root
-    }
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+
+    override fun getView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View? =
+        getViewBinding(inflater)
+            .also {
+                bindingRef = it
+            }.root
+
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
         super.onViewCreated(view, savedInstanceState)
         initObserver(savedInstanceState)
     }

@@ -24,6 +24,7 @@ import com.crow.module_main.model.config.resolveAboutGroup
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import org.koin.androidx.compose.koinViewModel
+import com.crow.base.R as UiR
 
 /**
  * 关于页的路由标识。
@@ -51,43 +52,47 @@ fun AboutRoute(onBack: () -> Unit) {
     // 版本号形如 1.0.0_debug，页面只显示下划线前的版本部分
     val versionName = remember { getCurrentVersionName().split("_")[0] }
     // 文案用 base64 存着，避免直接以明文出现在源码里被简单检索命中
-    val paragraphs = remember {
-        listOf(
-            // 电子邮箱：unknownrealize@proton.me
-            "4qaBIOeUteWtkOmCrueuse+8mnVua25vd25yZWFsaXplQHByb3Rvbi5tZQ==".base64DecodeToString(),
-            // 如有Bug请电邮联系，感谢各位以来的长期支持！
-            "4qaBIOWmguaciUJ1Z+ivt+eUtemCruiBlOezu++8jOaEn+iwouWQhOS9jeS7peadpeeahOmVv+acn+aUr+aMge+8gQ".base64DecodeToString(),
-            // CutmangaX是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
-            "4qaBIEN1dG1hbmdhWOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7nO+8gQ==".base64DecodeToString(),
-        )
-    }
+    val paragraphs =
+        remember {
+            listOf(
+                // 电子邮箱：unknownrealize@proton.me
+                "4qaBIOeUteWtkOmCrueuse+8mnVua25vd25yZWFsaXplQHByb3Rvbi5tZQ==".base64DecodeToString(),
+                // 如有Bug请电邮联系，感谢各位以来的长期支持！
+                "4qaBIOWmguaciUJ1Z+ivt+eUtemCruiBlOezu++8jOaEn+iwouWQhOS9jeS7peadpeeahOmVv+acn+aUr+aMge+8gQ".base64DecodeToString(),
+                // CutmangaX是三方拷贝漫画、热辣漫画阅读及番剧预览的客户端，数据均来自网络！
+                "4qaBIEN1dG1hbmdhWOaYr+S4ieaWueaLt+i0nea8q+eUu+OAgeeDrei+o+a8q+eUu+mYheivu+WPiueVquWJp+mihOiniOeahOWuouaIt+err++8jOaVsOaNruWdh+adpeiHque9kee7nO+8gQ=="
+                    .base64DecodeToString(),
+            )
+        }
 
     val defaultGroupTitle = context.getString(R.string.main_about_crow_cmmunication)
     val defaultGroupValue = context.getString(R.string.main_about_group)
     val defaultGroupUrl = context.getString(R.string.main_about_group_url)
 
-    val resolvedGroup = remember(
-        remoteGroup,
-        defaultGroupTitle,
-        defaultGroupValue,
-        defaultGroupUrl,
-    ) {
-        resolveAboutGroup(
-            remote = remoteGroup,
-            defaultGroupTitle = defaultGroupTitle,
-            defaultGroupValue = defaultGroupValue,
-            defaultGroupUrl = defaultGroupUrl,
-        )
-    }
+    val resolvedGroup =
+        remember(
+            remoteGroup,
+            defaultGroupTitle,
+            defaultGroupValue,
+            defaultGroupUrl,
+        ) {
+            resolveAboutGroup(
+                remote = remoteGroup,
+                defaultGroupTitle = defaultGroupTitle,
+                defaultGroupValue = defaultGroupValue,
+                defaultGroupUrl = defaultGroupUrl,
+            )
+        }
 
-    val state = remember(versionName, paragraphs, resolvedGroup) {
-        AboutUiState(
-            versionName = versionName,
-            paragraphs = paragraphs,
-            groupTitle = resolvedGroup.groupTitle,
-            groupValue = resolvedGroup.groupValue,
-        )
-    }
+    val state =
+        remember(versionName, paragraphs, resolvedGroup) {
+            AboutUiState(
+                versionName = versionName,
+                paragraphs = paragraphs,
+                groupTitle = resolvedGroup.groupTitle,
+                groupValue = resolvedGroup.groupValue,
+            )
+        }
 
     LaunchedEffect(vm) {
         vm.output { intent ->
@@ -106,14 +111,17 @@ fun AboutRoute(onBack: () -> Unit) {
     fun copyGroupText(text: String) {
         val clipboard = context.getSystemService(ClipboardManager::class.java)
         if (clipboard == null) {
-            toast("没有可用的剪贴板服务")
+            toast(context.getString(UiR.string.base_ui_no_clipboard))
             return
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("QQGroup", text))
-        toast("已复制：$text")
+        toast(context.getString(UiR.string.base_ui_copied, text))
     }
 
-    fun openExternalUrl(url: String, onFailure: () -> Unit) {
+    fun openExternalUrl(
+        url: String,
+        onFailure: () -> Unit,
+    ) {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         // 宿主 Context 未必是 Activity：非 Activity 启动 Activity 必须带 NEW_TASK
         if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

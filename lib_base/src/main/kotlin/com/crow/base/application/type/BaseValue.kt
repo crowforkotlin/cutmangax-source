@@ -9,5 +9,5 @@ package com.crow.base.application.type
  */
 data class BaseValue(
     val mName: String,
-    val mValue: Any
+    val mValue: Any,
 )

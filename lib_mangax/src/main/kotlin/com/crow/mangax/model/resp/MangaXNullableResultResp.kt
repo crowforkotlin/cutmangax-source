@@ -3,8 +3,6 @@ package com.crow.mangax.model.resp
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * Home page resp
  *
@@ -16,13 +14,10 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class MangaXNullableResultResp<T>(
-
     @SerialName("code")
     val mCode: Int = 0,
-
     @SerialName("message")
     val mMessage: String = "",
-
     @SerialName("results")
     val mResults: T? = null,
 )

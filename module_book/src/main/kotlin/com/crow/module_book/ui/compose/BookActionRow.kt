@@ -3,14 +3,14 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -73,9 +75,10 @@ fun BookActionRow(
     fontScale: Float = 1f,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -94,9 +97,10 @@ fun BookActionRow(
         val collectLabel = stringResource(R.string.book_comic_add_to_bookshelf)
         FilledIconButton(
             onClick = onCollect,
-            modifier = Modifier
-                .size(ACTION_HEIGHT)
-                .semantics { contentDescription = collectLabel },
+            modifier =
+                Modifier
+                    .size(ACTION_HEIGHT)
+                    .semantics { contentDescription = collectLabel },
             shape = CircleShape,
         ) {
             Icon(
@@ -111,13 +115,15 @@ fun BookActionRow(
         // 固定高度是为了让左侧的圆形收藏按钮与它直径完全一致。
         Button(
             onClick = onReadNow,
-            modifier = Modifier
-                .weight(1f)
-                .height(ACTION_HEIGHT),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .height(ACTION_HEIGHT),
         ) {
             Text(
-                text = state.readChapter?.let { "继续阅读 " + ellipsizeChapter(it) }
-                    ?: stringResource(R.string.book_read_now),
+                text =
+                    state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, ellipsizeChapter(it)) }
+                        ?: stringResource(R.string.book_read_now),
                 fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
                 fontWeight = FontWeight.Bold,
             )
@@ -137,9 +143,10 @@ private fun CompactAction(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier
-            .size(36.dp)
-            .semantics { this.contentDescription = contentDescription },
+        modifier =
+            Modifier
+                .size(36.dp)
+                .semantics { this.contentDescription = contentDescription },
     ) {
         content()
     }
@@ -157,5 +164,7 @@ private fun ActionIcon(painterId: Int) {
 }
 
 /** 章节名超过 6 个字就截断：按钮宽度有限，长章节名会把整行挤变形 */
-private fun ellipsizeChapter(chapter: String, limit: Int = 6): String =
-    if (chapter.length <= limit) chapter else chapter.take(limit) + "..."
+private fun ellipsizeChapter(
+    chapter: String,
+    limit: Int = 6,
+): String = if (chapter.length <= limit) chapter else chapter.take(limit) + "..."

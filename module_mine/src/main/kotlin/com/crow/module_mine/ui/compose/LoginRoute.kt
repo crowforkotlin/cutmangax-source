@@ -95,8 +95,7 @@ fun LoginRoute(
                     loginPending = false
                     state = state.copy(isLoading = false)
                     toast(msg ?: context.getString(mangaR.string.mangax_unknow_error))
-                }
-                .doOnSuccess {
+                }.doOnSuccess {
                     if (!loginPending) return@doOnSuccess
                     loginPending = false
                     val account = intent.mineResultOkResp
@@ -112,7 +111,13 @@ fun LoginRoute(
                     } else {
                         state = state.copy(isLoading = false)
                         // 服务端把错误信息放在 detail 里，带 "Error: " 前缀，展示前去掉
-                        toast(intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: "), false)
+                        toast(
+                            intent.mineResultErrorResp
+                                ?.mDetail
+                                .orEmpty()
+                                .removePrefix("Error: "),
+                            false,
+                        )
                     }
                 }
         }

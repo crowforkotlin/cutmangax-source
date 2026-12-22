@@ -5,25 +5,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.base.R as UiR
 import com.crow.mangax.R as mangaR
 
 /**
  * 设置页的一级条目，同时也是宽屏双栏时右栏的渲染目标。
  *
- * 只包含真正的"设置子页"。检查更新 / 版本历史 / 加入群组 / 关于不在这里：
- * 它们要么是动作、要么是独立页面（关于页是 ViewBinding 写的 Fragment），
- * 在两种布局下都保持原来的行为，不参与左右分栏。
+ * 单栏与双栏都按当前语言读取标题。
  */
-enum class SettingsTab(val mTitle: String) {
-    INTERFACE("界面"),
-    THEME("主题与色彩"),
-    COMIC("漫画"),
-    NOVEL("轻小说"),
-    SITE("站点设置（节点）"),
-    PROXY("代理设置（线路）"),
-    STORAGE("本地阅读缓存"),
-    BACKUP("备份与恢复"),
-    UPDATE("软件更新"),
+enum class SettingsTab(
+    @androidx.annotation.StringRes val titleRes: Int,
+) {
+    INTERFACE(UiR.string.base_ui_interface),
+    THEME(UiR.string.base_ui_theme),
+    COMIC(UiR.string.base_ui_comic),
+    NOVEL(UiR.string.base_ui_novel),
+    SITE(UiR.string.base_ui_sites),
+    PROXY(UiR.string.base_ui_proxy),
+    STORAGE(UiR.string.base_ui_cache),
+    BACKUP(UiR.string.base_ui_backup),
+    UPDATE(UiR.string.base_action_software_update),
 }
 
 /**
@@ -35,7 +36,6 @@ enum class SettingsTab(val mTitle: String) {
  * 避免"同一个开关在两种布局下行为不同"。
  */
 interface SettingsDetailActions {
-
     /** 主题色 / 动态色彩 / 纯黑背景改动后重建 Activity，让 XML 页面一起刷新 */
     fun restartApp() {}
 
@@ -95,103 +95,110 @@ fun SettingsDetailContent(
     val restartMessage = stringResource(mangaR.string.mangax_restart_effect)
 
     when (tab) {
-        SettingsTab.INTERFACE -> InterfaceSettingsScreen(
-            embedded = embedded,
-            onBack = onBack,
-            onChineseConvertChange = { enabled ->
-                MangaXPreferencesConfig.saveChineseConvert(enabled)
-                actions.notify(restartMessage)
-            },
-            onStartPageChange = { index ->
-                MangaXPreferencesConfig.saveStartPage(index)
-            },
-            onFontScaleChange = { settings, comic, detail ->
-                MangaXPreferencesConfig.saveFontScaleSettings(settings)
-                MangaXPreferencesConfig.saveFontScaleComic(comic)
-                MangaXPreferencesConfig.saveFontScaleDetail(detail)
-            },
-            onGridColumnsChange = { columns ->
-                MangaXPreferencesConfig.saveGridColumns(columns)
-            },
-            // 字体段落现在长在"界面"页里：选中与删除同样要重建 Activity，
-            // XML 页面里已建好的 TextView 只有重建才会换字
-            onFontSelected = { actions.restartApp() },
-            onFontNotify = { actions.notify(it) },
-        )
+        SettingsTab.INTERFACE ->
+            InterfaceSettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                onChineseConvertChange = { enabled ->
+                    MangaXPreferencesConfig.saveChineseConvert(enabled)
+                    actions.notify(restartMessage)
+                },
+                onStartPageChange = { index ->
+                    MangaXPreferencesConfig.saveStartPage(index)
+                },
+                onFontScaleChange = { settings, comic, detail ->
+                    MangaXPreferencesConfig.saveFontScaleSettings(settings)
+                    MangaXPreferencesConfig.saveFontScaleComic(comic)
+                    MangaXPreferencesConfig.saveFontScaleDetail(detail)
+                },
+                onGridColumnsChange = { columns ->
+                    MangaXPreferencesConfig.saveGridColumns(columns)
+                },
+                // 字体段落现在长在「界面」页里：选中与删除同样要重建 Activity，
+                // XML 页面里已建好的 TextView 只有重建才会换字
+                onFontSelected = { actions.restartApp() },
+                onFontNotify = { actions.notify(it) },
+            )
 
-        SettingsTab.THEME -> ThemeSettingsScreen(
-            embedded = embedded,
-            onBack = onBack,
-            onDarkModeChange = { mode ->
-                MangaXPreferencesConfig.saveTheme(mode)
-                // 深色模式走 AppCompat 的全局开关：只改 Compose 配色的话，
-                // 退出设置页看到的 XML 页面还是旧模式
-                AppCompatDelegate.setDefaultNightMode(
-                    when (mode) {
-                        MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
-                        MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
-                        else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                    }
-                )
-            },
-            onDynamicColorChange = { enabled ->
-                MangaXPreferencesConfig.saveDynamicColor(enabled)
-                actions.restartApp()
-            },
-            onHighContrastChange = { enabled ->
-                MangaXPreferencesConfig.saveBlackBackground(enabled)
-                actions.restartApp()
-            },
-            onPresetPick = { seed ->
-                MangaXPreferencesConfig.saveThemeSeed(seed)
-                actions.restartApp()
-            },
-            onCustomPick = { argb ->
-                // 自定义色是任意色值：Compose 页面立即按它生成配色，
-                // XML 页面由 MangaXThemeOverlay 吸附到最近一档
-                MangaXPreferencesConfig.saveCustomSeed(argb)
-                actions.restartApp()
-            },
-        )
+        SettingsTab.THEME ->
+            ThemeSettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                onDarkModeChange = { mode ->
+                    MangaXPreferencesConfig.saveTheme(mode)
+                    // 深色模式走 AppCompat 的全局开关：只改 Compose 配色的话，
+                    // 退出设置页看到的 XML 页面还是旧模式
+                    AppCompatDelegate.setDefaultNightMode(
+                        when (mode) {
+                            MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+                            MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+                            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                        },
+                    )
+                },
+                onDynamicColorChange = { enabled ->
+                    MangaXPreferencesConfig.saveDynamicColor(enabled)
+                    actions.restartApp()
+                },
+                onHighContrastChange = { enabled ->
+                    MangaXPreferencesConfig.saveBlackBackground(enabled)
+                    actions.restartApp()
+                },
+                onPresetPick = { seed ->
+                    MangaXPreferencesConfig.saveThemeSeed(seed)
+                    actions.restartApp()
+                },
+                onCustomPick = { argb ->
+                    // 自定义色是任意色值：Compose 页面立即按它生成配色，
+                    // XML 页面由 MangaXThemeOverlay 吸附到最近一档
+                    MangaXPreferencesConfig.saveCustomSeed(argb)
+                    actions.restartApp()
+                },
+            )
 
         SettingsTab.COMIC -> ComicSettingsScreen(embedded = embedded, onBack = onBack)
         SettingsTab.NOVEL -> NovelSettingsScreen(embedded = embedded, onBack = onBack)
-        SettingsTab.SITE -> SiteSettingsScreen(
-            embedded = embedded,
-            onBack = onBack,
-            onDynamicSiteSelected = onDynamicSiteSelected,
-        )
-        SettingsTab.PROXY -> ProxySettingsScreen(
-            embedded = embedded,
-            onBack = onBack,
-            onDynamicRouteSelected = onDynamicRouteSelected,
-        )
+        SettingsTab.SITE ->
+            SiteSettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                onDynamicSiteSelected = onDynamicSiteSelected,
+            )
+        SettingsTab.PROXY ->
+            ProxySettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                onDynamicRouteSelected = onDynamicRouteSelected,
+            )
 
-        SettingsTab.UPDATE -> UpdateSettingsScreen(
-            embedded = embedded,
-            onBack = onBack,
-            currentVersion = currentVersion,
-            releases = releases,
-            isLoadingReleases = isLoadingReleases,
-            autoCheckUpdate = autoCheckUpdate,
-            onAutoCheckUpdateChange = onAutoCheckUpdateChange,
-            inAppUpdate = inAppUpdate,
-            onInAppUpdateChange = onInAppUpdateChange,
-            onCheckUpdate = onCheckUpdate,
-        )
+        SettingsTab.UPDATE ->
+            UpdateSettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                currentVersion = currentVersion,
+                releases = releases,
+                isLoadingReleases = isLoadingReleases,
+                autoCheckUpdate = autoCheckUpdate,
+                onAutoCheckUpdateChange = onAutoCheckUpdateChange,
+                inAppUpdate = inAppUpdate,
+                onInAppUpdateChange = onInAppUpdateChange,
+                onCheckUpdate = onCheckUpdate,
+            )
 
-        SettingsTab.STORAGE -> StorageSettingsScreen(
-            isClearing = isClearing,
-            embedded = embedded,
-            onBack = onBack,
-            onClearComic = { actions.clearComicCache() },
-            onClearNovel = { actions.clearNovelCache() },
-        )
+        SettingsTab.STORAGE ->
+            StorageSettingsScreen(
+                isClearing = isClearing,
+                embedded = embedded,
+                onBack = onBack,
+                onClearComic = { actions.clearComicCache() },
+                onClearNovel = { actions.clearNovelCache() },
+            )
 
-        SettingsTab.BACKUP -> BackupSettingsScreen(
-            onBack = onBack,
-            onRestartApp = { actions.restartApp() },
-            embedded = embedded,
-        )
+        SettingsTab.BACKUP ->
+            BackupSettingsScreen(
+                onBack = onBack,
+                onRestartApp = { actions.restartApp() },
+                embedded = embedded,
+            )
     }
 }

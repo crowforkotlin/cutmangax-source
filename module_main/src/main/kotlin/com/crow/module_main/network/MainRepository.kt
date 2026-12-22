@@ -18,13 +18,18 @@ import java.io.File
  * @Description: ContainerRepository
  * @formatter:on
  **************************/
-class MainRepository(private val service: MainService) {
+class MainRepository(
+    private val service: MainService,
+) {
+    fun getComicHistory(
+        offset: Int,
+        limit: Int,
+        order: String,
+    ) = service.getComicHistory(offset = offset, limit = limit, order = order).flowOn(Dispatchers.IO)
 
-    fun getComicHistory(offset: Int, limit: Int, order: String) =
-        service.getComicHistory(offset = offset, limit = limit, order = order).flowOn(Dispatchers.IO)
-
-
-    fun getNovelHistory(offset: Int, limit: Int, order: String) =
-        service.getNovelHistory(offset = offset, limit = limit, order = order).flowOn(Dispatchers.IO)
-
+    fun getNovelHistory(
+        offset: Int,
+        limit: Int,
+        order: String,
+    ) = service.getNovelHistory(offset = offset, limit = limit, order = order).flowOn(Dispatchers.IO)
 }

@@ -18,20 +18,26 @@ import com.crow.module_bookshelf.databinding.BookshelfLottieLayoutBinding
 class BookshelfViewStub(
     viewStub: ViewStub,
     lifecycle: Lifecycle,
-    mBinding: IBaseViewStub<BookshelfLottieLayoutBinding>
+    mBinding: IBaseViewStub<BookshelfLottieLayoutBinding>,
 ) : BaseViewStub<BookshelfLottieLayoutBinding>(
-    mViewStub = viewStub,
-    mLifecycle = lifecycle,
-    mOnBinding = mBinding
-) {
-    init { lifecycle.addObserver(this) }
-    override fun bindViewBinding(view: View): BookshelfLottieLayoutBinding { return BookshelfLottieLayoutBinding.bind(view) }
+        mViewStub = viewStub,
+        mLifecycle = lifecycle,
+        mOnBinding = mBinding,
+    ) {
+    init {
+        lifecycle.addObserver(this)
+    }
+
+    override fun bindViewBinding(view: View): BookshelfLottieLayoutBinding = BookshelfLottieLayoutBinding.bind(view)
 }
 
-fun bookshelfViewStub(viewStub: ViewStub, lifecyle: Lifecycle, onLayout: (BookshelfLottieLayoutBinding) -> Unit): BookshelfViewStub {
-    return BookshelfViewStub(
-        viewStub =  viewStub,
+fun bookshelfViewStub(
+    viewStub: ViewStub,
+    lifecyle: Lifecycle,
+    onLayout: (BookshelfLottieLayoutBinding) -> Unit,
+): BookshelfViewStub =
+    BookshelfViewStub(
+        viewStub = viewStub,
         lifecycle = lifecyle,
-        mBinding = { _, binding ->onLayout(binding) }
+        mBinding = { _, binding -> onLayout(binding) },
     )
-}

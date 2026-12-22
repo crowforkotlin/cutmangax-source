@@ -14,16 +14,19 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-fun copyStream(input: InputStream, output: OutputStream) {
-    //文件存储
-    val BUFFER_SIZE = 1024 * 2
-    val buffer = ByteArray(BUFFER_SIZE)
-    val bis = BufferedInputStream(input, BUFFER_SIZE)
-    val out = BufferedOutputStream(output, BUFFER_SIZE)
+fun copyStream(
+    input: InputStream,
+    output: OutputStream,
+) {
+    // 文件存储
+    val bufferSize = 1024 * 2
+    val buffer = ByteArray(bufferSize)
+    val bis = BufferedInputStream(input, bufferSize)
+    val out = BufferedOutputStream(output, bufferSize)
     var count = 0
     var n = 0
     try {
-        while (bis.read(buffer, 0, BUFFER_SIZE).also { n = it } != -1) {
+        while (bis.read(buffer, 0, bufferSize).also { n = it } != -1) {
             out.write(buffer, 0, n)
             count += n
         }
@@ -43,13 +46,12 @@ val Context.cacheImageDir: File
  *
  * @param context context of application
  */
-fun File.getUriCompat(context: Context): Uri {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+fun File.getUriCompat(context: Context): Uri =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         FileProvider.getUriForFile(context, context.applicationInfo.packageName + ".provider", this)
     } else {
         this.toUri()
     }
-}
 
 /**
  * 拷贝文件到本地磁盘
@@ -58,14 +60,14 @@ fun File.getUriCompat(context: Context): Uri {
  * @author crowforkotlin
  */
 fun Context.copyFolder(folderName: String) {
-
     // 获取文件夹在磁盘上的路径
     val fileFolderOnDisk = File(filesDir, folderName)
 
     // 获取文件列表
-    val files = runCatching { assets.list(folderName) }
-        .onFailure { Log.e("tag", "Failed to get asset file list.", it) }
-        .getOrNull()
+    val files =
+        runCatching { assets.list(folderName) }
+            .onFailure { Log.e("tag", "Failed to get asset file list.", it) }
+            .getOrNull()
 
     // 如果文件列表不为空，则遍历文件列表
     files?.forEach { filename ->
@@ -76,10 +78,11 @@ fun Context.copyFolder(folderName: String) {
                 if (!fileFolderOnDisk.exists()) fileFolderOnDisk.mkdirs()
 
                 // 创建输出文件
-                val outFile = File(fileFolderOnDisk, filename).apply {
-                    // 如果文件不存在，则创建文件
-                    if (!exists()) createNewFile()
-                }
+                val outFile =
+                    File(fileFolderOnDisk, filename).apply {
+                        // 如果文件不存在，则创建文件
+                        if (!exists()) createNewFile()
+                    }
 
                 // 打开输出流并复制文件
                 FileOutputStream(outFile).use { outputStream ->
@@ -91,7 +94,10 @@ fun Context.copyFolder(folderName: String) {
 }
 
 @Throws(IOException::class)
-private fun copyFile(ins: InputStream, out: OutputStream) {
+private fun copyFile(
+    ins: InputStream,
+    out: OutputStream,
+) {
     val buffer = ByteArray(1024)
     var read: Int
     while (ins.read(buffer).also { read = it } != -1) {
@@ -99,6 +105,7 @@ private fun copyFile(ins: InputStream, out: OutputStream) {
     }
 }
 
-
-fun File.ensureDir(): File { if (!exists()) mkdirs()
-    return this }
+fun File.ensureDir(): File {
+    if (!exists()) mkdirs()
+    return this
+}

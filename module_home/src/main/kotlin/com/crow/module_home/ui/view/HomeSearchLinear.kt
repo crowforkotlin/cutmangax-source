@@ -16,14 +16,16 @@ import com.crow.base.tools.extensions.log
  * @author crowforkotlin
  * @formatter:on
  */
-class HomeSearchLinear @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0
-) : LinearLayout(context, attrs, defStyleAttr) {
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        super.dispatchTouchEvent(ev)
-        requestDisallowInterceptTouchEvent(true)
-        return true
+class HomeSearchLinear
+    @JvmOverloads
+    constructor(
+        context: Context,
+        attrs: AttributeSet? = null,
+        defStyleAttr: Int = 0,
+    ) : LinearLayout(context, attrs, defStyleAttr) {
+        override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+            super.dispatchTouchEvent(ev)
+            requestDisallowInterceptTouchEvent(true)
+            return true
+        }
     }
-}

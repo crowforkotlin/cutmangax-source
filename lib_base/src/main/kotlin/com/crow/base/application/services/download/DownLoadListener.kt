@@ -9,10 +9,13 @@ package com.crow.base.application.services.download
  * @formatter:on
  **************************/
 interface DownLoadListener {
-
     fun onProgress(progress: Int)
+
     fun onSuccess()
+
     fun onFailure()
+
     fun onPaused()
+
     fun onCanceled()
 }

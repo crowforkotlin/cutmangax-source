@@ -3,7 +3,6 @@ package com.crow.module_main.model.config
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
 /**
  * `notice.json` 的结构。
  *
@@ -19,5 +18,5 @@ data class Notice(
     @SerialName("content") val content: String? = null,
     @SerialName("avatar") val avatar: String? = null,
     @SerialName("force_seconds") val forceSeconds: Int = 0,
-    @SerialName("button_text") val buttonText: String? = null
+    @SerialName("button_text") val buttonText: String? = null,
 )

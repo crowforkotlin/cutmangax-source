@@ -1,6 +1,5 @@
 package com.crow.module_anime.model.req
 
-
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
@@ -23,32 +22,25 @@ import java.util.UUID
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class RegReq(
-
     @SerialName("username")
     @EncodeDefault
     val mUsername: String = "",
-
     @SerialName("password")
     @EncodeDefault
     val mPassword: String = "",
-
     @SerialName("question")
     @EncodeDefault
     val mQuestion: String = "${System.currentTimeMillis()}",
-
     @SerialName("answer")
     @EncodeDefault
     val mAnswer: String = "${System.currentTimeMillis() shr 1}",
-
     @SerialName("source")
     @EncodeDefault
     val mSource: String = "Offical",
-
     @SerialName("platform")
     @EncodeDefault
     val mPlatform: String = "1",
-
     @SerialName("version")
     @EncodeDefault
-    val mVersion: String = "2024.01.01"
+    val mVersion: String = "2024.01.01",
 )

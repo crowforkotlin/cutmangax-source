@@ -3,8 +3,6 @@ package com.crow.module_home.model.resp.homepage.results
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * Pathword result
  *
@@ -14,7 +12,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class PathwordResult(
-
     @SerialName("path_word")
-    val mPathWord: String? = null
+    val mPathWord: String? = null,
 )

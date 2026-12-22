@@ -17,38 +17,54 @@ import com.crow.base.databinding.BaseTextviewBinding
  * @Description: ToolTipsView
  * @formatter:on
  **************************/
-class TooltipsView(context: Context, layoutInflater: LayoutInflater) {
-
+class TooltipsView(
+    context: Context,
+    layoutInflater: LayoutInflater,
+) {
     companion object {
-
         private var mTooltipsView: TooltipsView? = null
+
         private fun getToolTipsView(): TooltipsView {
             mTooltipsView = mTooltipsView ?: TooltipsView(app, LayoutInflater.from(app))
             return mTooltipsView!!
         }
 
-        fun showToolTips(view: View, content: String, offsetX: Int = 0, offsetY: Int = 0) {
+        fun showToolTips(
+            view: View,
+            content: String,
+            offsetX: Int = 0,
+            offsetY: Int = 0,
+        ) {
             val toolTipsView = getToolTipsView()
             toolTipsView.binding.textview.text = content
-            toolTipsView.popupWindow.update()                     // 更新后就可以点击提示视图外部取消提示
+            toolTipsView.popupWindow.update() // 更新后就可以点击提示视图外部取消提示
             toolTipsView.popupWindow.showAsDropDown(view, offsetX, offsetY)
         }
 
-        fun showTipsWhenLongClick(view: TextView, offsetX: Int = 0, offsetY: Int = 0) {
+        fun showTipsWhenLongClick(
+            view: TextView,
+            offsetX: Int = 0,
+            offsetY: Int = 0,
+        ) {
             view.setOnLongClickListener {
                 val toolTipsView = getToolTipsView()
                 toolTipsView.binding.textview.text = view.text
-                toolTipsView.popupWindow.update()                     // 更新后就可以点击提示视图外部取消提示
+                toolTipsView.popupWindow.update() // 更新后就可以点击提示视图外部取消提示
                 toolTipsView.popupWindow.showAsDropDown(view, offsetX, offsetY)
                 true
             }
         }
 
-        fun showTipsWhenLongClick(view: View, text: CharSequence, offsetX: Int = 0, offsetY: Int = 0) {
+        fun showTipsWhenLongClick(
+            view: View,
+            text: CharSequence,
+            offsetX: Int = 0,
+            offsetY: Int = 0,
+        ) {
             view.setOnLongClickListener {
                 val toolTipsView = getToolTipsView()
                 toolTipsView.binding.textview.text = text.toString()
-                toolTipsView.popupWindow.update()                     // 更新后就可以点击提示视图外部取消提示
+                toolTipsView.popupWindow.update() // 更新后就可以点击提示视图外部取消提示
                 toolTipsView.popupWindow.showAsDropDown(view, view.measuredWidth / 2, offsetY)
                 true
             }
@@ -59,8 +75,8 @@ class TooltipsView(context: Context, layoutInflater: LayoutInflater) {
     private val popupWindow by lazy {
         PopupWindow(context).apply {
             contentView = binding.root
-            isFocusable = false         // 聚焦取消
-            isOutsideTouchable = true   // 允许外部触摸
+            isFocusable = false // 聚焦取消
+            isOutsideTouchable = true // 允许外部触摸
             setBackgroundDrawable(ContextCompat.getDrawable(context, android.R.color.transparent))
         }
     }

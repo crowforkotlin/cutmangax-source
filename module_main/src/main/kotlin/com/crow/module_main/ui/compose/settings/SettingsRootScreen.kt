@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Update
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,9 +40,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 双栏布局的宽度阈值。
@@ -101,20 +103,21 @@ fun SettingsRootScreen(
     var selectedTabName by rememberSaveable { mutableStateOf(SettingsTab.INTERFACE.name) }
     val selectedTab = SettingsTab.entries.firstOrNull { it.name == selectedTabName } ?: SettingsTab.INTERFACE
 
-    val sections = buildSettingsMenu(
-        onOpenInterface = onOpenInterface,
-        onOpenTheme = onOpenTheme,
-        onOpenComicSettings = onOpenComicSettings,
-        onOpenNovelSettings = onOpenNovelSettings,
-        onOpenSite = onOpenSite,
-        onOpenProxy = onOpenProxy,
-        onOpenStorage = onOpenStorage,
-        onOpenBackup = onOpenBackup,
-        onOpenUpdate = onOpenUpdate,
-        onOpenAbout = onOpenAbout,
-        onOpenMine = onOpenMine,
-        showMine = showMine,
-    )
+    val sections =
+        buildSettingsMenu(
+            onOpenInterface = onOpenInterface,
+            onOpenTheme = onOpenTheme,
+            onOpenComicSettings = onOpenComicSettings,
+            onOpenNovelSettings = onOpenNovelSettings,
+            onOpenSite = onOpenSite,
+            onOpenProxy = onOpenProxy,
+            onOpenStorage = onOpenStorage,
+            onOpenBackup = onOpenBackup,
+            onOpenUpdate = onOpenUpdate,
+            onOpenAbout = onOpenAbout,
+            onOpenMine = onOpenMine,
+            showMine = showMine,
+        )
 
     if (twoPane) {
         SettingsTwoPaneLayout(
@@ -156,6 +159,7 @@ private data class SettingsMenuSection(
  * 窄屏列表与宽屏左栏共用这一份：两套布局各写一遍条目顺序，
  * 早晚会出现"横屏少了某一项"。
  */
+@Composable
 private fun buildSettingsMenu(
     onOpenInterface: () -> Unit,
     onOpenTheme: () -> Unit,
@@ -171,71 +175,110 @@ private fun buildSettingsMenu(
     onOpenMine: () -> Unit,
     /** 是否已登录：未登录时不显示账号入口，点头像会先去登录页 */
     showMine: Boolean = false,
-): List<SettingsMenuSection> = listOfNotNull(
-    // 账号放在最前：登出、个人信息都在这页，侧滑栏没了之后这是唯一入口
-    if (showMine) SettingsMenuSection(
-        mTitle = "账号",
-        mEntries = listOf(
-            SettingsMenuEntry("我的", null, Icons.Filled.AccountCircle, onOpenMine),
+): List<SettingsMenuSection> =
+    listOfNotNull(
+        // 账号放在最前：登出、个人信息都在这页，侧滑栏没了之后这是唯一入口
+        if (showMine) {
+            SettingsMenuSection(
+                mTitle = uiString(UiR.string.base_ui_account),
+                mEntries =
+                    listOf(
+                        SettingsMenuEntry(uiString(UiR.string.base_ui_mine), null, Icons.Filled.AccountCircle, onOpenMine),
+                    ),
+            )
+        } else {
+            null
+        },
+        SettingsMenuSection(
+            mTitle = uiString(UiR.string.base_ui_app_ui),
+            mEntries =
+                listOf(
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_interface), SettingsTab.INTERFACE, Icons.Filled.Tune, onOpenInterface),
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_theme), SettingsTab.THEME, Icons.Filled.Palette, onOpenTheme),
+                ),
         ),
-    ) else null,
-    SettingsMenuSection(
-        mTitle = "应用与界面",
-        mEntries = listOf(
-            SettingsMenuEntry("界面", SettingsTab.INTERFACE, Icons.Filled.Tune, onOpenInterface),
-            SettingsMenuEntry("主题与色彩", SettingsTab.THEME, Icons.Filled.Palette, onOpenTheme),
+        SettingsMenuSection(
+            mTitle = uiString(UiR.string.base_ui_reading),
+            mEntries =
+                listOf(
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_comic),
+                        SettingsTab.COMIC,
+                        Icons.AutoMirrored.Filled.MenuBook,
+                        onOpenComicSettings,
+                    ),
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_novel), SettingsTab.NOVEL, Icons.Filled.AutoStories, onOpenNovelSettings),
+                ),
         ),
-    ),
-    SettingsMenuSection(
-        mTitle = "阅读",
-        mEntries = listOf(
-            SettingsMenuEntry("漫画", SettingsTab.COMIC, Icons.AutoMirrored.Filled.MenuBook, onOpenComicSettings),
-            SettingsMenuEntry("轻小说", SettingsTab.NOVEL, Icons.Filled.AutoStories, onOpenNovelSettings),
+        SettingsMenuSection(
+            mTitle = uiString(UiR.string.base_ui_network),
+            mEntries =
+                listOf(
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_sites), SettingsTab.SITE, Icons.Filled.Dns, onOpenSite),
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_proxy),
+                        SettingsTab.PROXY,
+                        Icons.AutoMirrored.Filled.AltRoute,
+                        onOpenProxy,
+                    ),
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_cache), SettingsTab.STORAGE, Icons.Filled.Storage, onOpenStorage),
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_backup), SettingsTab.BACKUP, Icons.Filled.CloudSync, onOpenBackup),
+                ),
         ),
-    ),
-    SettingsMenuSection(
-        mTitle = "网络与存储",
-        mEntries = listOf(
-            SettingsMenuEntry("站点设置（节点）", SettingsTab.SITE, Icons.Filled.Dns, onOpenSite),
-            SettingsMenuEntry("代理设置（线路）", SettingsTab.PROXY, Icons.AutoMirrored.Filled.AltRoute, onOpenProxy),
-            SettingsMenuEntry("本地阅读缓存", SettingsTab.STORAGE, Icons.Filled.Storage, onOpenStorage),
-            SettingsMenuEntry("备份与恢复", SettingsTab.BACKUP, Icons.Filled.CloudSync, onOpenBackup),
+        SettingsMenuSection(
+            mTitle = uiString(UiR.string.base_ui_app),
+            mEntries =
+                listOf(
+                    // 检查更新与版本历史合成一页：一个问"有没有新版"，一个看"这版改了什么"，
+                    // 拆成两个同级条目只会让人分不清该点哪个
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_action_software_update),
+                        SettingsTab.UPDATE,
+                        Icons.Filled.Update,
+                        onOpenUpdate,
+                    ),
+                    SettingsMenuEntry(uiString(UiR.string.base_ui_about), null, Icons.Filled.Info, onOpenAbout),
+                ),
         ),
-    ),
-    SettingsMenuSection(
-        mTitle = "应用",
-        mEntries = listOf(
-            // 检查更新与版本历史合成一页：一个问"有没有新版"，一个看"这版改了什么"，
-            // 拆成两个同级条目只会让人分不清该点哪个
-            SettingsMenuEntry("软件更新", SettingsTab.UPDATE, Icons.Filled.Update, onOpenUpdate),
-            SettingsMenuEntry("关于", null, Icons.Filled.Info, onOpenAbout),
-        ),
-    ),
-)
+    )
 
 /** 窄屏：单栏列表，点击进二级页（与改造前的行为一致） */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsSinglePaneLayout(sections: List<SettingsMenuSection>, onBack: () -> Unit) {
+private fun SettingsSinglePaneLayout(
+    sections: List<SettingsMenuSection>,
+    onBack: () -> Unit,
+) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_settings), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_settings),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                 },
                 // 单栏没有双栏那条左栏返回箭头，顶栏必须自己给一个出口：
                 // 设置页是整屏目的地，只靠系统返回键的话，用户找不到可见的退出方式
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
             )
         },
     ) { padding ->
@@ -273,43 +316,58 @@ private fun SettingsTwoPaneLayout(
 ) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     // 左栏宽度：足够宽时给固定列宽，接近 600dp 时按比例收，保证右栏还放得下内容
-    val leftPaneWidth = when {
-        screenWidthDp >= 1000 -> 360.dp
-        screenWidthDp >= 840 -> 300.dp
-        else -> (screenWidthDp * 0.38f).dp
-    }
+    val leftPaneWidth =
+        when {
+            screenWidthDp >= 1000 -> 360.dp
+            screenWidthDp >= 840 -> 300.dp
+            else -> (screenWidthDp * 0.38f).dp
+        }
 
     Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface),
     ) {
         Column(
-            modifier = Modifier
-                .width(leftPaneWidth)
-                .fillMaxHeight(),
+            modifier =
+                Modifier
+                    .width(leftPaneWidth)
+                    .fillMaxHeight(),
         ) {
             TopAppBar(
                 title = {
-                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_settings), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_settings),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
             )
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 24.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
             ) {
                 sections.forEach { section ->
                     SettingSectionTitle(section.mTitle)
@@ -333,9 +391,10 @@ private fun SettingsTwoPaneLayout(
         // 右栏做成卡片：左侧圆角 + 低一档的容器色，把"菜单"和"内容"分开。
         // 右端不圆角，避免贴着屏幕边缘留出一条缝。
         Surface(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -343,15 +402,16 @@ private fun SettingsTwoPaneLayout(
                 TopAppBar(
                     title = {
                         Text(
-                            text = selectedTab.mTitle,
+                            text = uiString(selectedTab.titleRes),
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
                         )
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
+                    colors =
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                 )
                 Box(Modifier.weight(1f)) {
                     detailContent(selectedTab)

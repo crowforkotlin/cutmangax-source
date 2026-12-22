@@ -49,9 +49,10 @@ fun rememberBookPinnedStackState(): BookPinnedStackState = remember { BookPinned
 fun BookButtonsSlot(state: BookPinnedStackState) {
     val density = LocalDensity.current
     Spacer(
-        modifier = Modifier.height(
-            if (state.buttonsHeightPx > 0) with(density) { state.buttonsHeightPx.toDp() } else 56.dp,
-        ),
+        modifier =
+            Modifier.height(
+                if (state.buttonsHeightPx > 0) with(density) { state.buttonsHeightPx.toDp() } else 56.dp,
+            ),
     )
 }
 
@@ -60,9 +61,10 @@ fun BookButtonsSlot(state: BookPinnedStackState) {
 fun BookTabsSlot(state: BookPinnedStackState) {
     val density = LocalDensity.current
     Spacer(
-        modifier = Modifier.height(
-            if (state.tabsHeightPx > 0) with(density) { state.tabsHeightPx.toDp() } else 48.dp,
-        ),
+        modifier =
+            Modifier.height(
+                if (state.tabsHeightPx > 0) with(density) { state.tabsHeightPx.toDp() } else 48.dp,
+            ),
     )
 }
 
@@ -88,25 +90,26 @@ fun BookPinnedStack(
         // 否则旋屏后（布局信息整体变化）会拿上一帧的旧偏移，出现吸附错位
         Surface(
             color = MaterialTheme.colorScheme.background,
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset { IntOffset(0, slotTop(listState.layoutInfo, buttonsSlotIndex).coerceAtLeast(0)) }
-                .onSizeChanged { if (it.height != state.buttonsHeightPx) state.buttonsHeightPx = it.height },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(0, slotTop(listState.layoutInfo, buttonsSlotIndex).coerceAtLeast(0)) }
+                    .onSizeChanged { if (it.height != state.buttonsHeightPx) state.buttonsHeightPx = it.height },
         ) {
             buttons()
         }
         // 标签层：既不高于「按钮底部」，也不低于占位项当前位置 —— 两头都跟手
         Surface(
             color = MaterialTheme.colorScheme.background,
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset {
-                    val info = listState.layoutInfo
-                    val buttonsY = slotTop(info, buttonsSlotIndex).coerceAtLeast(0)
-                    val tabsSlotY = slotTop(info, tabsSlotIndex)
-                    IntOffset(0, max(buttonsY + state.buttonsHeightPx, tabsSlotY))
-                }
-                .onSizeChanged { if (it.height != state.tabsHeightPx) state.tabsHeightPx = it.height },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .offset {
+                        val info = listState.layoutInfo
+                        val buttonsY = slotTop(info, buttonsSlotIndex).coerceAtLeast(0)
+                        val tabsSlotY = slotTop(info, tabsSlotIndex)
+                        IntOffset(0, max(buttonsY + state.buttonsHeightPx, tabsSlotY))
+                    }.onSizeChanged { if (it.height != state.tabsHeightPx) state.tabsHeightPx = it.height },
         ) {
             tabs()
         }
@@ -119,7 +122,10 @@ fun BookPinnedStack(
  * 占位已滚过顶之后没有可见项信息，返回 0（钉住）；还没进入可视区时返回一个很大的值，
  * 让上层画到看不见的地方。
  */
-private fun slotTop(info: LazyListLayoutInfo, index: Int): Int {
+private fun slotTop(
+    info: LazyListLayoutInfo,
+    index: Int,
+): Int {
     info.visibleItemsInfo.firstOrNull { it.index == index }?.let { return it.offset }
     val firstIndex = info.visibleItemsInfo.firstOrNull()?.index ?: 0
     return if (firstIndex > index) 0 else info.viewportSize.height + 1

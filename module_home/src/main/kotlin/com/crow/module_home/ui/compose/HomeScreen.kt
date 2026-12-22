@@ -2,28 +2,27 @@ package com.crow.module_home.ui.compose
 
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,13 +31,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.MutableState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +50,8 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_home.model.resp.homepage.Banner as BannerModel
@@ -86,7 +88,7 @@ fun HomeScreen(
     onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
     onSearch: () -> Unit,
-    /** 未登录时顶栏的"设置"入口：登录后该按钮不显示 */
+    /** 未登录时顶栏的uiString(UiR.string.base_action_settings)入口：登录后该按钮不显示 */
     onOpenSettings: () -> Unit = {},
     onHomeRefresh: () -> Unit,
     onRetry: () -> Unit,
@@ -113,9 +115,10 @@ fun HomeScreen(
             ) {
                 // 始终保留一个可滚动容器：内容还没到时也要能下拉重试
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState),
                 ) {
                     if (state.contentVisible) {
                         BannerHost(banners = banners, onClick = onBannerClick)
@@ -135,10 +138,11 @@ fun HomeScreen(
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .clickable { onRetry() }
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                        modifier =
+                            Modifier
+                                .align(Alignment.Center)
+                                .clickable { onRetry() }
+                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                     )
                 }
             }
@@ -154,7 +158,7 @@ private fun HomeTopBar(
     onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
     onSearch: () -> Unit,
-    /** 未登录时顶栏的"设置"入口：登录后该按钮不显示 */
+    /** 未登录时顶栏的uiString(UiR.string.base_action_settings)入口：登录后该按钮不显示 */
     onOpenSettings: () -> Unit = {},
     loggedIn: Boolean = false,
 ) {
@@ -217,9 +221,10 @@ private fun HomeTopBar(
                             view.setImageDrawable(avatar)
                             view.scaleType = ImageView.ScaleType.CENTER_CROP
                         },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
                     )
                 }
             }
@@ -241,7 +246,10 @@ private const val DEFAULT_BANNER_RATIO = 900f / 435f
  * 让框和图一致 —— 刚好铺满，不裁边。
  */
 @Composable
-private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (BannerModel) -> Unit) {
+private fun BannerHost(
+    banners: MutableState<List<BannerModel>>,
+    onClick: (BannerModel) -> Unit,
+) {
     var bannerRatio by remember { mutableStateOf(DEFAULT_BANNER_RATIO) }
     // 宽屏下若直接铺满全宽，轮播图会被拉成整屏巨幅或上下裁边；
     // >= 600dp 时保持原始宽高比居中框选 + 圆角卡片，既不失真也给下方内容留出首屏空间
@@ -251,16 +259,18 @@ private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (Banne
             val cappedHeight = minOf(maxHeight * 0.36f, 260.dp)
             val targetWidth = (cappedHeight * bannerRatio).coerceAtMost(maxWidth - 20.dp)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .width(targetWidth)
-                        .height(cappedHeight)
-                        .clip(RoundedCornerShape(12.dp)),
+                    modifier =
+                        Modifier
+                            .width(targetWidth)
+                            .height(cappedHeight)
+                            .clip(RoundedCornerShape(12.dp)),
                 ) {
                     Banner(
                         _banners = banners,
@@ -277,9 +287,10 @@ private fun BannerHost(banners: MutableState<List<BannerModel>>, onClick: (Banne
             val ratioHeight = maxWidth / bannerRatio
             val cappedHeight = minOf(ratioHeight, maxHeight * 0.34f)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(cappedHeight),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(cappedHeight),
             ) {
                 Banner(
                     _banners = banners,

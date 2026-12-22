@@ -22,7 +22,6 @@ class OffsetPagingSource<T : Any>(
     private val label: String = "分页",
     private val fetch: suspend (offset: Int, limit: Int) -> OffsetPage<T>?,
 ) : PagingSource<Int, T>() {
-
     override fun getRefreshKey(state: PagingState<Int, T>): Int? {
         val anchor = state.anchorPosition ?: return null
         val page = state.closestPageToPosition(anchor) ?: return null
@@ -35,8 +34,8 @@ class OffsetPagingSource<T : Any>(
         }
     }
 
-    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> {
-        return try {
+    override suspend fun load(params: LoadParams<Int>): LoadResult<Int, T> =
+        try {
             val key = params.key ?: 0
             // 向前加载时，key 是已展示区间的起点。靠近首页时缩小请求，避免重复。
             val prepend = params is LoadParams.Prepend
@@ -79,9 +78,11 @@ class OffsetPagingSource<T : Any>(
         } catch (error: Exception) {
             LoadResult.Error(error)
         }
-    }
 
-    private suspend fun read(offset: Int, limit: Int): OffsetPage<T> {
+    private suspend fun read(
+        offset: Int,
+        limit: Int,
+    ): OffsetPage<T> {
         val page = checkNotNull(fetch(offset, limit)) { "${label}响应缺少数据" }
         check(page.rawCount >= page.items.size) { "${label}原始条数小于结果条数" }
         check(page.rawCount <= limit) { "${label}条数超出请求范围" }

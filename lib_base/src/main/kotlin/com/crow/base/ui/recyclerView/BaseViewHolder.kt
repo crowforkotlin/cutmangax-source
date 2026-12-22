@@ -10,6 +10,6 @@ import androidx.viewbinding.ViewBinding
  * @author crowforkotlin
  * @formatter:on
  */
-abstract class BaseViewHolder<VB: ViewBinding>(baseBinding: VB) : RecyclerView.ViewHolder(baseBinding.root)  {
-
-}
+abstract class BaseViewHolder<VB : ViewBinding>(
+    baseBinding: VB,
+) : RecyclerView.ViewHolder(baseBinding.root)

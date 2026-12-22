@@ -21,10 +21,16 @@ import kotlinx.coroutines.launch
  **************************/
 
 fun interface ILiveDataEvent<T> {
-    suspend fun doOnCoroutineScope(value: T, coroutineScope: CoroutineScope)
+    suspend fun doOnCoroutineScope(
+        value: T,
+        coroutineScope: CoroutineScope,
+    )
 }
 
-fun<T> LiveData<T>.doOnCoroutineObserver(lifecycleOwner: LifecycleOwner, iLiveDataEvent: ILiveDataEvent<T>) {
+fun <T> LiveData<T>.doOnCoroutineObserver(
+    lifecycleOwner: LifecycleOwner,
+    iLiveDataEvent: ILiveDataEvent<T>,
+) {
     observe(lifecycleOwner) {
         lifecycleOwner.lifecycleScope.launch {
             iLiveDataEvent.doOnCoroutineScope(it, this)
@@ -32,4 +38,11 @@ fun<T> LiveData<T>.doOnCoroutineObserver(lifecycleOwner: LifecycleOwner, iLiveDa
     }
 }
 
-suspend fun<T> MutableLiveData<T>.setState(state: T) = if (currentCoroutineContext() == Dispatchers.Main) value = state else postValue(state)
+suspend fun <T> MutableLiveData<T>.setState(state: T) =
+    if (currentCoroutineContext() ==
+        Dispatchers.Main
+    ) {
+        value = state
+    } else {
+        postValue(state)
+    }

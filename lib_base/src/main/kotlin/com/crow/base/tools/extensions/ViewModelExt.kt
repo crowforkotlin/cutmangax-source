@@ -21,23 +21,20 @@ import org.koin.core.qualifier.Qualifier
  * @Description: ViewModel Ext
  * @author lei , edit by crowforkotlin
  * @date 2023-09-05 23:55:31 周二 下午
- */
 
-/**
  * 全局ViewModel For Activity
  *
  * 2023-09-06 00:11:05 周三 上午
  */
 @MainThread
-inline fun <reified VM : BaseMviViewModel<*>> BaseFragmentImpl.globalViewModel(): Lazy<VM> {
-    return lazy(LazyThreadSafetyMode.NONE) {
+inline fun <reified VM : BaseMviViewModel<*>> BaseFragmentImpl.globalViewModel(): Lazy<VM> =
+    lazy(LazyThreadSafetyMode.NONE) {
         getViewModel<VM>(
             qualifier = null,
             ownerProducer = { BaseViewModelStore },
-            parameters = null
+            parameters = null,
         )
     }
-}
 
 /**
  * 全局ViewModel For Activity
@@ -45,15 +42,14 @@ inline fun <reified VM : BaseMviViewModel<*>> BaseFragmentImpl.globalViewModel()
  * 2023-09-06 00:11:05 周三 上午
  */
 @MainThread
-inline fun <reified VM : BaseMviViewModel<*>> BaseActivityImpl.globalViewModel(): Lazy<VM> {
-    return lazy(LazyThreadSafetyMode.NONE) {
+inline fun <reified VM : BaseMviViewModel<*>> BaseActivityImpl.globalViewModel(): Lazy<VM> =
+    lazy(LazyThreadSafetyMode.NONE) {
         getViewModel<VM>(
             qualifier = null,
             viewModelStoreOwner = BaseViewModelStore,
-            parameters = null
+            parameters = null,
         )
     }
-}
 
 /**
  * 全局ViewModel For Activity
@@ -61,15 +57,14 @@ inline fun <reified VM : BaseMviViewModel<*>> BaseActivityImpl.globalViewModel()
  * 2023-09-06 00:11:05 周三 上午
  */
 @MainThread
-inline fun <reified VM : BaseMviViewModel<*>> DialogFragment.globalViewModel(): Lazy<VM> {
-    return lazy(LazyThreadSafetyMode.NONE) {
+inline fun <reified VM : BaseMviViewModel<*>> DialogFragment.globalViewModel(): Lazy<VM> =
+    lazy(LazyThreadSafetyMode.NONE) {
         getViewModel<VM>(
             qualifier = null,
             ownerProducer = { BaseViewModelStore },
-            parameters = null
+            parameters = null,
         )
     }
-}
 
 /**
  * Retrieve ViewModel instance for ComponentActivity
@@ -85,13 +80,12 @@ internal inline fun <reified T : ViewModel> ComponentActivity.getViewModel(
     viewModelStoreOwner: ViewModelStoreOwner,
     noinline extrasProducer: (() -> CreationExtras)? = null,
     noinline parameters: (() -> ParametersHolder)? = null,
-): T {
-    return resolveViewModel(
+): T =
+    resolveViewModel(
         T::class,
         viewModelStore = viewModelStoreOwner.viewModelStore,
         extras = extrasProducer?.invoke() ?: this.defaultViewModelCreationExtras,
         qualifier = qualifier,
         parameters = parameters,
-        scope = getKoinScope()
+        scope = getKoinScope(),
     )
-}

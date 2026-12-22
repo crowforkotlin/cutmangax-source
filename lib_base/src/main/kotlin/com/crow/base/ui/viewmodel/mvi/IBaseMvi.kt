@@ -11,5 +11,8 @@ import androidx.lifecycle.Lifecycle
  * @formatter:on
  **************************/
 interface IBaseMvi {
-    fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(state: Lifecycle.State = Lifecycle.State.STARTED, baseMviSuspendResult: BaseMviSuspendResult<I>)
+    fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(
+        state: Lifecycle.State = Lifecycle.State.STARTED,
+        baseMviSuspendResult: BaseMviSuspendResult<I>,
+    )
 }

@@ -4,13 +4,13 @@ package com.crow.module_book.ui.compose
 
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Checkbox
@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,18 +26,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toTypeEntity
-import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toast
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
@@ -51,6 +51,7 @@ import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.entity.comic.download.Download
 import com.crow.module_book.model.resp.ComicChapterResp
@@ -62,10 +63,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import kotlin.math.roundToInt
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
-import com.crow.module_book.R
-import kotlin.math.roundToInt
 
 /**
  * 下载选章页的路由串与拼装工具。
@@ -74,7 +75,6 @@ import kotlin.math.roundToInt
  * Navigation 建图时直接抛 IllegalArgumentException（启动即崩），所以拼真值一律走 [build]。
  */
 object ComicDownloadRouteNav {
-
     const val BASE = "download/comic"
 
     const val PATTERN = "$BASE/{download}/{bookUuid}/{bookName}/{pathword}"
@@ -92,7 +92,12 @@ object ComicDownloadRouteNav {
      * 书名可能含 `/`、空格或中文，不编码会把一段拆成多段，路径段数与占位段数对不上，
      * Navigation 解码后 `bookName` 只剩前半截。
      */
-    fun build(download: Download, bookUuid: String, bookName: String, pathword: String): String {
+    fun build(
+        download: Download,
+        bookUuid: String,
+        bookName: String,
+        pathword: String,
+    ): String {
         val encodedDownload = Uri.encode(toJson(download))
         return "$BASE/$encodedDownload/${Uri.encode(bookUuid)}/${Uri.encode(bookName)}/${Uri.encode(pathword)}"
     }
@@ -134,12 +139,14 @@ fun ComicDownloadRoute(
     var chapterItems by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
 
     val queueItems by DownloadQueue.items.collectAsStateWithLifecycle()
-    val bookQueue = remember(queueItems, bookUuid) {
-        queueItems.values.filter { it.kind == DownloadKind.COMIC && it.bookKey == bookUuid }
-    }
-    val completedIds = remember(bookQueue) {
-        bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
-    }
+    val bookQueue =
+        remember(queueItems, bookUuid) {
+            queueItems.values.filter { it.kind == DownloadKind.COMIC && it.bookKey == bookUuid }
+        }
+    val completedIds =
+        remember(bookQueue) {
+            bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
+        }
     val activeQueueCount = bookQueue.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
     val failedQueueCount = bookQueue.count { it.status == DownloadStatus.FAILED }
@@ -166,12 +173,12 @@ fun ComicDownloadRoute(
                             mChapterCurrentUuid = uuid,
                             mChapterNextUuid = "",
                             mChapterPrevUuid = "",
-                        )
+                        ),
                     ),
                 )
             }
         }.onFailure {
-            toast("打开失败：${it.javaClass.simpleName} ${it.message?.take(40)}")
+            toast(context.getString(UiR.string.base_ui_open_error, it.javaClass.simpleName, it.message?.take(40).orEmpty()))
         }
     }
 
@@ -180,9 +187,10 @@ fun ComicDownloadRoute(
         val uuid = item.chapter.uuid.orEmpty()
         if (uuid.isEmpty()) return
         DownloadQueue.cancel(DownloadQueue.comicKey(bookUuid, uuid))
-        chapterItems = chapterItems.map {
-            if (it == item) it.copy(existing = false, selected = false) else it
-        }
+        chapterItems =
+            chapterItems.map {
+                if (it == item) it.copy(existing = false, selected = false) else it
+            }
         scope.launch {
             withContext(Dispatchers.IO) {
                 ComicDownloadStore.delete(appContext, bookUuid, uuid)
@@ -213,21 +221,22 @@ fun ComicDownloadRoute(
             val uuid = chapter.uuid.orEmpty()
             if (uuid.isEmpty()) return@forEach
             val key = DownloadQueue.comicKey(bookUuid, uuid)
-            val queueItem = DownloadQueueItem(
-                key = key,
-                kind = DownloadKind.COMIC,
-                bookKey = bookUuid,
-                bookName = bookName.ifBlank { pathword },
-                itemId = uuid,
-                itemName = chapter.name,
-                status = DownloadStatus.QUEUED,
-                total = chapter.size,
-                pathword = pathword,
-                group = chapter.groupPathWord,
-                chapterIndex = chapter.index,
-                previous = chapter.prev,
-                next = chapter.next,
-            )
+            val queueItem =
+                DownloadQueueItem(
+                    key = key,
+                    kind = DownloadKind.COMIC,
+                    bookKey = bookUuid,
+                    bookName = bookName.ifBlank { pathword },
+                    itemId = uuid,
+                    itemName = chapter.name,
+                    status = DownloadStatus.QUEUED,
+                    total = chapter.size,
+                    pathword = pathword,
+                    group = chapter.groupPathWord,
+                    chapterIndex = chapter.index,
+                    previous = chapter.prev,
+                    next = chapter.next,
+                )
             DownloadQueue.enqueue(
                 queueItem,
                 BookDownloadRunner.createExecutor(appContext, repo, queueItem),
@@ -253,30 +262,33 @@ fun ComicDownloadRoute(
         }
 
         scope.launch {
-            val chapters = runCatching {
-                val resp = vm.getChapterOnce(pathword, groupPathWord).toDataNullable()
-                if (resp == null || resp.mCode != 200) {
-                    toast(
-                        resp?.mMessage?.takeIf { it.isNotBlank() }
-                            ?: context.getString(mangaR.string.mangax_loading_error)
-                    )
-                    return@launch
-                }
-                val tree = ModelTreeCoercer.complete(resp.mResults)
-                toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults)
-            }.getOrNull() ?: return@launch
+            val chapters =
+                runCatching {
+                    val resp = vm.getChapterOnce(pathword, groupPathWord).toDataNullable()
+                    if (resp == null || resp.mCode != 200) {
+                        toast(
+                            resp?.mMessage?.takeIf { it.isNotBlank() }
+                                ?: context.getString(mangaR.string.mangax_loading_error),
+                        )
+                        return@launch
+                    }
+                    val tree = ModelTreeCoercer.complete(resp.mResults)
+                    toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults)
+                }.getOrNull() ?: return@launch
 
-            val downloadedSet = withContext(Dispatchers.IO) {
-                ComicDownloadStore.downloadedChapters(appContext, bookUuid).toHashSet()
-            }
-            val mapped = chapters.mList.map { chapter ->
-                val uuid = chapter.uuid.orEmpty()
-                ChapterItem(
-                    chapter = chapter.copy(groupPathWord = chapter.groupPathWord.ifBlank { groupPathWord }),
-                    selected = false,
-                    existing = uuid in downloadedSet,
-                )
-            }
+            val downloadedSet =
+                withContext(Dispatchers.IO) {
+                    ComicDownloadStore.downloadedChapters(appContext, bookUuid).toHashSet()
+                }
+            val mapped =
+                chapters.mList.map { chapter ->
+                    val uuid = chapter.uuid.orEmpty()
+                    ChapterItem(
+                        chapter = chapter.copy(groupPathWord = chapter.groupPathWord.ifBlank { groupPathWord }),
+                        selected = false,
+                        existing = uuid in downloadedSet,
+                    )
+                }
 
             chapterItems = mapped
             groupCache[groupPathWord] = mapped
@@ -284,9 +296,10 @@ fun ComicDownloadRoute(
             // 每个分组的章节总数不同：按本次回包的总数重建页码范围，并按分组缓存。
             // 不足 100 话时生成的列表为空，界面上就不会出现没有内容的分段
             // 末尾追加「已缓存」：与小说下载页一样，只有这个视图里才给删除按钮
-            val tabs = List((chapters.mTotal + 99) / 100) { index ->
-                if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
-            } + context.getString(R.string.book_download_cached)
+            val tabs =
+                List((chapters.mTotal + 99) / 100) { index ->
+                    if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
+                } + context.getString(R.string.book_download_cached)
             chapterTabs = tabs
             groupTabsCache[groupPathWord] = tabs
         }
@@ -294,10 +307,11 @@ fun ComicDownloadRoute(
 
     LaunchedEffect(completedIds) {
         if (completedIds.isEmpty()) return@LaunchedEffect
-        chapterItems = chapterItems.map { item ->
-            val id = item.chapter.uuid.orEmpty()
-            if (id in completedIds && !item.existing) item.copy(existing = true, selected = false) else item
-        }
+        chapterItems =
+            chapterItems.map { item ->
+                val id = item.chapter.uuid.orEmpty()
+                if (id in completedIds && !item.existing) item.copy(existing = true, selected = false) else item
+            }
     }
 
     // 参数只解一次：download 为空时直接退回，不显示空白页面
@@ -337,11 +351,12 @@ fun ComicDownloadRoute(
                 val transition = rememberTabTransition(groupIndex * 100 + pageIndex)
                 // 最后一个标签是「已缓存」：显示本组已下载的章节（跨分段），此时才给删除按钮
                 val cachedView = pageIndex >= chapterTabs.size - 1
-                val visibleItems = if (cachedView) {
-                    chapterItems.filter { it.existing }
-                } else {
-                    chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
-                }
+                val visibleItems =
+                    if (cachedView) {
+                        chapterItems.filter { it.existing }
+                    } else {
+                        chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
+                    }
                 Column(modifier = Modifier.fillMaxSize()) {
                     BookQueueControlBar(
                         activeCount = activeQueueCount,
@@ -352,19 +367,21 @@ fun ComicDownloadRoute(
                         onRetryFailed = { DownloadQueue.retryFailedByBook(DownloadKind.COMIC, bookUuid) },
                     )
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
                         items(visibleItems) { item ->
                             val uuid = item.chapter.uuid.orEmpty()
                             val queueKey = DownloadQueue.comicKey(bookUuid, uuid)
                             val queueItem = queueItems[queueKey]
                             Box(
-                                modifier = Modifier
-                                    .offset { IntOffset(transition.offsetX.roundToInt(), 0) }
-                                    .alpha(transition.opacity),
+                                modifier =
+                                    Modifier
+                                        .offset { IntOffset(transition.offsetX.roundToInt(), 0) }
+                                        .alpha(transition.opacity),
                             ) {
                                 ChapterRow(
                                     item = item,
@@ -404,24 +421,29 @@ private fun ChapterRow(
     LaunchedEffect(item.chapter.name) {
         name = if (mChineseConvert) MangaXChineseConverter.convert(item.chapter.name) else item.chapter.name
     }
-    val state = resolveDownloadItemState(
-        queueItem = queueItem,
-        existing = item.existing,
-        selected = item.selected,
-    )
+    val state =
+        resolveDownloadItemState(
+            queueItem = queueItem,
+            existing = item.existing,
+            selected = item.selected,
+        )
     DownloadItemRow(
         title = name,
-        subtitle = when (state) {
-            DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
-            DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
-            is DownloadItemState.Downloading -> {
-                if (queueItem != null && queueItem.total > 0) "${queueItem.saved}/${queueItem.total}"
-                else item.chapter.datetimeCreated.orEmpty()
-            }
-            is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
-            is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
-            else -> item.chapter.datetimeCreated.orEmpty()
-        },
+        subtitle =
+            when (state) {
+                DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
+                DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
+                is DownloadItemState.Downloading -> {
+                    if (queueItem != null && queueItem.total > 0) {
+                        "${queueItem.saved}/${queueItem.total}"
+                    } else {
+                        item.chapter.datetimeCreated.orEmpty()
+                    }
+                }
+                is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
+                is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
+                else -> item.chapter.datetimeCreated.orEmpty()
+            },
         state = state,
         showDelete = showDelete,
         onToggle = onToggle,

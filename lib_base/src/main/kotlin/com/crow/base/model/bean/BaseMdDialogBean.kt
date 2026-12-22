@@ -10,7 +10,7 @@ import androidx.viewbinding.ViewBinding
  * @author crowforkotlin
  * @formatter:on
  */
-class BaseMdDialogBean<VB: ViewBinding>(
+class BaseMdDialogBean<VB : ViewBinding>(
     val mBinding: VB,
-    val mAlertDialog: AlertDialog
+    val mAlertDialog: AlertDialog,
 )

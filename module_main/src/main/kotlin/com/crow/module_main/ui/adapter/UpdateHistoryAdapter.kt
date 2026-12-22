@@ -21,22 +21,24 @@ import kotlinx.coroutines.delay
  * @formatter:on
  **************************/
 class UpdateHistoryAdapter : RecyclerView.Adapter<UpdateHistoryAdapter.UpdateViewHolder>() {
+    private val mDiffCallback: DiffUtil.ItemCallback<Release> =
+        object : DiffUtil.ItemCallback<Release>() {
+            override fun areItemsTheSame(
+                oldItem: Release,
+                newItem: Release,
+            ): Boolean = oldItem == newItem
 
-    private val mDiffCallback: DiffUtil.ItemCallback<Release> = object : DiffUtil.ItemCallback<Release>() {
-        override fun areItemsTheSame(oldItem: Release, newItem: Release): Boolean {
-            return oldItem == newItem
+            override fun areContentsTheSame(
+                oldItem: Release,
+                newItem: Release,
+            ): Boolean = oldItem.versionCode == newItem.versionCode
         }
-
-        override fun areContentsTheSame(oldItem: Release, newItem: Release): Boolean {
-            return oldItem.versionCode == newItem.versionCode
-        }
-    }
 
     private var mItems: MutableList<Release> = mutableListOf()
 
-    inner class UpdateViewHolder(val binding: MainFragmentUpdateHistoryRvBinding) : RecyclerView.ViewHolder(binding.root) {
-
-
+    inner class UpdateViewHolder(
+        val binding: MainFragmentUpdateHistoryRvBinding,
+    ) : RecyclerView.ViewHolder(binding.root) {
         fun setMotionLayoutState(currentState: Boolean) {
             val goalProgress = if (currentState) 1f else 0f
             safeRunBlock { startTransition(currentState) }
@@ -67,8 +69,11 @@ class UpdateHistoryAdapter : RecyclerView.Adapter<UpdateHistoryAdapter.UpdateVie
 
     override fun getItemCount(): Int = mItems.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): UpdateViewHolder {
-        return UpdateViewHolder(MainFragmentUpdateHistoryRvBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also {  vh ->
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ): UpdateViewHolder =
+        UpdateViewHolder(MainFragmentUpdateHistoryRvBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also { vh ->
             vh.binding.updateUp.setClickListener(false) {
                 if (vh.binding.updateUp.rotation == 0.0f) {
                     vh.setMotionLayoutState(false)
@@ -80,18 +85,25 @@ class UpdateHistoryAdapter : RecyclerView.Adapter<UpdateHistoryAdapter.UpdateVie
                 }
             }
         }
-    }
 
-    override fun onBindViewHolder(vh: UpdateViewHolder, position: Int) {
+    override fun onBindViewHolder(
+        vh: UpdateViewHolder,
+        position: Int,
+    ) {
         val item = getItem(position)
         vh.binding.updateTime.text = vh.itemView.context.getString(R.string.main_update_time, item.time)
         vh.binding.updateVersion.text = item.versionName
         vh.binding.updateInfo.text = item.content
     }
 
-    private fun getItem(@IntRange(from = 0) position: Int) = mItems[position]
+    private fun getItem(
+        @IntRange(from = 0) position: Int,
+    ) = mItems[position]
 
-    suspend fun notifyInstet(updates: MutableList<Release>, duration: Long) {
+    suspend fun notifyInstet(
+        updates: MutableList<Release>,
+        duration: Long,
+    ) {
         updates.forEachIndexed { index, data ->
             mItems.add(data)
             notifyItemInserted(index)

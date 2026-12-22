@@ -19,7 +19,6 @@ import retrofit2.http.Query
  * @formatter:on
  **************************/
 interface BookShelfService {
-
     @GET(MangaXStrings.URL.BookshelfComic)
     fun getBookshlefComic(
         @Query("offset") start: Int,

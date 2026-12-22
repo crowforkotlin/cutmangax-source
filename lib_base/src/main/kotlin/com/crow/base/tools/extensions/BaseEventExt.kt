@@ -23,22 +23,33 @@ import com.google.android.material.materialswitch.MaterialSwitch
  * @Description: Event Extension
  * @formatter:off
  **************************/
-
-
-// View 点击事件间隔 默认1秒
-fun View.setClickListener(isGlobal:Boolean = true, flagTime: Long = BASE_FLAG_TIME_400, msg: String? = null, iEven: BaseIEventInterval<View>) {
+fun View.setClickListener(
+    isGlobal: Boolean = true,
+    flagTime: Long = BASE_FLAG_TIME_400,
+    msg: String? = null,
+    iEven: BaseIEventInterval<View>,
+) {
     val baseEvent = if (isGlobal) BaseEvent.getSIngleInstance() else BaseEvent.newInstance(flagTime)
     setOnClickListener { iEven.onIntervalOk(baseEvent.getIntervalResult(this, msg, baseEvent) ?: return@setOnClickListener) }
 }
 
 // View 扩展 onFailure
-fun View.setClickListener(isGlobal:Boolean = true, flagTime: Long = BASE_FLAG_TIME_400, iEven: BaseIEventIntervalExt<View>) {
+fun View.setClickListener(
+    isGlobal: Boolean = true,
+    flagTime: Long = BASE_FLAG_TIME_400,
+    iEven: BaseIEventIntervalExt<View>,
+) {
     val baseEvent = if (isGlobal) BaseEvent.getSIngleInstance() else BaseEvent.newInstance(flagTime)
     setOnClickListener { baseEvent.doOnIntervalResult(this, baseEvent, iEven) }
 }
 
 // MenuItem 点击事件间隔 默认1秒
-fun MenuItem.setClickListener(isGlobal:Boolean = true, flagTime: Long = BASE_FLAG_TIME_400, msg: String? = null, iEven: BaseIEventInterval<MenuItem>) {
+fun MenuItem.setClickListener(
+    isGlobal: Boolean = true,
+    flagTime: Long = BASE_FLAG_TIME_400,
+    msg: String? = null,
+    iEven: BaseIEventInterval<MenuItem>,
+) {
     val baseEvent = if (isGlobal) BaseEvent.getSIngleInstance() else BaseEvent.newInstance(flagTime)
     setOnMenuItemClickListener {
         iEven.onIntervalOk(baseEvent.getIntervalResult(this, msg, baseEvent) ?: return@setOnMenuItemClickListener true)
@@ -47,7 +58,11 @@ fun MenuItem.setClickListener(isGlobal:Boolean = true, flagTime: Long = BASE_FLA
 }
 
 // MenuItem 扩展 onFailure
-fun MenuItem.setClickListener(isGlobal:Boolean = true, flagTime: Long = BASE_FLAG_TIME_400, iEvent: BaseIEventIntervalExt<MenuItem>) {
+fun MenuItem.setClickListener(
+    isGlobal: Boolean = true,
+    flagTime: Long = BASE_FLAG_TIME_400,
+    iEvent: BaseIEventIntervalExt<MenuItem>,
+) {
     val baseEvent = if (isGlobal) BaseEvent.getSIngleInstance() else BaseEvent.newInstance(flagTime)
     setOnMenuItemClickListener {
         baseEvent.doOnIntervalResult(this, baseEvent, iEvent)
@@ -56,7 +71,12 @@ fun MenuItem.setClickListener(isGlobal:Boolean = true, flagTime: Long = BASE_FLA
 }
 
 // MaterialToolbar 点击事件间隔 默认1秒
-fun MaterialToolbar.navigateIconClickGap(isGlobal: Boolean = true, flagTime: Long = BASE_FLAG_TIME_400, msg: String? = null, iEven: BaseIEventInterval<MaterialToolbar>) {
+fun MaterialToolbar.navigateIconClickGap(
+    isGlobal: Boolean = true,
+    flagTime: Long = BASE_FLAG_TIME_400,
+    msg: String? = null,
+    iEven: BaseIEventInterval<MaterialToolbar>,
+) {
     val baseEvent = if (isGlobal) BaseEvent.getSIngleInstance() else BaseEvent.newInstance(flagTime)
     setNavigationOnClickListener {
         iEven.onIntervalOk(baseEvent.getIntervalResult(this, msg, baseEvent) ?: return@setNavigationOnClickListener)
@@ -64,23 +84,28 @@ fun MaterialToolbar.navigateIconClickGap(isGlobal: Boolean = true, flagTime: Lon
 }
 
 // BaseEvent通用事件回调间隔 默认1秒，需手动创建EventGapTimeExt对象
-fun BaseEvent.interval(msg: String? = null, iEvent: BaseIEventInterval<BaseEvent>) : BaseEvent? {
+fun BaseEvent.interval(
+    msg: String? = null,
+    iEvent: BaseIEventInterval<BaseEvent>,
+): BaseEvent? {
     iEvent.onIntervalOk(getIntervalResult(this, msg, this) ?: return null)
     return this
 }
 
 // BaseEvent扩展 onFailure
-fun BaseEvent.interval(iEvent: BaseIEventIntervalExt<BaseEvent>) : Boolean {
-    return doOnIntervalResult(this, this, iEvent)
-}
+fun BaseEvent.interval(iEvent: BaseIEventIntervalExt<BaseEvent>): Boolean = doOnIntervalResult(this, this, iEvent)
 
-fun BaseEvent.interval(mHandler: Handler?, runnable: Runnable): BaseEvent {
+fun BaseEvent.interval(
+    mHandler: Handler?,
+    runnable: Runnable,
+): BaseEvent {
     mHandler?.postDelayed({ runnable.run() }, mCurrentFlagTime)
     return this
 }
 
-fun BaseEvent.doResetEventFlagTime(flagTime: Long) { mCurrentFlagTime = flagTime }
-
+fun BaseEvent.doResetEventFlagTime(flagTime: Long) {
+    mCurrentFlagTime = flagTime
+}
 
 /*
 // BaseEvent扩展 onFailure 使用内联
@@ -118,18 +143,43 @@ inline fun SwipeRefreshLayout.doOnCoroutineAutoRefresh(delayMs: Long = 0, lifecy
 
 // 用于简化对 EditText 组件设置 afterTextChanged 操作的扩展函数。
 inline fun EditText.afterTextChanged(crossinline afterTextChanged: (String) -> Unit) {
-    addTextChangedListener(object : TextWatcher {
-        override fun afterTextChanged(editable: Editable?) { afterTextChanged.invoke(editable.toString()) }
-        override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {}
-        override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {}
-    })
+    addTextChangedListener(
+        object : TextWatcher {
+            override fun afterTextChanged(editable: Editable?) {
+                afterTextChanged.invoke(editable.toString())
+            }
+
+            override fun beforeTextChanged(
+                s: CharSequence,
+                start: Int,
+                count: Int,
+                after: Int,
+            ) {}
+
+            override fun onTextChanged(
+                s: CharSequence,
+                start: Int,
+                before: Int,
+                count: Int,
+            ) {}
+        },
+    )
 }
 
-fun MaterialSwitch.setOnCheckedInterval(isGlobal:Boolean = true, flagTime: Long = BASE_FLAG_TIME_400, msg: String? = null, iEven: BaseIEventInterval<MaterialSwitch>) {
+fun MaterialSwitch.setOnCheckedInterval(
+    isGlobal: Boolean = true,
+    flagTime: Long = BASE_FLAG_TIME_400,
+    msg: String? = null,
+    iEven: BaseIEventInterval<MaterialSwitch>,
+) {
     val baseEvent = if (isGlobal) BaseEvent.getSIngleInstance() else BaseEvent.newInstance(flagTime)
-    setOnCheckedChangeListener { buttonView, isChecked -> iEven.onIntervalOk(baseEvent.getIntervalResult(this, msg, baseEvent) ?: return@setOnCheckedChangeListener) }
+    setOnCheckedChangeListener { buttonView, isChecked ->
+        iEven.onIntervalOk(baseEvent.getIntervalResult(this, msg, baseEvent) ?: return@setOnCheckedChangeListener)
+    }
 }
 
+fun String.setGloabalVal(value: Boolean) {
+    BaseEvent.getSIngleInstance().setBoolean(this, value)
+}
 
-fun String.setGloabalVal(value: Boolean) { BaseEvent.getSIngleInstance().setBoolean(this, value) }
-fun String.getGloabalVal():Boolean? { return BaseEvent.getSIngleInstance().getBoolean(this) }
+fun String.getGloabalVal(): Boolean? = BaseEvent.getSIngleInstance().getBoolean(this)

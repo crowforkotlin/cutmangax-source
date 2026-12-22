@@ -9,18 +9,18 @@ import com.crow.cutmangax.R
  * 和色值清单同源，避免手写数组漏项或顺序错位。
  */
 object MangaXPresetStyles {
-
-    val THEMES = intArrayOf(
-R.style.App_Theme_Preset_Green,
-        R.style.App_Theme_Preset_Teal,
-        R.style.App_Theme_Preset_Blue,
-        R.style.App_Theme_Preset_Indigo,
-        R.style.App_Theme_Preset_Purple,
-        R.style.App_Theme_Preset_Brand,
-        R.style.App_Theme_Preset_Magenta,
-        R.style.App_Theme_Preset_Rose,
-        R.style.App_Theme_Preset_Orange,
-        R.style.App_Theme_Preset_Lime,
-        R.style.App_Theme_Preset_Olive,
-    )
+    val THEMES =
+        intArrayOf(
+            R.style.App_Theme_Preset_Green,
+            R.style.App_Theme_Preset_Teal,
+            R.style.App_Theme_Preset_Blue,
+            R.style.App_Theme_Preset_Indigo,
+            R.style.App_Theme_Preset_Purple,
+            R.style.App_Theme_Preset_Brand,
+            R.style.App_Theme_Preset_Magenta,
+            R.style.App_Theme_Preset_Rose,
+            R.style.App_Theme_Preset_Orange,
+            R.style.App_Theme_Preset_Lime,
+            R.style.App_Theme_Preset_Olive,
+        )
 }

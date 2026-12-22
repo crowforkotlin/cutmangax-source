@@ -22,4 +22,5 @@
     <string name="base_action_current_version">Current version</string>
     <string name="base_action_software_update">Software updates</string>
     <string name="base_action_changes">Release notes</string>
+    <string name="base_action_comments">View comments</string>
 </resources>

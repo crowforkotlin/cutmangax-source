@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 缓存与存储。
@@ -35,19 +37,19 @@ fun StorageSettingsScreen(
 ) {
     var confirming by remember { mutableStateOf<ClearTarget?>(null) }
 
-    SettingPageScaffold(title = "缓存与存储", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("本地阅读缓存")
+    SettingPageScaffold(title = uiString(UiR.string.base_ui_storage), onBack = onBack, embedded = embedded) {
+        SettingSectionTitle(uiString(UiR.string.base_ui_cache))
         SettingRow(
-            title = ClearTarget.COMIC.mTitle,
-            description = "清空本机记录的漫画页级与章节进度；服务端阅读历史不受影响",
-            value = if (isClearing) "清除中…" else null,
+            title = uiString(ClearTarget.COMIC.mTitle),
+            description = uiString(UiR.string.base_ui_clear_comic_hint),
+            value = if (isClearing) uiString(UiR.string.base_ui_clearing) else null,
             showArrow = false,
             onClick = { if (!isClearing) confirming = ClearTarget.COMIC },
         )
         SettingRow(
-            title = ClearTarget.NOVEL.mTitle,
-            description = "清空本机记录的轻小说章节进度；服务端阅读历史不受影响",
-            value = if (isClearing) "清除中…" else null,
+            title = uiString(ClearTarget.NOVEL.mTitle),
+            description = uiString(UiR.string.base_ui_clear_novel_hint),
+            value = if (isClearing) uiString(UiR.string.base_ui_clearing) else null,
             showArrow = false,
             onClick = { if (!isClearing) confirming = ClearTarget.NOVEL },
         )
@@ -58,10 +60,10 @@ fun StorageSettingsScreen(
     if (target != null) {
         AlertDialog(
             onDismissRequest = { confirming = null },
-            title = { Text(text = target.mTitle) },
+            title = { Text(text = uiString(target.mTitle)) },
             text = {
                 Text(
-                    text = target.mMessage,
+                    text = uiString(target.mMessage),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             },
@@ -75,12 +77,20 @@ fun StorageSettingsScreen(
                         }
                     },
                 ) {
-                    Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_clear))
+                    Text(
+                        text =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_clear),
+                    )
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirming = null }) {
-                    Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel))
+                    Text(
+                        text =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_cancel),
+                    )
                 }
             },
         )
@@ -93,13 +103,16 @@ fun StorageSettingsScreen(
  * 用枚举而不是两个 boolean：确认弹窗只有一个实例，目标与标题/正文绑在一起走，
  * 不会出现两个弹窗同时为真的状态。
  */
-private enum class ClearTarget(val mTitle: String, val mMessage: String) {
+private enum class ClearTarget(
+    @androidx.annotation.StringRes val mTitle: Int,
+    @androidx.annotation.StringRes val mMessage: Int,
+) {
     COMIC(
-        mTitle = "清除本地漫画缓存",
-        mMessage = "将清除本机记录的漫画页级与章节进度，服务端历史不会受影响。",
+        mTitle = UiR.string.base_ui_clear_comic,
+        mMessage = UiR.string.base_ui_clear_comic_ask,
     ),
     NOVEL(
-        mTitle = "清除本地轻小说缓存",
-        mMessage = "将清除本机记录的轻小说章节进度，服务端历史不会受影响。",
+        mTitle = UiR.string.base_ui_clear_novel,
+        mMessage = UiR.string.base_ui_clear_novel_ask,
     ),
 }

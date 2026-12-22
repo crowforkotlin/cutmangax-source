@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -59,7 +59,13 @@ fun NovelDownloadRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val appContext = context.applicationContext
-    val volumeJson = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true } }
+    val volumeJson =
+        remember {
+            kotlinx.serialization.json.Json {
+                ignoreUnknownKeys = true
+                encodeDefaults = true
+            }
+        }
 
     var volumes by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
     var tabIndex by remember { mutableStateOf(0) }
@@ -68,28 +74,32 @@ fun NovelDownloadRoute(
     var downloadedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var refreshing by remember { mutableStateOf(false) }
     val queueItems by DownloadQueue.items.collectAsStateWithLifecycle()
-    val bookQueue = remember(queueItems, pathword) {
-        queueItems.values.filter { it.kind == DownloadKind.NOVEL && it.bookKey == pathword }
-    }
-    val completedIds = remember(bookQueue) {
-        bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
-    }
+    val bookQueue =
+        remember(queueItems, pathword) {
+            queueItems.values.filter { it.kind == DownloadKind.NOVEL && it.bookKey == pathword }
+        }
+    val completedIds =
+        remember(bookQueue) {
+            bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
+        }
     val activeQueueCount = bookQueue.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
     val failedQueueCount = bookQueue.count { it.status == DownloadStatus.FAILED }
 
     // 一级标签只有「全部 / 已缓存」：小说下载单位是卷，没有像漫画那样的章节分段
-    val tabs = listOf(
-        stringResource(mangaR.string.mangax_all),
-        stringResource(R.string.book_download_cached),
-    )
+    val tabs =
+        listOf(
+            stringResource(mangaR.string.mangax_all),
+            stringResource(R.string.book_download_cached),
+        )
 
     fun refreshDownloaded(source: List<NovelChapterResult> = volumes) {
         val ids = source.mapNotNull { it.id?.takeIf { id -> id.isNotBlank() } }
         scope.launch {
-            downloadedIds = withContext(Dispatchers.IO) {
-                ids.filter { id -> NovelDownloadStore.isDownloaded(appContext, pathword, id) }.toSet()
-            }
+            downloadedIds =
+                withContext(Dispatchers.IO) {
+                    ids.filter { id -> NovelDownloadStore.isDownloaded(appContext, pathword, id) }.toSet()
+                }
         }
     }
 
@@ -104,47 +114,50 @@ fun NovelDownloadRoute(
         vm.input(BookIntent.GetNovelChapter(pathword))
         vm.output { intent ->
             when (intent) {
-                is BookIntent.GetNovelChapter -> intent.mViewState
-                    .doOnError { _, _ ->
-                        refreshing = false
-                        // 断网进入下载管理页时回退到本地已下载卷，让用户仍可直达阅读或删包释放空间
-                        scope.launch {
-                            val localVolumes = withContext(Dispatchers.IO) {
-                                NovelDownloadStore.listBookVolumeMetas(
-                                    context = appContext,
-                                    pathword = pathword,
-                                    includeReadCache = false,
-                                ).mapNotNull { raw ->
-                                    runCatching { volumeJson.decodeFromString(Volume.serializer(), raw) }.getOrNull()
-                                }.sortedBy { it.sort }.map { vol ->
-                                    NovelChapterResult(
-                                        bookId = vol.bookId,
-                                        bookPathWord = vol.bookPathWord.ifBlank { pathword },
-                                        count = vol.count,
-                                        id = vol.id,
-                                        index = vol.index,
-                                        name = vol.name,
-                                        next = vol.next.orEmpty(),
-                                        prev = "",
-                                        sort = vol.sort,
-                                    )
+                is BookIntent.GetNovelChapter ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            refreshing = false
+                            // 断网进入下载管理页时回退到本地已下载卷，让用户仍可直达阅读或删包释放空间
+                            scope.launch {
+                                val localVolumes =
+                                    withContext(Dispatchers.IO) {
+                                        NovelDownloadStore
+                                            .listBookVolumeMetas(
+                                                context = appContext,
+                                                pathword = pathword,
+                                                includeReadCache = false,
+                                            ).mapNotNull { raw ->
+                                                runCatching { volumeJson.decodeFromString(Volume.serializer(), raw) }.getOrNull()
+                                            }.sortedBy { it.sort }
+                                            .map { vol ->
+                                                NovelChapterResult(
+                                                    bookId = vol.bookId,
+                                                    bookPathWord = vol.bookPathWord.ifBlank { pathword },
+                                                    count = vol.count,
+                                                    id = vol.id,
+                                                    index = vol.index,
+                                                    name = vol.name,
+                                                    next = vol.next.orEmpty(),
+                                                    prev = "",
+                                                    sort = vol.sort,
+                                                )
+                                            }
+                                    }
+                                if (localVolumes.isNotEmpty()) {
+                                    volumes = localVolumes
+                                    refreshDownloaded(localVolumes)
+                                    tabIndex = 1
+                                } else {
+                                    toast(context.getString(mangaR.string.mangax_loading_error))
                                 }
                             }
-                            if (localVolumes.isNotEmpty()) {
-                                volumes = localVolumes
-                                refreshDownloaded(localVolumes)
-                                tabIndex = 1
-                            } else {
-                                toast(context.getString(mangaR.string.mangax_loading_error))
-                            }
+                        }.doOnSuccess {
+                            refreshing = false
+                            val list = intent.novelChapter?.mList.orEmpty()
+                            volumes = list
+                            refreshDownloaded(list)
                         }
-                    }
-                    .doOnSuccess {
-                        refreshing = false
-                        val list = intent.novelChapter?.mList.orEmpty()
-                        volumes = list
-                        refreshDownloaded(list)
-                    }
 
                 else -> Unit
             }
@@ -156,17 +169,18 @@ fun NovelDownloadRoute(
         if (volumeId.isEmpty()) return
         val repo = vm.repository
         val key = DownloadQueue.novelKey(pathword, volumeId)
-        val queueItem = DownloadQueueItem(
-            key = key,
-            kind = DownloadKind.NOVEL,
-            bookKey = pathword,
-            bookName = name.ifBlank { pathword },
-            itemId = volumeId,
-            itemName = volume.name,
-            status = DownloadStatus.QUEUED,
-            total = 100,
-            pathword = pathword,
-        )
+        val queueItem =
+            DownloadQueueItem(
+                key = key,
+                kind = DownloadKind.NOVEL,
+                bookKey = pathword,
+                bookName = name.ifBlank { pathword },
+                itemId = volumeId,
+                itemName = volume.name,
+                status = DownloadStatus.QUEUED,
+                total = 100,
+                pathword = pathword,
+            )
         DownloadQueue.enqueue(
             queueItem,
             BookDownloadRunner.createExecutor(appContext, repo, queueItem),
@@ -188,10 +202,11 @@ fun NovelDownloadRoute(
         }
     }
 
-    val visible = when (tabIndex) {
-        1 -> volumes.filter { it.id in downloadedIds }
-        else -> volumes
-    }
+    val visible =
+        when (tabIndex) {
+            1 -> volumes.filter { it.id in downloadedIds }
+            else -> volumes
+        }
     val selectable = visible.filter { it.id !in downloadedIds }
     val allSelected = selectable.isNotEmpty() && selectable.all { selected[it.id] == true }
 
@@ -231,14 +246,15 @@ fun NovelDownloadRoute(
                         val volumeId = volume.id.orEmpty()
                         val queueKey = DownloadQueue.novelKey(pathword, volumeId)
                         NovelVolumeRow(
-                            item = NovelVolumeItem(
-                                id = volumeId,
-                                name = volume.name,
-                                count = stringResource(R.string.book_download_volume_chapters, volume.count),
-                                existing = volumeId in downloadedIds,
-                                selected = selected[volumeId] == true,
-                                queueItem = queueItems[queueKey],
-                            ),
+                            item =
+                                NovelVolumeItem(
+                                    id = volumeId,
+                                    name = volume.name,
+                                    count = stringResource(R.string.book_download_volume_chapters, volume.count),
+                                    existing = volumeId in downloadedIds,
+                                    selected = selected[volumeId] == true,
+                                    queueItem = queueItems[queueKey],
+                                ),
                             showDelete = tabIndex == 1,
                             onOpen = { if (volumeId in downloadedIds) onOpenVolume(pathword, volumeId, volume.name) },
                             onToggle = { selected[volumeId] = !(selected[volumeId] ?: false) },
@@ -255,5 +271,4 @@ fun NovelDownloadRoute(
 }
 
 /** 拼 JSON 字面量用：只处理名称里可能出现的引号与反斜杠 */
-private fun JSONString(raw: String): String =
-    "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+private fun jsonString(raw: String): String = "\"" + raw.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

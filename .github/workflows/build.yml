@@ -32,11 +32,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: python3 scripts/test_migration.py
+      - run: python3 -m unittest discover -s scripts -p 'test_*.py'
       - run: npm ci --ignore-scripts && node --test
         working-directory: tools/config-signer
       - run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.22.1"
-      - run: chmod +x gradlew && ./gradlew :app:assembleDebug :lib_mangax:assembleDebugAndroidTest testDebugUnitTest :app:lintDebug --continue
+      - run: chmod +x gradlew && ./gradlew ktlintCheck :app:assembleDebug :lib_mangax:assembleDebugAndroidTest testDebugUnitTest :app:lintDebug --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:

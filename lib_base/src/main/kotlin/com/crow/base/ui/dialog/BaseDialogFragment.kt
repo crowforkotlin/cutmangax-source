@@ -10,20 +10,21 @@ import androidx.viewbinding.ViewBinding
 import com.crow.base.tools.extensions.error
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
-abstract class BaseDialogFragment<out VB: ViewBinding>: AppCompatDialogFragment() {
+abstract class BaseDialogFragment<out VB : ViewBinding> : AppCompatDialogFragment() {
+    private var bindingRef: VB? = null
+    protected val mBinding get() = bindingRef!!
 
-    private var _mBinding: VB? = null
-    protected val mBinding get() = _mBinding!!
+    private var contextRef: Context? = null
+    protected val mContext: Context get() = contextRef!!
 
-    private var _mContext: Context? =  null
-    protected val mContext: Context get() = _mContext!!
     open fun isApplyDefaultStyle() = true
 
-    abstract fun getViewBinding(layoutInflater: LayoutInflater) : VB
+    abstract fun getViewBinding(layoutInflater: LayoutInflater): VB
+
     abstract fun MaterialAlertDialogBuilder.initDialog()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        _mContext = requireContext()
+        contextRef = requireContext()
         super.onCreate(savedInstanceState)
         if (isApplyDefaultStyle()) {
             setStyle(DialogFragment.STYLE_NORMAL, com.crow.base.R.style.BaseThemeDialogFragmentWithoutDim)
@@ -31,7 +32,7 @@ abstract class BaseDialogFragment<out VB: ViewBinding>: AppCompatDialogFragment(
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): AlertDialog {
-        _mBinding = getViewBinding(layoutInflater)
+        bindingRef = getViewBinding(layoutInflater)
         val builder = MaterialAlertDialogBuilder(requireContext(), theme)
         builder.initDialog()
         builder.setView(mBinding.root)
@@ -40,7 +41,7 @@ abstract class BaseDialogFragment<out VB: ViewBinding>: AppCompatDialogFragment(
 
     override fun onDestroyView() {
         super.onDestroyView()
-        _mContext = null
-        _mBinding = null
+        contextRef = null
+        bindingRef = null
     }
 }

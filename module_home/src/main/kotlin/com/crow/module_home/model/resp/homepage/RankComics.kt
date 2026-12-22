@@ -1,9 +1,8 @@
 package com.crow.module_home.model.resp.homepage
 
+import com.crow.module_home.model.resp.homepage.results.ComicResultXX
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.crow.module_home.model.resp.homepage.results.ComicResultXX
-
 
 /**
  * Rank comics
@@ -20,25 +19,18 @@ import com.crow.module_home.model.resp.homepage.results.ComicResultXX
 
 @Serializable
 data class RankComics(
-
     @SerialName("sort")
     val mSort: Int = 0,
-
     @SerialName("sort_last")
     val mSortLast: Int = 0,
-
     @SerialName("rise_sort")
     val mRiseSort: Int = 0,
-
     @SerialName("rise_num")
     val mRiseNum: Int = 0,
-
     @SerialName("date_type")
     val mDateType: Int = 0,
-
     @SerialName("popular")
     val mPopular: Int = 0,
-
     @SerialName("comic")
     val mComic: ComicResultXX? = null,
 )

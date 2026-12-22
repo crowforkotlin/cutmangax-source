@@ -9,7 +9,7 @@ class ReadingMigration(unittest.TestCase):
     def test_account_scope_and_path(self):
         source = next((Path(__file__).resolve().parents[1] / "lib_mangax/src/main").rglob("MangaXDatabase.kt"))
         sql = source.read_text(encoding="utf8").split("internal val migration4To5 =")[1].split("val appMangaXDatabase")[0]
-        statements = re.findall(r'db\.execSQL\((?:"""(.*?)"""|"([^"]+)")', sql, re.S)
+        statements = re.findall(r'db\.execSQL\(\s*(?:"""(.*?)"""|"([^"]+)")', sql, re.S)
         db = sqlite3.connect(":memory:")
         db.executescript("""
             CREATE TABLE copymanga_book_chapter_table (

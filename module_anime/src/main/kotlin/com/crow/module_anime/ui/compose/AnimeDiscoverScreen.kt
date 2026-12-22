@@ -50,11 +50,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_anime.R
 import com.crow.module_anime.model.entity.AnimeCategory
 import java.util.Calendar
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
+import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
 /**
@@ -136,10 +138,11 @@ fun AnimeDiscoverScreen(
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .clickable { onRetry() }
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                        modifier =
+                            Modifier
+                                .align(Alignment.Center)
+                                .clickable { onRetry() }
+                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                     )
                 }
             }
@@ -213,10 +216,16 @@ private fun AnimeTopBar(
         },
         actions = {
             // 类别放在年份左边：现在只做接口探测，点一次看服务端有没有番剧筛选项
-            TextButton(onClick = { menuExpanded = false; onCategoryClick() }) {
+            TextButton(onClick = {
+                menuExpanded = false
+                onCategoryClick()
+            }) {
                 Text(text = stringResource(R.string.anime_category), fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = { menuExpanded = false; onYearClick() }) {
+            TextButton(onClick = {
+                menuExpanded = false
+                onYearClick()
+            }) {
                 Text(text = stringResource(R.string.anime_year), fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = onSearchClick) {
@@ -226,7 +235,7 @@ private fun AnimeTopBar(
                 )
             }
             IconButton(onClick = { menuExpanded = true }) {
-                Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null)
+                Icon(imageVector = Icons.Filled.MoreVert, contentDescription = uiString(UiR.string.base_ui_more))
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(
@@ -236,7 +245,10 @@ private fun AnimeTopBar(
                             fontWeight = FontWeight.Bold,
                         )
                     },
-                    onClick = { menuExpanded = false; onSortByUpdate() },
+                    onClick = {
+                        menuExpanded = false
+                        onSortByUpdate()
+                    },
                 )
                 DropdownMenuItem(
                     text = {
@@ -245,7 +257,10 @@ private fun AnimeTopBar(
                             fontWeight = FontWeight.Bold,
                         )
                     },
-                    onClick = { menuExpanded = false; onSortByPopular() },
+                    onClick = {
+                        menuExpanded = false
+                        onSortByPopular()
+                    },
                 )
                 DropdownMenuItem(
                     text = {
@@ -254,7 +269,10 @@ private fun AnimeTopBar(
                             fontWeight = FontWeight.Bold,
                         )
                     },
-                    onClick = { menuExpanded = false; onSiteClick() },
+                    onClick = {
+                        menuExpanded = false
+                        onSiteClick()
+                    },
                 )
             }
         },
@@ -280,9 +298,10 @@ private fun SearchLayer(
     searchList: @Composable () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface),
     ) {
         SearchInputBar(
             query = state.searchQuery,
@@ -314,13 +333,19 @@ private fun SearchInputBar(
     onSubmit: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(dimensionResource(baseR.dimen.base_dp5)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(dimensionResource(baseR.dimen.base_dp5)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
-            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription =
+                    androidx.compose.ui.res
+                        .stringResource(com.crow.base.R.string.base_action_back),
+            )
         }
         TextField(
             value = query,
@@ -330,9 +355,10 @@ private fun SearchInputBar(
             shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
         )
         IconButton(onClick = onSubmit) {
             Icon(
@@ -358,15 +384,16 @@ internal fun YearDialog(
 ) {
     val all = stringResource(mangaR.string.mangax_all)
     val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
-    val items = remember(all, currentYear) {
-        List(22) { index ->
-            when (index) {
-                0 -> all
-                1 -> currentYear.toString()
-                else -> (currentYear - (index - 1)).toString()
+    val items =
+        remember(all, currentYear) {
+            List(22) { index ->
+                when (index) {
+                    0 -> all
+                    1 -> currentYear.toString()
+                    else -> (currentYear - (index - 1)).toString()
+                }
             }
         }
-    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -380,12 +407,13 @@ internal fun YearDialog(
                         text = stringResource(R.string.anime_year),
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(start = dimensionResource(baseR.dimen.base_dp10)),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                        Icon(imageVector = Icons.Filled.Close, contentDescription = uiString(UiR.string.base_action_close))
                     }
                 }
                 HorizontalDivider(
@@ -394,10 +422,11 @@ internal fun YearDialog(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(dimensionResource(baseR.dimen.base_dp5)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(dimensionResource(baseR.dimen.base_dp5)),
                     horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 ) {
                     items.forEachIndexed { index, label ->
@@ -440,12 +469,13 @@ internal fun CategoryDialog(
                         text = stringResource(R.string.anime_category),
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(start = dimensionResource(baseR.dimen.base_dp10)),
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Filled.Close, contentDescription = null)
+                        Icon(imageVector = Icons.Filled.Close, contentDescription = uiString(UiR.string.base_action_close))
                     }
                 }
                 HorizontalDivider(
@@ -454,10 +484,11 @@ internal fun CategoryDialog(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
                 FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(dimensionResource(baseR.dimen.base_dp5)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(dimensionResource(baseR.dimen.base_dp5)),
                     horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 ) {
                     FilterChip(

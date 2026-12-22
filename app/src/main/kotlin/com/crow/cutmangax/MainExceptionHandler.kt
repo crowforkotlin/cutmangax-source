@@ -11,19 +11,19 @@ class MainExceptionHandler private constructor(
     private val mApplicationContext: Context,
     private val mDefaultHandler: Thread.UncaughtExceptionHandler,
 ) : Thread.UncaughtExceptionHandler {
-
-    override fun uncaughtException(thread: Thread, throwable: Throwable) {
+    override fun uncaughtException(
+        thread: Thread,
+        throwable: Throwable,
+    ) {
         runCatching {
             throwable.stackTraceToString().error()
             launchActivity(mApplicationContext, MainCrashActivity::class.java, throwable)
             exitProcess(0)
-        }
-            .onSuccess { "Caught Global Exception !!!".error() }
+        }.onSuccess { "Caught Global Exception !!!".error() }
             .onFailure { mDefaultHandler.uncaughtException(thread, it) }
     }
 
     companion object {
-
         private const val INTENT_EXTRA = "Throwable"
 
         fun initialize(applicationContext: Context) {
@@ -31,26 +31,27 @@ class MainExceptionHandler private constructor(
                 MainExceptionHandler(
                     applicationContext,
                     Thread.getDefaultUncaughtExceptionHandler() as Thread.UncaughtExceptionHandler,
-                )
+                ),
             )
         }
 
-        fun getThrowableFromIntent(intent: Intent): Throwable? {
-            return runCatching { Throwable(intent.getStringExtra(INTENT_EXTRA)!!) }
+        fun getThrowableFromIntent(intent: Intent): Throwable? =
+            runCatching { Throwable(intent.getStringExtra(INTENT_EXTRA)!!) }
                 .onFailure { "Wasn't able to retrive throwable from intent".error() }
                 .getOrNull()
-        }
     }
 
     private fun launchActivity(
         applicationContext: Context,
         activity: Class<*>,
-        exception: Throwable
+        exception: Throwable,
     ) {
-        applicationContext.startActivity(Intent(applicationContext, activity).apply {
-            putExtra(INTENT_EXTRA, toJson(exception.stackTraceToString()))
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        })
+        applicationContext.startActivity(
+            Intent(applicationContext, activity).apply {
+                putExtra(INTENT_EXTRA, toJson(exception.stackTraceToString()))
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            },
+        )
     }
 }

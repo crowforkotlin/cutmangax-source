@@ -43,6 +43,8 @@ import androidx.paging.compose.LazyPagingItems
 import coil3.compose.AsyncImage
 import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -77,25 +79,28 @@ fun ComicChapterCommentSheet(
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = (screenHeight * 0.78f).dp)
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = (screenHeight * 0.78f).dp)
+                    .navigationBarsPadding()
+                    .imePadding(),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp15)),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp15)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (commentTotalCount > 0) {
-                            stringResource(R.string.book_comment_comic_title_count, commentTotalCount)
-                        } else {
-                            stringResource(R.string.book_comment_comic_title)
-                        },
+                        text =
+                            if (commentTotalCount > 0) {
+                                stringResource(R.string.book_comment_comic_title_count, commentTotalCount)
+                            } else {
+                                stringResource(R.string.book_comment_comic_title)
+                            },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -123,9 +128,10 @@ fun ComicChapterCommentSheet(
             )
 
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
             ) {
                 if (comments == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -166,18 +172,21 @@ fun ComicChapterCommentSheet(
                                 if (append is LoadState.Loading || append is LoadState.Error) {
                                     item(key = "comment_append_footer") {
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             when (append) {
-                                                is LoadState.Loading -> CircularProgressIndicator(
-                                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                                )
-                                                is LoadState.Error -> TextButton(onClick = { comments.retry() }) {
-                                                    Text(text = stringResource(mangaR.string.mangax_retry))
-                                                }
+                                                is LoadState.Loading ->
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                                    )
+                                                is LoadState.Error ->
+                                                    TextButton(onClick = { comments.retry() }) {
+                                                        Text(text = stringResource(mangaR.string.mangax_retry))
+                                                    }
                                                 else -> Unit
                                             }
                                         }
@@ -192,12 +201,13 @@ fun ComicChapterCommentSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = dimensionResource(baseR.dimen.base_dp10),
-                        vertical = dimensionResource(baseR.dimen.base_dp5),
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = dimensionResource(baseR.dimen.base_dp10),
+                            vertical = dimensionResource(baseR.dimen.base_dp5),
+                        ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
@@ -227,26 +237,28 @@ fun ComicChapterCommentSheet(
 @Composable
 private fun ChapterCommentRow(item: ComicCommentListResult) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp10),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp10),
+                ),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
     ) {
         AsyncImage(
             model = item.mUserAvatar,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape),
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape),
         )
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = item.mUserName.orEmpty().ifBlank { "匿名" },
+                    text = item.mUserName.orEmpty().ifBlank { uiString(UiR.string.base_ui_anonymous) },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -275,9 +287,10 @@ private fun ChapterCommentRow(item: ComicCommentListResult) {
 @Composable
 private fun ChapterCommentPlaceholder(comments: LazyPagingItems<*>) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(72.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(72.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (comments.loadState.prepend is LoadState.Error) {

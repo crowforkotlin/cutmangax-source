@@ -4,10 +4,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -29,7 +29,10 @@ import com.crow.module_anime.R as animeR
  * 只能点"关闭"按钮，关闭后本轮初始化结束。
  */
 @Composable
-fun AnimeTokenDialog(visible: Boolean, onClose: () -> Unit) {
+fun AnimeTokenDialog(
+    visible: Boolean,
+    onClose: () -> Unit,
+) {
     if (!visible) return
     Dialog(onDismissRequest = { }) {
         Surface(
@@ -57,9 +60,10 @@ fun AnimeTokenDialog(visible: Boolean, onClose: () -> Unit) {
                     text = stringResource(animeR.string.anime_token_tips),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
                 )
                 // 初始化要发注册 / 登录两个请求，没有指示器时弹窗看起来是"卡住"
                 Row(

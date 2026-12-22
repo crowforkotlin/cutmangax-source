@@ -23,7 +23,6 @@ import java.io.File
  * 否则服务端返回的是另一套结构。
  */
 class HomePageParseTest {
-
     private fun loadSample(): String {
         val file = File("src/test/resources/home.json")
         assertTrue("缺少样例响应 src/test/resources/home.json", file.exists())
@@ -50,7 +49,12 @@ class HomePageParseTest {
     fun `未知字段不会导致解析失败`() {
         val payload = baseJson.parseToJsonElement(loadSample()).jsonObject.toMutableMap()
         payload["brandNewField"] = baseJson.parseToJsonElement("""{"x":1}""")
-        val text = baseJson.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), kotlinx.serialization.json.JsonObject(payload))
+        val text =
+            baseJson.encodeToString(
+                kotlinx.serialization.json.JsonObject
+                    .serializer(),
+                kotlinx.serialization.json.JsonObject(payload),
+            )
         assertNotNull(text.toTypeEntity<MangaXResultResp<Results>>())
     }
 }

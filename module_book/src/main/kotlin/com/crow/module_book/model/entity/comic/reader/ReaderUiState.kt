@@ -6,5 +6,5 @@ data class ReaderUiState(
     val mChapterID: Int = 0,
     val mTotalPages: Int = 0,
     val mCurrentPagePos: Int = 0,
-    val mCurrentPagePosOffset: Int = 0
+    val mCurrentPagePosOffset: Int = 0,
 )

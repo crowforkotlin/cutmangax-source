@@ -4,7 +4,6 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.view.event.click.BaseIEventIntervalExt
 import kotlin.math.absoluteValue
 
-
 /**
  * @author : crowforkotlin
  *
@@ -12,8 +11,9 @@ import kotlin.math.absoluteValue
  *
  * 2023-09-10 23:11:17 周日 下午
  */
-open class BaseEvent private constructor(val mFlagTime: Long) {
-
+open class BaseEvent private constructor(
+    val mFlagTime: Long,
+) {
     private var mFlagMap: MutableMap<String, Boolean>? = null
     private var mInitOnce: Boolean = false
     private var mLastClickGapTime: Long = 0L
@@ -22,16 +22,13 @@ open class BaseEvent private constructor(val mFlagTime: Long) {
         internal set
 
     companion object {
-
         const val BASE_FLAG_TIME_400 = 400L
         const val BASE_FLAG_TIME_300 = 300L
         const val BASE_FLAG_TIME_1000 = 1000L
 
         private var mBaseEvent: BaseEvent? = null
 
-        fun newInstance(initFlagTime: Long = BASE_FLAG_TIME_300): BaseEvent {
-            return BaseEvent(initFlagTime)
-        }
+        fun newInstance(initFlagTime: Long = BASE_FLAG_TIME_300): BaseEvent = BaseEvent(initFlagTime)
 
         fun getSIngleInstance(): BaseEvent {
             if (mBaseEvent == null) {
@@ -45,7 +42,6 @@ open class BaseEvent private constructor(val mFlagTime: Long) {
         }
     }
 
-
     /**
      * 处理事件间隔实现
      *
@@ -54,7 +50,7 @@ open class BaseEvent private constructor(val mFlagTime: Long) {
     internal fun <T> getIntervalResult(
         type: T,
         msg: String? = null,
-        baseEvent: BaseEvent
+        baseEvent: BaseEvent,
     ): BaseEventEntity<T>? {
         baseEvent.mCurrentTime = System.currentTimeMillis()
         return if (baseEvent.mCurrentTime - baseEvent.mLastClickGapTime > mCurrentFlagTime) {
@@ -74,8 +70,8 @@ open class BaseEvent private constructor(val mFlagTime: Long) {
     internal fun <T> doOnIntervalResult(
         type: T,
         baseEvent: BaseEvent,
-        iEven: BaseIEventIntervalExt<T>
-    ) : Boolean {
+        iEven: BaseIEventIntervalExt<T>,
+    ): Boolean {
         val result = getIntervalResult(type, null, baseEvent)
         return if (result != null) {
             iEven.onIntervalOk(result)
@@ -103,7 +99,10 @@ open class BaseEvent private constructor(val mFlagTime: Long) {
     }
 
     // 事件限制仅一次初始化
-    fun eventInitLimitOnceByTag(tag: String, runnable: Runnable) {
+    fun eventInitLimitOnceByTag(
+        tag: String,
+        runnable: Runnable,
+    ) {
         initFlagMap()
         val value = mFlagMap!![tag]
         if (value == null || !value) {
@@ -112,7 +111,10 @@ open class BaseEvent private constructor(val mFlagTime: Long) {
         }
     }
 
-    fun setBoolean(tag: String, defaultValue: Boolean = false) {
+    fun setBoolean(
+        tag: String,
+        defaultValue: Boolean = false,
+    ) {
         initFlagMap()
         mFlagMap!![tag] = defaultValue
     }

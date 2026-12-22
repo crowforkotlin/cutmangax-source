@@ -15,20 +15,26 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
 class CoilEngine private constructor() : ImageEngine {
-
-    companion object { val INSTANCE by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { CoilEngine() } }
+    companion object {
+        val INSTANCE by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { CoilEngine() }
+    }
 
     private val mJob = SupervisorJob()
     private val mScope = CoroutineScope(Executors.newSingleThreadExecutor().asCoroutineDispatcher() + mJob)
 
-    override fun loadImage(context: Context, url: String, imageView: ImageView) {
+    override fun loadImage(
+        context: Context,
+        url: String,
+        imageView: ImageView,
+    ) {
         if (!ActivityCompatHelper.assertValidRequest(context)) return
         mScope.launch {
             app.imageLoader.execute(
-                ImageRequest.Builder(context)
+                ImageRequest
+                    .Builder(context)
                     .data(url)
                     .target(imageView)
-                    .build()
+                    .build(),
             )
         }
     }
@@ -38,45 +44,56 @@ class CoilEngine private constructor() : ImageEngine {
         imageView: ImageView,
         url: String,
         maxWidth: Int,
-        maxHeight: Int
+        maxHeight: Int,
     ) {
         if (!ActivityCompatHelper.assertValidRequest(context)) return
         mScope.launch {
             app.imageLoader.execute(
-                ImageRequest.Builder(context)
+                ImageRequest
+                    .Builder(context)
                     .data(url)
                     .target(imageView)
                     .size(maxWidth, maxHeight)
-                    .build()
+                    .build(),
             )
         }
     }
 
-    override fun loadAlbumCover(context: Context, url: String, imageView: ImageView) {
+    override fun loadAlbumCover(
+        context: Context,
+        url: String,
+        imageView: ImageView,
+    ) {
         if (!ActivityCompatHelper.assertValidRequest(context)) return
         mScope.launch {
             app.imageLoader.execute(
-                ImageRequest.Builder(context)
+                ImageRequest
+                    .Builder(context)
                     .data(url)
                     .target(imageView)
-                    .build()
+                    .build(),
             )
         }
     }
 
-    override fun loadGridImage(context: Context, url: String, imageView: ImageView) {
+    override fun loadGridImage(
+        context: Context,
+        url: String,
+        imageView: ImageView,
+    ) {
         if (!ActivityCompatHelper.assertValidRequest(context)) return
         mScope.launch {
             app.imageLoader.execute(
-                ImageRequest.Builder(context)
+                ImageRequest
+                    .Builder(context)
                     .data(url)
                     .target(imageView)
-                    .build()
+                    .build(),
             )
         }
     }
 
-    override fun pauseRequests(context: Context) {  }
+    override fun pauseRequests(context: Context) { }
 
-    override fun resumeRequests(context: Context) {  }
+    override fun resumeRequests(context: Context) { }
 }

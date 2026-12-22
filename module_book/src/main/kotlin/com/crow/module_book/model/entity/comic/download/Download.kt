@@ -14,5 +14,5 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class Download(
     val mGroups: Map<String, Group> = emptyMap(),
-    val mChapterTabCount: Int? = 0
+    val mChapterTabCount: Int? = 0,
 )

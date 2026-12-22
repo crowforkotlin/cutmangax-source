@@ -3,8 +3,6 @@ package com.crow.module_book.model.resp.novel_catelogue
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 @Serializable
 data class Content(
     @SerialName("content")
@@ -16,5 +14,5 @@ data class Content(
     @SerialName("name")
     val name: String = "",
     @SerialName("start_lines")
-    val startLines: Int? = 0
+    val startLines: Int? = 0,
 )

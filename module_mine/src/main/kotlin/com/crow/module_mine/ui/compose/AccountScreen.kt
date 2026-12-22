@@ -1,5 +1,6 @@
 package com.crow.module_mine.ui.compose
 
+import android.widget.ImageView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import android.widget.ImageView
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_mine.R
@@ -82,7 +82,12 @@ fun AccountScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
                 colors = MangaXThemeDefaults.topAppBarColors(),
@@ -113,15 +118,17 @@ fun AccountScreen(
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
             ) {
                 Avatar(
                     icon = state.icon,
@@ -144,9 +151,10 @@ fun AccountScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 32.dp, bottom = 96.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 32.dp, bottom = 96.dp),
                 )
             }
         }
@@ -160,9 +168,10 @@ private fun AccountRow(text: String) {
         style = MaterialTheme.typography.bodyLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 20.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 20.dp),
     )
 }
 
@@ -178,7 +187,11 @@ private fun RowDivider() {
  * 还会做圆形裁剪与尺寸缩放。自己拼 URL 很容易把完整地址再拼一次域名。
  */
 @Composable
-private fun Avatar(icon: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun Avatar(
+    icon: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     AndroidView(
         factory = { context ->
             ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -186,9 +199,10 @@ private fun Avatar(icon: String?, onClick: () -> Unit, modifier: Modifier = Modi
         update = { imageView ->
             loadIcon(icon, 108f) { drawable -> imageView.setImageDrawable(drawable) }
         },
-        modifier = modifier
-            .size(108.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
+        modifier =
+            modifier
+                .size(108.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
     )
 }

@@ -21,31 +21,31 @@ import coil3.transition.CrossfadeTransition
 import com.crow.base.application.BaseApp
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.ui.view.BaseViewTypefaceHook
-import com.crow.mangax.font.MangaXFontCatalog
-import com.crow.mangax.font.MangaXFontProvider
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.cutmangax.model.integrity.AppIntegrity
-import com.crow.cutmangax.model.theme.MangaXThemeOverlay
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
-import com.crow.mangax.tools.extensions.MangaXThemeExt
-import com.crow.mangax.ui.compose.theme.MangaXThemeHost
-import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.module_main.model.config.HeaderPatch
 import com.crow.cutmangax.model.di.factoryModule
 import com.crow.cutmangax.model.di.networkModule
 import com.crow.cutmangax.model.di.servicesModule
 import com.crow.cutmangax.model.di.viewModelModule
+import com.crow.cutmangax.model.integrity.AppIntegrity
+import com.crow.cutmangax.model.theme.MangaXThemeOverlay
 import com.crow.cutmangax.services.MainService
+import com.crow.mangax.font.MangaXFontCatalog
+import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.theme.MangaXThemeHost
 import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.helper.BookDownloadRunner
+import com.crow.module_main.model.config.HeaderPatch
 import com.tencent.mmkv.MMKV
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -53,16 +53,22 @@ import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
-class MainApplication : BaseApp(), SingletonImageLoader.Factory {
-
+class MainApplication :
+    BaseApp(),
+    SingletonImageLoader.Factory {
     companion object {
         private var mConfigJob: Job? = null
     }
 
-    private val mServiceConnection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, service: IBinder?) { }
-        override fun onServiceDisconnected(name: ComponentName?) { }
-    }
+    private val mServiceConnection =
+        object : ServiceConnection {
+            override fun onServiceConnected(
+                name: ComponentName?,
+                service: IBinder?,
+            ) { }
+
+            override fun onServiceDisconnected(name: ComponentName?) { }
+        }
 
     @SuppressLint("RestrictedApi")
     @OptIn(DelicateCoroutinesApi::class)
@@ -116,58 +122,68 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
                     servicesModule,
                     factoryModule,
                     viewModelModule,
-                )
+                ),
             )
         }
 
         // init config job
-        mConfigJob = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e ->
-            android.util.Log.e("Startup", "初始化失败", e)
-        }).launch {
-            suspend fun step(block: suspend () -> Unit) {
-                try { block() } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    android.util.Log.w("Startup", "跳过失败的初始化步骤", e)
-                }
-            }
-            step { MangaXChineseConverter.initialize(this, applicationContext) }
-            step { bindService(Intent(this@MainApplication, MainService::class.java), mServiceConnection, Context.BIND_AUTO_CREATE) }
-
-            // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，
-            // 不重放会让冷启动的第一个请求用旧的默认头。
-            //
-            // 两份补丁各自独立处理：某一侧为空/malformed 不能让另一侧也被跳过
-            // （番剧页与漫画页面包的是不同的后端，一个坏掉不该连累另一个）。
-            val copyHeader = runCatching {
-                toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readCopyHeader())
-            }.getOrNull()
-            val hotHeader = runCatching {
-                toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readHotHeader())
-            }.getOrNull()
-            step { withContext(Dispatchers.Main) {
-                copyHeader?.let { patch ->
-                    MangaXPreferencesConfig.applyCopyHeaderPatch(patch.remove, patch.append)
-                    if (MangaXPreferencesConfig.mDynamicRoute) {
-                        patch.region?.let { MangaXPreferencesConfig.saveCopyRoute(it) }
+        mConfigJob =
+            CoroutineScope(
+                SupervisorJob() + Dispatchers.IO +
+                    CoroutineExceptionHandler { _, e ->
+                        android.util.Log.e("Startup", "初始化失败", e)
+                    },
+            ).launch {
+                suspend fun step(block: suspend () -> Unit) {
+                    try {
+                        block()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        android.util.Log.w("Startup", "跳过失败的初始化步骤", e)
                     }
                 }
-                hotHeader?.let { patch ->
-                    MangaXPreferencesConfig.applyHotHeaderPatch(patch.remove, patch.append)
-                    patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
+                step { MangaXChineseConverter.initialize(this, applicationContext) }
+                step { bindService(Intent(this@MainApplication, MainService::class.java), mServiceConnection, Context.BIND_AUTO_CREATE) }
+
+                // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，
+                // 不重放会让冷启动的第一个请求用旧的默认头。
+                //
+                // 两份补丁各自独立处理：某一侧为空/malformed 不能让另一侧也被跳过
+                // （番剧页与漫画页面包的是不同的后端，一个坏掉不该连累另一个）。
+                val copyHeader =
+                    runCatching {
+                        toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readCopyHeader())
+                    }.getOrNull()
+                val hotHeader =
+                    runCatching {
+                        toTypeEntity<HeaderPatch>(MangaXPreferencesConfig.readHotHeader())
+                    }.getOrNull()
+                step {
+                    withContext(Dispatchers.Main) {
+                        copyHeader?.let { patch ->
+                            MangaXPreferencesConfig.applyCopyHeaderPatch(patch.remove, patch.append)
+                            if (MangaXPreferencesConfig.mDynamicRoute) {
+                                patch.region?.let { MangaXPreferencesConfig.saveCopyRoute(it) }
+                            }
+                        }
+                        hotHeader?.let { patch ->
+                            MangaXPreferencesConfig.applyHotHeaderPatch(patch.remove, patch.append)
+                            patch.region?.let { MangaXPreferencesConfig.saveHotRoute(it) }
+                        }
+                    }
                 }
-            } }
 
-            // 请求头补丁重放完成后恢复上次进程遗留的下载队列，确保自动续传走最新请求头与路由。
-            step { BookDownloadRunner.install(applicationContext, get<BookRepository>()) }
+                // 请求头补丁重放完成后恢复上次进程遗留的下载队列，确保自动续传走最新请求头与路由。
+                step { BookDownloadRunner.install(applicationContext, get<BookRepository>()) }
 
-            // 字体清单放最后：验签通过才覆盖缓存，失败继续用上次的缓存或内置兜底。
-            // 即使这里出现意外异常，也不会挡住上面的补丁重放。
-            step { MangaXFontRepository.syncManifest(applicationContext) }
-        }
+                // 字体清单放最后：验签通过才覆盖缓存，失败继续用上次的缓存或内置兜底。
+                // 即使这里出现意外异常，也不会挡住上面的补丁重放。
+                step { MangaXFontRepository.syncManifest(applicationContext) }
+            }
 
         // apply theme
-        when(MangaXPreferencesConfig.mTheme) {
+        when (MangaXPreferencesConfig.mTheme) {
             MangaXThemeExt.SYSTEM -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
             MangaXThemeExt.LIGHT -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
             MangaXThemeExt.DARK -> AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
@@ -175,39 +191,50 @@ class MainApplication : BaseApp(), SingletonImageLoader.Factory {
         }
     }
 
-    override fun newImageLoader(context: Context): ImageLoader {
-        return ImageLoader.Builder(context)
+    override fun newImageLoader(context: Context): ImageLoader =
+        ImageLoader
+            .Builder(context)
             .allowHardware(true)
             .components {
                 add(
                     OkHttpNetworkFetcherFactory(
-                        callFactory = get<OkHttpClient>()
-                    )
+                        callFactory = get<OkHttpClient>(),
+                    ),
                 )
-            }
-            .memoryCache { coil3.memory.MemoryCache.Builder().maxSizeBytes(minOf(Runtime.getRuntime().maxMemory() / 8, 64L * 1024 * 1024)).build() }
-            .memoryCachePolicy(CachePolicy.ENABLED)
+            }.memoryCache {
+                coil3.memory.MemoryCache
+                    .Builder()
+                    .maxSizeBytes(
+                        minOf(Runtime.getRuntime().maxMemory() / 8, 64L * 1024 * 1024),
+                    ).build()
+            }.memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .transitionFactory(CrossfadeTransition.Factory(200, true))
-            .eventListener(object : EventListener() {
-                override fun onSuccess(request: ImageRequest, result: SuccessResult) {
-                    super.onSuccess(request, result)
-                    MangaXProgressFactory.getProgressFactory(request.data.toString())?.apply {
-                        removeProgressListener()
-                        remove()
+            .eventListener(
+                object : EventListener() {
+                    override fun onSuccess(
+                        request: ImageRequest,
+                        result: SuccessResult,
+                    ) {
+                        super.onSuccess(request, result)
+                        MangaXProgressFactory.getProgressFactory(request.data.toString())?.apply {
+                            removeProgressListener()
+                            remove()
+                        }
                     }
-                }
 
-                override fun onError(request: ImageRequest, result: ErrorResult) {
-                    super.onError(request, result)
-                    MangaXProgressFactory.getProgressFactory(request.data.toString())?.apply {
-                        removeProgressListener()
-                        remove()
+                    override fun onError(
+                        request: ImageRequest,
+                        result: ErrorResult,
+                    ) {
+                        super.onError(request, result)
+                        MangaXProgressFactory.getProgressFactory(request.data.toString())?.apply {
+                            removeProgressListener()
+                            remove()
+                        }
                     }
-                }
-            })
-            .build()
-    }
+                },
+            ).build()
 
     override fun onTerminate() {
         super.onTerminate()

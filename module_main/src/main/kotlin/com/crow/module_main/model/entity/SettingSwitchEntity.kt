@@ -6,5 +6,5 @@ data class SettingSwitchEntity(
     val mID: Int = 0,
     val mResource: Int = 0,
     val mContent: String = "",
-    val mEnable: Boolean? = false
+    val mEnable: Boolean? = false,
 )

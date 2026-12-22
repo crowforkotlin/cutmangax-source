@@ -36,29 +36,31 @@ import com.davemorrissey.labs.subscaleview.OnImageEventListener
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import com.google.android.material.shape.MaterialShapeDrawable
 
-class LoliconFragment : BaseMviFragment<FragmentLoliconBinding>(), Choreographer.FrameCallback {
-
+class LoliconFragment :
+    BaseMviFragment<FragmentLoliconBinding>(),
+    Choreographer.FrameCallback {
     /**
      * WindowInset For immersure or systembar
      *
      * 2023-07-07 23:53:58 周五 下午
      */
-    private val mWindowInsetsCompat: WindowInsetsControllerCompat by lazy { WindowInsetsControllerCompat(requireActivity().window, mBinding.root) }
-
-
-    private val mGestureDetector by lazy {
-        GestureDetector(mContext, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                transitionBar(mBinding.topbar.isVisible)
-                return true
-            }
-
-            override fun onDoubleTap(e: MotionEvent): Boolean {
-                return super.onDoubleTap(e)
-            }
-        })
+    private val mWindowInsetsCompat: WindowInsetsControllerCompat by lazy {
+        WindowInsetsControllerCompat(requireActivity().window, mBinding.root)
     }
 
+    private val mGestureDetector by lazy {
+        GestureDetector(
+            mContext,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    transitionBar(mBinding.topbar.isVisible)
+                    return true
+                }
+
+                override fun onDoubleTap(e: MotionEvent): Boolean = super.onDoubleTap(e)
+            },
+        )
+    }
 
     override fun getViewBinding(inflater: LayoutInflater) = FragmentLoliconBinding.inflate(layoutInflater)
 
@@ -68,26 +70,38 @@ class LoliconFragment : BaseMviFragment<FragmentLoliconBinding>(), Choreographer
             mBinding
         }
 
-        mBinding.subImage.addOnImageEventListener(object : OnImageEventListener {
-            override fun onImageLoaded() {}
-            override fun onPreviewLoadError(e: Throwable) {}
-            override fun onPreviewReleased() {}
-            override fun onTileLoadError(e: Throwable) {}
-            override fun onImageLoadError(e: Throwable) { }
-            override fun onReady() {
-                mBinding.subImage.apply {
-                    minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_CUSTOM
-                    val scale = 2f * maxOf(
-                        width / sWidth.toFloat(),
-                        height / sHeight.toFloat(),
-                    )
-                    maxScale = scale
-                    doubleTapZoomScale = scale
-                    resetScaleAndCenter()
+        mBinding.subImage.addOnImageEventListener(
+            object : OnImageEventListener {
+                override fun onImageLoaded() {}
+
+                override fun onPreviewLoadError(e: Throwable) {}
+
+                override fun onPreviewReleased() {}
+
+                override fun onTileLoadError(e: Throwable) {}
+
+                override fun onImageLoadError(e: Throwable) { }
+
+                override fun onReady() {
+                    mBinding.subImage.apply {
+                        minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_CUSTOM
+                        val scale =
+                            2f *
+                                maxOf(
+                                    width / sWidth.toFloat(),
+                                    height / sHeight.toFloat(),
+                                )
+                        maxScale = scale
+                        doubleTapZoomScale = scale
+                        resetScaleAndCenter()
+                    }
                 }
-            }
-        })
-        mBinding.subImage.setImage(com.davemorrissey.labs.subscaleview.ImageSource.Resource(com.crow.mangax.R.drawable.base_icon_app))
+            },
+        )
+        mBinding.subImage.setImage(
+            com.davemorrissey.labs.subscaleview.ImageSource
+                .Resource(com.crow.mangax.R.drawable.base_icon_app),
+        )
     }
 
     override fun initListener() {
@@ -109,10 +123,11 @@ class LoliconFragment : BaseMviFragment<FragmentLoliconBinding>(), Choreographer
      * 2023-09-01 22:43:35 周五 下午
      */
     private fun transitionBar(isHide: Boolean) {
-        val transition = TransitionSet()
-            .setDuration(BASE_ANIM_300L)
-            .addTransition(Slide(Gravity.TOP).addTarget(mBinding.topbar))
-            .addTransition(ChangeBounds())
+        val transition =
+            TransitionSet()
+                .setDuration(BASE_ANIM_300L)
+                .addTransition(Slide(Gravity.TOP).addTarget(mBinding.topbar))
+                .addTransition(ChangeBounds())
         TransitionManager.beginDelayedTransition(mBinding.root, transition)
         mBinding.topbar.isGone = isHide
         mWindowInsetsCompat.isAppearanceLightStatusBars = !mDarkMode
@@ -123,7 +138,4 @@ class LoliconFragment : BaseMviFragment<FragmentLoliconBinding>(), Choreographer
             mWindowInsetsCompat.show(WindowInsetsCompat.Type.systemBars())
         }
     }
-
-
-
 }

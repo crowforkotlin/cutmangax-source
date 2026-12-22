@@ -30,11 +30,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
-import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import kotlin.math.roundToInt
+import com.crow.base.R as baseR
 
 /**
  * 轻小说详情页（Compose 版）。
@@ -84,11 +84,12 @@ fun NovelInfoScreen(
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    modifier =
+                        Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
                     NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick)
                     // 宽屏也是按钮紧跟封面、简介在后
@@ -136,69 +137,77 @@ fun NovelInfoScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
-                    ) {
-                        item { NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
-                        item { BookButtonsSlot(pinnedState) }
-                        item {
-                            BookDescBlock(
-                                state = descState,
-                                fontScale = fontScale,
-                                onThemeClick = onThemeClick,
-                                modifier = Modifier.padding(
-                                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                    vertical = dimensionResource(baseR.dimen.base_dp5),
-                                ),
-                            )
-                        }
-                        item { BookTabsSlot(pinnedState) }
-                        itemsIndexed(volumes) { index, volume ->
-                            // 切分段标签时卷从侧向滑入：位移挂在条目上，不改布局、不丢滚动位置
-                            Box(
-                                modifier = Modifier
-                                    .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
-                                    .alpha(tabTransition.opacity),
-                            ) {
-                                ChapterItemCard(
-                                    state = ChapterItemState(
-                                        name = volume.name,
-                                        // 卷没有发布时间，旧实现同样固定显示 "--"
-                                        time = "--",
-                                        isRead = readChapter != null && volume.name == readChapter,
-                                        isCached = volume.id != null && volume.id in cachedVolumeIds,
-                                        showBottomDivider = index == volumes.lastIndex,
-                                    ),
-                                    onClick = { onVolumeClick(volume) },
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
+                        ) {
+                            item { NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
+                            item { BookButtonsSlot(pinnedState) }
+                            item {
+                                BookDescBlock(
+                                    state = descState,
+                                    fontScale = fontScale,
+                                    onThemeClick = onThemeClick,
+                                    modifier =
+                                        Modifier.padding(
+                                            horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                            vertical = dimensionResource(baseR.dimen.base_dp5),
+                                        ),
                                 )
                             }
+                            item { BookTabsSlot(pinnedState) }
+                            itemsIndexed(volumes) { index, volume ->
+                                // 切分段标签时卷从侧向滑入：位移挂在条目上，不改布局、不丢滚动位置
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
+                                            .alpha(tabTransition.opacity),
+                                ) {
+                                    ChapterItemCard(
+                                        state =
+                                            ChapterItemState(
+                                                name = volume.name,
+                                                // 卷没有发布时间，旧实现同样固定显示 "--"
+                                                time = "--",
+                                                isRead = readChapter != null && volume.name == readChapter,
+                                                isCached = volume.id != null && volume.id in cachedVolumeIds,
+                                                showBottomDivider = index == volumes.lastIndex,
+                                            ),
+                                        onClick = { onVolumeClick(volume) },
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    BookPinnedStack(
-                        listState = listState,
-                        state = pinnedState,
-                        buttonsSlotIndex = 1,
-                        tabsSlotIndex = 3,
-                        buttons = {
-                            NovelActionRow(
-                                actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
-                            )
-                        },
-                        tabs = {
-                            NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
-                        },
-                    )
+                        BookPinnedStack(
+                            listState = listState,
+                            state = pinnedState,
+                            buttonsSlotIndex = 1,
+                            tabsSlotIndex = 3,
+                            buttons = {
+                                NovelActionRow(
+                                    actionState,
+                                    onCollect,
+                                    onDownload,
+                                    onComment,
+                                    onReadNow,
+                                    fontScale,
+                                )
+                            },
+                            tabs = {
+                                NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
+                            },
+                        )
 
-                    if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
+                        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
                     }
                 }
             }
-            }
         }
     }
+}
 
 @Composable
 private fun NovelCoverAndMeta(
@@ -208,13 +217,14 @@ private fun NovelCoverAndMeta(
     onCoverClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = dimensionResource(baseR.dimen.base_dp10),
-                end = dimensionResource(baseR.dimen.base_dp10),
-                top = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = dimensionResource(baseR.dimen.base_dp10),
+                    end = dimensionResource(baseR.dimen.base_dp10),
+                    top = dimensionResource(baseR.dimen.base_dp5),
+                ),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.Top,
     ) {
@@ -239,12 +249,13 @@ private fun NovelActionRow(
         onComment = onComment,
         onReadNow = onReadNow,
         fontScale = fontScale,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
     )
 }
 
@@ -256,9 +267,10 @@ private fun NovelTabRow(
 ) {
     if (chapterTabLabels.isEmpty()) return
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
     ) {
         BookTabRow(
             labels = chapterTabLabels,
@@ -296,13 +308,14 @@ private fun NovelVolumeBox(
             ) {
                 itemsIndexed(volumes) { index, volume ->
                     ChapterItemCard(
-                        state = ChapterItemState(
-                            name = volume.name,
-                            time = "--",
-                            isRead = readChapter != null && volume.name == readChapter,
-                            isCached = volume.id != null && volume.id in cachedVolumeIds,
-                            showBottomDivider = index == volumes.lastIndex,
-                        ),
+                        state =
+                            ChapterItemState(
+                                name = volume.name,
+                                time = "--",
+                                isRead = readChapter != null && volume.name == readChapter,
+                                isCached = volume.id != null && volume.id in cachedVolumeIds,
+                                showBottomDivider = index == volumes.lastIndex,
+                            ),
                         onClick = { onVolumeClick(volume) },
                     )
                 }

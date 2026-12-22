@@ -86,16 +86,18 @@ internal fun resolvePrefetchIndices(
     isForward: Boolean,
 ): List<Int> {
     if (totalItems <= 0 || prefetchCount <= 0 || currentIndex !in 0 until totalItems) return emptyList()
-    val start = if (isForward) {
-        (currentIndex - 1).coerceAtLeast(0)
-    } else {
-        (currentIndex - prefetchCount).coerceAtLeast(0)
-    }
-    val end = if (isForward) {
-        (currentIndex + prefetchCount).coerceAtMost(totalItems - 1)
-    } else {
-        (currentIndex + 1).coerceAtMost(totalItems - 1)
-    }
+    val start =
+        if (isForward) {
+            (currentIndex - 1).coerceAtLeast(0)
+        } else {
+            (currentIndex - prefetchCount).coerceAtLeast(0)
+        }
+    val end =
+        if (isForward) {
+            (currentIndex + prefetchCount).coerceAtMost(totalItems - 1)
+        } else {
+            (currentIndex + 1).coerceAtMost(totalItems - 1)
+        }
     val out = ArrayList<Int>((end - start).coerceAtLeast(0))
     if (isForward) {
         for (idx in (currentIndex + 1)..end) out.add(idx)
@@ -135,7 +137,10 @@ private object ComicAspectRatioCache {
 
     fun get(key: String): Float? = cache.get(key)
 
-    fun put(key: String, ratio: Float) {
+    fun put(
+        key: String,
+        ratio: Float,
+    ) {
         if (ratio > 0f && ratio.isFinite()) {
             cache.put(key, ratio)
         }
@@ -151,7 +156,11 @@ private data class DecodedComicImage(
 
 private sealed interface ComicImageLoadState {
     data object Loading : ComicImageLoadState
-    data class Ready(val decoded: DecodedComicImage) : ComicImageLoadState
+
+    data class Ready(
+        val decoded: DecodedComicImage,
+    ) : ComicImageLoadState
+
     data object Failed : ComicImageLoadState
 }
 
@@ -165,11 +174,12 @@ fun prefetchComicImages(
     prefetchCount: Int,
     isForward: Boolean = true,
 ) {
-    val effectiveCount = if (isLowMemoryDevice(context)) {
-        min(prefetchCount, LOW_RAM_PREFETCH_CAP)
-    } else {
-        prefetchCount
-    }
+    val effectiveCount =
+        if (isLowMemoryDevice(context)) {
+            min(prefetchCount, LOW_RAM_PREFETCH_CAP)
+        } else {
+            prefetchCount
+        }
     val indices = resolvePrefetchIndices(items.size, currentIndex, effectiveCount, isForward)
     if (indices.isEmpty()) {
         prefetchTracker.reserveWindow(emptySet())
@@ -177,11 +187,12 @@ fun prefetchComicImages(
     }
     val targetUrls = LinkedHashSet<String>()
     for (idx in indices) {
-        val rawUrls = when (val item = items[idx]) {
-            is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
-            is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
-            else -> emptyList()
-        }
+        val rawUrls =
+            when (val item = items[idx]) {
+                is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
+                is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
+                else -> emptyList()
+            }
         for (rawUrl in rawUrls) {
             // 离线图片已在本地磁盘，无需再走网络预取或提前解码
             if (rawUrl.isBlank() || isLocalComicImagePath(rawUrl)) continue
@@ -194,19 +205,19 @@ fun prefetchComicImages(
 
     val loader = app.imageLoader
     for ((resolvedUrl, ticket) in urlsToEnqueue) {
-        val request = ImageRequest.Builder(context)
-            .data(resolvedUrl)
-            .memoryCachePolicy(CachePolicy.DISABLED)
-            .diskCachePolicy(CachePolicy.ENABLED)
-            .decoderFactory { _, _, _ ->
-                Decoder { DecodeResult(image = prefetchStubImage, isSampled = false) }
-            }
-            .listener(
-                onCancel = { prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
-                onError = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
-                onSuccess = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = true) },
-            )
-            .build()
+        val request =
+            ImageRequest
+                .Builder(context)
+                .data(resolvedUrl)
+                .memoryCachePolicy(CachePolicy.DISABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .decoderFactory { _, _, _ ->
+                    Decoder { DecodeResult(image = prefetchStubImage, isSampled = false) }
+                }.listener(
+                    onCancel = { prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
+                    onError = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
+                    onSuccess = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = true) },
+                ).build()
         try {
             prefetchTracker.register(resolvedUrl, ticket, loader.enqueue(request))
         } catch (error: Exception) {
@@ -232,29 +243,34 @@ fun ComicSinglePageView(
     val context = LocalContext.current
     val resolvedKey = remember(rawUrl) { resolveComicThumbnailUrl(rawUrl) }
     var retryTick by remember(resolvedKey) { mutableIntStateOf(0) }
-    val (state, progressText, progressFraction) = rememberComicImageState(
-        context = context,
-        rawUrl = rawUrl,
-        resolvedKey = resolvedKey,
-        retryTick = retryTick,
-        sliceLongImage = fitWidth,
-    )
+    val (state, progressText, progressFraction) =
+        rememberComicImageState(
+            context = context,
+            rawUrl = rawUrl,
+            resolvedKey = resolvedKey,
+            retryTick = retryTick,
+            sliceLongImage = fitWidth,
+        )
 
     val placeholderHeight = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
     val cachedRatio = ComicAspectRatioCache.get(resolvedKey)
 
-    val containerModifier = when {
-        !fitWidth -> modifier.fillMaxSize()
-        state is ComicImageLoadState.Ready -> modifier
-            .fillMaxWidth()
-            .aspectRatio(state.decoded.aspectRatio)
-        cachedRatio != null -> modifier
-            .fillMaxWidth()
-            .aspectRatio(cachedRatio)
-        else -> modifier
-            .fillMaxWidth()
-            .height(placeholderHeight)
-    }
+    val containerModifier =
+        when {
+            !fitWidth -> modifier.fillMaxSize()
+            state is ComicImageLoadState.Ready ->
+                modifier
+                    .fillMaxWidth()
+                    .aspectRatio(state.decoded.aspectRatio)
+            cachedRatio != null ->
+                modifier
+                    .fillMaxWidth()
+                    .aspectRatio(cachedRatio)
+            else ->
+                modifier
+                    .fillMaxWidth()
+                    .height(placeholderHeight)
+        }
 
     Box(
         modifier = containerModifier,
@@ -280,9 +296,10 @@ fun ComicSinglePageView(
                                 bitmap = tile,
                                 contentDescription = null,
                                 contentScale = ContentScale.FillWidth,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(tile.height.toFloat()),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .weight(tile.height.toFloat()),
                             )
                         }
                     }
@@ -346,20 +363,22 @@ fun ComicDoubleSpreadView(
     var leftRetryTick by remember(leftKey) { mutableIntStateOf(0) }
     var rightRetryTick by remember(rightKey) { mutableIntStateOf(0) }
 
-    val (leftState, leftText, leftFraction) = rememberComicImageState(
-        context = context,
-        rawUrl = leftPage.mImageUrl,
-        resolvedKey = leftKey,
-        retryTick = leftRetryTick,
-        sliceLongImage = false,
-    )
-    val (rightState, rightText, rightFraction) = rememberComicImageState(
-        context = context,
-        rawUrl = rightPage.mImageUrl,
-        resolvedKey = rightKey,
-        retryTick = rightRetryTick,
-        sliceLongImage = false,
-    )
+    val (leftState, leftText, leftFraction) =
+        rememberComicImageState(
+            context = context,
+            rawUrl = leftPage.mImageUrl,
+            resolvedKey = leftKey,
+            retryTick = leftRetryTick,
+            sliceLongImage = false,
+        )
+    val (rightState, rightText, rightFraction) =
+        rememberComicImageState(
+            context = context,
+            rawUrl = rightPage.mImageUrl,
+            resolvedKey = rightKey,
+            retryTick = rightRetryTick,
+            sliceLongImage = false,
+        )
 
     if (leftState is ComicImageLoadState.Ready && rightState is ComicImageLoadState.Ready) {
         val leftBmp = leftState.decoded.tiles.firstOrNull()
@@ -398,28 +417,30 @@ fun ComicDoubleSpreadView(
         Row(modifier = modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 when (leftState) {
-                    is ComicImageLoadState.Ready -> leftState.decoded.tiles.firstOrNull()?.let { bmp ->
-                        androidx.compose.foundation.Image(
-                            bitmap = bmp,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    is ComicImageLoadState.Ready ->
+                        leftState.decoded.tiles.firstOrNull()?.let { bmp ->
+                            androidx.compose.foundation.Image(
+                                bitmap = bmp,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     ComicImageLoadState.Loading -> PageLoadingIndicator(leftText, leftFraction)
                     ComicImageLoadState.Failed -> PageRetryBox { leftRetryTick++ }
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 when (rightState) {
-                    is ComicImageLoadState.Ready -> rightState.decoded.tiles.firstOrNull()?.let { bmp ->
-                        androidx.compose.foundation.Image(
-                            bitmap = bmp,
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                    is ComicImageLoadState.Ready ->
+                        rightState.decoded.tiles.firstOrNull()?.let { bmp ->
+                            androidx.compose.foundation.Image(
+                                bitmap = bmp,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     ComicImageLoadState.Loading -> PageLoadingIndicator(rightText, rightFraction)
                     ComicImageLoadState.Failed -> PageRetryBox { rightRetryTick++ }
                 }
@@ -446,26 +467,29 @@ private fun rememberComicImageState(
     var progressText by remember(resolvedKey, retryTick) { mutableStateOf(MangaXProgressFactory.PERCENT_0) }
     var progressFraction by remember(resolvedKey, retryTick) { mutableStateOf<Float?>(null) }
 
-    val progressKey = remember(resolvedKey) {
-        if (resolvedKey.startsWith("http://") || resolvedKey.startsWith("https://")) {
-            runCatching { resolvedKey.toHttpUrl().toString() }.getOrDefault(resolvedKey)
-        } else {
-            null
-        }
-    }
-
-    DisposableEffect(progressKey, retryTick) {
-        val factory = progressKey?.let { key ->
-            MangaXProgressFactory.createProgressListener(key) { _, _, percentage, bytesRead, totalBytes ->
-                progressFraction = if (percentage in 0..100) percentage / 100f else null
-                progressText = when {
-                    percentage < 0 -> MangaXProgressFactory.formateProgress(-1)
-                    totalBytes > 0L -> MangaXProgressFactory.formateProgress(percentage)
-                    bytesRead > 0L -> formatBytes(bytesRead)
-                    else -> MangaXProgressFactory.PERCENT_0
-                }
+    val progressKey =
+        remember(resolvedKey) {
+            if (resolvedKey.startsWith("http://") || resolvedKey.startsWith("https://")) {
+                runCatching { resolvedKey.toHttpUrl().toString() }.getOrDefault(resolvedKey)
+            } else {
+                null
             }
         }
+
+    DisposableEffect(progressKey, retryTick) {
+        val factory =
+            progressKey?.let { key ->
+                MangaXProgressFactory.createProgressListener(key) { _, _, percentage, bytesRead, totalBytes ->
+                    progressFraction = if (percentage in 0..100) percentage / 100f else null
+                    progressText =
+                        when {
+                            percentage < 0 -> MangaXProgressFactory.formateProgress(-1)
+                            totalBytes > 0L -> MangaXProgressFactory.formateProgress(percentage)
+                            bytesRead > 0L -> formatBytes(bytesRead)
+                            else -> MangaXProgressFactory.PERCENT_0
+                        }
+                }
+            }
         onDispose {
             factory?.removeProgressListener()?.remove()
         }
@@ -476,37 +500,42 @@ private fun rememberComicImageState(
         progressFraction = null
         progressText = MangaXProgressFactory.PERCENT_0
         val maxDecodeWidthPx = resolveMaxDecodeWidthPx(context)
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                // 按宽高共同采样，避免超长页在切片前分配过大的位图。
-                val request = ImageRequest.Builder(context)
-                    .data(resolveComicImageData(rawUrl))
-                    .size(Size(Dimension(maxDecodeWidthPx), Dimension(minOf(8192, 12_000_000 / maxDecodeWidthPx))))
-                    .scale(coil3.size.Scale.FIT)
-                    .precision(coil3.size.Precision.EXACT)
-                    .allowHardware(false)
-                    .build()
-                when (val imgResult = app.imageLoader.execute(request)) {
-                    is SuccessResult -> {
-                        val rawBitmap = imgResult.image.toBitmap()
-                        val safeBitmap = if (rawBitmap.config == Bitmap.Config.HARDWARE) {
-                            rawBitmap.copy(Bitmap.Config.ARGB_8888, false)
-                        } else {
-                            rawBitmap
+        val result =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    // 按宽高共同采样，避免超长页在切片前分配过大的位图。
+                    val request =
+                        ImageRequest
+                            .Builder(context)
+                            .data(resolveComicImageData(rawUrl))
+                            .size(Size(Dimension(maxDecodeWidthPx), Dimension(minOf(8192, 12_000_000 / maxDecodeWidthPx))))
+                            .scale(coil3.size.Scale.FIT)
+                            .precision(coil3.size.Precision.EXACT)
+                            .allowHardware(false)
+                            .build()
+                    when (val imgResult = app.imageLoader.execute(request)) {
+                        is SuccessResult -> {
+                            val rawBitmap = imgResult.image.toBitmap()
+                            val safeBitmap =
+                                if (rawBitmap.config == Bitmap.Config.HARDWARE) {
+                                    rawBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                } else {
+                                    rawBitmap
+                                }
+                            val decoded =
+                                withContext(Dispatchers.Default) {
+                                    sliceBitmapIfNeeded(safeBitmap, sliceLongImage)
+                                }
+                            ComicAspectRatioCache.put(resolvedKey, decoded.aspectRatio)
+                            ComicImageLoadState.Ready(decoded)
                         }
-                        val decoded = withContext(Dispatchers.Default) {
-                            sliceBitmapIfNeeded(safeBitmap, sliceLongImage)
-                        }
-                        ComicAspectRatioCache.put(resolvedKey, decoded.aspectRatio)
-                        ComicImageLoadState.Ready(decoded)
+                        is ErrorResult -> ComicImageLoadState.Failed
                     }
-                    is ErrorResult -> ComicImageLoadState.Failed
+                }.getOrElse {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    ComicImageLoadState.Failed
                 }
-            }.getOrElse {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-                ComicImageLoadState.Failed
             }
-        }
         state = result
     }
 
@@ -522,13 +551,14 @@ private fun sliceBitmapIfNeeded(
     val ratio = w.toFloat() / h.toFloat()
 
     // 若宽度超出单纹理安全阈值先等比缩窄，避免绘制时触发硬件层裁剪
-    val normalized = if (w > MAX_TILE_DIMENSION * 2) {
-        val targetW = MAX_TILE_DIMENSION * 2
-        val targetH = ((h.toLong() * targetW) / w).toInt().coerceAtLeast(1)
-        Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
-    } else {
-        bitmap
-    }
+    val normalized =
+        if (w > MAX_TILE_DIMENSION * 2) {
+            val targetW = MAX_TILE_DIMENSION * 2
+            val targetH = ((h.toLong() * targetW) / w).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        } else {
+            bitmap
+        }
 
     val nw = normalized.width.coerceAtLeast(1)
     val nh = normalized.height.coerceAtLeast(1)
@@ -607,8 +637,9 @@ private fun PageRetryBox(onRetry: () -> Unit) {
     }
 }
 
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1024L * 1024L -> String.format("%.1fM", bytes / 1024.0 / 1024.0)
-    bytes >= 1024L -> String.format("%.0fK", bytes / 1024.0)
-    else -> "${bytes}B"
-}
+private fun formatBytes(bytes: Long): String =
+    when {
+        bytes >= 1024L * 1024L -> String.format("%.1fM", bytes / 1024.0 / 1024.0)
+        bytes >= 1024L -> String.format("%.0fK", bytes / 1024.0)
+        else -> "${bytes}B"
+    }

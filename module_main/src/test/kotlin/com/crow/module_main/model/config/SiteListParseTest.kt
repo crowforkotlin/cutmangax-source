@@ -14,9 +14,9 @@ import org.junit.Test
  * 客户端把所有详情请求打到内置主机。这个测试就是钉住那一处契约。
  */
 class SiteListParseTest {
-
     /** 与 `cut-remote/site.json.plain` 同结构。 */
-    private val sitePlain = """
+    private val sitePlain =
+        """
         {
           "sites": [
             {"name":"api.copy202602.com","url":"https://api.copy202602.com","desc":"主线路","level":1,"magic":false,"updated":"2026-11-17"}
@@ -25,7 +25,7 @@ class SiteListParseTest {
             {"name":"mapi.hotmangasg.com","url":"https://mapi.hotmangasg.com","desc":"详情与章节图","level":1,"magic":false,"updated":"2026-11-17"}
           ]
         }
-    """.trimIndent()
+        """.trimIndent()
 
     @Test
     fun `两组主机都能解析出来`() {
@@ -37,8 +37,18 @@ class SiteListParseTest {
     @Test
     fun `两组主机分别是 api 与 mapi 前缀`() {
         val parsed = sitePlain.toTypeEntity<SiteList>()!!
-        assertTrue(parsed.sites.single().url.startsWith("https://api."))
-        assertTrue(parsed.detailSites.single().url.startsWith("https://mapi."))
+        assertTrue(
+            parsed.sites
+                .single()
+                .url
+                .startsWith("https://api."),
+        )
+        assertTrue(
+            parsed.detailSites
+                .single()
+                .url
+                .startsWith("https://mapi."),
+        )
     }
 
     @Test
@@ -59,8 +69,19 @@ class SiteListParseTest {
         val parsed = file.readText().toTypeEntity<SiteList>()
         assertEquals(1, parsed?.sites?.size)
         assertEquals("写入端产出的键名必须是 detail_sites", 1, parsed?.detailSites?.size)
-        assertTrue(parsed!!.sites.single().url.startsWith("https://api."))
-        assertTrue(parsed.detailSites.single().url.startsWith("https://mapi."))
+        assertTrue(
+            parsed!!
+                .sites
+                .single()
+                .url
+                .startsWith("https://api."),
+        )
+        assertTrue(
+            parsed.detailSites
+                .single()
+                .url
+                .startsWith("https://mapi."),
+        )
     }
 
     @Test

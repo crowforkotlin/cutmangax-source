@@ -51,7 +51,10 @@ const val ARG_NAME = "name"
  * 两段都编码：名字里可能带 `/`、`?` 与中文，路径词虽然目前都是 slug，
  * 但一旦哪天带上特殊字符，未编码会让占位段错位到别的目的地。
  */
-fun build(pathword: String, name: String): String = "$BASE/${Uri.encode(pathword)}/${Uri.encode(name)}"
+fun build(
+    pathword: String,
+    name: String,
+): String = "$BASE/${Uri.encode(pathword)}/${Uri.encode(name)}"
 
 /**
  * 番剧详情页目的地。
@@ -103,18 +106,19 @@ fun AnimeInfoRoute(
     fun loadInfoPage(info: AnimeInfoResp) {
         val anim = info.mCartoon
         rawCover = anim.mCover
-        state = state.copy(
-            name = anim.mName.ifEmpty { name },
-            cover = getImageUrlByProxy(anim.mCover),
-            company = context.getString(R.string.anime_company, anim.mCompany.mName),
-            hot = context.getString(R.string.anime_hot, formatHotValue(anim.mPopular)),
-            showTime = context.getString(R.string.anime_show_time, anim.mYears),
-            updateTime = context.getString(R.string.anime_update_time, anim.mDatetimeUpdated.orEmpty()),
-            newChapter = context.getString(R.string.anime_new_chapter, anim.mLastChapter.mName),
-            brief = anim.mBrief.removeWhiteSpace(),
-            themes = anim.mTheme.map { it.mName },
-            isLoadingInfo = false,
-        )
+        state =
+            state.copy(
+                name = anim.mName.ifEmpty { name },
+                cover = getImageUrlByProxy(anim.mCover),
+                company = context.getString(R.string.anime_company, anim.mCompany.mName),
+                hot = context.getString(R.string.anime_hot, formatHotValue(anim.mPopular)),
+                showTime = context.getString(R.string.anime_show_time, anim.mYears),
+                updateTime = context.getString(R.string.anime_update_time, anim.mDatetimeUpdated.orEmpty()),
+                newChapter = context.getString(R.string.anime_new_chapter, anim.mLastChapter.mName),
+                brief = anim.mBrief.removeWhiteSpace(),
+                themes = anim.mTheme.map { it.mName },
+                isLoadingInfo = false,
+            )
 
         if (!MangaXPreferencesConfig.mChineseConvert) return
 
@@ -125,14 +129,16 @@ fun AnimeInfoRoute(
             for (theme in anim.mTheme) {
                 convertedThemes.add(MangaXChineseConverter.convert(theme.mName))
             }
-            state = state.copy(
-                name = MangaXChineseConverter.convert(anim.mName),
-                brief = MangaXChineseConverter.convert(anim.mBrief.removeWhiteSpace()),
-                newChapter = MangaXChineseConverter.convert(
-                    context.getString(R.string.anime_new_chapter, anim.mLastChapter.mName)
-                ),
-                themes = convertedThemes,
-            )
+            state =
+                state.copy(
+                    name = MangaXChineseConverter.convert(anim.mName),
+                    brief = MangaXChineseConverter.convert(anim.mBrief.removeWhiteSpace()),
+                    newChapter =
+                        MangaXChineseConverter.convert(
+                            context.getString(R.string.anime_new_chapter, anim.mLastChapter.mName),
+                        ),
+                    themes = convertedThemes,
+                )
         }
     }
 
@@ -186,8 +192,7 @@ fun AnimeInfoRoute(
                         .doOnError { _, _ ->
                             state = state.copy(isRefreshing = false, isLoadingInfo = false)
                             toast(context.getString(mangaR.string.mangax_loading_error))
-                        }
-                        .doOnSuccess {
+                        }.doOnSuccess {
                             val info = intent.info ?: return@doOnSuccess
                             loadInfoPage(info)
                             // 详情拿到后再请求章节：章节接口要的 pathword 与详情一致，
@@ -200,14 +205,14 @@ fun AnimeInfoRoute(
                     intent.mViewState
                         .doOnError { _, _ ->
                             state = state.copy(isRefreshing = false, isError = true)
-                        }
-                        .doOnSuccess {
+                        }.doOnSuccess {
                             val chapters = intent.chapters ?: return@doOnSuccess
-                            state = state.copy(
-                                chapters = chapters.mList,
-                                isError = false,
-                                isRefreshing = false,
-                            )
+                            state =
+                                state.copy(
+                                    chapters = chapters.mList,
+                                    isError = false,
+                                    isRefreshing = false,
+                                )
                         }
                 }
 
@@ -223,12 +228,13 @@ fun AnimeInfoRoute(
         val cachedInfo = vm.mInfoPage
         if (vm.mInfoPathword == pathword && cachedInfo != null) {
             loadInfoPage(cachedInfo)
-            state = state.copy(
-                chapters = vm.mChaptersCache,
-                isLoadingInfo = false,
-                isRefreshing = false,
-                isError = false,
-            )
+            state =
+                state.copy(
+                    chapters = vm.mChaptersCache,
+                    isLoadingInfo = false,
+                    isRefreshing = false,
+                    isError = false,
+                )
         } else {
             vm.input(AnimeIntent.PageInfoIntent(pathword))
         }
@@ -240,7 +246,7 @@ fun AnimeInfoRoute(
         onRefresh = { refresh() },
         onCoverClick = { openCover() },
         onChapterClick = { playChapter(it) },
-    onThemeClick = { name -> onTagClick(name, vm.mAnimeThemePaths[name].orEmpty()) },
+        onThemeClick = { name -> onTagClick(name, vm.mAnimeThemePaths[name].orEmpty()) },
         // 本页在 NavHost 里：系统栏内边距由 AppRoot 的 Scaffold 统一加过，
         // 顶栏与内容再各加一次会白多一整条状态栏 / 导航栏高度
         topBarWindowInsets = WindowInsets(0, 0, 0, 0),

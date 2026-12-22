@@ -12,13 +12,10 @@ import kotlinx.serialization.Serializable
 data class PopularComicItem(
     @SerialName("name")
     val mName: String = "",
-
     @SerialName("path_word")
     val mPathWord: String = "",
-
     @SerialName("cover")
     val mImageUrl: String = "",
-
     @SerialName("popular")
     val mPopular: Int = 0,
 )

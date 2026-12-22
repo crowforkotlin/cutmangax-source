@@ -1,6 +1,5 @@
 package com.crow.base.ui.view
 
-
 import android.view.View
 import android.view.ViewStub
 import androidx.core.view.isGone
@@ -24,9 +23,8 @@ import com.crow.base.tools.extensions.log
 abstract class BaseViewStub<VB : ViewBinding>(
     private val mViewStub: ViewStub,
     val mLifecycle: Lifecycle,
-    val mOnBinding: IBaseViewStub<VB>
+    val mOnBinding: IBaseViewStub<VB>,
 ) : LifecycleEventObserver {
-
     /**
      * 错误视图
      *
@@ -47,7 +45,6 @@ abstract class BaseViewStub<VB : ViewBinding>(
      */
     private var mDestroyed = false
 
-
     abstract fun bindViewBinding(view: View): VB
 
     /**
@@ -56,7 +53,10 @@ abstract class BaseViewStub<VB : ViewBinding>(
      * 2023-10-29 21:16:55 周日 下午
      * @author crowforkotlin
      */
-    override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+    override fun onStateChanged(
+        source: LifecycleOwner,
+        event: Lifecycle.Event,
+    ) {
         when (event) {
             Lifecycle.Event.ON_DESTROY -> {
                 mDestroyed = true
@@ -75,7 +75,10 @@ abstract class BaseViewStub<VB : ViewBinding>(
      * 2023-10-29 21:07:58 周日 下午
      * @author crowforkotlin
      */
-    fun loadLayout(visible: Boolean, animation: Boolean = false) {
+    fun loadLayout(
+        visible: Boolean,
+        animation: Boolean = false,
+    ) {
         // 宿主已销毁或 ViewStub 已脱离父容器（宿主视图树被移除）时 inflate() 会抛
         // IllegalStateException，直接放弃本次加载。
         if (mDestroyed || (mView == null && mViewStub.parent == null)) return
@@ -86,9 +89,10 @@ abstract class BaseViewStub<VB : ViewBinding>(
             mVsBinding = binding
             mOnBinding.onBinding(view, binding)
             if (animation) {
-                if (isVisible()) mView?.animateFadeIn()
-                else {
-                    mView?.let {  view ->
+                if (isVisible()) {
+                    mView?.animateFadeIn()
+                } else {
+                    mView?.let { view ->
                         view.animateFadeOut().withEndAction {
                             view.isGone = true
                             mViewStub.isGone = true
@@ -106,14 +110,16 @@ abstract class BaseViewStub<VB : ViewBinding>(
                         if (animation) {
                             mViewStub.isVisible = true
                             view.animateFadeIn()
-                        } else mViewStub.isVisible = true
+                        } else {
+                            mViewStub.isVisible = true
+                        }
                     }
 
                     animation -> {
                         view.animateFadeOut().withEndAction {
-                                view.isGone = true
-                                mViewStub.isGone = true
-                            }
+                            view.isGone = true
+                            mViewStub.isGone = true
+                        }
                     }
 
                     else -> {
@@ -131,9 +137,7 @@ abstract class BaseViewStub<VB : ViewBinding>(
      * 2023-10-29 21:16:42 周日 下午
      * @author crowforkotlin
      */
-    fun isVisible(): Boolean {
-        return mView?.isVisible == true || mViewStub.isVisible
-    }
+    fun isVisible(): Boolean = mView?.isVisible == true || mViewStub.isVisible
 
     /**
      * ErrorView 和 ViewStub 是否消失
@@ -141,7 +145,5 @@ abstract class BaseViewStub<VB : ViewBinding>(
      * 2023-10-29 21:29:27 周日 下午
      * @author crowforkotlin
      */
-    fun isGone(): Boolean {
-        return mView?.isGone == true || mViewStub.isGone
-    }
+    fun isGone(): Boolean = mView?.isGone == true || mViewStub.isGone
 }

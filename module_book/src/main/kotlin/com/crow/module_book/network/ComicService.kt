@@ -1,20 +1,20 @@
 package com.crow.module_book.network
 
-import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings.PATH_WORD
 import com.crow.mangax.model.MangaXStrings.URL
 import com.crow.mangax.model.resp.MangaXNullableResultResp
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.module_book.model.resp.ComicBrowserResp
+import com.crow.module_book.model.resp.ComicCommentListResp
+import com.crow.module_book.model.resp.ComicCommentResp
 import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.NovelBrowserResp
 import com.crow.module_book.model.resp.NovelCatelogueResp
 import com.crow.module_book.model.resp.NovelInfoResp
-import com.crow.module_book.model.resp.ComicCommentListResp
-import com.crow.module_book.model.resp.ComicCommentResp
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResp
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonElement
 import okhttp3.ResponseBody
 import retrofit2.http.Field
 import retrofit2.http.FormUrlEncoded
@@ -34,7 +34,6 @@ import retrofit2.http.Url
  * @formatter:on
  **************************/
 interface ComicService {
-
     // 获取漫画信息
     @GET(URL.ComicInfo)
     fun getComicInfo(
@@ -67,7 +66,10 @@ interface ComicService {
         @Path(PATH_WORD) pathword: String,
         @Path("uuid") uuid: String,
         @Query("in_mainland") inMainland: Boolean = true,
-        @Query("request_id") requestId: String = java.util.UUID.randomUUID().toString(),
+        @Query("request_id") requestId: String =
+            java.util.UUID
+                .randomUUID()
+                .toString(),
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<JsonElement>>
 
@@ -152,7 +154,6 @@ interface ComicService {
         @Field("roast") content: String,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXNullableResultResp<ComicCommentResp?>>
-
 
     @GET(URL.ComicTotalComment)
     fun getComicTotalComment(

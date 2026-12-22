@@ -11,7 +11,6 @@ package com.crow.mangax.model
  * 因此"上一次下发新增的键、这一次没再下发"就等于撤销，不需要运维再发一份 remove。
  */
 object HeaderPatchRules {
-
     /**
      * 不允许远程删除或改写的头。
      *

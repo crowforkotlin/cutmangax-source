@@ -69,8 +69,6 @@ fun resolveAboutGroup(
     )
 }
 
-private fun extractGroupCopyText(value: String): String =
-    value.removePrefix("Group :").trim().ifEmpty { value }
+private fun extractGroupCopyText(value: String): String = value.removePrefix("Group :").trim().ifEmpty { value }
 
-private fun String.isExternalGroupLink(): Boolean =
-    EXTERNAL_GROUP_SCHEME_REGEX.matches(this)
+private fun String.isExternalGroupLink(): Boolean = EXTERNAL_GROUP_SCHEME_REGEX.matches(this)

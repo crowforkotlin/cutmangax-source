@@ -31,20 +31,27 @@ class ConfigRepository(
     private val client: OkHttpClient,
     private val json: Json,
     private val mirrors: List<String>,
-    private val verifier: Verifier = Verifier { fileId, payload, signature ->
-        ConfigSignature.verify(fileId, payload, signature)
-    },
-    private val opener: Opener = Opener { fileId, sealed -> ConfigSignature.open(fileId, sealed) }
+    private val verifier: Verifier =
+        Verifier { fileId, payload, signature ->
+            ConfigSignature.verify(fileId, payload, signature)
+        },
+    private val opener: Opener = Opener { fileId, sealed -> ConfigSignature.open(fileId, sealed) },
 ) {
-
     /** 抽出来便于单测注入假的验签实现。 */
     fun interface Verifier {
-        fun verify(fileId: String, payload: ByteArray, signature: ByteArray): Boolean
+        fun verify(
+            fileId: String,
+            payload: ByteArray,
+            signature: ByteArray,
+        ): Boolean
     }
 
     /** 同理，解密抽成接口，测试不需要真实密钥。 */
     fun interface Opener {
-        fun open(fileId: String, sealed: ByteArray): ByteArray?
+        fun open(
+            fileId: String,
+            sealed: ByteArray,
+        ): ByteArray?
     }
 
     /**
@@ -53,7 +60,10 @@ class ConfigRepository(
      * @param file 仓库里的文件名，例如 `site.json`；同时作为签名域的 fileId。
      * @param serializer 目标类型的序列化器，由调用方显式传入，避免 reified 在此处丢失类型。
      */
-    fun <T> read(file: String, serializer: KSerializer<T>): Result<T> {
+    fun <T> read(
+        file: String,
+        serializer: KSerializer<T>,
+    ): Result<T> {
         var lastError: Throwable? = null
         for (mirror in mirrors) {
             try {
@@ -67,13 +77,24 @@ class ConfigRepository(
         return Result.failure(lastError ?: IOException("没有可用的配置镜像"))
     }
 
-    private data class Resource(val bytes: ByteArray, val etag: String?)
-    private data class Snapshot(val signature: Resource?, val payload: Resource?)
+    private data class Resource(
+        val bytes: ByteArray,
+        val etag: String?,
+    )
+
+    private data class Snapshot(
+        val signature: Resource?,
+        val payload: Resource?,
+    )
 
     // 签名和密文可能分批发布。按镜像和文件保留同一次校验通过的快照，不缓存明文。
     private val snapshots = LinkedHashMap<String, Snapshot>(8, 0.75f, true)
 
-    private fun <T> readFrom(mirror: String, file: String, serializer: KSerializer<T>): T {
+    private fun <T> readFrom(
+        mirror: String,
+        file: String,
+        serializer: KSerializer<T>,
+    ): T {
         val url = mirror + file
         val previous = synchronized(snapshots) { snapshots[url] }
         val sign = fetch(url + SIGNATURE_SUFFIX, MAX_SIGNATURE_SIZE, previous?.signature)
@@ -104,10 +125,18 @@ class ConfigRepository(
         return result
     }
 
-    private fun fetch(url: String, maxBytes: Int, cached: Resource?): Resource {
-        val request = Request.Builder().url(url.toHttpUrl()).apply {
-            cached?.etag?.let { header("If-None-Match", it) }
-        }.build()
+    private fun fetch(
+        url: String,
+        maxBytes: Int,
+        cached: Resource?,
+    ): Resource {
+        val request =
+            Request
+                .Builder()
+                .url(url.toHttpUrl())
+                .apply {
+                    cached?.etag?.let { header("If-None-Match", it) }
+                }.build()
         client.newCall(request).execute().use { response ->
             // 通配符会匹配任意版本，不能当作当前文件的版本标记。
             val etag = response.header("ETag")?.takeIf { it.length <= 512 && ENTITY_TAG.matches(it) }
@@ -122,17 +151,18 @@ class ConfigRepository(
             val body = response.body
             if (body.contentLength() > maxBytes) throw IOException("配置响应超过 $maxBytes 字节")
             // 同时限制流式读取，覆盖 chunked 响应和不可信的 Content-Length。
-            val bytes = body.byteStream().use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (true) {
-                    val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - output.size() + 1))
-                    if (count == -1) break
-                    if (output.size() + count > maxBytes) throw IOException("配置响应超过 $maxBytes 字节")
-                    output.write(buffer, 0, count)
+            val bytes =
+                body.byteStream().use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - output.size() + 1))
+                        if (count == -1) break
+                        if (output.size() + count > maxBytes) throw IOException("配置响应超过 $maxBytes 字节")
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
                 }
-                output.toByteArray()
-            }
             return Resource(bytes, etag.takeUnless { response.cacheControl.noStore })
         }
     }
@@ -158,6 +188,7 @@ class ConfigRepository(
 
     private companion object {
         val ENTITY_TAG = Regex("(?:W/)?\"[!#-~]*\"")
+
         // 配置是小型 JSON；分别限制签名与密文，避免异常响应占满内存。
         const val MAX_SIGNATURE_SIZE = 1024
         const val MAX_CONFIG_SIZE = 4 * 1024 * 1024

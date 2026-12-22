@@ -5,6 +5,5 @@ import androidx.annotation.DrawableRes
 data class HomeHeader(
     @DrawableRes
     val mResource: Int = 0,
-
-    val mText: String? = null
+    val mText: String? = null,
 )

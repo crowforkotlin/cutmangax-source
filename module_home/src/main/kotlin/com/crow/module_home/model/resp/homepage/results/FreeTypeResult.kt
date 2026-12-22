@@ -3,8 +3,6 @@ package com.crow.module_home.model.resp.homepage.results
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * Free code result
  *
@@ -15,11 +13,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class FreeTypeResult(
-
     @SerialName("display")
     val mDisplay: String = "",
-
     @SerialName("value")
     val mValue: Int = 0,
 )
-

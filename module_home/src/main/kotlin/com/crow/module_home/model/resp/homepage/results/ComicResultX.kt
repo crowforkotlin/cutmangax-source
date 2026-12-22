@@ -3,8 +3,6 @@ package com.crow.module_home.model.resp.homepage.results
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * Hot comic result
  *
@@ -21,33 +19,24 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ComicResultX(
-
     @SerialName("name")
     val mName: String = "",
-
     @SerialName("path_word")
     val mPathWord: String = "",
-
     @SerialName("author")
     val mAuthorResult: List<AuthorResult> = emptyList(),
-
     // Server no longer sends img_type; keep the property optional so the
     // whole home payload does not fail to parse.
     @SerialName("img_type")
     val mImageType: Int? = null,
-
     @SerialName("theme")
     val mTheme: List<ThemeResult> = emptyList(),
-
     @SerialName("cover")
     val mImageUrl: String = "",
-
     @SerialName("popular")
     val mPopular: Int = 0,
-
     @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
-
     @SerialName("last_chapter_name")
     val mLastChapterName: String = "",
 )

@@ -13,8 +13,9 @@ import java.util.Date
  * @formatter:on
  */
 @Entity(
-    tableName = "copymanga_comic_reader_table", indices = [Index(value = ["comic_uuid"])],
-    primaryKeys = ["account", "comic_uuid"]
+    tableName = "copymanga_comic_reader_table",
+    indices = [Index(value = ["comic_uuid"])],
+    primaryKeys = ["account", "comic_uuid"],
 )
 data class MangaXMineReaderComicEntity(
     @ColumnInfo(name = "account") val mAccount: String,
@@ -24,5 +25,5 @@ data class MangaXMineReaderComicEntity(
     @ColumnInfo(name = "chapter_page_position") val mChapterPagePosition: Int,
     @ColumnInfo(name = "chapter_page_position_offset") val mChapterPagePositionOffset: Int,
     @ColumnInfo(name = "update_at") val mUpdatedAt: Date,
-    @ColumnInfo(name = "created_at") val mCreatedAt: Date
+    @ColumnInfo(name = "created_at") val mCreatedAt: Date,
 )

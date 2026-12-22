@@ -26,8 +26,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -62,6 +62,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -174,19 +176,19 @@ fun BookshelfRoute(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is BookshelfIntent.GetComic -> intent.mViewState
-                    .doOnSuccess {
-                        comicError = false
-                        comicEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0
-                    }
-                    .doOnError { _, _ -> onLoadError(true) }
+                is BookshelfIntent.GetComic ->
+                    intent.mViewState
+                        .doOnSuccess {
+                            comicError = false
+                            comicEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0
+                        }.doOnError { _, _ -> onLoadError(true) }
 
-                is BookshelfIntent.GetNovel -> intent.mViewState
-                    .doOnSuccess {
-                        novelError = false
-                        novelEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0
-                    }
-                    .doOnError { _, _ -> onLoadError(false) }
+                is BookshelfIntent.GetNovel ->
+                    intent.mViewState
+                        .doOnSuccess {
+                            novelError = false
+                            novelEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0
+                        }.doOnError { _, _ -> onLoadError(false) }
             }
         }
     }
@@ -248,6 +250,7 @@ fun BookshelfRoute(
         },
     )
 }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookshelfList(
@@ -329,9 +332,10 @@ private fun BookshelfList(
                 if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(
@@ -372,9 +376,10 @@ private fun BookshelfList(
                 if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(
@@ -396,20 +401,25 @@ private fun BookshelfList(
  * 向前加载失败时在占位中央给出重试按钮。
  */
 @Composable
-private fun BookshelfPlaceholder(items: LazyPagingItems<MangaAdapterBean>, modifier: Modifier = Modifier) {
+private fun BookshelfPlaceholder(
+    items: LazyPagingItems<MangaAdapterBean>,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
             BookshelfPlaceholderText(
                 fontSize = bookshelfMatchedSp(baseR.dimen.base_sp12),
@@ -443,7 +453,7 @@ private fun BookshelfPlaceholderText(
     minLines: Int = 1,
 ) {
     Text(
-        text = "占位",
+        text = uiString(UiR.string.base_ui_placeholder),
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
@@ -456,7 +466,9 @@ private fun BookshelfPlaceholderText(
 }
 
 @Composable
-private fun bookshelfMatchedSp(@DimenRes id: Int): TextUnit {
+private fun bookshelfMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }
@@ -464,19 +476,24 @@ private fun bookshelfMatchedSp(@DimenRes id: Int): TextUnit {
 
 /** 书架卡片：未登录没有「已读」信息，角标一律不显示；登录后读过最新话的也不显示 */
 @Composable
-private fun BookshelfItem(item: MangaAdapterBean, localReadName: String, onClick: () -> Unit) {
+private fun BookshelfItem(
+    item: MangaAdapterBean,
+    localReadName: String,
+    onClick: () -> Unit,
+) {
     // NEW = 「读过、但还没读到最新那一卷 / 话」。
     // 本地进度优先：阅读器写进本地章节表后角标立刻消失，不必等下一次拉收藏列表。
     val latest = item.mLastChapterName.orEmpty()
     val readName = localReadName.ifEmpty { item.mLastBrowerName.orEmpty() }
     val showNew = showUpdateBadge(MangaXPreferencesConfig.mCopyToken.isNotEmpty(), latest, readName)
     BookshelfCard(
-        state = BookshelfCardUiState(
-            name = item.mName.orEmpty(),
-            time = item.mDatetimeUpdated.orEmpty(),
-            cover = item.mCover.orEmpty(),
-            showNew = showNew,
-        ),
+        state =
+            BookshelfCardUiState(
+                name = item.mName.orEmpty(),
+                time = item.mDatetimeUpdated.orEmpty(),
+                cover = item.mCover.orEmpty(),
+                showNew = showNew,
+            ),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
     )
@@ -488,18 +505,21 @@ private fun BookshelfFooter(items: LazyPagingItems<MangaAdapterBean>) {
     val append = items.loadState.append
     if (append !is LoadState.Loading && append !is LoadState.Error) return
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
         contentAlignment = Alignment.Center,
     ) {
         when (append) {
-            is LoadState.Loading -> CircularProgressIndicator(
-                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-            )
-            is LoadState.Error -> TextButton(onClick = { items.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            is LoadState.Loading ->
+                CircularProgressIndicator(
+                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                )
+            is LoadState.Error ->
+                TextButton(onClick = { items.retry() }) {
+                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                }
         }
     }
 }
@@ -514,5 +534,8 @@ private fun openDetail(
     onOpen(name, pathword)
 }
 
-internal fun showUpdateBadge(loggedIn: Boolean, latest: String, read: String): Boolean =
-    loggedIn && latest.isNotEmpty() && read.isNotEmpty() && read != latest
+internal fun showUpdateBadge(
+    loggedIn: Boolean,
+    latest: String,
+    read: String,
+): Boolean = loggedIn && latest.isNotEmpty() && read.isNotEmpty() && read != latest

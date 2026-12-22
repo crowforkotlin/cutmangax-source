@@ -1,6 +1,8 @@
 package com.crow.module_book.reader.novel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,9 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,29 +40,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.gestures.detectTapGestures
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 
 /**
@@ -124,13 +126,14 @@ fun NovelReaderScreen(
     val scope = rememberCoroutineScope()
     // 翻页距离：0 走整屏（留 10% 重叠，读起来有连续性），否则按「行 × 行高」
     val density = LocalDensity.current
-    val scrollDistance = remember(viewportHeight, pageLines, typography.lineHeightSp, density) {
-        if (pageLines <= 0) {
-            viewportHeight * 0.9f
-        } else {
-            with(density) { (typography.lineHeightSp * pageLines).sp.toPx() }
+    val scrollDistance =
+        remember(viewportHeight, pageLines, typography.lineHeightSp, density) {
+            if (pageLines <= 0) {
+                viewportHeight * 0.9f
+            } else {
+                with(density) { (typography.lineHeightSp * pageLines).sp.toPx() }
+            }
         }
-    }
     LaunchedEffect(scrollDistance) { onScrollDistanceChanged(scrollDistance) }
 
     // 换章时定位：有章内进度就恢复到那一段，否则回到段首。
@@ -177,7 +180,10 @@ fun NovelReaderScreen(
                 paragraphs.isEmpty() -> 0
                 !listState.canScrollForward -> 100
                 else -> {
-                    val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                    val lastVisible =
+                        listState.layoutInfo.visibleItemsInfo
+                            .lastOrNull()
+                            ?.index ?: 0
                     ((lastVisible + 1) * 100 / paragraphs.size).coerceIn(0, 100)
                 }
             }
@@ -185,14 +191,14 @@ fun NovelReaderScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-
         // 背景图：固定不动（放在滚动容器外层），上面压一层可调遮罩保证文字可读
         if (palette.imageUri.isNotEmpty()) {
             // 新值是自己拷进私有目录的绝对路径；旧值可能是 content:// 或 file://，
             // 三种都交给 Coil，不要在这里按前缀分支处理
-            val model: Any = remember(palette.imageUri) {
-                if (palette.imageUri.contains("://")) palette.imageUri else java.io.File(palette.imageUri)
-            }
+            val model: Any =
+                remember(palette.imageUri) {
+                    if (palette.imageUri.contains("://")) palette.imageUri else java.io.File(palette.imageUri)
+                }
             AsyncImage(
                 model = model,
                 contentDescription = null,
@@ -232,16 +238,18 @@ fun NovelReaderScreen(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
+            LazyColumn(
+                state = listState,
+                contentPadding =
+                    PaddingValues(
                         start = typography.sidePadding.dp,
                         end = typography.sidePadding.dp,
                         top = dimensionResource(baseR.dimen.base_dp10),
                         // 底部给工具栏留出高度，否则最后一段会被挡住
                         bottom = dimensionResource(baseR.dimen.base_dp96),
                     ),
-                    modifier = Modifier
+                modifier =
+                    Modifier
                         .fillMaxSize()
                         .onSizeChanged {
                             viewportHeight = it.height
@@ -257,62 +265,64 @@ fun NovelReaderScreen(
                                 val height = viewportHeight.toFloat()
                                 val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
                                 val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
-                            when {
-                                !tapToPage || (inCenterColumn && inCenterRow) ->
-                                    toolbarVisible = !toolbarVisible
-                                else -> {
-                                    // 九宫格里除中心格外，按「离中心更远的那条轴」决定方向：
-                                    // 左右大半屏 → 左右翻页，上下大半屏 → 上下翻页，
-                                    // 四个角按各自占优的轴走，不会出现点了没反应的位置。
-                                    val dx = offset.x - width / 2f
-                                    val dy = offset.y - height / 2f
-                                    val forward = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
-                                        dx > 0
-                                    } else {
-                                        dy > 0
-                                    }
-                                    scope.launch {
-                                        listState.animateScrollBy((if (forward) 1 else -1) * scrollDistance)
+                                when {
+                                    !tapToPage || (inCenterColumn && inCenterRow) ->
+                                        toolbarVisible = !toolbarVisible
+                                    else -> {
+                                        // 九宫格里除中心格外，按「离中心更远的那条轴」决定方向：
+                                        // 左右大半屏 → 左右翻页，上下大半屏 → 上下翻页，
+                                        // 四个角按各自占优的轴走，不会出现点了没反应的位置。
+                                        val dx = offset.x - width / 2f
+                                        val dy = offset.y - height / 2f
+                                        val forward =
+                                            if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
+                                                dx > 0
+                                            } else {
+                                                dy > 0
+                                            }
+                                        scope.launch {
+                                            listState.animateScrollBy((if (forward) 1 else -1) * scrollDistance)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    },
+                        },
             ) {
                 item(key = "title") {
                     Text(
                         text = chapterTitle,
-                        style = TextStyle(
-                            fontFamily = typography.fontFamily,
-                            fontSize = (typography.fontSize + 3).sp,
-                            // 自定义字体往往只装了常规字重；这里强制 Bold 会让 Compose
-                            // 回退到系统字体，看起来像"换了字体没反应"。有自定义字体时用常规字重。
-                            fontWeight = if (typography.fontFamily == null) FontWeight.Bold else FontWeight.Normal,
-                            color = palette.text,
-                        ),
+                        style =
+                            TextStyle(
+                                fontFamily = typography.fontFamily,
+                                fontSize = (typography.fontSize + 3).sp,
+                                // 自定义字体往往只装了常规字重；这里强制 Bold 会让 Compose
+                                // 回退到系统字体，看起来像"换了字体没反应"。有自定义字体时用常规字重。
+                                fontWeight = if (typography.fontFamily == null) FontWeight.Bold else FontWeight.Normal,
+                                color = palette.text,
+                            ),
                         modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp12)),
                     )
                 }
                 itemsIndexed(paragraphs) { index, paragraph ->
                     Text(
                         text = if (typography.firstLineIndent) "\u3000\u3000$paragraph" else paragraph,
-                        style = TextStyle(
-                            fontFamily = typography.fontFamily,
-                            fontSize = typography.fontSize.sp,
-                            lineHeight = typography.lineHeightSp.sp,
-                            color = palette.text,
-                            textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
-                        ),
+                        style =
+                            TextStyle(
+                                fontFamily = typography.fontFamily,
+                                fontSize = typography.fontSize.sp,
+                                lineHeight = typography.lineHeightSp.sp,
+                                color = palette.text,
+                                textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
+                            ),
                         modifier = Modifier.padding(bottom = typography.paragraphSpacing.dp),
                     )
                 }
             }
         }
 
-
         if (loading) {
             Text(
-                text = "加载中…",
+                text = uiString(UiR.string.base_ui_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.text.copy(alpha = 0.7f),
                 modifier = Modifier.align(Alignment.Center),
@@ -323,26 +333,30 @@ fun NovelReaderScreen(
         if (toolbarVisible) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(
-                            start = dimensionResource(baseR.dimen.base_dp5),
-                            end = dimensionResource(baseR.dimen.base_dp10),
-                            top = dimensionResource(baseR.dimen.base_dp2_5),
-                            bottom = dimensionResource(baseR.dimen.base_dp2_5),
-                        ),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars)
+                            .padding(
+                                start = dimensionResource(baseR.dimen.base_dp5),
+                                end = dimensionResource(baseR.dimen.base_dp10),
+                                top = dimensionResource(baseR.dimen.base_dp2_5),
+                                bottom = dimensionResource(baseR.dimen.base_dp2_5),
+                            ),
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -375,7 +389,7 @@ fun NovelReaderScreen(
                             )
                             if (chapterCount > 0) {
                                 Text(
-                                    text = "第 ${chapterIndex + 1} / $chapterCount 章",
+                                    text = uiString(UiR.string.base_ui_reading_chapter, chapterIndex + 1, chapterCount),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -384,11 +398,12 @@ fun NovelReaderScreen(
                                 )
                             }
                             Text(
-                                text = if (paged && pagedTotal > 0) {
-                                    "第 ${pagedPage + 1} / $pagedTotal 页"
-                                } else {
-                                    "已读 $percent%"
-                                },
+                                text =
+                                    if (paged && pagedTotal > 0) {
+                                        uiString(UiR.string.base_ui_reading_page, pagedPage + 1, pagedTotal)
+                                    } else {
+                                        uiString(UiR.string.base_ui_percentage, percent)
+                                    },
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -405,35 +420,49 @@ fun NovelReaderScreen(
         if (toolbarVisible) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(
-                    topStart = dimensionResource(baseR.dimen.base_dp10),
-                    topEnd = dimensionResource(baseR.dimen.base_dp10),
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter),
+                shape =
+                    RoundedCornerShape(
+                        topStart = dimensionResource(baseR.dimen.base_dp10),
+                        topEnd = dimensionResource(baseR.dimen.base_dp10),
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
                         TextButton(onClick = onPrevChapter, enabled = chapterIndex > 0) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                 contentDescription = null,
                             )
-                            Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_previous_chapter), fontWeight = FontWeight.Bold)
+                            Text(
+                                text =
+                                    androidx.compose.ui.res
+                                        .stringResource(com.crow.base.R.string.base_action_previous_chapter),
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                         TextButton(onClick = onNextChapter, enabled = chapterIndex < chapterCount - 1) {
-                            Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_next_chapter), fontWeight = FontWeight.Bold)
+                            Text(
+                                text =
+                                    androidx.compose.ui.res
+                                        .stringResource(com.crow.base.R.string.base_action_next_chapter),
+                                fontWeight = FontWeight.Bold,
+                            )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                 contentDescription = null,
@@ -443,13 +472,14 @@ fun NovelReaderScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceEvenly,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
                     ) {
                         ReaderBarAction(
                             icon = { tint -> Icon(Icons.Filled.Menu, null, tint = tint) },
-                            label = "目录",
+                            label = uiString(UiR.string.base_action_contents),
                             onClick = onOpenChapters,
                         )
                         ReaderBarAction(
@@ -460,12 +490,12 @@ fun NovelReaderScreen(
                                     tint = tint,
                                 )
                             },
-                            label = if (isNight) "日间" else "夜间",
+                            label = if (isNight) uiString(UiR.string.base_ui_day) else uiString(UiR.string.base_ui_night),
                             onClick = onToggleNight,
                         )
                         ReaderBarAction(
                             icon = { tint -> Icon(Icons.Filled.Settings, null, tint = tint) },
-                            label = "设置",
+                            label = uiString(UiR.string.base_action_settings),
                             onClick = onOpenSettings,
                         )
                     }
@@ -498,7 +528,11 @@ private fun ReaderBarAction(
 }
 
 /** 按给定像素距离翻页；[direction] 为 -1 上翻、1 下翻。 */
-suspend fun scrollByDistance(state: LazyListState, distance: Float, direction: Int) {
+suspend fun scrollByDistance(
+    state: LazyListState,
+    distance: Float,
+    direction: Int,
+) {
     if (distance <= 0f) return
     state.animateScrollBy(direction * distance)
 }

@@ -12,7 +12,7 @@ import java.io.RandomAccessFile
  **************************/
 
 fun uploadFile(fileEntity: FileEntity): ByteArray {
-    val randomAccessFile = RandomAccessFile(fileEntity.file, "r")          // 只读
+    val randomAccessFile = RandomAccessFile(fileEntity.file, "r") // 只读
     val buffer = ByteArray(FileUtils.CHUNK_LENGTH)
     randomAccessFile.seek(fileEntity.currentChunkPos)
     randomAccessFile.read(buffer, 0, buffer.size)

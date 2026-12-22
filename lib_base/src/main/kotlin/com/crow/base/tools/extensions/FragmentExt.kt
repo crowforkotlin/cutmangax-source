@@ -63,22 +63,23 @@ inline fun Fragment.doAfterDelay(
     }
 }
 
-suspend inline fun <T> T.doAfterDelay(delayMs: Long, crossinline block: suspend T.() -> Unit) {
+suspend inline fun <T> T.doAfterDelay(
+    delayMs: Long,
+    crossinline block: suspend T.() -> Unit,
+) {
     delay(delayMs)
     block()
 }
 
+fun FragmentTransaction.setFadeAnimation() = setCustomAnimations(R.anim.base_anim_fade_in, 0, R.anim.base_anim_fade_in, 0)
 
-
-fun FragmentTransaction.setFadeAnimation() =
-    setCustomAnimations(R.anim.base_anim_fade_in, 0, R.anim.base_anim_fade_in, 0)
-
-fun FragmentTransaction.setSlideAnimation() = setCustomAnimations(
-    anim.slide_in_left,
-    anim.slide_out_right,
-    anim.slide_in_left,
-    anim.slide_out_right
-)
+fun FragmentTransaction.setSlideAnimation() =
+    setCustomAnimations(
+        anim.slide_in_left,
+        anim.slide_out_right,
+        anim.slide_in_left,
+        anim.slide_out_right,
+    )
 
 fun FragmentTransaction.setCenterAnimWithFadeOut() =
     setCustomAnimations(R.anim.base_anim_center_in, R.anim.base_anim_center_out, R.anim.base_anim_center_in, R.anim.base_anim_center_out)
@@ -86,25 +87,23 @@ fun FragmentTransaction.setCenterAnimWithFadeOut() =
 fun FragmentTransaction.setFadeInAnimOutWithCenter() =
     setCustomAnimations(anim.fade_in, anim.fade_out, R.anim.base_anim_center_in, R.anim.base_anim_center_out)
 
-
 inline fun FragmentManager.hide(
     fragment: Fragment,
     backStackName: String?,
-    crossinline transaction: (FragmentTransaction) -> FragmentTransaction = { it.setFadeAnimation() }
+    crossinline transaction: (FragmentTransaction) -> FragmentTransaction = { it.setFadeAnimation() },
 ) = transaction(beginTransaction()).addToBackStack(backStackName).hide(fragment).commit()
 
 inline fun FragmentManager.remove(
     fragment: Fragment,
-    crossinline  transaction: (FragmentTransaction) -> FragmentTransaction = { it.setFadeAnimation() }
+    crossinline transaction: (FragmentTransaction) -> FragmentTransaction = { it.setFadeAnimation() },
 ) = transaction(beginTransaction()).remove(fragment).commit()
 
 inline fun FragmentManager.show(
     fragment: Fragment,
-    crossinline  transaction: (FragmentTransaction) -> FragmentTransaction = { it.setFadeAnimation() }
+    crossinline transaction: (FragmentTransaction) -> FragmentTransaction = { it.setFadeAnimation() },
 ) = transaction(beginTransaction()).show(fragment).commit()
 
-
-inline fun<reified T: Fragment> FragmentManager.addFragmentAndHide(
+inline fun <reified T : Fragment> FragmentManager.addFragmentAndHide(
     @IdRes id: Int,
     hideTarget: Fragment,
     bundle: Bundle? = null,
@@ -117,7 +116,9 @@ inline fun<reified T: Fragment> FragmentManager.addFragmentAndHide(
         .add(id, T::class.java, bundle, tag)
         .hide(hideTarget)
         .commit()
-}inline fun FragmentManager.addFragmentAndHide(
+}
+
+inline fun FragmentManager.addFragmentAndHide(
     @IdRes id: Int,
     hideTarget: Fragment,
     addedTarget: Fragment,
@@ -132,9 +133,7 @@ inline fun<reified T: Fragment> FragmentManager.addFragmentAndHide(
         .commit()
 }
 
-
-
-inline fun<reified T: Fragment> FragmentManager.addFragmentAndRemove(
+inline fun <reified T : Fragment> FragmentManager.addFragmentAndRemove(
     @IdRes id: Int,
     removeTarget: Fragment,
     bundle: Bundle? = null,
@@ -176,8 +175,7 @@ inline fun FragmentManager.navigate(
         .commit()
 }
 
-
-inline fun<reified T: Fragment> FragmentManager.addFragment(
+inline fun <reified T : Fragment> FragmentManager.addFragment(
     @IdRes id: Int,
     bundle: Bundle? = null,
     tag: String? = null,
@@ -198,14 +196,20 @@ inline fun FragmentManager.addFragment(
         .commit()
 }
 
-fun FragmentManager.popSyncWithClear(vararg backStackName: String?, flags: Int = FragmentManager.POP_BACK_STACK_INCLUSIVE) {
+fun FragmentManager.popSyncWithClear(
+    vararg backStackName: String?,
+    flags: Int = FragmentManager.POP_BACK_STACK_INCLUSIVE,
+) {
     backStackName.forEach {
         popBackStackImmediate(it, flags)
         clearBackStack(it ?: return)
     }
 }
 
-fun FragmentManager.popAsyncWithClear(vararg backStackName: String?, flags: Int = FragmentManager.POP_BACK_STACK_INCLUSIVE) {
+fun FragmentManager.popAsyncWithClear(
+    vararg backStackName: String?,
+    flags: Int = FragmentManager.POP_BACK_STACK_INCLUSIVE,
+) {
     backStackName.forEach {
         popBackStack(it, flags)
         clearBackStack(it ?: return)

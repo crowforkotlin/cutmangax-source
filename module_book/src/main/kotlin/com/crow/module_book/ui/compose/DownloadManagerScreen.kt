@@ -23,9 +23,9 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
+import com.crow.base.R as baseR
 
 /**
  * 下载管理的显示内容。
@@ -59,7 +59,12 @@ fun DownloadManagerScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -113,10 +118,11 @@ fun DownloadManagerScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .padding(top = dimensionResource(baseR.dimen.base_dp40)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(top = dimensionResource(baseR.dimen.base_dp40)),
                 )
             }
         }

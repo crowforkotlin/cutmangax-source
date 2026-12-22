@@ -11,14 +11,14 @@ import com.crow.module_book.model.entity.comic.reader.ReaderSetting
  * 纵向仍是三等分：高度方向没有开放设置。
  */
 object ReaderAreaBounds {
-
     /** 中间区宽度（像素）。 */
     fun centerWidth(width: Int): Int {
         if (width <= 0) return 0
-        val ratio = ReaderSetting.mAreaRatio.coerceIn(
-            ReaderSetting.MIN_AREA_RATIO,
-            ReaderSetting.MAX_AREA_RATIO,
-        ) / 100f
+        val ratio =
+            ReaderSetting.mAreaRatio.coerceIn(
+                ReaderSetting.MIN_AREA_RATIO,
+                ReaderSetting.MAX_AREA_RATIO,
+            ) / 100f
         return (width * ratio).toInt().coerceIn(1, (width - 2).coerceAtLeast(1))
     }
 

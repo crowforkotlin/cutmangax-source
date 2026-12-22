@@ -36,7 +36,7 @@ sealed interface ComicCanvasItem {
         val pages: List<Content>,
         val reverse: Boolean,
     ) : ComicCanvasItem {
-        override val key: String = "double_${chapterId}_${pagePos}_${pages.size}_${reverse}"
+        override val key: String = "double_${chapterId}_${pagePos}_${pages.size}_$reverse"
     }
 
     data class StripBanner(
@@ -128,25 +128,28 @@ fun resolveTargetIndex(
     pagePos1Based: Int,
 ): Int {
     if (items.isEmpty()) return 0
-    val chapterPages = items.withIndex().filter { (_, item) ->
-        item.chapterId == chapterId &&
-            (item is ComicCanvasItem.SinglePage || item is ComicCanvasItem.DoubleSpread)
-    }
+    val chapterPages =
+        items.withIndex().filter { (_, item) ->
+            item.chapterId == chapterId &&
+                (item is ComicCanvasItem.SinglePage || item is ComicCanvasItem.DoubleSpread)
+        }
     if (chapterPages.isEmpty()) {
-        return items.indexOfFirst {
-            it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
-        }.coerceAtLeast(0)
+        return items
+            .indexOfFirst {
+                it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
+            }.coerceAtLeast(0)
     }
     if (pagePos1Based <= 1) {
         return chapterPages.first().index
     }
-    val exact = chapterPages.firstOrNull { (_, item) ->
-        when (item) {
-            is ComicCanvasItem.SinglePage -> item.pagePos == pagePos1Based
-            is ComicCanvasItem.DoubleSpread -> item.pages.any { it.mChapterPagePos + 1 == pagePos1Based }
-            else -> false
+    val exact =
+        chapterPages.firstOrNull { (_, item) ->
+            when (item) {
+                is ComicCanvasItem.SinglePage -> item.pagePos == pagePos1Based
+                is ComicCanvasItem.DoubleSpread -> item.pages.any { it.mChapterPagePos + 1 == pagePos1Based }
+                else -> false
+            }
         }
-    }
     if (exact != null) return exact.index
     return chapterPages.minByOrNull { (_, item) -> kotlin.math.abs(item.pagePos - pagePos1Based) }?.index
         ?: chapterPages.first().index
@@ -176,7 +179,7 @@ fun buildStripItems(
             val hasPrev = prevUuid.isNotEmpty()
             out.add(
                 ComicCanvasItem.StripBanner(
-                    key = "strip_head_${chapterId}",
+                    key = "strip_head_$chapterId",
                     chapterId = chapterId,
                     pagePos = 1,
                     message = if (hasPrev) loading else noPrev,
@@ -190,7 +193,7 @@ fun buildStripItems(
 
         out.add(
             ComicCanvasItem.StripBanner(
-                key = "strip_start_${chapterId}",
+                key = "strip_start_$chapterId",
                 chapterId = chapterId,
                 pagePos = 1,
                 message = context.getString(R.string.book_next_val, info.mChapterName),
@@ -213,7 +216,7 @@ fun buildStripItems(
 
         out.add(
             ComicCanvasItem.StripBanner(
-                key = "strip_end_${chapterId}",
+                key = "strip_end_$chapterId",
                 chapterId = chapterId,
                 pagePos = pageSize,
                 message = context.getString(R.string.book_prev_val, info.mChapterName),
@@ -229,7 +232,7 @@ fun buildStripItems(
             val hasNext = nextUuid.isNotEmpty()
             out.add(
                 ComicCanvasItem.StripBanner(
-                    key = "strip_tail_${chapterId}",
+                    key = "strip_tail_$chapterId",
                     chapterId = chapterId,
                     pagePos = pageSize,
                     message = if (hasNext) loading else noNext,
@@ -260,7 +263,7 @@ fun buildStandardItems(
     val out = ArrayList<ComicCanvasItem>(pages.size + 2)
     out.add(
         ComicCanvasItem.StandardNavCard(
-            key = "std_prev_${chapterId}",
+            key = "std_prev_$chapterId",
             chapterId = chapterId,
             pagePos = 1,
             label = if (prevUuid.isEmpty()) context.getString(R.string.book_no_prev) else context.getString(R.string.book_prev),
@@ -279,7 +282,7 @@ fun buildStandardItems(
     }
     out.add(
         ComicCanvasItem.StandardNavCard(
-            key = "std_next_${chapterId}",
+            key = "std_next_$chapterId",
             chapterId = chapterId,
             pagePos = pageSize,
             label = if (nextUuid.isEmpty()) context.getString(R.string.book_no_next) else context.getString(R.string.book_next),
@@ -296,21 +299,22 @@ fun buildPagerItems(
     reverse: Boolean,
     isVertical: Boolean,
     adjacentError: ComicViewModel.AdjacentChapterError?,
-): List<ComicCanvasItem> = buildPagedCollection(
-    context = context,
-    chapters = chapters,
-    reverse = reverse,
-    isVertical = isVertical,
-    adjacentError = adjacentError,
-) { chapterId, content ->
-    content.mPages.map { page ->
-        ComicCanvasItem.SinglePage(
-            chapterId = chapterId,
-            pagePos = page.mChapterPagePos + 1,
-            content = page,
-        )
+): List<ComicCanvasItem> =
+    buildPagedCollection(
+        context = context,
+        chapters = chapters,
+        reverse = reverse,
+        isVertical = isVertical,
+        adjacentError = adjacentError,
+    ) { chapterId, content ->
+        content.mPages.map { page ->
+            ComicCanvasItem.SinglePage(
+                chapterId = chapterId,
+                pagePos = page.mChapterPagePos + 1,
+                content = page,
+            )
+        }
     }
-}
 
 fun buildDoubleItems(
     context: Context,
@@ -318,15 +322,16 @@ fun buildDoubleItems(
     reverse: Boolean,
     firstPageAlone: Boolean,
     adjacentError: ComicViewModel.AdjacentChapterError?,
-): List<ComicCanvasItem> = buildPagedCollection(
-    context = context,
-    chapters = chapters,
-    reverse = reverse,
-    isVertical = false,
-    adjacentError = adjacentError,
-) { chapterId, content ->
-    groupIntoDoubleSpreads(chapterId, content.mPages, reverse, firstPageAlone)
-}
+): List<ComicCanvasItem> =
+    buildPagedCollection(
+        context = context,
+        chapters = chapters,
+        reverse = reverse,
+        isVertical = false,
+        adjacentError = adjacentError,
+    ) { chapterId, content ->
+        groupIntoDoubleSpreads(chapterId, content.mPages, reverse, firstPageAlone)
+    }
 
 private fun buildPagedCollection(
     context: Context,
@@ -351,15 +356,16 @@ private fun buildPagedCollection(
         if (index == 0) {
             val prevError = adjacentError?.takeIf { !it.isNext }
             val hasPrev = prevUuid.isNotEmpty()
-            val prevText = when {
-                !hasPrev -> noPrev
-                prevError != null -> ""
-                else -> loading
-            }
+            val prevText =
+                when {
+                    !hasPrev -> noPrev
+                    prevError != null -> ""
+                    else -> loading
+                }
             val prevRetry = if (hasPrev && prevError != null) prevError.uuid.ifBlank { prevUuid } else null
             out.add(
                 makePagerTransition(
-                    key = "trans_head_${chapterId}",
+                    key = "trans_head_$chapterId",
                     chapterId = chapterId,
                     pagePos = 1,
                     logicalStartLabel = prevText,
@@ -379,7 +385,7 @@ private fun buildPagedCollection(
             out.removeAt(out.lastIndex)
             out.add(
                 makePagerTransition(
-                    key = "trans_between_${chapters[index - 1].first}_${chapterId}",
+                    key = "trans_between_${chapters[index - 1].first}_$chapterId",
                     chapterId = chapterId,
                     pagePos = 1,
                     logicalStartLabel = context.getString(R.string.book_prev_val, prevName),
@@ -400,15 +406,16 @@ private fun buildPagedCollection(
 
         val nextError = adjacentError?.takeIf { it.isNext }
         val hasNext = nextUuid.isNotEmpty()
-        val nextText = when {
-            !hasNext -> noNext
-            nextError != null -> ""
-            else -> loading
-        }
+        val nextText =
+            when {
+                !hasNext -> noNext
+                nextError != null -> ""
+                else -> loading
+            }
         val nextRetry = if (hasNext && nextError != null) nextError.uuid.ifBlank { nextUuid } else null
         out.add(
             makePagerTransition(
-                key = "trans_tail_${chapterId}",
+                key = "trans_tail_$chapterId",
                 chapterId = chapterId,
                 pagePos = pageSize,
                 logicalStartLabel = context.getString(R.string.book_prev_val, info.mChapterName),
@@ -445,8 +452,8 @@ private fun makePagerTransition(
     logicalEndRetryIsNext: Boolean,
     reverse: Boolean,
     isVertical: Boolean,
-): ComicCanvasItem.PagerTransition {
-    return if (reverse) {
+): ComicCanvasItem.PagerTransition =
+    if (reverse) {
         ComicCanvasItem.PagerTransition(
             key = key,
             chapterId = chapterId,
@@ -477,7 +484,6 @@ private fun makePagerTransition(
             isVertical = isVertical,
         )
     }
-}
 
 private fun groupIntoDoubleSpreads(
     chapterId: Int,

@@ -28,7 +28,6 @@ import javax.crypto.spec.SecretKeySpec
  * because the official client always sends them and the rule may be enabled.
  */
 object CopyMangaSigner {
-
     /** Value of APP_BUILD_TIME in assets/flutter_assets/.env. */
     const val APP_BUILD_TIME = "2025.05.22"
 
@@ -78,13 +77,12 @@ object CopyMangaSigner {
         return mapOf(
             "X-Auth-Timestamp" to timestampSeconds.toString(),
             "tapString" to message,
-            "X-Auth-Signature" to sign(message)
+            "X-Auth-Signature" to sign(message),
         )
     }
 
     /** MD5 lowercase hex; the login endpoint submits the password hashed this way. */
-    fun md5Hex(value: String): String =
-        MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8)).toHex()
+    fun md5Hex(value: String): String = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8)).toHex()
 
     private fun ByteArray.toHex(): String {
         val digits = "0123456789abcdef"

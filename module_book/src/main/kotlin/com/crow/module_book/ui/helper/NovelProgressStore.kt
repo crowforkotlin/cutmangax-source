@@ -1,7 +1,7 @@
 package com.crow.module_book.ui.helper
 
-import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.base.tools.extensions.baseMMKV
+import com.crow.mangax.model.MangaXPreferencesConfig
 
 /**
  * 小说阅读器的章内进度。
@@ -18,7 +18,6 @@ import com.crow.base.tools.extensions.baseMMKV
  * 而且阅读器里每次滚动停下都要写，走数据库反而更重。
  */
 object NovelProgressStore {
-
     /** 阅读模式：决定「位置」字段怎么解释。 */
     const val MODE_SCROLL = 0
     const val MODE_PAGED = 1
@@ -30,10 +29,13 @@ object NovelProgressStore {
     const val AT_END = -1
 
     // 保留旧游客键。新键用长度区分账号和作品名中的分隔符。
-    private fun prefix(account: String) =
-        if (account.isEmpty()) "N-PROGRESS-" else "N2:" + account.length + ":$account:"
+    private fun prefix(account: String) = if (account.isEmpty()) "N-PROGRESS-" else "N2:" + account.length + ":$account:"
 
-    internal fun key(account: String, pathword: String, volumeId: String): String {
+    internal fun key(
+        account: String,
+        pathword: String,
+        volumeId: String,
+    ): String {
         val suffix = if (account.isEmpty()) "$pathword-$volumeId" else pathword.length.toString() + ":$pathword:$volumeId"
         return prefix(account) + suffix
     }
@@ -51,7 +53,12 @@ object NovelProgressStore {
         val mode: Int,
     )
 
-    fun save(pathword: String, volumeId: String, progress: Progress, account: String) {
+    fun save(
+        pathword: String,
+        volumeId: String,
+        progress: Progress,
+        account: String,
+    ) {
         if (pathword.isEmpty() || volumeId.isEmpty()) return
         baseMMKV.putString(
             key(account, pathword, volumeId),
@@ -59,7 +66,11 @@ object NovelProgressStore {
         )
     }
 
-    fun load(pathword: String, volumeId: String, account: String): Progress? {
+    fun load(
+        pathword: String,
+        volumeId: String,
+        account: String,
+    ): Progress? {
         if (pathword.isEmpty() || volumeId.isEmpty()) return null
         val raw = baseMMKV.getString(key(account, pathword, volumeId), "") ?: return null
         if (raw.isEmpty()) return null
@@ -72,7 +83,11 @@ object NovelProgressStore {
         return Progress(chapter, index, offset, mode)
     }
 
-    fun clear(pathword: String, volumeId: String, account: String = MangaXPreferencesConfig.mCopyName) {
+    fun clear(
+        pathword: String,
+        volumeId: String,
+        account: String = MangaXPreferencesConfig.mCopyName,
+    ) {
         baseMMKV.removeValueForKey(key(account, pathword, volumeId))
     }
 }

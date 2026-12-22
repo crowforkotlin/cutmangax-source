@@ -27,8 +27,6 @@ import retrofit2.http.Query
  * @formatter:on
  **************************/
 interface HomeService {
-
-
     @GET(MangaXStrings.URL.HomePage)
     fun getHomePage(
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,

@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,12 +32,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.mangax.font.MangaXFont
 import com.crow.mangax.font.MangaXFontImports
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.font.MangaXFontStore
 import kotlinx.coroutines.launch
+import com.crow.base.R as UiR
 
 /**
  * 预览句子。
@@ -70,14 +71,15 @@ fun FontSettingsScreen(
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
 ) {
-    SettingPageScaffold(title = "字体", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("字体")
+    val title = LocalContext.current.getString(UiR.string.base_ui_font)
+    SettingPageScaffold(title = title, onBack = onBack, embedded = embedded) {
+        SettingSectionTitle(title)
         FontSettingsSection(onFontSelected = onFontSelected, onNotify = onNotify)
     }
 }
 
 /**
- * 字体设置的可复用段落：不含顶栏，也不画"字体"这一行小标题。
+ * 字体设置的可复用段落：不含顶栏，「字体」这一行小标题。
  *
  * 界面设置页把它排在原有设置项后面，独立入口页也直接用同一份内容，
  * 两处行为因此只有一个实现。
@@ -104,15 +106,24 @@ fun FontSettingsSection(
 
     // 文件选择器各 ROM 报的 mime 五花八门（ttf 常常是 application/octet-stream 甚至 null），
     // 按具体 mime 过滤会把字体文件灰掉选不中，所以放开选，由导入时的校验拒掉非字体文件。
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            scope.launch {
-                MangaXFontRepository.importFont(context, uri)
-                    .onSuccess { onNotify("已导入：" + it.name + "，点一下这一行就能启用") }
-                    .onFailure { onNotify("导入失败：" + (it.message ?: "未知错误")) }
+    val importLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    MangaXFontRepository
+                        .importFont(context, uri)
+                        .onSuccess { onNotify(context.getString(UiR.string.base_ui_font_added, it.name)) }
+                        .onFailure {
+                            onNotify(
+                                context.getString(
+                                    UiR.string.base_ui_import_error,
+                                    it.message ?: context.getString(UiR.string.base_ui_unknown),
+                                ),
+                            )
+                        }
+                }
             }
         }
-    }
 
     fontState.catalog.forEach { font ->
         FontRow(
@@ -127,8 +138,16 @@ fun FontSettingsSection(
             },
             onDownload = {
                 scope.launch {
-                    MangaXFontRepository.download(context, font)
-                        .onFailure { onNotify("下载失败：" + (it.message ?: "未知错误")) }
+                    MangaXFontRepository
+                        .download(context, font)
+                        .onFailure {
+                            onNotify(
+                                context.getString(
+                                    UiR.string.base_ui_download_error,
+                                    it.message ?: context.getString(UiR.string.base_ui_unknown),
+                                ),
+                            )
+                        }
                 }
             },
             onCancel = { MangaXFontRepository.cancel(font.id) },
@@ -136,25 +155,31 @@ fun FontSettingsSection(
         )
     }
 
-    SettingSectionTitle("导入字体")
+    SettingSectionTitle(context.getString(UiR.string.base_ui_font_import))
     // 支持导入的格式：ttf / otf / ttc（按文件头判定 sfnt 容器，不认扩展名）
     TextButton(
         onClick = { importLauncher.launch(arrayOf("*/*")) },
         modifier = Modifier.padding(start = 8.dp),
-    ) { Text("选择字体文件（ttf / otf / ttc）") }
+    ) { Text(context.getString(UiR.string.base_ui_font_select)) }
 
     val target = pendingDelete
     if (target != null) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除字体") },
+            title = { Text(context.getString(UiR.string.base_ui_font_delete)) },
             text = {
                 Text(
-                    (if (MangaXFontImports.isImported(target.id)) {
-                        "删除「" + target.name + "」及其字体文件？"
-                    } else {
-                        "删除「" + target.name + "」在本机下载的字体文件？"
-                    }) + "正在使用它的话会自动切回跟随系统。",
+                    context.getString(
+                        if (MangaXFontImports.isImported(
+                                target.id,
+                            )
+                        ) {
+                            UiR.string.base_ui_delete_imported
+                        } else {
+                            UiR.string.base_ui_delete_downloaded
+                        },
+                        target.name,
+                    ),
                 )
             },
             confirmButton = {
@@ -163,12 +188,24 @@ fun FontSettingsSection(
                     if (MangaXFontRepository.remove(context, target)) {
                         onFontSelected()
                     } else {
-                        onNotify("没有找到可删除的字体文件")
+                        onNotify(context.getString(UiR.string.base_ui_font_missing))
                     }
-                }) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_delete)) }
+                }) {
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_delete),
+                    )
+                }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel)) }
+                TextButton(
+                    onClick = { pendingDelete = null },
+                ) {
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_cancel),
+                    )
+                }
             },
         )
     }
@@ -193,7 +230,7 @@ private fun FontRow(
     onDelete: () -> Unit,
 ) {
     val context = LocalContext.current
-    // 导入项与内置项在列表里只有两处差别：没有下载入口，文案不写"下载"
+    // 导入项与内置项在列表里只有两处差别：没有下载入口，「下载」
     val imported = MangaXFontImports.isImported(font.id)
     // 没下齐就不能选：选一个文件不存在的字体，主题层会加载失败，表现成"点了没反应"
     val usable = font.isSystem || ready
@@ -201,18 +238,21 @@ private fun FontRow(
     // 没有字体文件的（跟随系统、还没下载的）显式给 FontFamily.Default：
     // 主题层现在会把选中的字体族塞进 LocalTextStyle，传 null 等于回退到全局，那一行就会画成
     // 当前选中的那款字体，看着像系统字体也被换掉了。
-    val preview: FontFamily? = remember(font.id, ready) {
-        if (ready) MangaXFontProvider.fontFamilyOf(context, font) else null
-    }
-    val size = remember(font.id, ready) {
-        if (font.isSystem) 0L else MangaXFontStore.usedBytes(context, font.id)
-    }
+    val preview: FontFamily? =
+        remember(font.id, ready) {
+            if (ready) MangaXFontProvider.fontFamilyOf(context, font) else null
+        }
+    val size =
+        remember(font.id, ready) {
+            if (font.isSystem) 0L else MangaXFontStore.usedBytes(context, font.id)
+        }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = usable, onClick = onSelect)
-            .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(enabled = usable, onClick = onSelect)
+                .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = selected, onClick = onSelect, enabled = usable)
@@ -226,16 +266,17 @@ private fun FontRow(
                     if (selected) {
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "使用中",
+                            text = context.getString(UiR.string.base_ui_in_use),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
-                val sub = listOfNotNull(
-                    font.author.takeIf { it.isNotBlank() },
-                    font.desc.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
+                val sub =
+                    listOfNotNull(
+                        font.author.takeIf { it.isNotBlank() },
+                        font.desc.takeIf { it.isNotBlank() },
+                    ).joinToString(" · ")
                 if (sub.isNotEmpty()) {
                     Text(
                         text = sub,
@@ -245,13 +286,35 @@ private fun FontRow(
                 }
             }
             when {
-                progress != null -> TextButton(onClick = onCancel) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel)) }
-                // 跟随系统没有文件可删，这一格留空，免得点了弹"没有找到可删除的字体文件"
+                progress != null ->
+                    TextButton(onClick = onCancel) {
+                        Text(
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_cancel),
+                        )
+                    }
+                // 跟随系统没有文件可删，这一格留空，「没有找到可删除的字体文件」
                 font.isSystem -> Unit
                 // 导入项没有下载地址，文件要是丢了只能删掉记录重导一次
-                imported -> TextButton(onClick = onDelete) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_delete)) }
-                !usable -> TextButton(onClick = onDownload) { Text("下载") }
-                else -> TextButton(onClick = onDelete) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_delete)) }
+                imported ->
+                    TextButton(
+                        onClick = onDelete,
+                    ) {
+                        Text(
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_delete),
+                        )
+                    }
+                !usable -> TextButton(onClick = onDownload) { Text(context.getString(UiR.string.base_ui_download)) }
+                else ->
+                    TextButton(
+                        onClick = onDelete,
+                    ) {
+                        Text(
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_delete),
+                        )
+                    }
             }
         }
 
@@ -259,11 +322,12 @@ private fun FontRow(
             text = FONT_PREVIEW_TEXT,
             style = MaterialTheme.typography.bodyLarge,
             fontFamily = preview ?: FontFamily.Default,
-            color = if (usable) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            },
+            color =
+                if (usable) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 48.dp, top = 2.dp),
@@ -272,29 +336,34 @@ private fun FontRow(
         if (progress != null) {
             LinearProgressIndicator(
                 progress = { progress },
-                modifier = Modifier
-                    .padding(start = 48.dp, top = 8.dp)
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)),
+                modifier =
+                    Modifier
+                        .padding(start = 48.dp, top = 8.dp)
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp)),
             )
             Text(
-                text = "下载中 " + (progress * 100).toInt() + "%",
+                text = context.getString(UiR.string.base_ui_font_progress, (progress * 100).toInt()),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 4.dp),
             )
         } else if (error != null) {
             Text(
-                text = "下载失败：" + error,
+                text = context.getString(UiR.string.base_ui_download_error, error),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(start = 48.dp, top = 4.dp),
             )
         } else if (size > 0L) {
             Text(
-                // 导入的没有"下载"这一步，写"本机文件"才不会让人以为还得再下什么
-                text = (if (imported) "本机文件 " else "已下载 ") + formatFontSize(size),
+                // 「下载」这一步，写"本机文件"才不会让人以为还得再下什么
+                text =
+                    context.getString(
+                        if (imported) UiR.string.base_ui_local_file else UiR.string.base_ui_downloaded,
+                        formatFontSize(size),
+                    ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 48.dp, top = 4.dp),

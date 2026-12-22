@@ -30,6 +30,8 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.reader.chrome.ReaderSliderThumb
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 
 /**
@@ -63,15 +65,16 @@ fun NovelColorPickerDialog(
                     horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .height(dimensionResource(baseR.dimen.base_dp40))
-                            .fillMaxWidth(0.35f)
-                            .background(color, RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)))
-                            .border(
-                                width = dimensionResource(baseR.dimen.base_dp1),
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                                shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)),
-                            ),
+                        modifier =
+                            Modifier
+                                .height(dimensionResource(baseR.dimen.base_dp40))
+                                .fillMaxWidth(0.35f)
+                                .background(color, RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)))
+                                .border(
+                                    width = dimensionResource(baseR.dimen.base_dp1),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)),
+                                ),
                     )
                     Text(
                         text = NovelAppearance.hexOf(color.toArgb()),
@@ -82,21 +85,21 @@ fun NovelColorPickerDialog(
                 }
 
                 PickerSlider(
-                    label = "色相",
+                    label = uiString(UiR.string.base_ui_hue),
                     value = hue,
                     valueText = "${(hue * 360).toInt()}°",
                     range = 0f..1f,
                     onValueChange = { hue = it },
                 )
                 PickerSlider(
-                    label = "饱和度",
+                    label = uiString(UiR.string.base_ui_saturation),
                     value = saturation,
                     valueText = "${(saturation * 100).toInt()}%",
                     range = 0f..1f,
                     onValueChange = { saturation = it },
                 )
                 PickerSlider(
-                    label = "明度",
+                    label = uiString(UiR.string.base_ui_brightness),
                     value = value,
                     valueText = "${(value * 100).toInt()}%",
                     range = 0f..1f,
@@ -106,12 +109,22 @@ fun NovelColorPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(color.toArgb()) }) {
-                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_confirm), fontWeight = FontWeight.Bold)
+                Text(
+                    text =
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_confirm),
+                    fontWeight = FontWeight.Bold,
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel), fontWeight = FontWeight.Bold)
+                Text(
+                    text =
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_cancel),
+                    fontWeight = FontWeight.Bold,
+                )
             }
         },
     )
@@ -148,9 +161,10 @@ private fun PickerSlider(
             onValueChange = onValueChange,
             valueRange = range,
             thumb = { ReaderSliderThumb() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
         )
     }
 }
@@ -163,12 +177,13 @@ private fun hsvOf(argb: Int): Triple<Float, Float, Float> {
     val max = maxOf(r, g, b)
     val min = minOf(r, g, b)
     val delta = max - min
-    val hue = when {
-        delta == 0f -> 0f
-        max == r -> ((g - b) / delta % 6f + 6f) % 6f / 6f
-        max == g -> ((b - r) / delta + 2f) / 6f
-        else -> ((r - g) / delta + 4f) / 6f
-    }
+    val hue =
+        when {
+            delta == 0f -> 0f
+            max == r -> ((g - b) / delta % 6f + 6f) % 6f / 6f
+            max == g -> ((b - r) / delta + 2f) / 6f
+            else -> ((r - g) / delta + 4f) / 6f
+        }
     val saturation = if (max == 0f) 0f else delta / max
     return Triple(hue, saturation, max)
 }

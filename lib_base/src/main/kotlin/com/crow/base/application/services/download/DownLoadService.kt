@@ -11,8 +11,5 @@ import com.crow.base.application.services.BaseService
  * @formatter:on
  **************************/
 class DownLoadService : BaseService<DownLoadBinder>() {
-
-    override fun getBinder(): DownLoadBinder {
-        return DownLoadBinder()
-    }
+    override fun getBinder(): DownLoadBinder = DownLoadBinder()
 }

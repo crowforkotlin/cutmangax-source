@@ -1,9 +1,8 @@
 package com.crow.module_main.model.config
 
 import kotlinx.serialization.SerialName
-import kotlinx.serialization.Transient
 import kotlinx.serialization.Serializable
-
+import kotlinx.serialization.Transient
 
 /**
  * `update.json` 与 `changelog.json` 共用的版本条目。
@@ -20,7 +19,7 @@ data class Release(
     @SerialName("content") val content: String? = null,
     @SerialName("urls") val urls: List<DownloadUrl> = emptyList(),
     /** 仅用于列表展开状态，不参与序列化。 */
-    @Transient var expanded: Boolean = false
+    @Transient var expanded: Boolean = false,
 )
 
 /** 一个下载渠道。 */
@@ -29,7 +28,7 @@ data class DownloadUrl(
     @SerialName("name") val name: String = "",
     @SerialName("url") val url: String = "",
     /** true 表示指向 APK 直链，可在应用内下载；false 表示跳转浏览器。 */
-    @SerialName("online") val online: Boolean = false
+    @SerialName("online") val online: Boolean = false,
 )
 
 /**
@@ -42,11 +41,11 @@ data class DownloadUrl(
 data class UpdateInfo(
     @SerialName("force") val force: Boolean = false,
     @SerialName("force_version_code") val forceVersionCode: Int = 0,
-    @SerialName("latest") val latest: Release = Release()
+    @SerialName("latest") val latest: Release = Release(),
 )
 
 /** `changelog.json` 的结构，顺序即展示顺序。 */
 @Serializable
 data class Changelog(
-    @SerialName("releases") val releases: List<Release> = emptyList()
+    @SerialName("releases") val releases: List<Release> = emptyList(),
 )

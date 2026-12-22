@@ -5,7 +5,6 @@ package com.crow.mangax.model
 import com.crow.mangax.model.copy.CopySiteResolver
 
 object MangaXStrings {
-
     /** Argument that asks the discover screen to open its novel side. */
     const val NOVEL_SECTION = "novel_section"
 
@@ -28,7 +27,6 @@ object MangaXStrings {
     const val FactoryImpl = "FactoryImplementation"
 
     object URL {
-
         // 列表组：实测 `/api/v3/h5/homeIndex2` 可用的五个主机，内容一致。
         // 第一个也是默认值，远程列表全部失败时回退到它。
         const val CopyManga01 = "api.copy202602.com"
@@ -57,13 +55,14 @@ object MangaXStrings {
          * 之前踩过的坑（远程给过每个 `/api/v3` 路径都返回 HTML 的域名）现在由
          * [com.crow.mangax.model.copy.CopySiteResolver] 的探测兜住，而不是靠静态列表。
          */
-        val CANDIDATE_COPY_HOSTS = listOf(
-            CopyManga01,
-            CopyManga02,
-            CopyManga03,
-            CopyManga04,
-            CopyManga05
-        )
+        val CANDIDATE_COPY_HOSTS =
+            listOf(
+                CopyManga01,
+                CopyManga02,
+                CopyManga03,
+                CopyManga04,
+                CopyManga05,
+            )
 
         /**
          * 详情、章节表、章节图片的主机（`mapi.*` 组）。
@@ -81,14 +80,15 @@ object MangaXStrings {
          * 与列表组一样，这是**回退**列表而非准入白名单：远程 `site.json` 的
          * `detail_sites` 里探测通过的新主机同样会被采用。
          */
-        val CANDIDATE_COPY_DETAIL_HOSTS = listOf(
-            CopyDetail01,
-            CopyDetail02,
-            CopyDetail03,
-            CopyDetail04,
-            CopyDetail05,
-            CopyDetail06
-        )
+        val CANDIDATE_COPY_DETAIL_HOSTS =
+            listOf(
+                CopyDetail01,
+                CopyDetail02,
+                CopyDetail03,
+                CopyDetail04,
+                CopyDetail05,
+                CopyDetail06,
+            )
 
         /**
          * 设置拷贝站点主机。
@@ -104,11 +104,13 @@ object MangaXStrings {
         }
 
         /** 去掉协议、路径与结尾斜杠，只留主机名。 */
-        fun normalizeCopySite(url: String): String = url.trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .trimEnd('/')
-            .substringBefore('/')
+        fun normalizeCopySite(url: String): String =
+            url
+                .trim()
+                .removePrefix("https://")
+                .removePrefix("http://")
+                .trimEnd('/')
+                .substringBefore('/')
 
         /**
          * 只做语法校验，不再与内置白名单求交。
@@ -118,8 +120,7 @@ object MangaXStrings {
          * 采用前由 [com.crow.mangax.model.copy.CopySiteResolver] 探测该主机是否真的按
          * API 协议回 JSON，这比静态列表更能反映当下可用性。
          */
-        fun isUsableCopySite(url: String): Boolean =
-            CopySiteResolver.isValidHost(normalizeCopySite(url))
+        fun isUsableCopySite(url: String): Boolean = CopySiteResolver.isValidHost(normalizeCopySite(url))
 
         const val WUYA_API_ROUTE = "https://api.badwuya.top"
         const val WUYA_API_IMAGE = "image.badwuya.top"
@@ -176,6 +177,7 @@ object MangaXStrings {
          * 对游客返回全部页面，所以分支取消，不再按登录态二选一。
          */
         const val ComicPage = "/api/v3/comic/{pathword}/chapter/{uuid}"
+
         /** 登录态同步漫画阅读进度到主站（与官方 3.0.9 阅读请求同路径，仅用于触发服务端记录 browse） */
         const val ComicReadSync = "/api/v3/comic/{pathword}/chapter2/{uuid}"
         const val ComicBrowserHistory = "/api/v3/comic2/{$PATH_WORD}/query"
@@ -194,7 +196,7 @@ object MangaXStrings {
         const val NovelChapter = "/api/v3/book/{pathword}/volumes"
         const val NovelBrowserHistory = "/api/v3/book/{pathword}/query"
         const val NovelHistory = "/api/v3/member/browse/books"
-    const val NovelCatelogue_BASE = "/api/v3/book/{pathword}/volume/"
+        const val NovelCatelogue_BASE = "/api/v3/book/{pathword}/volume/"
         const val NovelAddToBookshelf = "/api/v3/member/collect/book"
         const val NovelSearch = "/api/v3/search/books"
 
@@ -210,8 +212,9 @@ object MangaXStrings {
         const val DiscoverNovelTag = "/api/v3/h5/filter/book/tags"
         const val DiscoverNovelHome = "/api/v3/books?free_type=1"
 
-
-        fun setHotMangaUrl(url: String) { HotManga = "https://$url" }
+        fun setHotMangaUrl(url: String) {
+            HotManga = "https://$url"
+        }
 
         var HotManga = "https://mapi.hotmangasd.com"
 
@@ -219,8 +222,8 @@ object MangaXStrings {
         const val HotManga_Login = "/api/v3/login"
         const val HotManga_AnimePage = "/api/v3/cartoons?free_type=1"
 
-    /** 番剧筛选项（与漫画 / 轻小说的 h5/filter 接口同源，待验证是否存在） */
-    const val DiscoverAnimeTag = "/api/v3/h5/filter/cartoon/tags"
+        /** 番剧筛选项（与漫画 / 轻小说的 h5/filter 接口同源，待验证是否存在） */
+        const val DiscoverAnimeTag = "/api/v3/h5/filter/cartoon/tags"
         const val HotManga_AnimeInfoPage = "/api/v3/cartoon2/{$PATH_WORD}"
         const val HotManga_AnimeChapterList = "/api/v3/cartoon/{$PATH_WORD}/chapters2"
         const val HotManga_AnimeVideo = "/api/v3/cartoon/{$PATH_WORD}/chapter/{chapter_uuid}?platform=1"
@@ -229,7 +232,6 @@ object MangaXStrings {
     }
 
     object Repository {
-
         /**
          * 配置只允许来自这两个仓库。写死而不是可配置，是因为换源等于换信任根：
          * 客户端内嵌的公钥只保证"内容由持私钥者签署"，不保证"来源是对的"。
@@ -272,8 +274,14 @@ object MangaXStrings {
         /** 签名文件与目标文件同目录，名字加 `.sig` 后缀。 */
         const val SIGNATURE_SUFFIX = ".sig"
 
-        fun fileUrl(mirror: String, file: String) = mirror + file
+        fun fileUrl(
+            mirror: String,
+            file: String,
+        ) = mirror + file
 
-        fun signatureUrl(mirror: String, file: String) = mirror + file + SIGNATURE_SUFFIX
+        fun signatureUrl(
+            mirror: String,
+            file: String,
+        ) = mirror + file + SIGNATURE_SUFFIX
     }
 }

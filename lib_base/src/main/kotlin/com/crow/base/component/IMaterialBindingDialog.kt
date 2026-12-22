@@ -12,8 +12,13 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  * @author crowforkotlin
  * @formatter:on
  */
-interface IMaterialBindingDialog<VB: ViewBinding?> {
-    fun getBinding(layoutInflater: LayoutInflater?) : VB?
-    fun initDialogConfig(dialog: MaterialAlertDialogBuilder, binding: VB?)
+interface IMaterialBindingDialog<VB : ViewBinding?> {
+    fun getBinding(layoutInflater: LayoutInflater?): VB?
+
+    fun initDialogConfig(
+        dialog: MaterialAlertDialogBuilder,
+        binding: VB?,
+    )
+
     fun onDialog(dialog: AlertDialog)
 }

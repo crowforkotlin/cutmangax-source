@@ -19,7 +19,6 @@ import java.util.Locale
  * 换 Gitee / GitLab / GitHub 只改模板，lock 键与 URL 无关，不重算哈希。
  */
 internal object MangaXFontManifest {
-
     /** 人维护的配置文件名；同时参与签名，改名等于换签名。 */
     const val FILE_NAME = "fonts.json"
 
@@ -90,7 +89,11 @@ internal object MangaXFontManifest {
         val weight: Int = 0,
     )
 
-    data class LockedFile(val size: Long, val sha256: String, val weight: Int)
+    data class LockedFile(
+        val size: Long,
+        val sha256: String,
+        val weight: Int,
+    )
 
     /**
      * 解析配置与哈希清单，并按当前语言取文案。
@@ -105,9 +108,10 @@ internal object MangaXFontManifest {
         if (manifestRaw.isBlank() || manifestRaw.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
         if (lockRaw.isBlank() || lockRaw.toByteArray(Charsets.UTF_8).size > MAX_LOCK_BYTES) return null
 
-        val manifest = runCatching {
-            mJson.decodeFromString(ManifestDto.serializer(), manifestRaw)
-        }.getOrNull() ?: return null
+        val manifest =
+            runCatching {
+                mJson.decodeFromString(ManifestDto.serializer(), manifestRaw)
+            }.getOrNull() ?: return null
         if (manifest.schemaVersion != SCHEMA_VERSION) return null
         if (manifest.mirrors.isEmpty() || manifest.mirrors.size > MAX_MIRRORS) return null
         if (manifest.mirrors.any { !isMirrorTemplate(it) }) return null
@@ -127,27 +131,29 @@ internal object MangaXFontManifest {
             if (text.name.isBlank() || text.name.length > MAX_NAME) return null
             if (text.author.length > MAX_NAME || text.desc.length > MAX_DESC) return null
 
-            val files = entry.files.map { file ->
-                if (!FILE_NAME_PATTERN.matches(file.fileName) || file.fileName.contains("..")) return null
-                if (!TAG.matches(file.tag)) return null
-                val locked = lock[entry.id + "/" + file.fileName] ?: return null
-                val urls = manifest.mirrors.map { expand(it, file.tag, file.fileName) }
-                if (urls.any { !isHttpsUrl(it) }) return null
-                MangaXFontFile(
-                    fileName = file.fileName,
-                    urls = urls,
-                    weight = locked.weight,
-                    size = locked.size,
-                    sha256 = locked.sha256,
+            val files =
+                entry.files.map { file ->
+                    if (!FILE_NAME_PATTERN.matches(file.fileName) || file.fileName.contains("..")) return null
+                    if (!TAG.matches(file.tag)) return null
+                    val locked = lock[entry.id + "/" + file.fileName] ?: return null
+                    val urls = manifest.mirrors.map { expand(it, file.tag, file.fileName) }
+                    if (urls.any { !isHttpsUrl(it) }) return null
+                    MangaXFontFile(
+                        fileName = file.fileName,
+                        urls = urls,
+                        weight = locked.weight,
+                        size = locked.size,
+                        sha256 = locked.sha256,
+                    )
+                }
+            fonts +=
+                MangaXFont(
+                    id = entry.id,
+                    name = text.name,
+                    author = text.author,
+                    desc = text.desc,
+                    files = files,
                 )
-            }
-            fonts += MangaXFont(
-                id = entry.id,
-                name = text.name,
-                author = text.author,
-                desc = text.desc,
-                files = files,
-            )
         }
         return fonts
     }
@@ -164,8 +170,9 @@ internal object MangaXFontManifest {
         val script = locale.script
         val tags = mutableListOf<String>()
         if (language == "zh") {
-            val hant = script.equals("Hant", ignoreCase = true) ||
-                locale.country in setOf("TW", "HK", "MO")
+            val hant =
+                script.equals("Hant", ignoreCase = true) ||
+                    locale.country in setOf("TW", "HK", "MO")
             tags += if (hant) "zh-Hant" else "zh-Hans"
             tags += if (hant) "zh-Hans" else "zh-Hant"
         } else {
@@ -181,9 +188,10 @@ internal object MangaXFontManifest {
     }
 
     private fun parseLock(raw: String): Map<String, LockedFile>? {
-        val dto = runCatching {
-            mJson.decodeFromString(LockDto.serializer(), raw)
-        }.getOrNull() ?: return null
+        val dto =
+            runCatching {
+                mJson.decodeFromString(LockDto.serializer(), raw)
+            }.getOrNull() ?: return null
         if (dto.schemaVersion != LOCK_SCHEMA_VERSION) return null
         if (dto.files.isEmpty() || dto.files.size > MAX_FONTS * MAX_FILES) return null
         val result = HashMap<String, LockedFile>(dto.files.size)
@@ -197,16 +205,20 @@ internal object MangaXFontManifest {
         return result
     }
 
-    private fun resolve(texts: Map<String, TextDto>, tags: List<String>): TextDto? {
+    private fun resolve(
+        texts: Map<String, TextDto>,
+        tags: List<String>,
+    ): TextDto? {
         if (texts.isEmpty()) return null
         for (tag in tags) {
             texts.entries.firstOrNull { it.key.equals(tag, ignoreCase = true) }?.let { return it.value }
         }
         for (tag in tags) {
             val language = tag.substringBefore('-')
-            texts.entries.firstOrNull {
-                it.key.substringBefore('-').equals(language, ignoreCase = true)
-            }?.let { return it.value }
+            texts.entries
+                .firstOrNull {
+                    it.key.substringBefore('-').equals(language, ignoreCase = true)
+                }?.let { return it.value }
         }
         return texts.entries.first().value
     }
@@ -217,12 +229,16 @@ internal object MangaXFontManifest {
         return isHttpsUrl(expand(template, "v1.0.0", "File.ttf"))
     }
 
-    private fun expand(template: String, tag: String, fileName: String): String =
-        template.replace("{tag}", tag).replace("{file}", fileName)
+    private fun expand(
+        template: String,
+        tag: String,
+        fileName: String,
+    ): String = template.replace("{tag}", tag).replace("{file}", fileName)
 
     /** 下载地址只接受 HTTPS；签名已经覆盖配置，这里再挡明文传输。 */
-    private fun isHttpsUrl(value: String): Boolean = runCatching {
-        val uri = URI(value)
-        uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
-    }.getOrDefault(false)
+    private fun isHttpsUrl(value: String): Boolean =
+        runCatching {
+            val uri = URI(value)
+            uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null && uri.fragment == null
+        }.getOrDefault(false)
 }

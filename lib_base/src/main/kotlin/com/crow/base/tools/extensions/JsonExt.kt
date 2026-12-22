@@ -22,12 +22,13 @@ import kotlinx.serialization.serializer
  * - `explicitNulls = false`：编码时省略 null 成员，请求体不带一堆 `"x": null`。
  * - `isLenient` 刻意不开：它会接受单引号和裸标识符，掩盖真正格式错误的响应。
  */
-val baseJson = Json {
-    ignoreUnknownKeys = true
-    coerceInputValues = true
-    explicitNulls = false
-    isLenient = false
-}
+val baseJson =
+    Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        explicitNulls = false
+        isLenient = false
+    }
 
 /**
  * 把 JSON 文本解析成 [T]。
@@ -39,8 +40,7 @@ val baseJson = Json {
  * 对没有默认值的属性一律视为必填，缺一个就让整条响应解析失败——一条记录缺封面
  * 会表现成整个列表空白。
  */
-inline fun <reified T> String.toTypeEntity(json: Json = baseJson): T? =
-    decodeRepaired(serializer<T>(), this, json)
+inline fun <reified T> String.toTypeEntity(json: Json = baseJson): T? = decodeRepaired(serializer<T>(), this, json)
 
 /**
  * 把对象或 JSON 文本解析成 [T]。
@@ -48,7 +48,10 @@ inline fun <reified T> String.toTypeEntity(json: Json = baseJson): T? =
  * 传入 [String] 按文本解析；其它类型先转成 JSON 树再解析，这样类型信息只在
  * 反序列化器一处生效，不依赖运行时反射。
  */
-inline fun <reified T> toTypeEntity(value: Any?, json: Json = baseJson): T? {
+inline fun <reified T> toTypeEntity(
+    value: Any?,
+    json: Json = baseJson,
+): T? {
     if (value == null) return null
     if (value is String) return decodeRepaired(serializer<T>(), value, json)
     val target = serializer<T>()
@@ -66,7 +69,11 @@ inline fun <reified T> String.toTypeEntityRepaired(json: Json = baseJson): T? = 
  * 修复分两步且顺序固定：删掉对象里的显式 null，再按描述符补上缺失或为 null 的必填成员。
  * 已经有值的成员原样保留，因此合规载荷在这条路径上不会被改动。
  */
-fun <T> decodeRepaired(serializer: KSerializer<T>, text: String, json: Json = baseJson): T? {
+fun <T> decodeRepaired(
+    serializer: KSerializer<T>,
+    text: String,
+    json: Json = baseJson,
+): T? {
     val element = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return null
     runCatching { json.decodeFromJsonElement(serializer, element) }.getOrNull()?.let { return it }
     val repaired = element.withoutNulls().repairFor(serializer.descriptor, json)
@@ -74,24 +81,28 @@ fun <T> decodeRepaired(serializer: KSerializer<T>, text: String, json: Json = ba
 }
 
 /** 把对象编码成 JSON 文本。 */
-inline fun <reified T> toJson(value: T, json: Json = baseJson): String =
-    json.encodeToString(serializer<T>(), value)
+inline fun <reified T> toJson(
+    value: T,
+    json: Json = baseJson,
+): String = json.encodeToString(serializer<T>(), value)
 
 /**
  * 把任意值转成 JSON 树。
  * 用于"先拿到树、再按需二次解析"的路径（章节页下载、离线数据回放）。
  */
-fun Any?.toJsonElement(json: Json = baseJson): JsonElement = when (this) {
-    null -> JsonNull
-    is JsonElement -> this
-    is Boolean -> JsonPrimitive(this)
-    is Number -> JsonPrimitive(this)
-    is String -> JsonPrimitive(this)
-    is Map<*, *> -> JsonObject(entries.associate { (key, value) -> key.toString() to value.toJsonElement(json) })
-    is Iterable<*> -> JsonArray(map { it.toJsonElement(json) })
-    else -> runCatching { json.encodeToJsonElement(serializer(this::class.java), this) }
-        .getOrDefault(JsonPrimitive(this.toString()))
-}
+fun Any?.toJsonElement(json: Json = baseJson): JsonElement =
+    when (this) {
+        null -> JsonNull
+        is JsonElement -> this
+        is Boolean -> JsonPrimitive(this)
+        is Number -> JsonPrimitive(this)
+        is String -> JsonPrimitive(this)
+        is Map<*, *> -> JsonObject(entries.associate { (key, value) -> key.toString() to value.toJsonElement(json) })
+        is Iterable<*> -> JsonArray(map { it.toJsonElement(json) })
+        else ->
+            runCatching { json.encodeToJsonElement(serializer(this::class.java), this) }
+                .getOrDefault(JsonPrimitive(this.toString()))
+    }
 
 /**
  * 删掉对象里的 null 成员，递归处理嵌套对象；数组元素**不删**。
@@ -99,17 +110,20 @@ fun Any?.toJsonElement(json: Json = baseJson): JsonElement = when (this) {
  * 数组里保留 null 是有意的：删元素会让后续元素前移，分页列表的索引与顺序会和服务端
  * 数据错位。能容纳 `JsonNull` 的字段请声明成 `JsonElement`。
  */
-fun JsonElement.withoutNulls(): JsonElement = when (this) {
-    is JsonObject -> JsonObject(
-        entries.mapNotNull { (key, value) ->
-            if (value is JsonNull) null else key to value.withoutNulls()
-        }.toMap()
-    )
+fun JsonElement.withoutNulls(): JsonElement =
+    when (this) {
+        is JsonObject ->
+            JsonObject(
+                entries
+                    .mapNotNull { (key, value) ->
+                        if (value is JsonNull) null else key to value.withoutNulls()
+                    }.toMap(),
+            )
 
-    is JsonArray -> JsonArray(map { it.withoutNulls() })
+        is JsonArray -> JsonArray(map { it.withoutNulls() })
 
-    else -> this
-}
+        else -> this
+    }
 
 /**
  * 按序列化描述符修复一棵树。
@@ -131,14 +145,15 @@ fun JsonElement.withoutNulls(): JsonElement = when (this) {
 fun JsonElement.repairFor(
     descriptor: SerialDescriptor,
     json: Json = baseJson,
-    nested: Boolean = false
+    nested: Boolean = false,
 ): JsonElement {
     if (descriptor.kind != StructureKind.CLASS) return this
 
-    val source = when (this) {
-        is JsonObject -> this
-        else -> if (nested) JsonObject(emptyMap()) else return this
-    }
+    val source =
+        when (this) {
+            is JsonObject -> this
+            else -> if (nested) JsonObject(emptyMap()) else return this
+        }
 
     val out = LinkedHashMap<String, JsonElement>(source.size + descriptor.elementsCount)
 
@@ -147,17 +162,18 @@ fun JsonElement.repairFor(
         val elementDescriptor = descriptor.getElementDescriptor(index)
         val value = source[name]
 
-        out[name] = when {
-            // 缺失：可选成员交给默认值，必填成员补空值
-            value == null ->
-                if (descriptor.isElementOptional(index)) continue else emptyFor(elementDescriptor)
+        out[name] =
+            when {
+                // 缺失：可选成员交给默认值，必填成员补空值
+                value == null ->
+                    if (descriptor.isElementOptional(index)) continue else emptyFor(elementDescriptor)
 
-            // 显式 null：可空成员保留 null，非空必填成员补空值
-            value is JsonNull ->
-                if (elementDescriptor.isNullable) JsonNull else emptyFor(elementDescriptor)
+                // 显式 null：可空成员保留 null，非空必填成员补空值
+                value is JsonNull ->
+                    if (elementDescriptor.isNullable) JsonNull else emptyFor(elementDescriptor)
 
-            else -> value.repairFor(elementDescriptor, json, nested = true)
-        }
+                else -> value.repairFor(elementDescriptor, json, nested = true)
+            }
     }
 
     // 保留描述符之外的成员：调用方可能还要原样透传
@@ -174,16 +190,20 @@ fun JsonElement.repairFor(
  * 基础类型给 `JsonNull` 而不是 `""`/`0`：字段缺失会被 coerce 成属性默认值，
  * 而"值为 0"和"没有这个字段"在业务上含义不同，这里不替调用方猜。
  */
-private fun emptyFor(descriptor: SerialDescriptor): JsonElement = when (descriptor.kind) {
-    StructureKind.LIST -> JsonArray(emptyList())
-    StructureKind.MAP -> JsonObject(emptyMap())
-    StructureKind.CLASS -> JsonObject(emptyMap())
-    else -> JsonNull
-}
+private fun emptyFor(descriptor: SerialDescriptor): JsonElement =
+    when (descriptor.kind) {
+        StructureKind.LIST -> JsonArray(emptyList())
+        StructureKind.MAP -> JsonObject(emptyMap())
+        StructureKind.CLASS -> JsonObject(emptyMap())
+        else -> JsonNull
+    }
 
 /** 严格版本：修复后仍失败就抛 [SerializationException]，供需要明确错误的路径使用。 */
 @Throws(SerializationException::class)
-fun <T> String.decodeRepairedStrict(serializer: KSerializer<T>, json: Json = baseJson): T {
+fun <T> String.decodeRepairedStrict(
+    serializer: KSerializer<T>,
+    json: Json = baseJson,
+): T {
     val element = json.parseToJsonElement(this).withoutNulls().repairFor(serializer.descriptor, json)
     return json.decodeFromJsonElement(serializer, element)
 }

@@ -8,8 +8,7 @@ package com.crow.mangax.model.factory
  * @formatter:on
  */
 interface IMangaXFactory<T, R> {
-
     val mValue: T
 
-    fun transform() : R
+    fun transform(): R
 }

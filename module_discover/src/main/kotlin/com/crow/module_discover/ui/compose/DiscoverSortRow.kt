@@ -30,13 +30,14 @@ fun SortRow(
     onToggleDirection: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = dimensionResource(baseR.dimen.base_dp10),
-                top = dimensionResource(baseR.dimen.base_dp2_5),
-                end = dimensionResource(baseR.dimen.base_dp10),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = dimensionResource(baseR.dimen.base_dp10),
+                    top = dimensionResource(baseR.dimen.base_dp2_5),
+                    end = dimensionResource(baseR.dimen.base_dp10),
+                ),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -57,9 +58,10 @@ fun SortRow(
         )
         TextButton(onClick = { onToggleDirection(!ascending) }) {
             Text(
-                text = stringResource(
-                    if (ascending) R.string.discover_order_asc else R.string.discover_order_desc,
-                ),
+                text =
+                    stringResource(
+                        if (ascending) R.string.discover_order_asc else R.string.discover_order_desc,
+                    ),
                 fontWeight = FontWeight.Bold,
             )
         }

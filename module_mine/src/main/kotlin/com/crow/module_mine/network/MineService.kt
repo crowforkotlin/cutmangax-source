@@ -1,13 +1,13 @@
 package com.crow.module_mine.network
 
-import kotlinx.serialization.json.JsonElement
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.model.resp.MangaXNullableResultResp
 import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.model.resp.MangaXNullableResultResp
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.module_mine.model.resp.MineLoginResultsOkResp
 import com.crow.module_mine.model.resp.MineUpdateInfoResp
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonElement
 import okhttp3.MultipartBody
 import retrofit2.http.Field
 import retrofit2.http.FormUrlEncoded
@@ -26,7 +26,6 @@ import retrofit2.http.Part
  * @formatter:on
  **************************/
 interface MineService {
-
     @POST(MangaXStrings.URL.Login)
     @FormUrlEncoded
     fun login(
@@ -53,7 +52,9 @@ interface MineService {
     ): Flow<MangaXResultResp<MineUpdateInfoResp>>
 
     @GET(MangaXStrings.URL.UserInfo)
-    fun getUserInfo(@HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader): Flow<MangaXResultResp<MineLoginResultsOkResp>>
+    fun getUserInfo(
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<MineLoginResultsOkResp>>
 
     @POST(MangaXStrings.URL.UserUpdateInfo)
     @FormUrlEncoded

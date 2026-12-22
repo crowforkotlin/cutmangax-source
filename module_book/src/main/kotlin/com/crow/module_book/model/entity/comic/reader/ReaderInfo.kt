@@ -7,5 +7,5 @@ data class ReaderInfo(
     val mChapterCount: Int = 0,
     val mChapterUpdate: String = "",
     val mNextUUID: String = "",
-    val mPrevUUID: String? = null
+    val mPrevUUID: String? = null,
 )

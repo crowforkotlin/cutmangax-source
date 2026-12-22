@@ -1,13 +1,13 @@
 package com.crow.mangax.tools.download
 
 import android.content.Context
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 /**
  * 轻小说整卷正文的离线缓存。
@@ -22,7 +22,6 @@ import kotlinx.serialization.json.jsonPrimitive
  * 下载根目录由 [DownloadStorage] 选择，与漫画下载保持一致。
  */
 object NovelDownloadStore {
-
     private const val ROOT = "novel_download"
     private const val TEXT = "volume.txt"
     private const val META = "volume.json"
@@ -41,17 +40,23 @@ object NovelDownloadStore {
 
     /** 作品信息独立于卷正文，补全旧下载时不需要重写正文。 */
     @Synchronized
-    fun writeBookInfo(context: Context, pathword: String, name: String, cover: String?): Boolean =
+    fun writeBookInfo(
+        context: Context,
+        pathword: String,
+        name: String,
+        cover: String?,
+    ): Boolean =
         runCatching {
             if (name.isBlank()) return false
             val dir = File(root(context), sanitise(pathword))
             if (!dir.isDirectory && !dir.mkdirs()) return false
             val target = File(dir, "book.json")
             val previous = readBookInfo(dir)
-            val info = kotlinx.serialization.json.buildJsonObject {
-                put("name", kotlinx.serialization.json.JsonPrimitive(name))
-                put("cover", kotlinx.serialization.json.JsonPrimitive(cover?.takeIf { it.isNotBlank() } ?: previous?.second.orEmpty()))
-            }
+            val info =
+                kotlinx.serialization.json.buildJsonObject {
+                    put("name", kotlinx.serialization.json.JsonPrimitive(name))
+                    put("cover", kotlinx.serialization.json.JsonPrimitive(cover?.takeIf { it.isNotBlank() } ?: previous?.second.orEmpty()))
+                }
             val temp = File(dir, "book.json.tmp")
             try {
                 writeSynced(temp, info.toString())
@@ -62,20 +67,27 @@ object NovelDownloadStore {
             true
         }.getOrDefault(false)
 
-    private fun readBookInfo(dir: File): Pair<String?, String?>? = runCatching {
-        val info = mJson.parseToJsonElement(File(dir, "book.json").readText(Charsets.UTF_8)).jsonObject
-        info["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } to
-            info["cover"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-    }.getOrNull()
+    private fun readBookInfo(dir: File): Pair<String?, String?>? =
+        runCatching {
+            val info = mJson.parseToJsonElement(File(dir, "book.json").readText(Charsets.UTF_8)).jsonObject
+            info["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } to
+                info["cover"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        }.getOrNull()
 
     /** 读取作品级基础信息（书名、封面 URL），供离线详情与下载管理兜底展示。 */
     @Synchronized
-    fun readBookInfo(context: Context, pathword: String): Pair<String?, String?>? =
-        readBookInfo(File(root(context), sanitise(pathword)))
+    fun readBookInfo(
+        context: Context,
+        pathword: String,
+    ): Pair<String?, String?>? = readBookInfo(File(root(context), sanitise(pathword)))
 
     /** 持久化整页作品详情 JSON，供断网或离线入口直接还原作者/简介/标签/封面。 */
     @Synchronized
-    fun writeInfo(context: Context, pathword: String, infoJson: String): Boolean =
+    fun writeInfo(
+        context: Context,
+        pathword: String,
+        infoJson: String,
+    ): Boolean =
         runCatching {
             if (infoJson.isBlank()) return false
             val dir = File(root(context), sanitise(pathword))
@@ -93,22 +105,29 @@ object NovelDownloadStore {
 
     /** 读取已缓存的作品详情 JSON；未缓存或读取失败时返回 null。 */
     @Synchronized
-    fun readInfo(context: Context, pathword: String): String? {
+    fun readInfo(
+        context: Context,
+        pathword: String,
+    ): String? {
         val file = File(File(root(context), sanitise(pathword)), INFO)
         if (!file.isFile) return null
         return runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
     }
 
     /** 只在点击缺少链接的旧历史时查找。只读作品详情，不遍历卷正文。 */
-    fun findPathWordByUuid(context: Context, uuid: String): String? {
+    fun findPathWordByUuid(
+        context: Context,
+        uuid: String,
+    ): String? {
         if (uuid.isBlank()) return null
         for (dir in root(context).listFiles().orEmpty()) {
             if (!dir.isDirectory) continue
             val file = File(dir, INFO)
             if (!file.isFile) continue
-            val book = runCatching {
-                mJson.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject["book"]?.jsonObject
-            }.getOrNull() ?: continue
+            val book =
+                runCatching {
+                    mJson.parseToJsonElement(file.readText(Charsets.UTF_8)).jsonObject["book"]?.jsonObject
+                }.getOrNull() ?: continue
             val id = (book["uuid"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
             if (id != uuid) continue
             val path = (book["path_word"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
@@ -118,18 +137,31 @@ object NovelDownloadStore {
     }
 
     /** 一个卷的缓存目录。 */
-    fun volumeDir(context: Context, pathword: String, volumeId: String): File =
-        File(File(root(context), sanitise(pathword)), sanitise(volumeId))
+    fun volumeDir(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): File = File(File(root(context), sanitise(pathword)), sanitise(volumeId))
 
-    fun textFile(context: Context, pathword: String, volumeId: String): File =
-        File(volumeDir(context, pathword, volumeId), TEXT)
+    fun textFile(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): File = File(volumeDir(context, pathword, volumeId), TEXT)
 
-    fun metaFile(context: Context, pathword: String, volumeId: String): File =
-        File(volumeDir(context, pathword, volumeId), META)
+    fun metaFile(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): File = File(volumeDir(context, pathword, volumeId), META)
 
     /** 该卷是否已有可离线阅读的正文。 */
     @Synchronized
-    fun isDownloaded(context: Context, pathword: String, volumeId: String): Boolean {
+    fun isDownloaded(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): Boolean {
         val dir = volumeDir(context, pathword, volumeId)
         // 只认「用户主动下载」：阅读器在线阅读也会落盘正文，那种不该显示成已下载
         return recover(dir) && hasPair(dir) && File(dir, DOWNLOADED).isFile
@@ -137,14 +169,22 @@ object NovelDownloadStore {
 
     /** 磁盘上是否有可离线阅读的正文（含在线阅读顺手落盘的那份）。 */
     @Synchronized
-    fun hasCachedText(context: Context, pathword: String, volumeId: String): Boolean {
+    fun hasCachedText(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): Boolean {
         val dir = volumeDir(context, pathword, volumeId)
         return recover(dir) && hasPair(dir)
     }
 
     /** 读取已缓存的正文；未缓存时返回 null。 */
     @Synchronized
-    fun readText(context: Context, pathword: String, volumeId: String): String? {
+    fun readText(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): String? {
         if (!hasCachedText(context, pathword, volumeId)) return null
         val file = textFile(context, pathword, volumeId)
         return runCatching { file.readText() }.getOrNull()
@@ -152,7 +192,11 @@ object NovelDownloadStore {
 
     /** 读取已缓存的卷信息（章节名与行区间），供下载页展示与离线重建章节列表。 */
     @Synchronized
-    fun readMeta(context: Context, pathword: String, volumeId: String): String? {
+    fun readMeta(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): String? {
         if (!hasCachedText(context, pathword, volumeId)) return null
         val file = metaFile(context, pathword, volumeId)
         return runCatching { file.readText() }.getOrNull()
@@ -202,43 +246,43 @@ object NovelDownloadStore {
         return true
     }
 
-    private fun hasPair(dir: File): Boolean =
-        listOf(TEXT, META).all { File(dir, it).let { file -> file.isFile && file.length() > 0 } }
+    private fun hasPair(dir: File): Boolean = listOf(TEXT, META).all { File(dir, it).let { file -> file.isFile && file.length() > 0 } }
 
     /** Recovery keeps its source files until both replacements and marker removal finish. */
-    private fun recover(dir: File): Boolean = runCatching {
-        val marker = File(dir, TRANSACTION)
-        if (marker.exists()) {
-            when (marker.readText(Charsets.UTF_8)) {
-                OLD_PAIR -> {
-                    for (name in listOf(TEXT, META)) {
-                        val backup = File(dir, "$name.rollback")
-                        if (!backup.isFile || backup.length() == 0L) return false
+    private fun recover(dir: File): Boolean =
+        runCatching {
+            val marker = File(dir, TRANSACTION)
+            if (marker.exists()) {
+                when (marker.readText(Charsets.UTF_8)) {
+                    OLD_PAIR -> {
+                        for (name in listOf(TEXT, META)) {
+                            val backup = File(dir, "$name.rollback")
+                            if (!backup.isFile || backup.length() == 0L) return false
+                        }
+                        for (name in listOf(TEXT, META)) {
+                            val restored = File(dir, "$name.restore")
+                            copySynced(File(dir, "$name.rollback"), restored)
+                            replace(restored, File(dir, name))
+                        }
                     }
-                    for (name in listOf(TEXT, META)) {
-                        val restored = File(dir, "$name.restore")
-                        copySynced(File(dir, "$name.rollback"), restored)
-                        replace(restored, File(dir, name))
+                    NEW_PAIR -> {
+                        // No old pair existed: discard both halves, even if the new text was renamed.
+                        remove(File(dir, TEXT))
+                        remove(File(dir, META))
                     }
+                    else -> return false // Preserve unknown transaction data for a later recovery.
                 }
-                NEW_PAIR -> {
-                    // No old pair existed: discard both halves, even if the new text was renamed.
-                    remove(File(dir, TEXT))
-                    remove(File(dir, META))
-                }
-                else -> return false // Preserve unknown transaction data for a later recovery.
+                remove(marker)
             }
-            remove(marker)
-        }
-        recoverLegacyBackups(dir)
-        for (name in listOf(TEXT, META)) {
-            remove(File(dir, "$name.tmp"))
-            remove(File(dir, "$name.rollback"))
-            remove(File(dir, "$name.restore"))
-        }
-        remove(File(dir, "$TRANSACTION.tmp"))
-        true
-    }.getOrDefault(false)
+            recoverLegacyBackups(dir)
+            for (name in listOf(TEXT, META)) {
+                remove(File(dir, "$name.tmp"))
+                remove(File(dir, "$name.rollback"))
+                remove(File(dir, "$name.restore"))
+            }
+            remove(File(dir, "$TRANSACTION.tmp"))
+            true
+        }.getOrDefault(false)
 
     /** Previous releases wrote .bak before replacing either final file. */
     private fun recoverLegacyBackups(dir: File) {
@@ -265,14 +309,20 @@ object NovelDownloadStore {
         remove(File(dir, TRANSACTION))
     }
 
-    private fun writeSynced(file: File, text: String) {
+    private fun writeSynced(
+        file: File,
+        text: String,
+    ) {
         FileOutputStream(file).use { output ->
             output.write(text.toByteArray(Charsets.UTF_8))
             output.fd.sync()
         }
     }
 
-    private fun copySynced(source: File, target: File) {
+    private fun copySynced(
+        source: File,
+        target: File,
+    ) {
         source.inputStream().use { input ->
             FileOutputStream(target).use { output ->
                 input.copyTo(output)
@@ -281,7 +331,10 @@ object NovelDownloadStore {
         }
     }
 
-    private fun replace(source: File, target: File) {
+    private fun replace(
+        source: File,
+        target: File,
+    ) {
         if (!source.renameTo(target)) throw IOException("Rename failed: ${source.name}")
     }
 
@@ -291,7 +344,11 @@ object NovelDownloadStore {
 
     /** 删除一个卷的缓存，并清理书名目录变空的情况。 */
     @Synchronized
-    fun delete(context: Context, pathword: String, volumeId: String): Boolean {
+    fun delete(
+        context: Context,
+        pathword: String,
+        volumeId: String,
+    ): Boolean {
         if (pathword.isBlank() || pathword == "." || pathword == "..") return false
         val deleted = deleteChild(File(root(context), sanitise(pathword)), volumeId)
         val bookDir = File(root(context), sanitise(pathword))
@@ -303,8 +360,10 @@ object NovelDownloadStore {
 
     /** 删除整本轻小说的本地缓存（含所有卷正文、book.json 与 info.json）。 */
     @Synchronized
-    fun deleteBook(context: Context, pathword: String): Boolean =
-        deleteChild(root(context), pathword)
+    fun deleteBook(
+        context: Context,
+        pathword: String,
+    ): Boolean = deleteChild(root(context), pathword)
 
     /**
      * 列出单本轻小说已缓存卷的 `volume.json` 原文，供详情页/下载页离线重建卷目录。
@@ -322,11 +381,12 @@ object NovelDownloadStore {
         val dirs = bookDir.listFiles()?.filter { it.isDirectory } ?: return emptyList()
         return dirs.mapNotNull { dir ->
             val volumeId = dir.name
-            val available = if (includeReadCache) {
-                hasCachedText(context, pathword, volumeId)
-            } else {
-                isDownloaded(context, pathword, volumeId)
-            }
+            val available =
+                if (includeReadCache) {
+                    hasCachedText(context, pathword, volumeId)
+                } else {
+                    isDownloaded(context, pathword, volumeId)
+                }
             if (!available) return@mapNotNull null
             readMeta(context, pathword, volumeId)
         }
@@ -361,7 +421,10 @@ object NovelDownloadStore {
 
     /** 该书已缓存的卷数量，用于详情页显示下载状态。 */
     @Synchronized
-    fun downloadedVolumes(context: Context, pathword: String): Int =
+    fun downloadedVolumes(
+        context: Context,
+        pathword: String,
+    ): Int =
         File(root(context), sanitise(pathword)).listFiles()?.count { dir ->
             dir.isDirectory && isDownloaded(context, pathword, dir.name)
         } ?: 0
@@ -375,15 +438,17 @@ object NovelDownloadStore {
     ): Set<String> {
         val bookDir = File(root(context), sanitise(pathword))
         val dirs = bookDir.listFiles()?.filter { it.isDirectory } ?: return emptySet()
-        return dirs.mapNotNull { dir ->
-            val volumeId = dir.name
-            val available = if (includeReadCache) {
-                hasCachedText(context, pathword, volumeId)
-            } else {
-                isDownloaded(context, pathword, volumeId)
-            }
-            if (available) volumeId else null
-        }.toSet()
+        return dirs
+            .mapNotNull { dir ->
+                val volumeId = dir.name
+                val available =
+                    if (includeReadCache) {
+                        hasCachedText(context, pathword, volumeId)
+                    } else {
+                        isDownloaded(context, pathword, volumeId)
+                    }
+                if (available) volumeId else null
+            }.toSet()
     }
 
     /**
@@ -398,20 +463,23 @@ object NovelDownloadStore {
         return bookDirs.flatMap { bookDir ->
             val pathword = bookDir.name
             val bookInfo = readBookInfo(bookDir)
-            bookDir.listFiles()?.filter { it.isDirectory }?.mapNotNull { volumeDir ->
-                val volumeId = volumeDir.name
-                if (!isDownloaded(context, pathword, volumeId)) return@mapNotNull null
-                val meta = readMeta(context, pathword, volumeId)
-                DownloadedVolume(
-                    mPathword = pathword,
-                    mVolumeId = volumeId,
-                    mVolumeName = meta?.volumeName().orEmpty().ifBlank { volumeId },
-                    mChapterCount = meta?.chapterCount() ?: 0,
-                    mBytes = DownloadStorage.directoryBytes(volumeDir),
-                    mBookName = bookInfo?.first,
-                    mCover = bookInfo?.second
-                )
-            }.orEmpty()
+            bookDir
+                .listFiles()
+                ?.filter { it.isDirectory }
+                ?.mapNotNull { volumeDir ->
+                    val volumeId = volumeDir.name
+                    if (!isDownloaded(context, pathword, volumeId)) return@mapNotNull null
+                    val meta = readMeta(context, pathword, volumeId)
+                    DownloadedVolume(
+                        mPathword = pathword,
+                        mVolumeId = volumeId,
+                        mVolumeName = meta?.volumeName().orEmpty().ifBlank { volumeId },
+                        mChapterCount = meta?.chapterCount() ?: 0,
+                        mBytes = DownloadStorage.directoryBytes(volumeDir),
+                        mBookName = bookInfo?.first,
+                        mCover = bookInfo?.second,
+                    )
+                }.orEmpty()
         }
     }
 
@@ -423,20 +491,33 @@ object NovelDownloadStore {
         val mChapterCount: Int,
         val mBytes: Long,
         val mBookName: String? = null,
-        val mCover: String? = null
+        val mCover: String? = null,
     )
 
     private val mJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
-    private fun String.volumeName(): String? = runCatching {
-        mJson.parseToJsonElement(this).jsonObject["name"]?.jsonPrimitive?.contentOrNull
-    }.getOrNull()
+    private fun String.volumeName(): String? =
+        runCatching {
+            mJson
+                .parseToJsonElement(this)
+                .jsonObject["name"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+        }.getOrNull()
 
-    private fun String.chapterCount(): Int? = runCatching {
-        mJson.parseToJsonElement(this).jsonObject["contents"]?.jsonArray?.size
-    }.getOrNull()
+    private fun String.chapterCount(): Int? =
+        runCatching {
+            mJson
+                .parseToJsonElement(this)
+                .jsonObject["contents"]
+                ?.jsonArray
+                ?.size
+        }.getOrNull()
 
-    internal fun deleteChild(parent: File, raw: String): Boolean {
+    internal fun deleteChild(
+        parent: File,
+        raw: String,
+    ): Boolean {
         if (raw.isBlank() || raw == "." || raw == "..") return false
         val dir = File(parent, sanitise(raw))
         if (dir.canonicalFile != dir.absoluteFile || dir.canonicalFile.parentFile != parent.canonicalFile) return false

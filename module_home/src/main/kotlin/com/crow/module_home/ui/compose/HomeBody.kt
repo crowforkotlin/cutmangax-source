@@ -9,19 +9,22 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -29,14 +32,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -108,7 +108,7 @@ fun Body(
     onClickRecommendRefresh: () -> Unit,
     onClickOpenRecommend: () -> Unit,
     onClickRecomend: (name: String, pathword: String) -> Unit,
-    onClickTopic: (topic: Topices) -> Unit
+    onClickTopic: (topic: Topices) -> Unit,
 ) {
     val context = LocalContext.current
     val dimen5 = dimensionResource(baseR.dimen.base_dp5)
@@ -143,10 +143,12 @@ fun Recommend(
     LaunchedEffect(listState) {
         snapshotFlow {
             val total = _recommend.value.size
-            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val lastVisible =
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: -1
             lastVisible to total
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { (lastVisible, total) ->
                 if (lastVisible >= 0 && total > 0 && total < HOME_REC_LIMIT && lastVisible >= total - 2) {
                     onLoadMore()
@@ -175,7 +177,7 @@ fun Recommend(
 fun Topic(
     _topics: MutableState<List<Topices>>,
     dimen10: Dp,
-    onClickTopic: (topic: Topices) -> Unit
+    onClickTopic: (topic: Topices) -> Unit,
 ) {
     var topics by remember { _topics }
     LaunchedEffect(topics) {
@@ -191,9 +193,10 @@ fun Topic(
     if (isWide) {
         // 宽屏改为紧凑双列，避免 4 张 550×180 横幅铺满全宽纵向撑太高
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = dimen10, end = dimen10, bottom = dimen10),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = dimen10, end = dimen10, bottom = dimen10),
             verticalArrangement = Arrangement.spacedBy(dimen10),
         ) {
             visibleTopics.chunked(2).forEach { rowItems ->
@@ -224,11 +227,23 @@ fun Topic(
                 _name = topic.mTitle,
                 text = topic.mDatetimeCreated ?: "",
                 onClick = { onClickTopic(topic) },
-                modifier = when (index) {
-                    0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
-                    lastIndex -> Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), bottom = dimen10, start = dimen10, end = dimen10)
-                    else -> Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp15), start = dimen10, end = dimen10)
-                },
+                modifier =
+                    when (index) {
+                        0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
+                        lastIndex ->
+                            Modifier.fillMaxWidth().padding(
+                                top = dimensionResource(baseR.dimen.base_dp15),
+                                bottom = dimen10,
+                                start = dimen10,
+                                end = dimen10,
+                            )
+                        else ->
+                            Modifier.fillMaxWidth().padding(
+                                top = dimensionResource(baseR.dimen.base_dp15),
+                                start = dimen10,
+                                end = dimen10,
+                            )
+                    },
             )
         }
     }
@@ -275,7 +290,12 @@ fun TopicBannerCard(
         // Crop 都等于刚好铺满 —— 不会放大裁边，也不会拉伸变形。
         var bannerRatio by remember { mutableStateOf(TOPIC_BANNER_RATIO) }
         AsyncImage(
-            model = ImageRequest.Builder(context).data(model).allowHardware(false).build(),
+            model =
+                ImageRequest
+                    .Builder(context)
+                    .data(model)
+                    .allowHardware(false)
+                    .build(),
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -286,30 +306,31 @@ fun TopicBannerCard(
                     bannerRatio = (image.width.toFloat() / image.height).coerceIn(0.5f, 6f)
                 }
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(bannerRatio)
-                // 专题卡在宽屏上按比例会非常高，限个高度让版面更紧凑
-                .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.30f).dp)
-                .clip(RoundedCornerShape(dimen10))
-                .border(
-                    width = dimensionResource(baseR.dimen.base_dp1),
-                    color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
-                    shape = RoundedCornerShape(dimen10),
-                )
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = null,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(bannerRatio)
+                    // 专题卡在宽屏上按比例会非常高，限个高度让版面更紧凑
+                    .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.30f).dp)
+                    .clip(RoundedCornerShape(dimen10))
+                    .border(
+                        width = dimensionResource(baseR.dimen.base_dp1),
+                        color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
+                        shape = RoundedCornerShape(dimen10),
+                    ).combinedClickable(
+                        onClick = onClick,
+                        onLongClick = null,
+                    ),
         )
         // 原生 TextView 不在 Compose 文字系统里，LayoutInflater 的字体钩子也抓不到 new 出来的实例：
         // 订阅字体状态，换字体后本组件重组，下面的 update 才会把新的 Typeface 重新写进去
         val fontSelectedId by MangaXFontRepository.state.collectAsStateWithLifecycle()
         val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
         AndroidView(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
+            modifier =
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
             factory = { ctx ->
                 TextView(ctx).apply {
                     maxLines = 2
@@ -329,10 +350,11 @@ fun TopicBannerCard(
             fontSize = dimen10.value.sp,
             // 显式传 style 时 LocalTextStyle 不参与合并，字体族必须自己补：
             // 不补的话卡片下方的观看数（300.4W）永远走系统字体，主页看着就是「没换字体」
-            style = TextStyle(
-                fontWeight = FontWeight.Bold,
-                fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
-            ),
+            style =
+                TextStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
+                ),
             modifier = Modifier.align(Alignment.CenterHorizontally),
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
@@ -356,7 +378,7 @@ fun InfoCard(
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
     var progressVisibility by remember { mutableStateOf(true) }
     var progressPercentage by remember { mutableIntStateOf(0) }
-    if(MangaXPreferencesConfig.mChineseConvert) {
+    if (MangaXPreferencesConfig.mChineseConvert) {
         LaunchedEffect(Unit) {
             name = MangaXChineseConverter.convert(_name)
         }
@@ -366,30 +388,36 @@ fun InfoCard(
     }
     Column(modifier = modifier) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(3f / 4f)
-                .clip(RoundedCornerShape(dimen10))
-                .border(
-                    width = dimensionResource(baseR.dimen.base_dp1),
-                    color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
-                    shape = RoundedCornerShape(dimen10),
-                )
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = null,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(3f / 4f)
+                    .clip(RoundedCornerShape(dimen10))
+                    .border(
+                        width = dimensionResource(baseR.dimen.base_dp1),
+                        color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
+                        shape = RoundedCornerShape(dimen10),
+                    ).combinedClickable(
+                        onClick = onClick,
+                        onLongClick = null,
+                    ),
         ) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(model).allowHardware(false).build(),
+                model =
+                    ImageRequest
+                        .Builder(LocalContext.current)
+                        .data(model)
+                        .allowHardware(false)
+                        .build(),
                 imageLoader = app.imageLoader,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
                 // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                 onSuccess = {
                     progressVisibility = false
                 },
@@ -398,16 +426,16 @@ fun InfoCard(
                 },
                 onLoading = {
                     progressVisibility = true
-                }
+                },
             )
             if (progressVisibility) {
                 CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = Modifier.align(Alignment.Center),
                 )
                 Text(
                     text = MangaXProgressFactory.formateProgress(progressPercentage),
                     modifier = Modifier.align(Alignment.Center),
-                    fontSize = dimen10.value.sp
+                    fontSize = dimen10.value.sp,
                 )
             }
         }
@@ -415,9 +443,10 @@ fun InfoCard(
         val fontSelectedId by MangaXFontRepository.state.collectAsStateWithLifecycle()
         val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
         AndroidView(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
+            modifier =
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
             factory = { context ->
                 TextView(context).apply {
                     maxLines = 2
@@ -430,22 +459,23 @@ fun InfoCard(
             update = {
                 it.text = name
                 it.typeface = titleTypeface
-            }
+            },
         )
         Text(
             text = text,
             fontSize = dimen10.value.sp,
             // 显式传 style 时 LocalTextStyle 不参与合并，字体族必须自己补：
             // 不补的话卡片下方的观看数（300.4W）永远走系统字体，主页看着就是「没换字体」
-            style = TextStyle(
-                fontWeight = FontWeight.Bold,
-                fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
-            ),
+            style =
+                TextStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
+                ),
             modifier = Modifier.align(Alignment.CenterHorizontally),
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
             maxLines = 1,
-            minLines = 1
+            minLines = 1,
         )
     }
 }
@@ -462,15 +492,16 @@ fun HomeSectionTitle(text: String) {
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            // 上下留白同值：标题与上方内容、下方内容的间距保持一致
-            .padding(
-                start = dimen10,
-                end = dimen10,
-                top = dimensionResource(baseR.dimen.base_dp10),
-                bottom = dimensionResource(baseR.dimen.base_dp10),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                // 上下留白同值：标题与上方内容、下方内容的间距保持一致
+                .padding(
+                    start = dimen10,
+                    end = dimen10,
+                    top = dimensionResource(baseR.dimen.base_dp10),
+                    bottom = dimensionResource(baseR.dimen.base_dp10),
+                ),
     )
 }
 
@@ -494,53 +525,60 @@ private fun DrawOutlineText(
     val textMeasureStoke = rememberTextMeasurer()
     // 描边是 TextMeasurer 单独画的一遍，同样不继承 LocalTextStyle：
     // 不补字体族，描边与填充就是两款字的字形，自定义字体下会错位发虚
-    val stokeStyle = if (outlineStokeTextStyle.fontFamily == null) {
-        outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-    } else {
-        outlineStokeTextStyle
-    }
+    val stokeStyle =
+        if (outlineStokeTextStyle.fontFamily == null) {
+            outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+        } else {
+            outlineStokeTextStyle
+        }
     // 填充那一遍由 Text 自己画，同样不吃 LocalTextStyle（style 传了显式值）
-    val fillStyle = if (outlineFillTextStyle.fontFamily == null) {
-        outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-    } else {
-        outlineFillTextStyle
-    }
+    val fillStyle =
+        if (outlineFillTextStyle.fontFamily == null) {
+            outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+        } else {
+            outlineFillTextStyle
+        }
     Text(
         text = text,
         maxLines = textMaxLine,
         minLines = textMinLine,
         overflow = textOverFlow,
-        modifier = modifier.drawBehind {
-            drawText(
-                textMeasurer = textMeasureStoke,
-                text = text,
-                overflow = textOverFlow,
-                style = stokeStyle
-            )
-        },
+        modifier =
+            modifier.drawBehind {
+                drawText(
+                    textMeasurer = textMeasureStoke,
+                    text = text,
+                    overflow = textOverFlow,
+                    style = stokeStyle,
+                )
+            },
         style = fillStyle,
     )
 }
 
-private fun getOutlineStokeTextStyle(): TextStyle {
-    return TextStyle(
-        fontSize = 20.sp, color = Color.Black, drawStyle = Stroke(
-            width = 12f, miter = 5f, join = StrokeJoin.Round
-        )
+private fun getOutlineStokeTextStyle(): TextStyle =
+    TextStyle(
+        fontSize = 20.sp,
+        color = Color.Black,
+        drawStyle =
+            Stroke(
+                width = 12f,
+                miter = 5f,
+                join = StrokeJoin.Round,
+            ),
     )
-}
 
-private fun getOutlineFillTextStyle(): TextStyle {
-    return TextStyle(
+private fun getOutlineFillTextStyle(): TextStyle =
+    TextStyle(
         fontSize = 20.sp,
         color = Color.White,
     )
-}
 
-private infix fun Int.floorMod(other: Int): Int = when (other) {
-    0 -> this
-    else -> this - floorDiv(other) * other
-}
+private infix fun Int.floorMod(other: Int): Int =
+    when (other) {
+        0 -> this
+        else -> this - floorDiv(other) * other
+    }
 
 /** 首页推荐最多露出的张数，更长的内容去「更多」页看 */
 private const val HOME_REC_LIMIT = 24

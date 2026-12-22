@@ -14,5 +14,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  */
 interface IMaterialDialog {
     fun onDialogConfig(dialog: MaterialAlertDialogBuilder)
+
     fun onDialog(dialog: AlertDialog)
 }

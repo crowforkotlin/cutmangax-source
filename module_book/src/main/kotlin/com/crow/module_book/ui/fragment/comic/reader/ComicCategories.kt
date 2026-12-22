@@ -7,8 +7,8 @@ package com.crow.module_book.ui.fragment.comic.reader
  * 保留同一包名与全部常量，供设置页与偏好存储共用。
  */
 object ComicCategories {
-    var CURRENT_READER_MODE = 0
-    var CURRENT_AREA = 1
+    var currentReaderMode = 0
+    var currentArea = 1
 
     const val READER_MODE_STRIPT = 0
     const val READER_MODE_STANDARD = 1
@@ -16,8 +16,10 @@ object ComicCategories {
     const val READER_MODE_PAGE_HORIZONTAL_RTL = 3
     const val READER_MODE_PAGE_VERTICAL_TTB = 4
     const val READER_MODE_PAGE_VERTICAL_BTT = 5
+
     /** 双列（一面两页）：从左至右 */
     const val READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR = 6
+
     /** 双列（一面两页）：从右至左 */
     const val READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL = 7
 

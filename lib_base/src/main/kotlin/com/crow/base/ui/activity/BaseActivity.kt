@@ -11,7 +11,6 @@ import android.os.Bundle
  * @formatter:on
  **************************/
 abstract class BaseActivity : BaseActivityImpl() {
-
     override fun initView(savedInstanceState: Bundle?) {}
 
     override fun initListener() {}

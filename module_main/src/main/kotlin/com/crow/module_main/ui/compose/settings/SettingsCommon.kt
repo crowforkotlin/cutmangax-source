@@ -44,13 +44,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.crow.module_book.reader.chrome.ReaderSliderThumb
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXUiScale
+import com.crow.module_book.reader.chrome.ReaderSliderThumb
 
 /**
  * 设置页的通用组件。
@@ -58,18 +58,17 @@ import com.crow.mangax.tools.extensions.MangaXUiScale
  * 与 XML 版最大的区别：颜色全部来自 [MaterialTheme.colorScheme]，
  * 换主题色时自动跟随，不需要 recreate，也不需要预生成主题样式。
  * 这是迁移到 Compose 的核心收益。
- */
-
-/** 分区标题：最高强调色 */
+ 分区标题：最高强调色 */
 @Composable
 fun SettingSectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
     )
 }
 
@@ -85,10 +84,11 @@ fun SettingRow(
     onClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 图标与文字之间留半个字宽：标题是 bodyLarge（16sp），半个字就是 8dp。
@@ -154,15 +154,16 @@ fun SettingNavRow(
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) colors.secondaryContainer else Color.Transparent)
-            .clickable(onClick = onClick)
-            // 内边距取 12dp：加上外层的 12dp 正好与 SettingSectionTitle 的 24dp 对齐，
-            // 左栏的分类标题与条目文字才会落在同一条竖线上
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+                .clip(RoundedCornerShape(50))
+                .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                .clickable(onClick = onClick)
+                // 内边距取 12dp：加上外层的 12dp 正好与 SettingSectionTitle 的 24dp 对齐，
+                // 左栏的分类标题与条目文字才会落在同一条竖线上
+                .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -192,9 +193,10 @@ fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -239,10 +241,11 @@ fun SettingSelectRow(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = true }
+                .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -269,11 +272,12 @@ fun SettingSelectRow(
                         text = {
                             Text(
                                 text = label,
-                                color = if (label == value) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                                color =
+                                    if (label == value) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
                             )
                         },
                         onClick = {
@@ -304,14 +308,16 @@ fun SettingSliderRow(
     // 标题与数值一行、滑块单独一行：滑块要占满可用宽度才好拖，
     // 和标题挤一行只剩半截。把手用与阅读器内设置页同一个 ReaderSliderThumb。
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 24.dp, end = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -333,9 +339,10 @@ fun SettingSliderRow(
             onValueChange = onValueChange,
             valueRange = range,
             thumb = { ReaderSliderThumb() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
         )
     }
 }
@@ -382,14 +389,20 @@ fun SettingPageScaffold(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
             )
         },
     ) { padding ->
@@ -413,16 +426,17 @@ fun ColorDot(
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(color)
-            .then(
-                if (selected) {
-                    Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                } else {
-                    Modifier
-                }
-            ),
+        modifier =
+            modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(color)
+                .then(
+                    if (selected) {
+                        Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ),
     )
 }

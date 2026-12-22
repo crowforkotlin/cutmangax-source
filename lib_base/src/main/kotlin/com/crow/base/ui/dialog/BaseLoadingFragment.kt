@@ -31,36 +31,38 @@ import kotlin.system.exitProcess
  * @formatter:on
  */
 class BaseLoadingFragment : Fragment() {
-
     companion object {
-
         private const val TAG = "BaseLoadingFragment"
 
-        fun show(fragmentManager: FragmentManager, @IdRes id: Int) {
+        fun show(
+            fragmentManager: FragmentManager,
+            @IdRes id: Int,
+        ) {
             if (fragmentManager.findFragmentByTag(TAG) == null) {
-                fragmentManager.beginTransaction()
+                fragmentManager
+                    .beginTransaction()
                     .setCustomAnimations(
                         R.animator.nav_default_enter_anim,
                         R.animator.nav_default_exit_anim,
                         R.animator.nav_default_pop_enter_anim,
-                        R.animator.nav_default_pop_exit_anim
-                    )
-                    .add(id, BaseLoadingFragment(), TAG)
+                        R.animator.nav_default_pop_exit_anim,
+                    ).add(id, BaseLoadingFragment(), TAG)
                     .commit()
             }
         }
 
         fun dismiss(fragmentManager: FragmentManager) {
-            fragmentManager.findFragmentByTag(TAG)
+            fragmentManager
+                .findFragmentByTag(TAG)
                 ?.apply {
-                    fragmentManager.beginTransaction()
+                    fragmentManager
+                        .beginTransaction()
                         .setCustomAnimations(
                             R.animator.nav_default_enter_anim,
                             R.animator.nav_default_exit_anim,
                             R.animator.nav_default_pop_enter_anim,
-                            R.animator.nav_default_pop_exit_anim
-                        )
-                        .remove(this)
+                            R.animator.nav_default_pop_exit_anim,
+                        ).remove(this)
                         .commit()
                 }
         }
@@ -74,12 +76,12 @@ class BaseLoadingFragment : Fragment() {
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        return BaseLoadingBinding.inflate(inflater, container, false)
+        savedInstanceState: Bundle?,
+    ): View? =
+        BaseLoadingBinding
+            .inflate(inflater, container, false)
             .also { _mBinding = it }
             .root
-    }
 
     override fun onDestroyView() {
         super.onDestroyView()
@@ -89,13 +91,16 @@ class BaseLoadingFragment : Fragment() {
         mBackDispatcher = null
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
         super.onViewCreated(view, savedInstanceState)
         immersionPadding(mBinding.root)
     }
 
     override fun onStart() {
         super.onStart()
-         mBackDispatcher = requireActivity().onBackPressedDispatcher.addCallback(this) { }
+        mBackDispatcher = requireActivity().onBackPressedDispatcher.addCallback(this) { }
     }
 }

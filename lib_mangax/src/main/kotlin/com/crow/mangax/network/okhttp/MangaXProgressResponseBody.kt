@@ -16,41 +16,42 @@ import okio.buffer
  * 2024-01-05 01:29:15 周五 上午
  * @author crowforkotlin
  */
-class MangaXProgressResponseBody (
+class MangaXProgressResponseBody(
     private val url: String,
     private val internalProgressListener: InternalProgressListener,
-    private val responseBody: ResponseBody
+    private val responseBody: ResponseBody,
 ) : ResponseBody() {
-
     companion object {
         // MainLopper 用于在UI线程中执行...
         internal var mHandler: Handler = Handler(Looper.getMainLooper())
     }
 
-    interface InternalProgressListener { fun onProgress(url: String, bytesRead: Long, totalBytes: Long) }
+    interface InternalProgressListener {
+        fun onProgress(
+            url: String,
+            bytesRead: Long,
+            totalBytes: Long,
+        )
+    }
 
     private val mBufferedSource: BufferedSource by lazy { source(responseBody.source()).buffer() }
 
-    override fun contentType(): MediaType? {
-        return responseBody.contentType()
-    }
+    override fun contentType(): MediaType? = responseBody.contentType()
 
-    override fun contentLength(): Long {
-        return responseBody.contentLength()
-    }
+    override fun contentLength(): Long = responseBody.contentLength()
 
-    override fun source(): BufferedSource {
-        return mBufferedSource
-    }
+    override fun source(): BufferedSource = mBufferedSource
 
     private fun source(source: Source): Source {
         return object : ForwardingSource(source) {
-
             var mTotalBytesRead: Long = 0
             var mLastTotalBytesRead: Long = 0
             var mCompleted: Boolean = false
 
-            override fun read(sink: Buffer, byteCount: Long): Long {
+            override fun read(
+                sink: Buffer,
+                byteCount: Long,
+            ): Long {
                 val bytesRead = super.read(sink, byteCount)
                 if (bytesRead > 0L) mTotalBytesRead += bytesRead
                 val isComplete = bytesRead == -1L
@@ -61,11 +62,12 @@ class MangaXProgressResponseBody (
                     val totalBytesRead = mTotalBytesRead
                     val reportedLength = contentLength()
                     // 未知/零长度仅在 EOF 时用实际长度通知完成；读取期间不计算百分比。
-                    val totalBytes = when {
-                        reportedLength > 0L -> reportedLength
-                        isComplete -> totalBytesRead
-                        else -> -1L
-                    }
+                    val totalBytes =
+                        when {
+                            reportedLength > 0L -> reportedLength
+                            isComplete -> totalBytesRead
+                            else -> -1L
+                        }
                     mHandler.post {
                         internalProgressListener.onProgress(url, totalBytesRead, totalBytes)
                     }

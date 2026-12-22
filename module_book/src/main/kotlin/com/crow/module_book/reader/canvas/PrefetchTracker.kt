@@ -5,7 +5,10 @@ internal class PrefetchTracker<T : Any>(
     private val historyLimit: Int,
     private val cancel: (T) -> Unit,
 ) {
-    private class Entry<T>(val ticket: Any, var handle: T? = null)
+    private class Entry<T>(
+        val ticket: Any,
+        var handle: T? = null,
+    )
 
     private val active = mutableMapOf<String, Entry<T>>()
     private val completed = LinkedHashSet<String>()
@@ -33,7 +36,11 @@ internal class PrefetchTracker<T : Any>(
         return pending
     }
 
-    fun register(url: String, ticket: Any, handle: T) {
+    fun register(
+        url: String,
+        ticket: Any,
+        handle: T,
+    ) {
         synchronized(this) {
             val current = active[url]
             if (current != null && current.ticket === ticket) {
@@ -45,7 +52,11 @@ internal class PrefetchTracker<T : Any>(
     }
 
     @Synchronized
-    fun onFinished(url: String, ticket: Any, succeeded: Boolean) {
+    fun onFinished(
+        url: String,
+        ticket: Any,
+        succeeded: Boolean,
+    ) {
         if (active[url]?.ticket !== ticket) return
         active.remove(url)
         if (succeeded) {
@@ -55,12 +66,13 @@ internal class PrefetchTracker<T : Any>(
     }
 
     fun clearAll() {
-        val obsolete = synchronized(this) {
-            val handles = active.values.mapNotNull { it.handle }
-            active.clear()
-            completed.clear()
-            handles
-        }
+        val obsolete =
+            synchronized(this) {
+                val handles = active.values.mapNotNull { it.handle }
+                active.clear()
+                completed.clear()
+                handles
+            }
         obsolete.forEach(cancel)
     }
 }

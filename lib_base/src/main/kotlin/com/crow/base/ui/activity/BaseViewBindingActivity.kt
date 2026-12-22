@@ -13,7 +13,6 @@ import androidx.viewbinding.ViewBinding
  * @formatter:on
  **************************/
 abstract class BaseViewBindingActivity<out VB : ViewBinding> : BaseActivityImpl() {
-
     protected val mBinding by lazy { getViewBinding() }
 
     abstract fun getViewBinding(): VB

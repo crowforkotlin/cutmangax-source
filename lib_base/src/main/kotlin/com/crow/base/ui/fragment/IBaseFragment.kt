@@ -14,9 +14,12 @@ import android.view.ViewGroup
  * @formatter:on
  **************************/
 interface IBaseFragment {
-
     // 获取View
-    fun getView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View?
+    fun getView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View?
 
     // 初始化View
     fun initView(bundle: Bundle?)

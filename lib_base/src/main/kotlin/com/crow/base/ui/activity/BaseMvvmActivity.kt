@@ -17,8 +17,6 @@ import com.crow.base.ui.viewmodel.doOnSuccess
  * @formatter:on
  **************************/
 abstract class BaseMvvmActivity<out VB : ViewBinding, out VM : BaseViewModel> : BaseActivityImpl() {
-
-
     protected val mBinding by lazy { getViewBinding() }
     protected val mViewModel by lazy { getViewModel().value }
 
@@ -26,11 +24,13 @@ abstract class BaseMvvmActivity<out VB : ViewBinding, out VM : BaseViewModel> : 
 
     override fun initListener() {}
 
-    /* 子类强制重写下方三个函数 获取ViewModel ViewBinding OnCreate初始化 */
+    // 子类强制重写下方三个函数 获取ViewModel ViewBinding OnCreate初始化
     abstract fun getViewModel(): Lazy<VM>
+
     abstract fun getViewBinding(): VB
 
     abstract fun showLoadingAnim()
+
     abstract fun dismissLoadingAnim()
 
     open fun initObserver() {

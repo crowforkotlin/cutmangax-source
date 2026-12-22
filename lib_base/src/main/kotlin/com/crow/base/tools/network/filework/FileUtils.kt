@@ -14,7 +14,6 @@ import java.io.RandomAccessFile
  **************************/
 
 object FileUtils {
-
     const val CHUNK_LENGTH: Int = 1024 * 1024
 
     /**
@@ -25,11 +24,15 @@ object FileUtils {
      * @param blockSize
      * @return
      */
-    fun getBlock(offset: Long, file: File?, blockSize: Int = CHUNK_LENGTH.toInt()): ByteArray? {
-        val bufferSize = ByteArray(blockSize)               // 缓冲区1M
+    fun getBlock(
+        offset: Long,
+        file: File?,
+        blockSize: Int = CHUNK_LENGTH.toInt(),
+    ): ByteArray? {
+        val bufferSize = ByteArray(blockSize) // 缓冲区1M
         var accessFile: RandomAccessFile? = null
         try {
-            accessFile = RandomAccessFile(file, "r")  // Read Only
+            accessFile = RandomAccessFile(file, "r") // Read Only
             accessFile.seek(offset)
             return when (val readLength = accessFile.read(bufferSize)) {
                 -1 -> {
@@ -51,5 +54,4 @@ object FileUtils {
         }
         return null
     }
-
 }

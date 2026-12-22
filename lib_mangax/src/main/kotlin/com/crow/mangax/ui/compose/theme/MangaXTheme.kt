@@ -20,17 +20,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.extensions.MangaXThemeExt
+import androidx.compose.ui.unit.Density
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
+import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.extensions.MangaXThemeExt
 
 /**
  * 浅色配色。
@@ -40,99 +40,89 @@ import com.crow.mangax.font.MangaXFontRepository
  * surfaceContainer 同时取白）。这里补齐 Material 3 的全部颜色角色，
  * 每个 on* 都对同名的容器色有足够对比度。
  */
-val LightColorPalette: ColorScheme = lightColorScheme(
-    primary = LightPrimary,
-    onPrimary = LightOnPrimary,
-    primaryContainer = LightPrimaryContainer,
-    onPrimaryContainer = LightOnPrimaryContainer,
-    inversePrimary = LightInversePrimary,
-
-    secondary = LightSecondary,
-    onSecondary = LightOnSecondary,
-    secondaryContainer = LightSecondaryContainer,
-    onSecondaryContainer = LightOnSecondaryContainer,
-
-    tertiary = LightTertiary,
-    onTertiary = LightOnTertiary,
-    tertiaryContainer = LightTertiaryContainer,
-    onTertiaryContainer = LightOnTertiaryContainer,
-
-    background = LightBackground,
-    onBackground = LightOnBackground,
-    surface = LightSurface,
-    onSurface = LightOnSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onSurfaceVariant = LightOnSurfaceVariant,
-    surfaceTint = LightPrimary,
-    inverseSurface = LightInverseSurface,
-    inverseOnSurface = LightInverseOnSurface,
-
-    error = LightError,
-    onError = LightOnError,
-    errorContainer = LightErrorContainer,
-    onErrorContainer = LightOnErrorContainer,
-
-    outline = LightOutline,
-    outlineVariant = LightOutlineVariant,
-    scrim = Color.Black,
-
-    surfaceBright = LightSurfaceBright,
-    surfaceDim = LightSurfaceDim,
-    surfaceContainerLowest = LightSurfaceContainerLowest,
-    surfaceContainerLow = LightSurfaceContainerLow,
-    surfaceContainer = LightSurfaceContainer,
-    surfaceContainerHigh = LightSurfaceContainerHigh,
-    surfaceContainerHighest = LightSurfaceContainerHighest,
-)
+val LightColorPalette: ColorScheme =
+    lightColorScheme(
+        primary = LightPrimary,
+        onPrimary = LightOnPrimary,
+        primaryContainer = LightPrimaryContainer,
+        onPrimaryContainer = LightOnPrimaryContainer,
+        inversePrimary = LightInversePrimary,
+        secondary = LightSecondary,
+        onSecondary = LightOnSecondary,
+        secondaryContainer = LightSecondaryContainer,
+        onSecondaryContainer = LightOnSecondaryContainer,
+        tertiary = LightTertiary,
+        onTertiary = LightOnTertiary,
+        tertiaryContainer = LightTertiaryContainer,
+        onTertiaryContainer = LightOnTertiaryContainer,
+        background = LightBackground,
+        onBackground = LightOnBackground,
+        surface = LightSurface,
+        onSurface = LightOnSurface,
+        surfaceVariant = LightSurfaceVariant,
+        onSurfaceVariant = LightOnSurfaceVariant,
+        surfaceTint = LightPrimary,
+        inverseSurface = LightInverseSurface,
+        inverseOnSurface = LightInverseOnSurface,
+        error = LightError,
+        onError = LightOnError,
+        errorContainer = LightErrorContainer,
+        onErrorContainer = LightOnErrorContainer,
+        outline = LightOutline,
+        outlineVariant = LightOutlineVariant,
+        scrim = Color.Black,
+        surfaceBright = LightSurfaceBright,
+        surfaceDim = LightSurfaceDim,
+        surfaceContainerLowest = LightSurfaceContainerLowest,
+        surfaceContainerLow = LightSurfaceContainerLow,
+        surfaceContainer = LightSurfaceContainer,
+        surfaceContainerHigh = LightSurfaceContainerHigh,
+        surfaceContainerHighest = LightSurfaceContainerHighest,
+    )
 
 /**
  * 深色配色。取值与 [LightColorPalette] 同源，保证两套配色是"同一块调色板的两端"，
  * 而不是两套各写各的。
  */
-val DarkColorPalette: ColorScheme = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = DarkOnPrimary,
-    primaryContainer = DarkPrimaryContainer,
-    onPrimaryContainer = DarkOnPrimaryContainer,
-    inversePrimary = DarkInversePrimary,
-
-    secondary = DarkSecondary,
-    onSecondary = DarkOnSecondary,
-    secondaryContainer = DarkSecondaryContainer,
-    onSecondaryContainer = DarkOnSecondaryContainer,
-
-    tertiary = DarkTertiary,
-    onTertiary = DarkOnTertiary,
-    tertiaryContainer = DarkTertiaryContainer,
-    onTertiaryContainer = DarkOnTertiaryContainer,
-
-    background = DarkBackground,
-    onBackground = DarkOnBackground,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant,
-    surfaceTint = DarkPrimary,
-    inverseSurface = DarkInverseSurface,
-    inverseOnSurface = DarkInverseOnSurface,
-
-    error = DarkError,
-    onError = DarkOnError,
-    errorContainer = DarkErrorContainer,
-    onErrorContainer = DarkOnErrorContainer,
-
-    outline = DarkOutline,
-    outlineVariant = DarkOutlineVariant,
-    scrim = Color.Black,
-
-    surfaceBright = DarkSurfaceBright,
-    surfaceDim = DarkSurfaceDim,
-    surfaceContainerLowest = DarkSurfaceContainerLowest,
-    surfaceContainerLow = DarkSurfaceContainerLow,
-    surfaceContainer = DarkSurfaceContainer,
-    surfaceContainerHigh = DarkSurfaceContainerHigh,
-    surfaceContainerHighest = DarkSurfaceContainerHighest,
-)
+val DarkColorPalette: ColorScheme =
+    darkColorScheme(
+        primary = DarkPrimary,
+        onPrimary = DarkOnPrimary,
+        primaryContainer = DarkPrimaryContainer,
+        onPrimaryContainer = DarkOnPrimaryContainer,
+        inversePrimary = DarkInversePrimary,
+        secondary = DarkSecondary,
+        onSecondary = DarkOnSecondary,
+        secondaryContainer = DarkSecondaryContainer,
+        onSecondaryContainer = DarkOnSecondaryContainer,
+        tertiary = DarkTertiary,
+        onTertiary = DarkOnTertiary,
+        tertiaryContainer = DarkTertiaryContainer,
+        onTertiaryContainer = DarkOnTertiaryContainer,
+        background = DarkBackground,
+        onBackground = DarkOnBackground,
+        surface = DarkSurface,
+        onSurface = DarkOnSurface,
+        surfaceVariant = DarkSurfaceVariant,
+        onSurfaceVariant = DarkOnSurfaceVariant,
+        surfaceTint = DarkPrimary,
+        inverseSurface = DarkInverseSurface,
+        inverseOnSurface = DarkInverseOnSurface,
+        error = DarkError,
+        onError = DarkOnError,
+        errorContainer = DarkErrorContainer,
+        onErrorContainer = DarkOnErrorContainer,
+        outline = DarkOutline,
+        outlineVariant = DarkOutlineVariant,
+        scrim = Color.Black,
+        surfaceBright = DarkSurfaceBright,
+        surfaceDim = DarkSurfaceDim,
+        surfaceContainerLowest = DarkSurfaceContainerLowest,
+        surfaceContainerLow = DarkSurfaceContainerLow,
+        surfaceContainer = DarkSurfaceContainer,
+        surfaceContainerHigh = DarkSurfaceContainerHigh,
+        surfaceContainerHighest = DarkSurfaceContainerHighest,
+    )
 
 /**
  * 纯黑（AMOLED）背景。
@@ -140,16 +130,17 @@ val DarkColorPalette: ColorScheme = darkColorScheme(
  * 只压掉最底层的三层容器，卡片仍保留一档浅灰，否则深色下卡片边界完全消失、层次全无。
  * 这是"省电"选项，不是默认：OLED 之外的屏幕上纯黑会让大面积滚动出现拖影感。
  */
-internal fun ColorScheme.withBlackBackground(): ColorScheme = copy(
-    background = Color.Black,
-    onBackground = Color(0xFFE5E1E6),
-    surface = Color.Black,
-    onSurface = Color(0xFFE5E1E6),
-    surfaceDim = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0A0A0C),
-    surfaceContainer = Color(0xFF111114),
-)
+internal fun ColorScheme.withBlackBackground(): ColorScheme =
+    copy(
+        background = Color.Black,
+        onBackground = Color(0xFFE5E1E6),
+        surface = Color.Black,
+        onSurface = Color(0xFFE5E1E6),
+        surfaceDim = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = Color(0xFF0A0A0C),
+        surfaceContainer = Color(0xFF111114),
+    )
 
 /**
  * 应用主题。
@@ -177,21 +168,22 @@ fun MangaXTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colors: ColorScheme = if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        // 动态色彩：直接用系统壁纸配色，此时调色板不参与。
-        // 之前这个开关只被传进 mangaXColorScheme 却没有分支处理，等于开关无效——
-        // 页面仍在用调色板算出来的颜色，于是"勾了动态色彩还有部分颜色跟着旧调色板"。
-        val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        if (darkTheme && useBlackBackground) dynamic.withBlackBackground() else dynamic
-    } else {
-        mangaXColorScheme(
-            seedColor = seedColor,
-            isDark = darkTheme,
-            useBlackBackground = useBlackBackground,
-            useDynamicColor = useDynamicColor,
-            useFullSeed = useFullSeed,
-        )
-    }
+    val colors: ColorScheme =
+        if (useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // 动态色彩：直接用系统壁纸配色，此时调色板不参与。
+            // 之前这个开关只被传进 mangaXColorScheme 却没有分支处理，等于开关无效——
+            // 页面仍在用调色板算出来的颜色，于是"勾了动态色彩还有部分颜色跟着旧调色板"。
+            val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme && useBlackBackground) dynamic.withBlackBackground() else dynamic
+        } else {
+            mangaXColorScheme(
+                seedColor = seedColor,
+                isDark = darkTheme,
+                useBlackBackground = useBlackBackground,
+                useDynamicColor = useDynamicColor,
+                useFullSeed = useFullSeed,
+            )
+        }
 
     // 字体全局一份、立即生效：订阅字体状态，切换后这里重组，MaterialTheme 拿到新的 Typography。
     // 不做成参数，是因为 MangaXTheme 有 6 个调用点，让每一处各传一遍字体族必然漏掉几个。
@@ -213,10 +205,11 @@ fun MangaXTheme(
                 // 因为 TextStyle.merge 的语义是非空参数胜出，不会被这里盖掉。
                 LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = fontFamily),
                 // 水波纹沿用旧观感：半透明灰，深浅两套配色下都不刺眼
-                LocalRippleConfiguration provides RippleConfiguration(
-                    color = MangaxGrey50,
-                    rippleAlpha = RippleAlpha(0.5f, 0.5f, 0.5f, 0.5f),
-                ),
+                LocalRippleConfiguration provides
+                    RippleConfiguration(
+                        color = MangaxGrey50,
+                        rippleAlpha = RippleAlpha(0.5f, 0.5f, 0.5f, 0.5f),
+                    ),
             ) {
                 content()
             }
@@ -233,7 +226,6 @@ fun MangaXTheme(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 object MangaXThemeDefaults {
-
     /** 页面内容底色：比导航栏更"低"一层，用来衬托卡片 */
     val pageBackground: Color
         @Composable @ReadOnlyComposable
@@ -246,22 +238,23 @@ object MangaXThemeDefaults {
 
     /** 顶栏颜色：滚动前与页面同色，滚动后浮起一档 */
     @Composable
-    fun topAppBarColors(
-        containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    ): TopAppBarColors = TopAppBarDefaults.topAppBarColors(
-        containerColor = containerColor,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-    )
+    fun topAppBarColors(containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLowest): TopAppBarColors =
+        TopAppBarDefaults.topAppBarColors(
+            containerColor = containerColor,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        )
 
     /** 纯展示用的卡片（设置项、信息块） */
     @Composable
-    fun backgroundCardColors(): CardColors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    )
+    fun backgroundCardColors(): CardColors =
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        )
 
     /** 有交互的卡片（漫画条目、专题入口），比纯展示高一层 */
     @Composable
-    fun primaryCardColors(): CardColors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    )
+    fun primaryCardColors(): CardColors =
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        )
 }

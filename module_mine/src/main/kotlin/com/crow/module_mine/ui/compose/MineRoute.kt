@@ -2,7 +2,6 @@
 
 package com.crow.module_mine.ui.compose
 
-import com.crow.mangax.database.entity.forSession
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
@@ -14,7 +13,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +25,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.setPadding
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.target
@@ -42,6 +41,7 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.appMangaXDatabase
+import com.crow.mangax.database.entity.forSession
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
@@ -158,11 +158,12 @@ fun MineRoute(onBack: () -> Unit) {
      */
     fun syncAccountToMemory() {
         scope.launch {
-            val latest = withContext(Dispatchers.IO) {
-                MangaXPreferencesConfig.mCopyName.takeIf { it.isNotEmpty() }?.let {
-                    appMangaXDatabase.mMineDao.findAccount(it)?.forSession()
-                }
-            } ?: return@launch
+            val latest =
+                withContext(Dispatchers.IO) {
+                    MangaXPreferencesConfig.mCopyName.takeIf { it.isNotEmpty() }?.let {
+                        appMangaXDatabase.mMineDao.findAccount(it)?.forSession()
+                    }
+                } ?: return@launch
             globalVm.updateAccount(latest)
             withContext(Dispatchers.IO) {
                 DataStoreAgent.DATA_USER.asyncEncode(toJson(latest))
@@ -181,136 +182,155 @@ fun MineRoute(onBack: () -> Unit) {
     fun pickAndUploadAvatar() {
         val host = context as? FragmentActivity ?: return
         context.newMaterialDialog { dialog ->
-            val textView = TextView(dialog.context).also { view ->
-                view.text = context.getString(R.string.mine_upload_icon_tips)
-                view.textSize = 18f
-                view.setPadding(context.resources.getDimensionPixelSize(baseR.dimen.base_dp20))
-                view.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
-                view.gravity = Gravity.CENTER or Gravity.CENTER_VERTICAL
-            }
+            val textView =
+                TextView(dialog.context).also { view ->
+                    view.text = context.getString(R.string.mine_upload_icon_tips)
+                    view.textSize = 18f
+                    view.setPadding(context.resources.getDimensionPixelSize(baseR.dimen.base_dp20))
+                    view.typeface = MangaXFontProvider.viewTypeface(context, bold = true)
+                    view.gravity = Gravity.CENTER or Gravity.CENTER_VERTICAL
+                }
             dialog.setView(textView)
             dialog.setTitle(context.getString(R.string.mine_upload_icon_tips_title))
             dialog.setPositiveButton(R.string.mine_upload_icon_tips_agreen) { dialogs, _ ->
                 dialogs.dismiss()
-                PictureSelector.create(host)
+                PictureSelector
+                    .create(host)
                     .openGallery(SelectMimeType.ofImage())
                     .setSelectionMode(SelectModeConfig.SINGLE)
                     .setImageEngine(CoilEngine.INSTANCE)
                     .setCropEngine { fragment, srcUri, destinationUri, dataSource, requestCode ->
                         val uCrop = UCrop.of(srcUri, destinationUri, dataSource)
-                        uCrop.setImageEngine(object : UCropImageEngine {
-                            override fun loadImage(context: Context?, url: Uri?, maxWidth: Int, maxHeight: Int, call: UCropImageEngine.OnCallbackListener<Bitmap>?) {}
-                            override fun loadImage(context: Context, url: String, imageView: ImageView) {
-                                app.imageLoader.enqueue(
-                                    ImageRequest.Builder(context)
-                                        .data(getImageUrlByProxy(url))
-                                        .target(imageView)
-                                        .build()
-                                )
-                            }
-                        })
+                        uCrop.setImageEngine(
+                            object : UCropImageEngine {
+                                override fun loadImage(
+                                    context: Context?,
+                                    url: Uri?,
+                                    maxWidth: Int,
+                                    maxHeight: Int,
+                                    call: UCropImageEngine.OnCallbackListener<Bitmap>?,
+                                ) {}
+
+                                override fun loadImage(
+                                    context: Context,
+                                    url: String,
+                                    imageView: ImageView,
+                                ) {
+                                    app.imageLoader.enqueue(
+                                        ImageRequest
+                                            .Builder(context)
+                                            .data(getImageUrlByProxy(url))
+                                            .target(imageView)
+                                            .build(),
+                                    )
+                                }
+                            },
+                        )
                         uCrop.withOptions(UCrop.Options().also { it.isDarkStatusBarBlack(true) })
                         uCrop.start(fragment.requireActivity(), fragment, requestCode)
-                    }
-                    .forResult(object : OnResultCallbackListener<LocalMedia?> {
-                        override fun onResult(result: ArrayList<LocalMedia?>?) {
-                            val cutImgFile = File(result?.get(0)?.cutPath ?: return)
-                            scope.launch {
-                                // 先等选图 / 裁剪页面退出，再盖浮层，否则浮层会被盖在页面切换动画下面
-                                delay(200L)
-                                showLoading()
-                                delay(200L)
-                                vm.input(MineIntent.UploadIcon(cutImgFile))
+                    }.forResult(
+                        object : OnResultCallbackListener<LocalMedia?> {
+                            override fun onResult(result: ArrayList<LocalMedia?>?) {
+                                val cutImgFile = File(result?.get(0)?.cutPath ?: return)
+                                scope.launch {
+                                    // 先等选图 / 裁剪页面退出，再盖浮层，否则浮层会被盖在页面切换动画下面
+                                    delay(200L)
+                                    showLoading()
+                                    delay(200L)
+                                    vm.input(MineIntent.UploadIcon(cutImgFile))
+                                }
                             }
-                        }
 
-                        override fun onCancel() {
-                            scope.launch {
-                                delay(200L)
-                                // 用户取消裁剪：状态栏维持本页的浅色图标，别被裁图页改回去
-                                val window = host.window
-                                WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+                            override fun onCancel() {
+                                scope.launch {
+                                    delay(200L)
+                                    // 用户取消裁剪：状态栏维持本页的浅色图标，别被裁图页改回去
+                                    val window = host.window
+                                    WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = false
+                                }
                             }
-                        }
-                    })
+                        },
+                    )
             }
         }
     }
 
     // 本地账户推送：登录 / 改头像后刷新页面字段
     LaunchedEffect(account) {
-        state = state.copy(
-            icon = account?.mIcon,
-            username = account?.mUsername.orEmpty(),
-            nickname = account?.mNickname.orEmpty(),
-            gender = account?.mGender.orEmpty(),
-            createdDate = account?.mCreateDate?.let { vm.getDate(it) }.orEmpty(),
-        )
+        state =
+            state.copy(
+                icon = account?.mIcon,
+                username = account?.mUsername.orEmpty(),
+                nickname = account?.mNickname.orEmpty(),
+                gender = account?.mGender.orEmpty(),
+                createdDate = account?.mCreateDate?.let { vm.getDate(it) }.orEmpty(),
+            )
     }
 
     // 意图输出分发（对应旧两个 Fragment 的 initObserver）
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is MineIntent.GetAccountUpdateInfo -> intent.mViewState
-                    .doOnLoading { state = state.copy(isRefreshing = true) }
-                    .doOnError { code, msg ->
-                        state = state.copy(isRefreshing = false)
-                        hostView.processTokenError(
-                            code = code,
-                            msg = msg,
-                            onCancel = { exitAccount() },
-                            onConfirm = { exitAccount() },
-                        )
-                    }
-                    .doOnSuccess {
-                        state = state.copy(isRefreshing = false)
-                        val info = intent.resp?.mInfo
-                        if (info == null) {
-                            toast(context.getString(mangaR.string.mangax_unknow_error))
-                        } else {
-                            state = state.copy(
-                                username = info.mUsername.orEmpty(),
-                                nickname = info.mNickname,
-                                gender = info.mGender?.mDisplay.orEmpty(),
+                is MineIntent.GetAccountUpdateInfo ->
+                    intent.mViewState
+                        .doOnLoading { state = state.copy(isRefreshing = true) }
+                        .doOnError { code, msg ->
+                            state = state.copy(isRefreshing = false)
+                            hostView.processTokenError(
+                                code = code,
+                                msg = msg,
+                                onCancel = { exitAccount() },
+                                onConfirm = { exitAccount() },
                             )
-                            syncAccountToMemory()
-                        }
-                    }
-
-                is MineIntent.UploadIcon -> intent.mViewState
-                    .doOnError { _, _ ->
-                        intent.withState {
-                            dismissLoading()
-                            toast(context.getString(R.string.mine_upload_icon_failure))
-                        }
-                    }
-                    .doOnSuccess {
-                        intent.withState {
-                            val url = intent.url
-                            if (url.isNullOrEmpty()) {
-                                dismissLoading()
-                                toast(context.getString(R.string.mine_upload_icon_failure))
+                        }.doOnSuccess {
+                            state = state.copy(isRefreshing = false)
+                            val info = intent.resp?.mInfo
+                            if (info == null) {
+                                toast(context.getString(mangaR.string.mangax_unknow_error))
                             } else {
-                                // 上传只拿到图片地址，资料里的头像字段要再发一次更新请求
-                                vm.input(MineIntent.UpdateInfo(avatar = url))
+                                state =
+                                    state.copy(
+                                        username = info.mUsername.orEmpty(),
+                                        nickname = info.mNickname,
+                                        gender = info.mGender?.mDisplay.orEmpty(),
+                                    )
+                                syncAccountToMemory()
                             }
                         }
-                    }
 
-                is MineIntent.UpdateInfo -> intent.mViewState
-                    .doOnError { _, _ ->
-                        intent.withState {
-                            dismissLoading()
-                            toast(context.getString(R.string.mine_update_icon_failure))
+                is MineIntent.UploadIcon ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            intent.withState {
+                                dismissLoading()
+                                toast(context.getString(R.string.mine_upload_icon_failure))
+                            }
+                        }.doOnSuccess {
+                            intent.withState {
+                                val url = intent.url
+                                if (url.isNullOrEmpty()) {
+                                    dismissLoading()
+                                    toast(context.getString(R.string.mine_upload_icon_failure))
+                                } else {
+                                    // 上传只拿到图片地址，资料里的头像字段要再发一次更新请求
+                                    vm.input(MineIntent.UpdateInfo(avatar = url))
+                                }
+                            }
                         }
-                    }
-                    .doOnSuccess {
-                        intent.withState {
-                            dismissLoading()
-                            toast(intent.message ?: return@withState)
+
+                is MineIntent.UpdateInfo ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            intent.withState {
+                                dismissLoading()
+                                toast(context.getString(R.string.mine_update_icon_failure))
+                            }
+                        }.doOnSuccess {
+                            intent.withState {
+                                dismissLoading()
+                                toast(intent.message ?: return@withState)
+                            }
                         }
-                    }
 
                 else -> Unit
             }
@@ -360,9 +380,10 @@ private fun AvatarPage(
     onEdit: () -> Unit,
 ) {
     val window = (LocalContext.current as? Activity)?.window
-    val insetsController = remember(window) {
-        window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-    }
+    val insetsController =
+        remember(window) {
+            window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        }
 
     // 全屏看图页底色是黑的，状态栏图标必须转浅色；离开时恢复系统判定，
     // 避免把深色泄漏回上一个页面（旧实现 onDestroyView 同款处理）

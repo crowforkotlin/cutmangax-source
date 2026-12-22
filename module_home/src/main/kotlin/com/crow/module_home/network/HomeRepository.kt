@@ -18,25 +18,41 @@ import java.io.File
  * @Description: HomeRepository
  * @formatter:on
  **************************/
-class HomeRepository(private val service: HomeService) {
-
+class HomeRepository(
+    private val service: HomeService,
+) {
     fun getHomePage() = service.getHomePage().flowOn(Dispatchers.IO)
 
-    fun getRecPageByRefresh(limit: Int, start: Int) =
-        service.getRecPage(start, limit).flowOn(Dispatchers.IO)
+    fun getRecPageByRefresh(
+        limit: Int,
+        start: Int,
+    ) = service.getRecPage(start, limit).flowOn(Dispatchers.IO)
 
     /** 推荐池耗尽后用热门榜单真分页兜底 */
-    fun getPopularComics(limit: Int, start: Int) =
-        service.getPopularComics(start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
+    fun getPopularComics(
+        limit: Int,
+        start: Int,
+    ) = service.getPopularComics(start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
-    fun getTopic(pathword: String, start: Int, limit: Int) =
-        service.getTopic(pathword, start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
+    fun getTopic(
+        pathword: String,
+        start: Int,
+        limit: Int,
+    ) = service.getTopic(pathword, start, limit.coerceAtMost(TOPIC_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
-    fun doSearchComic(keyword: String, type: String, start: Int, limit: Int) =
-        service.doSearchComic(keyword, type, start, limit.coerceAtMost(SEARCH_LIMIT_MAX)).flowOn(Dispatchers.IO)
+    fun doSearchComic(
+        keyword: String,
+        type: String,
+        start: Int,
+        limit: Int,
+    ) = service.doSearchComic(keyword, type, start, limit.coerceAtMost(SEARCH_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
-    fun doSearchNovel(keyword: String, type: String, start: Int, limit: Int) =
-        service.doSearchNovel(keyword, type, start, limit.coerceAtMost(SEARCH_LIMIT_MAX)).flowOn(Dispatchers.IO)
+    fun doSearchNovel(
+        keyword: String,
+        type: String,
+        start: Int,
+        limit: Int,
+    ) = service.doSearchNovel(keyword, type, start, limit.coerceAtMost(SEARCH_LIMIT_MAX)).flowOn(Dispatchers.IO)
 
     fun getTopicInfo(pathword: String) = service.getTopicInfo(pathword).flowOn(Dispatchers.IO)
 

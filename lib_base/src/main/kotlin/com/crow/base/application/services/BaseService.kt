@@ -14,8 +14,7 @@ import androidx.lifecycle.LifecycleService
  * @formatter:off
  **************************/
 
-abstract class BaseService<T: Binder> : LifecycleService() {
-
+abstract class BaseService<T : Binder> : LifecycleService() {
     private val mBinder by lazy { getBinder() }
 
     abstract fun getBinder(): T
@@ -24,5 +23,4 @@ abstract class BaseService<T: Binder> : LifecycleService() {
         super.onBind(intent)
         return mBinder
     }
-
 }

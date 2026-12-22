@@ -24,14 +24,20 @@ import kotlin.coroutines.CoroutineContext
 val baseCoroutineException = GlobalCoroutineExceptionHandler()
 
 class GlobalCoroutineExceptionHandler : CoroutineExceptionHandler {
-
     override val key: CoroutineContext.Key<*> get() = CoroutineExceptionHandler
-    override fun handleException(context: CoroutineContext, exception: Throwable) {
+
+    override fun handleException(
+        context: CoroutineContext,
+        exception: Throwable,
+    ) {
         "Catch GlobalCoroutineException : ${exception.stackTraceToString()}".error()
     }
 }
 
-inline fun LifecycleOwner.launchDelay(delay: Long, crossinline scope: suspend () -> Unit) {
+inline fun LifecycleOwner.launchDelay(
+    delay: Long,
+    crossinline scope: suspend () -> Unit,
+) {
     lifecycleScope.launch {
         delay(delay)
         scope()
@@ -42,17 +48,18 @@ suspend fun <T> withUIContext(block: suspend CoroutineScope.() -> T) = withConte
 
 suspend fun <T> withIOContext(block: suspend CoroutineScope.() -> T) = withContext(Dispatchers.IO, block)
 
-suspend fun <T> withNonCancellableContext(block: suspend CoroutineScope.() -> T) =
-    withContext(NonCancellable, block)
+suspend fun <T> withNonCancellableContext(block: suspend CoroutineScope.() -> T) = withContext(NonCancellable, block)
 
 /**
  * 创建协程异常处理程序
  *
  * 2023-09-02 19:55:42 周六 下午
  */
-fun createCoroutineExceptionHandler(content: String, handler: ((Throwable) -> Unit)? = null): CoroutineExceptionHandler {
-    return CoroutineExceptionHandler { _, throwable ->
+fun createCoroutineExceptionHandler(
+    content: String,
+    handler: ((Throwable) -> Unit)? = null,
+): CoroutineExceptionHandler =
+    CoroutineExceptionHandler { _, throwable ->
         handler?.invoke(throwable)
         logger(content = "$content : ${throwable.stackTraceToString()}", level = Log.ERROR)
     }
-}

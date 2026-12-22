@@ -28,11 +28,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.language.MangaXChineseConverter
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
@@ -60,6 +60,8 @@ import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -99,15 +101,22 @@ fun CategoryRoute(
     }
 
     // 地区候选与浏览页同源（comic/tags 的 top 列表），最多取 25 个
-    val rawRegions = remember(vm.mComicTagResp) { vm.mComicTagResp?.top.orEmpty().take(25) }
+    val rawRegions =
+        remember(vm.mComicTagResp) {
+            vm.mComicTagResp
+                ?.top
+                .orEmpty()
+                .take(25)
+        }
     val regionPaths = remember(rawRegions) { rawRegions.map { it.mPathWord.orEmpty() } }
     var regions by remember(rawRegions) { mutableStateOf(rawRegions.map { it.mName }) }
     LaunchedEffect(rawRegions, MangaXPreferencesConfig.mChineseConvert) {
-        regions = if (MangaXPreferencesConfig.mChineseConvert) {
-            rawRegions.map { MangaXChineseConverter.convert(it.mName) }
-        } else {
-            rawRegions.map { it.mName }
-        }
+        regions =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                rawRegions.map { MangaXChineseConverter.convert(it.mName) }
+            } else {
+                rawRegions.map { it.mName }
+            }
     }
 
     fun ordering(): String {
@@ -145,7 +154,12 @@ fun CategoryRoute(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -231,10 +245,11 @@ private fun <T : Any> CategoryGrid(
         columns = MangaXGrid.resolveCells(LocalConfiguration.current),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            horizontal = dimensionResource(baseR.dimen.base_dp1),
-            vertical = dimensionResource(baseR.dimen.base_dp5),
-        ),
+        contentPadding =
+            PaddingValues(
+                horizontal = dimensionResource(baseR.dimen.base_dp1),
+                vertical = dimensionResource(baseR.dimen.base_dp5),
+            ),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
     ) {
@@ -260,9 +275,10 @@ private fun <T : Any> CategoryGrid(
         if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
@@ -274,9 +290,10 @@ private fun <T : Any> CategoryGrid(
         if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -298,9 +315,10 @@ private fun <T : Any> CategoryGrid(
         if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -315,16 +333,18 @@ private fun <T : Any> CategoryGrid(
         if (append is LoadState.Loading || append is LoadState.Error) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                     contentAlignment = Alignment.Center,
                 ) {
                     when (append) {
                         is LoadState.Loading -> CircularProgressIndicator()
-                        is LoadState.Error -> TextButton(onClick = { items.retry() }) {
-                            Text(text = stringResource(R.string.category_retry))
-                        }
+                        is LoadState.Error ->
+                            TextButton(onClick = { items.retry() }) {
+                                Text(text = stringResource(R.string.category_retry))
+                            }
 
                         else -> Unit
                     }
@@ -336,20 +356,25 @@ private fun <T : Any> CategoryGrid(
 
 /** 与 [ComicListCard] 等高的占位卡片，prepend 失败时在中央给出重试入口。 */
 @Composable
-private fun CategoryPlaceholder(items: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+private fun CategoryPlaceholder(
+    items: LazyPagingItems<*>,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
             CategoryPlaceholderText(
                 fontSize = discoverDimensionSp(baseR.dimen.base_sp11),
@@ -388,7 +413,7 @@ private fun CategoryPlaceholderText(
     minLines: Int = 1,
 ) {
     Text(
-        text = "占位",
+        text = uiString(UiR.string.base_ui_placeholder),
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,

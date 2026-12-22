@@ -1,6 +1,5 @@
 package com.crow.base.ui.view
 
-
 import android.view.View
 import android.view.ViewStub
 import androidx.lifecycle.Lifecycle
@@ -18,28 +17,32 @@ import com.crow.base.tools.extensions.setClickListener
 class BaseErrorViewStub(
     viewStub: ViewStub,
     lifecycle: Lifecycle,
-    mBinding: IBaseViewStub<BaseErrorLayoutBinding>
+    mBinding: IBaseViewStub<BaseErrorLayoutBinding>,
 ) : BaseViewStub<BaseErrorLayoutBinding>(
-    mViewStub = viewStub,
-    mLifecycle = lifecycle,
-    mOnBinding = mBinding
-) {
+        mViewStub = viewStub,
+        mLifecycle = lifecycle,
+        mOnBinding = mBinding,
+    ) {
     /**
      * 为当前Lifecycle 添加观察此对象
      *
      * 2023-10-29 21:17:33 周日 下午
      * @author crowforkotlin
      */
-    init { lifecycle.addObserver(this) }
+    init {
+        lifecycle.addObserver(this)
+    }
 
-    override fun bindViewBinding(view: View): BaseErrorLayoutBinding { return BaseErrorLayoutBinding.bind(view) }
-
+    override fun bindViewBinding(view: View): BaseErrorLayoutBinding = BaseErrorLayoutBinding.bind(view)
 }
 
-fun baseErrorViewStub(viewStub: ViewStub, lifecyle: Lifecycle, retry: () -> Unit): BaseErrorViewStub {
-    return BaseErrorViewStub(
-        viewStub =  viewStub,
+fun baseErrorViewStub(
+    viewStub: ViewStub,
+    lifecyle: Lifecycle,
+    retry: () -> Unit,
+): BaseErrorViewStub =
+    BaseErrorViewStub(
+        viewStub = viewStub,
         lifecycle = lifecyle,
-        mBinding = { _, binding -> binding.retry.setClickListener { retry() } }
+        mBinding = { _, binding -> binding.retry.setClickListener { retry() } },
     )
-}

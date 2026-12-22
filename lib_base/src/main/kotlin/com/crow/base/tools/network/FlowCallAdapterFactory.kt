@@ -17,13 +17,18 @@ import java.lang.reflect.Type
  **************************/
 
 class FlowCallAdapterFactory private constructor() : CallAdapter.Factory() {
-
-    companion object { fun create() = FlowCallAdapterFactory() }
+    companion object {
+        fun create() = FlowCallAdapterFactory()
+    }
 
     private val mFLow = WeakReference(Flow::class.java)
 
-    override fun get(returnType: Type, annotations: Array<out Annotation>, retrofit: Retrofit): CallAdapter<*, *>? {
-        if(getRawType(returnType) != mFLow.get()) return null
+    override fun get(
+        returnType: Type,
+        annotations: Array<out Annotation>,
+        retrofit: Retrofit,
+    ): CallAdapter<*, *>? {
+        if (getRawType(returnType) != mFLow.get()) return null
         return FlowCallAdapter<Any>(getParameterUpperBound(0, returnType as ParameterizedType))
     }
 }

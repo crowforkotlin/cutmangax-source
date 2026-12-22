@@ -20,7 +20,6 @@ import java.util.concurrent.Executors
  * @author crowforkotlin
  */
 object MangaXChineseConverter {
-
     /**
      * 转换协程作用域
      *
@@ -35,7 +34,9 @@ object MangaXChineseConverter {
      * 2023-12-14 01:46:59 周四 上午
      * @author crowforkotlin
      */
-    init { System.loadLibrary("ChineseConverter") }
+    init {
+        System.loadLibrary("ChineseConverter")
+    }
 
     /**
      * 初始化词典文件夹
@@ -43,7 +44,10 @@ object MangaXChineseConverter {
      * 2023-12-14 01:49:17 周四 上午
      * @author crowforkotlin
      */
-    fun initialize(scope: CoroutineScope, context: Context) {
+    fun initialize(
+        scope: CoroutineScope,
+        context: Context,
+    ) {
         // 词典首次启动时从 assets 复制到 filesDir；转换本身在 native 完成。
         // 这里曾有一段"5 秒后检查 DataStore 键、不匹配就 quitSafely()"的逻辑，
         // 它是原作者的反调试手段，对任何重打包的客户端都会杀掉进程，已移除。
@@ -68,18 +72,26 @@ object MangaXChineseConverter {
      * 2023-12-14 01:47:43 周四 上午
      * @author crowforkotlin
      */
-    suspend fun convert(text: String, mangaXConversionType: String = MangaXConversionType.HK2S): String {
-        return mConvertScope.async {
-            runCatching { nativeConvert(text, "${app.filesDir.absolutePath}/opencc_data/${mangaXConversionType}") }
-                .onFailure { cause -> cause.stackTraceToString().error() }
-                .getOrElse { text }
-        }.await()
-    }
+    suspend fun convert(
+        text: String,
+        mangaXConversionType: String = MangaXConversionType.HK2S,
+    ): String =
+        mConvertScope
+            .async {
+                runCatching { nativeConvert(text, "${app.filesDir.absolutePath}/opencc_data/$mangaXConversionType") }
+                    .onFailure { cause -> cause.stackTraceToString().error() }
+                    .getOrElse { text }
+            }.await()
 
     // native 侧按配置文件路径缓存 converter，因此这里每次只传路径，重复加载不会发生。
-    private external fun nativeConvert(text: String, filePath: String): String
+    private external fun nativeConvert(
+        text: String,
+        filePath: String,
+    ): String
 
     private external fun nativeClearConverterCache()
 
-    fun cancel() { mConvertScope.cancel() }
+    fun cancel() {
+        mConvertScope.cancel()
+    }
 }

@@ -26,7 +26,9 @@ data class NovelColumn(
 )
 
 /** 一页：若干栏并排（单栏时只有一个元素）。 */
-data class NovelPage(val columns: List<NovelColumn>)
+data class NovelPage(
+    val columns: List<NovelColumn>,
+)
 
 /**
  * 把一章的段落排成连续版面，再切成「栏」，最后按每页栏数分组。
@@ -45,7 +47,6 @@ data class NovelPage(val columns: List<NovelColumn>)
  * 跨栏的段落会在两栏各画一次，各自裁掉溢出部分。
  */
 object NovelPaginator {
-
     /** 判断两个位置是否算同一处的容差（像素） */
     private const val TOLERANCE = 0.5f
 
@@ -73,11 +74,12 @@ object NovelPaginator {
         var cursor = 0f
         paragraphs.forEachIndexed { index, raw ->
             val text = if (indent) "\u3000\u3000$raw" else raw
-            val layout = measurer.measure(
-                text = AnnotatedString(text),
-                style = style,
-                constraints = Constraints(maxWidth = columnWidthPx),
-            )
+            val layout =
+                measurer.measure(
+                    text = AnnotatedString(text),
+                    style = style,
+                    constraints = Constraints(maxWidth = columnWidthPx),
+                )
             val height = layout.size.height.toFloat()
             blocks += NovelBlock(text, cursor, height)
             breaks += cursor
@@ -112,17 +114,19 @@ object NovelPaginator {
         // 切分点会落在比整栏高度更早的行顶上，所以「栏顶 + 一栏高度」总比真实栏底大；
         // 拿它当裁剪高度，栏底就会多露一段，把下一栏（或下一页）的首行露出来再截半行，
         // 同一行于是在两处各出现一次。
-        val spans = columnTops.mapIndexed { index, columnTop ->
-            columnTop to if (index + 1 < columnTops.size) columnTops[index + 1] else contentHeight
-        }
+        val spans =
+            columnTops.mapIndexed { index, columnTop ->
+                columnTop to if (index + 1 < columnTops.size) columnTops[index + 1] else contentHeight
+            }
         return spans.chunked(columnCount).map { group ->
             NovelPage(
                 group.map { (columnTop, columnBottom) ->
                     NovelColumn(
-                        blocks = blocks.filter { block ->
-                            block.top < columnBottom - TOLERANCE &&
-                                block.top + block.height > columnTop + TOLERANCE
-                        },
+                        blocks =
+                            blocks.filter { block ->
+                                block.top < columnBottom - TOLERANCE &&
+                                    block.top + block.height > columnTop + TOLERANCE
+                            },
                         top = columnTop,
                         height = columnBottom - columnTop,
                     )
@@ -141,7 +145,11 @@ object NovelPaginator {
     }
 
     /** 取 (lower, upper] 区间内最大的切分点；没有则返回 null。 */
-    private fun lastBreakWithin(breaks: List<Float>, lower: Float, upper: Float): Float? {
+    private fun lastBreakWithin(
+        breaks: List<Float>,
+        lower: Float,
+        upper: Float,
+    ): Float? {
         var low = 0
         var high = breaks.size - 1
         var found: Float? = null

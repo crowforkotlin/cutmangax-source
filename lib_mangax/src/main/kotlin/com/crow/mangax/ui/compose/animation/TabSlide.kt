@@ -11,19 +11,19 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -48,26 +48,31 @@ fun TabSlideContent(
         transitionSpec = {
             val direction = if (targetState > initialState) 1 else -1
             (
-                slideInHorizontally(tween(TabEnterDuration, easing = LinearOutSlowInEasing)) {
+                slideInHorizontally(tween(TAB_ENTER_DURATION, easing = LinearOutSlowInEasing)) {
                     direction * it / 4
-                } + fadeIn(tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+                } + fadeIn(tween(TAB_ENTER_DURATION, easing = LinearOutSlowInEasing))
             ) togetherWith (
-                slideOutHorizontally(tween(TabExitDuration)) { -direction * it / 4 } +
-                    fadeOut(tween(TabExitDuration))
+                slideOutHorizontally(tween(TAB_EXIT_DURATION)) { -direction * it / 4 } +
+                    fadeOut(tween(TAB_EXIT_DURATION))
             )
         },
         label = "tabSlide",
     ) { index ->
         // 退场页仍需绘制，但不再接受触摸或无障碍操作。新页不等待动画结束。
-        val interaction = if (index == activeIndex) Modifier else Modifier
-            .clearAndSetSemantics { }
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.forEach { it.consume() }
+        val interaction =
+            if (index == activeIndex) {
+                Modifier
+            } else {
+                Modifier
+                    .clearAndSetSemantics { }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
                     }
-                }
             }
         Box(modifier = interaction, propagateMinConstraints = true) {
             content(index)
@@ -88,7 +93,11 @@ fun TabSlideContent(
 @Composable
 fun rememberTabSlideX(tabKey: Int): Animatable<Float, *> {
     val density = LocalDensity.current
-    val widthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val widthPx =
+        with(density) {
+            LocalConfiguration.current.screenWidthDp.dp
+                .toPx()
+        }
     var previousKey by remember { mutableIntStateOf(tabKey) }
     val offset = remember { Animatable(0f) }
     LaunchedEffect(tabKey) {
@@ -97,14 +106,14 @@ fun rememberTabSlideX(tabKey: Int): Animatable<Float, *> {
             val direction = if (tabKey > previousKey) 1f else -1f
             previousKey = tabKey
             offset.snapTo(direction * widthPx / 8f)
-            offset.animateTo(0f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+            offset.animateTo(0f, tween(TAB_ENTER_DURATION, easing = LinearOutSlowInEasing))
         }
     }
     return offset
 }
 
-private const val TabEnterDuration = 280
-private const val TabExitDuration = 200
+private const val TAB_ENTER_DURATION = 280
+private const val TAB_EXIT_DURATION = 200
 
 /**
  * 懒加载列表用的「标签切换淡入」。
@@ -120,7 +129,7 @@ fun rememberTabAlpha(tabKey: Int): Animatable<Float, *> {
         if (tabKey != previousKey) {
             previousKey = tabKey
             alpha.snapTo(0.2f)
-            alpha.animateTo(1f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+            alpha.animateTo(1f, tween(TAB_ENTER_DURATION, easing = LinearOutSlowInEasing))
         }
     }
     return alpha
@@ -148,7 +157,11 @@ class TabTransitionState internal constructor(
 @Composable
 fun rememberTabTransition(tabKey: Int): TabTransitionState {
     val density = LocalDensity.current
-    val widthPx = with(density) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+    val widthPx =
+        with(density) {
+            LocalConfiguration.current.screenWidthDp.dp
+                .toPx()
+        }
     var previousKey by remember { mutableIntStateOf(tabKey) }
     val slideX = remember { Animatable(0f) }
     val alpha = remember { Animatable(1f) }
@@ -159,9 +172,9 @@ fun rememberTabTransition(tabKey: Int): TabTransitionState {
             slideX.snapTo(direction * widthPx / 8f)
             alpha.snapTo(0.2f)
             launch {
-                slideX.animateTo(0f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+                slideX.animateTo(0f, tween(TAB_ENTER_DURATION, easing = LinearOutSlowInEasing))
             }
-            alpha.animateTo(1f, tween(TabEnterDuration, easing = LinearOutSlowInEasing))
+            alpha.animateTo(1f, tween(TAB_ENTER_DURATION, easing = LinearOutSlowInEasing))
         }
     }
     return TabTransitionState(slideX, alpha)

@@ -7,8 +7,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.crow.mangax.model.MangaXPalettePresets
-import android.graphics.Color as AndroidColor
 import kotlin.math.abs
+import android.graphics.Color as AndroidColor
 
 /**
  * 由种子色得到整套配色。
@@ -84,7 +84,11 @@ private fun hsvOf(seed: Color): FloatArray {
  * 用 HSL 而不是 HSV：tone 是"明度档位"，只有 HSL 的 L 才与它一一对应；
  * 若用 HSV 的 V，同样数值在饱和色上会明显偏亮，和 gen-palette.js 的 hslToHex 也对不上。
  */
-private fun hsl(h: Float, s: Float, l: Float): Color {
+private fun hsl(
+    h: Float,
+    s: Float,
+    l: Float,
+): Color {
     val hue = ((h % 360f) + 360f) % 360f / 360f
     val sat = s.coerceIn(0f, 1f)
     val light = l.coerceIn(0f, 1f)
@@ -92,6 +96,7 @@ private fun hsl(h: Float, s: Float, l: Float): Color {
 
     val q = if (light < 0.5f) light * (1 + sat) else light + sat - light * sat
     val p = 2 * light - q
+
     fun channel(t0: Float): Float {
         var t = t0
         if (t < 0f) t += 1f
@@ -107,7 +112,11 @@ private fun hsl(h: Float, s: Float, l: Float): Color {
 }
 
 /** 取色调阶梯上的一档：tone 0 = 全黑，100 = 全白，与 Material 的 tone 同义 */
-private fun tone(hue: Float, chroma: Float, tone: Int): Color = hsl(hue, chroma, tone / 100f)
+private fun tone(
+    hue: Float,
+    chroma: Float,
+    tone: Int,
+): Color = hsl(hue, chroma, tone / 100f)
 
 /**
  * 与 XML 侧同源的配色。
@@ -115,18 +124,23 @@ private fun tone(hue: Float, chroma: Float, tone: Int): Color = hsl(hue, chroma,
  * 品牌蓝直接用手写色板（逐槽校对过对比度），其余色系按色调阶梯计算。
  * 每个角色都有固定的 tone，浅色/深色只是换一套 tone，不换色相。
  */
-private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean): ColorScheme {
+private fun presetColorScheme(
+    seed: Color,
+    isDark: Boolean,
+    useFullSeed: Boolean,
+): ColorScheme {
     if (seed.toArgb() == MangaXPalettePresets.DEFAULT) {
         return if (isDark) DarkColorPalette else LightColorPalette
     }
 
     val hsv = hsvOf(seed)
     val hue = hsv[0]
-    val sat = if (useFullSeed) {
-        (hsv[1] / PRESET_SEED_SAT * SAT).coerceIn(0.10f, SAT)
-    } else {
-        SAT
-    }
+    val sat =
+        if (useFullSeed) {
+            (hsv[1] / PRESET_SEED_SAT * SAT).coerceIn(0.10f, SAT)
+        } else {
+            SAT
+        }
     // 中级色按同一比例缩放，保证"自定义淡色"下次级信息也跟着变淡；
     // 预设色系直接取常量，避免浮点误差让两边公式出现末位差
     val medSat = if (useFullSeed) sat * (MED_SAT / SAT) else MED_SAT
@@ -140,17 +154,14 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             primaryContainer = tone(hue, sat, 30),
             onPrimaryContainer = tone(hue, sat * 0.9f, 90),
             inversePrimary = tone(hue, sat * 0.85f, 40),
-
             secondary = tone(hue, medSat, 80),
             onSecondary = tone(hue, medSat, 20),
             secondaryContainer = tone(hue, medSat, 30),
             onSecondaryContainer = tone(hue, medSat, 90),
-
             tertiary = tone(accentHue, sat * 0.55f, 80),
             onTertiary = tone(accentHue, sat * 0.55f, 20),
             tertiaryContainer = tone(accentHue, sat * 0.55f, 30),
             onTertiaryContainer = tone(accentHue, sat * 0.55f, 90),
-
             background = tone(hue, 0.16f, 10),
             onBackground = tone(hue, 0.02f, 90),
             surface = tone(hue, 0.16f, 10),
@@ -160,16 +171,13 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             surfaceTint = tone(hue, sat * 0.85f, 80),
             inverseSurface = tone(hue, 0.02f, 90),
             inverseOnSurface = tone(hue, 0.02f, 20),
-
             error = Color(0xFFFFB4AB),
             onError = Color(0xFF690005),
             errorContainer = Color(0xFF93000A),
             onErrorContainer = Color(0xFFFFDAD6),
-
             outline = tone(hue, 0.08f, 60),
             outlineVariant = tone(hue, 0.08f, 30),
             scrim = Color.Black,
-
             surfaceBright = tone(hue, 0.20f, 34),
             surfaceDim = tone(hue, 0.16f, 10),
             surfaceContainerLowest = tone(hue, 0.16f, 10),
@@ -186,17 +194,14 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             primaryContainer = tone(hue, sat * 0.45f, 90),
             onPrimaryContainer = tone(hue, sat * 0.9f, 10),
             inversePrimary = tone(hue, sat * 0.85f, 72),
-
             secondary = tone(hue, medSat, 40),
             onSecondary = tone(hue, medSat, 100),
             secondaryContainer = tone(hue, medSat, 90),
             onSecondaryContainer = tone(hue, medSat, 10),
-
             tertiary = tone(accentHue, sat * 0.55f, 40),
             onTertiary = tone(accentHue, sat * 0.55f, 100),
             tertiaryContainer = tone(accentHue, sat * 0.55f, 90),
             onTertiaryContainer = tone(accentHue, sat * 0.55f, 10),
-
             background = tone(hue, 0.16f, 95),
             onBackground = tone(hue, 0.02f, 10),
             surface = tone(hue, 0.16f, 95),
@@ -206,16 +211,13 @@ private fun presetColorScheme(seed: Color, isDark: Boolean, useFullSeed: Boolean
             surfaceTint = tone(hue, sat, 40),
             inverseSurface = tone(hue, 0.02f, 20),
             inverseOnSurface = tone(hue, 0.02f, 95),
-
             error = Color(0xFFBA1A1A),
             onError = Color.White,
             errorContainer = Color(0xFFFFDAD6),
             onErrorContainer = Color(0xFF410002),
-
             outline = tone(hue, 0.08f, 50),
             outlineVariant = tone(hue, 0.06f, 80),
             scrim = Color.Black,
-
             surfaceBright = tone(hue, 0.16f, 100),
             surfaceDim = tone(hue, 0.16f, 84),
             surfaceContainerLowest = tone(hue, 0.16f, 95),

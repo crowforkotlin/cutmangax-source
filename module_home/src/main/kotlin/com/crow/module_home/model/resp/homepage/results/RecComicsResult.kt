@@ -3,8 +3,6 @@ package com.crow.module_home.model.resp.homepage.results
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * Rec comics result
  *
@@ -17,7 +15,6 @@ import kotlinx.serialization.Serializable
 data class RecComicsResult(
     @SerialName("type")
     val mType: Int = 0,
-
     @SerialName("comic")
     val mComic: ComicResultXX? = null,
 )

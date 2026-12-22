@@ -44,6 +44,8 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 主题与色彩（Compose 版）。
@@ -71,11 +73,11 @@ fun ThemeSettingsScreen(
     var customSeed by remember { mutableStateOf(MangaXPreferencesConfig.mCustomSeed) }
     var showWheel by remember { mutableStateOf(false) }
 
-    val darkModeLabels = listOf("跟随系统", "浅色", "深色")
+    val darkModeLabels = listOf(uiString(UiR.string.base_ui_system), uiString(UiR.string.base_ui_light), uiString(UiR.string.base_ui_dark))
 
-    SettingPageScaffold(title = "主题与色彩", onBack = onBack, embedded = embedded) {
+    SettingPageScaffold(title = uiString(UiR.string.base_ui_theme), onBack = onBack, embedded = embedded) {
         SettingSelectRow(
-            title = "深色模式",
+            title = uiString(UiR.string.base_ui_dark_mode),
             value = darkModeLabels[darkMode.coerceIn(0, 2)],
             options = darkModeLabels,
             onSelect = { index ->
@@ -84,8 +86,8 @@ fun ThemeSettingsScreen(
             },
         )
         SettingSwitchRow(
-            title = "动态色彩",
-            description = "使用系统壁纸配色（Android 12 及以上）",
+            title = uiString(UiR.string.base_ui_dynamic),
+            description = uiString(UiR.string.base_ui_dynamic_hint),
             checked = dynamicColor,
             onCheckedChange = {
                 dynamicColor = it
@@ -94,8 +96,8 @@ fun ThemeSettingsScreen(
         )
 
         SettingSwitchRow(
-            title = "高对比度",
-            description = "深色模式下使用纯黑背景",
+            title = uiString(UiR.string.base_ui_contrast),
+            description = uiString(UiR.string.base_ui_black),
             checked = highContrast,
             onCheckedChange = {
                 highContrast = it
@@ -103,7 +105,7 @@ fun ThemeSettingsScreen(
             },
         )
 
-        SettingSectionTitle("调色板")
+        SettingSectionTitle(uiString(UiR.string.base_ui_palette))
         PaletteGrid(
             dynamicColor = dynamicColor,
             presetSeed = presetSeed,
@@ -118,7 +120,7 @@ fun ThemeSettingsScreen(
 
         if (dynamicColor) {
             Text(
-                text = "已启用动态色彩，调色板暂不生效",
+                text = uiString(UiR.string.base_ui_palette_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -206,7 +208,7 @@ private fun ColorWheelDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("自定义主题色") },
+        title = { Text(uiString(UiR.string.base_ui_custom_color)) },
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 ColorDisc(
@@ -232,10 +234,17 @@ private fun ColorWheelDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(pickedArgb) }) {
-                Text("应用", color = MaterialTheme.colorScheme.primary)
+                Text(uiString(UiR.string.base_ui_apply), color = MaterialTheme.colorScheme.primary)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel)) } },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    androidx.compose.ui.res
+                        .stringResource(com.crow.base.R.string.base_action_cancel),
+                )
+            }
+        },
     )
 }
 
@@ -254,19 +263,19 @@ private fun ColorDisc(
     modifier: Modifier = Modifier,
 ) {
     Canvas(
-        modifier = modifier
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val (h, s) = hueSatAt(offset, size.width.toFloat(), size.height.toFloat())
-                    onPick(h, s)
-                }
-            }
-            .pointerInput(Unit) {
-                detectDragGestures { change, _ ->
-                    val (h, s) = hueSatAt(change.position, size.width.toFloat(), size.height.toFloat())
-                    onPick(h, s)
-                }
-            }
+        modifier =
+            modifier
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val (h, s) = hueSatAt(offset, size.width.toFloat(), size.height.toFloat())
+                        onPick(h, s)
+                    }
+                }.pointerInput(Unit) {
+                    detectDragGestures { change, _ ->
+                        val (h, s) = hueSatAt(change.position, size.width.toFloat(), size.height.toFloat())
+                        onPick(h, s)
+                    }
+                },
     ) {
         val radius = size.minDimension / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -274,11 +283,12 @@ private fun ColorDisc(
 
         drawCircle(brush = Brush.sweepGradient(HUE_RING), radius = radius, center = center)
         drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White, Color.White.copy(alpha = 0f)),
-                center = center,
-                radius = radius,
-            ),
+            brush =
+                Brush.radialGradient(
+                    colors = listOf(Color.White, Color.White.copy(alpha = 0f)),
+                    center = center,
+                    radius = radius,
+                ),
             radius = radius,
             center = center,
         )
@@ -286,10 +296,11 @@ private fun ColorDisc(
         val angle = Math.toRadians(hue.toDouble())
         // 指针贴边时往里收一点，否则圆环会被画布裁掉一半
         val markerDist = (radius * saturation).coerceAtMost(radius - markerRadius)
-        val marker = Offset(
-            center.x + (markerDist * cos(angle)).toFloat(),
-            center.y + (markerDist * sin(angle)).toFloat(),
-        )
+        val marker =
+            Offset(
+                center.x + (markerDist * cos(angle)).toFloat(),
+                center.y + (markerDist * sin(angle)).toFloat(),
+            )
         // 双层描边：浅色区域靠深色外圈、深色区域靠白圈，指针在整块圆盘上都看得见
         drawCircle(
             color = Color.White,
@@ -310,7 +321,11 @@ private fun ColorDisc(
 private const val MIN_SAT = 0.2f
 
 /** 圆盘上的落点 → (色相, 饱和度) */
-private fun hueSatAt(offset: Offset, w: Float, h: Float): Pair<Float, Float> {
+private fun hueSatAt(
+    offset: Offset,
+    w: Float,
+    h: Float,
+): Pair<Float, Float> {
     val dx = offset.x - w / 2f
     val dy = offset.y - h / 2f
     val radius = minOf(w, h) / 2f
@@ -320,6 +335,13 @@ private fun hueSatAt(offset: Offset, w: Float, h: Float): Pair<Float, Float> {
 }
 
 /** 色环的七个锚点：红→黄→绿→青→蓝→洋红→红 */
-private val HUE_RING = listOf(
-    Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red,
-)
+private val HUE_RING =
+    listOf(
+        Color.Red,
+        Color.Yellow,
+        Color.Green,
+        Color.Cyan,
+        Color.Blue,
+        Color.Magenta,
+        Color.Red,
+    )

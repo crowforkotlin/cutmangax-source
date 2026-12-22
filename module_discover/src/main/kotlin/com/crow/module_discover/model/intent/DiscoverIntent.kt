@@ -15,21 +15,28 @@ import com.crow.module_discover.model.resp.DiscoverNovelTagResp
  * @formatter:on
  **************************/
 open class DiscoverIntent private constructor() : BaseMviIntent() {
-
     data class GetComicTag(
         val showDialog: Boolean = false,
         val type: Int = 0,
-        val comicTagResp: DiscoverComicTagResp? = null
+        val comicTagResp: DiscoverComicTagResp? = null,
     ) : DiscoverIntent()
 
-    data class GetComicHome(val comicHomeResp: DiscoverComicHomeResp? = null) : DiscoverIntent()
+    data class GetComicHome(
+        val comicHomeResp: DiscoverComicHomeResp? = null,
+    ) : DiscoverIntent()
 
-    data class GetNovelTag(val novelTagResp: DiscoverNovelTagResp? = null) : DiscoverIntent()
+    data class GetNovelTag(
+        val novelTagResp: DiscoverNovelTagResp? = null,
+    ) : DiscoverIntent()
 
-    data class GetNovelHome(val novelHomeResp: DiscoverNovelHomeResp? = null) : DiscoverIntent()
+    data class GetNovelHome(
+        val novelHomeResp: DiscoverNovelHomeResp? = null,
+    ) : DiscoverIntent()
 
     /** 推荐页兜底：recs 池用完后，用它继续提供可无限下滑的热门列表 */
-    data class GetRecommendList(val pageResp: DiscoverComicHomeResp? = null) : DiscoverIntent()
+    data class GetRecommendList(
+        val pageResp: DiscoverComicHomeResp? = null,
+    ) : DiscoverIntent()
 
     /** 分类结果页（小说）：按类别 + 排序取轻小说列表 */
     data class GetCategoryNovel(
@@ -46,5 +53,4 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
         val region: String = "",
         val pageResp: DiscoverComicHomeResp? = null,
     ) : DiscoverIntent()
-
 }

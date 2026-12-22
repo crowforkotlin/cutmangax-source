@@ -22,49 +22,51 @@ import com.crow.cutmangax.BuildConfig
  *
  * 现在改为：先写本次崩溃堆栈（带时间与版本），再附上以崩溃前一段时间为界的 logcat。
  */
-class CrashLogUtil(private val context: Context) {
-
+class CrashLogUtil(
+    private val context: Context,
+) {
     /**
      * @param throwable 本次崩溃的异常；为 null 时只导出 logcat 与环境信息。
      */
-    suspend fun dumpLogs(throwable: Throwable? = null) = withNonCancellableContext {
-        runCatching {
-            val file = context.createFileInCacheDir(LOG_FILE_NAME)
-            file.appendText(buildHeader(throwable))
-            file.appendText(dumpLogcat())
+    suspend fun dumpLogs(throwable: Throwable? = null) =
+        withNonCancellableContext {
+            runCatching {
+                val file = context.createFileInCacheDir(LOG_FILE_NAME)
+                file.appendText(buildHeader(throwable))
+                file.appendText(dumpLogcat())
 
-            context.startActivity(file.getUriCompat(context).toShareIntent(context, "text/plain"))
-        }
-            .onFailure {
+                context.startActivity(file.getUriCompat(context).toShareIntent(context, "text/plain"))
+            }.onFailure {
                 it.stackTraceToString().error()
                 withUIContext { toast("Failed to get logs") }
             }
-    }
-
-    private fun buildHeader(throwable: Throwable?): String = buildString {
-        appendLine("========== crash report ==========")
-        appendLine("Crash time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}")
-        appendLine("Thread: ${Thread.currentThread().name}")
-        appendLine()
-        appendLine(getDebugInfo())
-        appendLine()
-        if (throwable != null) {
-            appendLine("========== stack trace ==========")
-            appendLine(throwable.stackTraceToString())
-            // 被 cause 包裹时把每一层都展开，避免只看到外层的一行信息。
-            var cause = throwable.cause
-            while (cause != null && cause !== throwable) {
-                appendLine("========== caused by ==========")
-                appendLine(cause.stackTraceToString())
-                cause = cause.cause
-            }
-        } else {
-            appendLine("========== stack trace ==========")
-            appendLine("(not provided by caller)")
         }
-        appendLine()
-        appendLine("========== logcat ==========")
-    }
+
+    private fun buildHeader(throwable: Throwable?): String =
+        buildString {
+            appendLine("========== crash report ==========")
+            appendLine("Crash time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())}")
+            appendLine("Thread: ${Thread.currentThread().name}")
+            appendLine()
+            appendLine(getDebugInfo())
+            appendLine()
+            if (throwable != null) {
+                appendLine("========== stack trace ==========")
+                appendLine(throwable.stackTraceToString())
+                // 被 cause 包裹时把每一层都展开，避免只看到外层的一行信息。
+                var cause = throwable.cause
+                while (cause != null && cause !== throwable) {
+                    appendLine("========== caused by ==========")
+                    appendLine(cause.stackTraceToString())
+                    cause = cause.cause
+                }
+            } else {
+                appendLine("========== stack trace ==========")
+                appendLine("(not provided by caller)")
+            }
+            appendLine()
+            appendLine("========== logcat ==========")
+        }
 
     /**
      * 导出 logcat。
@@ -72,25 +74,25 @@ class CrashLogUtil(private val context: Context) {
      * 崩溃后系统会连写大量 E 级日志，只取 `*:E` 会丢掉崩溃前的上下文；
      * 这里取全部优先级，并把行数限制在崩溃附近，避免文件过大无法分享。
      */
-    private fun dumpLogcat(): String = runCatching {
-        val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", LOGCAT_TAIL_LINES))
-        val text = process.inputStream.bufferedReader().use { it.readText() }
-        process.waitFor()
-        text
-    }.getOrElse { "logcat unavailable: ${it.javaClass.simpleName}: ${it.message}" }
+    private fun dumpLogcat(): String =
+        runCatching {
+            val process = Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-v", "time", "-t", LOGCAT_TAIL_LINES))
+            val text = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            text
+        }.getOrElse { "logcat unavailable: ${it.javaClass.simpleName}: ${it.message}" }
 
-    fun getDebugInfo(): String {
-        return """
-            App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})
-            Android version: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})
-            Android build ID: ${Build.DISPLAY}
-            Device brand: ${Build.BRAND}
-            Device manufacturer: ${Build.MANUFACTURER}
-            Device name: ${Build.DEVICE}
-            Device model: ${Build.MODEL}
-            Device product name: ${Build.PRODUCT}
+    fun getDebugInfo(): String =
+        """
+        App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})
+        Android version: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})
+        Android build ID: ${Build.DISPLAY}
+        Device brand: ${Build.BRAND}
+        Device manufacturer: ${Build.MANUFACTURER}
+        Device name: ${Build.DEVICE}
+        Device model: ${Build.MODEL}
+        Device product name: ${Build.PRODUCT}
         """.trimIndent()
-    }
 
     private companion object {
         const val LOG_FILE_NAME = "PasteMangaX_Crash_Logs.txt"

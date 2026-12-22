@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.module_book.R as bookR
 
 /**
@@ -92,10 +94,10 @@ fun ComicSettingsScreen(
         )
 
         // ---- 详情 ----
-        SettingSectionTitle("详情")
+        SettingSectionTitle(uiString(UiR.string.base_ui_details))
         SettingSwitchRow(
-            title = "章节列表默认倒序",
-            description = "漫画详情页将最新章节排在最前面",
+            title = uiString(UiR.string.base_ui_desc_chapters),
+            description = uiString(UiR.string.base_ui_desc_hint),
             checked = chapterReverse,
             onCheckedChange = {
                 chapterReverse = it
@@ -249,9 +251,10 @@ fun ComicSettingsScreen(
         if (infoPosition != ReaderSetting.INFO_OFF) {
             // 与阅读器内设置页同款：可多选的格子按钮，居中并随屏幕宽度换行
             FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -284,56 +287,64 @@ fun ComicSettingsScreen(
  * 也放进来当兜底，否则下拉会显示成第一项。
  */
 private fun readingDirectionEntries(): LinkedHashMap<Int, Int> {
-    val entries = linkedMapOf(
-        ComicCategories.READER_MODE_STRIPT to bookR.string.book_read_direction_top2bottom_continuous,
-        ComicCategories.READER_MODE_PAGE_VERTICAL_TTB to bookR.string.book_read_direction_top2bottom_page,
-        ComicCategories.READER_MODE_PAGE_HORIZONTAL_LTR to bookR.string.book_read_direction_left2right_single,
-        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR to bookR.string.book_read_direction_left2right_double,
-        ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL to bookR.string.book_read_direction_right2left_single,
-        ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL to bookR.string.book_read_direction_right2left_double,
-    )
+    val entries =
+        linkedMapOf(
+            ComicCategories.READER_MODE_STRIPT to bookR.string.book_read_direction_top2bottom_continuous,
+            ComicCategories.READER_MODE_PAGE_VERTICAL_TTB to bookR.string.book_read_direction_top2bottom_page,
+            ComicCategories.READER_MODE_PAGE_HORIZONTAL_LTR to bookR.string.book_read_direction_left2right_single,
+            ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_LTR to bookR.string.book_read_direction_left2right_double,
+            ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL to bookR.string.book_read_direction_right2left_single,
+            ComicCategories.READER_MODE_PAGE_HORIZONTAL_DOUBLE_RTL to bookR.string.book_read_direction_right2left_double,
+        )
     val current = ReaderSetting.mReaderMode
     if (!entries.containsKey(current)) {
         when (current) {
             ComicCategories.READER_MODE_STANDARD -> entries[ComicCategories.READER_MODE_STANDARD] = bookR.string.book_comic_standard
-            ComicCategories.READER_MODE_PAGE_VERTICAL_BTT -> entries[ComicCategories.READER_MODE_PAGE_VERTICAL_BTT] = bookR.string.book_comic_page_vertical_btt
+            ComicCategories.READER_MODE_PAGE_VERTICAL_BTT ->
+                entries[ComicCategories.READER_MODE_PAGE_VERTICAL_BTT] =
+                    bookR.string.book_comic_page_vertical_btt
         }
     }
     return entries
 }
 
-private fun areaEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
-    ComicCategories.CLOSE to bookR.string.book_reader_close,
-    ComicCategories.AREA_ADAPTIVE to bookR.string.book_reader_adaptive,
-    ComicCategories.AREA_LEFT_RIGHT to bookR.string.book_reader_left_right,
-    ComicCategories.AREA_L_SHAPE to bookR.string.book_reader_l_shape,
-)
+private fun areaEntries(): LinkedHashMap<Int, Int> =
+    linkedMapOf(
+        ComicCategories.CLOSE to bookR.string.book_reader_close,
+        ComicCategories.AREA_ADAPTIVE to bookR.string.book_reader_adaptive,
+        ComicCategories.AREA_LEFT_RIGHT to bookR.string.book_reader_left_right,
+        ComicCategories.AREA_L_SHAPE to bookR.string.book_reader_l_shape,
+    )
 
-private fun scrollModeEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
-    ComicCategories.SCROLL_CUSTOM to bookR.string.book_custom_pixel,
-    ComicCategories.SCROLL_HALF to bookR.string.book_screen_height_half,
-    ComicCategories.PAGE to bookR.string.book_page,
-)
+private fun scrollModeEntries(): LinkedHashMap<Int, Int> =
+    linkedMapOf(
+        ComicCategories.SCROLL_CUSTOM to bookR.string.book_custom_pixel,
+        ComicCategories.SCROLL_HALF to bookR.string.book_screen_height_half,
+        ComicCategories.PAGE to bookR.string.book_page,
+    )
 
-private fun readerThemeEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
-    ReaderSetting.THEME_FOLLOW to bookR.string.book_reader_theme_follow,
-    ReaderSetting.THEME_LIGHT to bookR.string.book_reader_theme_light,
-    ReaderSetting.THEME_DARK to bookR.string.book_reader_theme_dark,
-)
+private fun readerThemeEntries(): LinkedHashMap<Int, Int> =
+    linkedMapOf(
+        ReaderSetting.THEME_FOLLOW to bookR.string.book_reader_theme_follow,
+        ReaderSetting.THEME_LIGHT to bookR.string.book_reader_theme_light,
+        ReaderSetting.THEME_DARK to bookR.string.book_reader_theme_dark,
+    )
 
-private fun deviceDirectionEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
-    ReaderSetting.DEVICE_FOLLOW_SYSTEM to bookR.string.book_reader_follow_system,
-    ReaderSetting.DEVICE_LANDSCAPE to bookR.string.book_reader_landscape,
-    ReaderSetting.DEVICE_PORTRAIT to bookR.string.book_reader_portrait,
-)
+private fun deviceDirectionEntries(): LinkedHashMap<Int, Int> =
+    linkedMapOf(
+        ReaderSetting.DEVICE_FOLLOW_SYSTEM to bookR.string.book_reader_follow_system,
+        ReaderSetting.DEVICE_LANDSCAPE to bookR.string.book_reader_landscape,
+        ReaderSetting.DEVICE_PORTRAIT to bookR.string.book_reader_portrait,
+    )
 
-private fun infoPositionEntries(): LinkedHashMap<Int, Int> = linkedMapOf(
-    ReaderSetting.INFO_TOP_START to bookR.string.book_reader_info_top_start,
-    ReaderSetting.INFO_TOP_END to bookR.string.book_reader_info_top_end,
-    ReaderSetting.INFO_BOTTOM_START to bookR.string.book_reader_info_bottom_start,
-    ReaderSetting.INFO_BOTTOM_END to bookR.string.book_reader_info_bottom_end,
-    ReaderSetting.INFO_OFF to bookR.string.book_reader_close,
-)
+private fun infoPositionEntries(): LinkedHashMap<Int, Int> =
+    linkedMapOf(
+        ReaderSetting.INFO_TOP_START to bookR.string.book_reader_info_top_start,
+        ReaderSetting.INFO_TOP_END to bookR.string.book_reader_info_top_end,
+        ReaderSetting.INFO_BOTTOM_START to bookR.string.book_reader_info_bottom_start,
+        ReaderSetting.INFO_BOTTOM_END to bookR.string.book_reader_info_bottom_end,
+        ReaderSetting.INFO_OFF to bookR.string.book_reader_close,
+    )
 
 /** 轻小说阅读设置：与小说阅读器内设置面板共用同一套 ReaderSetting 偏好 */
 @Composable
@@ -355,13 +366,13 @@ fun NovelSettingsScreen(
     var justify by remember { mutableStateOf(ReaderSetting.mNovelJustify) }
     var novelTheme by remember { mutableIntStateOf(ReaderSetting.mNovelTheme) }
 
-    val pageModes = listOf("上下滚动", "左右逐页")
+    val pageModes = listOf(uiString(UiR.string.base_ui_vertical), uiString(UiR.string.base_ui_horizontal))
     val themes = readerThemeEntries()
 
     SettingPageScaffold(title = stringResource(bookR.string.book_novel_section), onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("阅读与翻页")
+        SettingSectionTitle(uiString(UiR.string.base_ui_turn))
         SettingSelectRow(
-            title = "阅读模式",
+            title = uiString(UiR.string.base_ui_mode),
             value = pageModes[if (paged) 1 else 0],
             options = pageModes,
             onSelect = { index ->
@@ -371,8 +382,8 @@ fun NovelSettingsScreen(
         )
         if (paged) {
             SettingSwitchRow(
-                title = "宽屏双栏",
-                description = "平板或横屏逐页阅读时分两栏显示",
+                title = uiString(UiR.string.base_ui_dual),
+                description = uiString(UiR.string.base_ui_dual_hint),
                 checked = dualColumn,
                 onCheckedChange = {
                     dualColumn = it
@@ -381,7 +392,7 @@ fun NovelSettingsScreen(
             )
         }
         SettingSwitchRow(
-            title = "点击左右翻页",
+            title = uiString(UiR.string.base_ui_tap_turn),
             checked = tapPage,
             onCheckedChange = {
                 tapPage = it
@@ -389,7 +400,7 @@ fun NovelSettingsScreen(
             },
         )
         SettingSwitchRow(
-            title = "音量键翻页",
+            title = uiString(UiR.string.base_ui_volume_turn),
             checked = volumeKeyPage,
             onCheckedChange = {
                 volumeKeyPage = it
@@ -398,8 +409,8 @@ fun NovelSettingsScreen(
         )
         if (!paged) {
             SettingSliderRow(
-                title = "翻页滚动行数",
-                valueText = if (pageLines == 0) "整屏" else "$pageLines 行",
+                title = uiString(UiR.string.base_ui_lines),
+                valueText = if (pageLines == 0) uiString(UiR.string.base_ui_full) else uiString(UiR.string.base_ui_lines_count, pageLines),
                 value = pageLines.toFloat(),
                 range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
                 onValueChange = {
@@ -409,9 +420,9 @@ fun NovelSettingsScreen(
             )
         }
 
-        SettingSectionTitle("排版")
+        SettingSectionTitle(uiString(UiR.string.base_ui_layout))
         SettingSliderRow(
-            title = "正文字号",
+            title = uiString(UiR.string.base_ui_text_size),
             valueText = "${fontSize}sp",
             value = fontSize.toFloat(),
             range = ReaderSetting.NOVEL_FONT_MIN.toFloat()..ReaderSetting.NOVEL_FONT_MAX.toFloat(),
@@ -421,8 +432,8 @@ fun NovelSettingsScreen(
             },
         )
         SettingSliderRow(
-            title = "行距",
-            valueText = "${lineHeight}%",
+            title = uiString(UiR.string.base_ui_line_height),
+            valueText = "$lineHeight%",
             value = lineHeight.toFloat(),
             range = ReaderSetting.NOVEL_LINE_HEIGHT_MIN.toFloat()..ReaderSetting.NOVEL_LINE_HEIGHT_MAX.toFloat(),
             onValueChange = {
@@ -431,7 +442,7 @@ fun NovelSettingsScreen(
             },
         )
         SettingSliderRow(
-            title = "段间距",
+            title = uiString(UiR.string.base_ui_paragraph),
             valueText = "${paragraphSpacing}dp",
             value = paragraphSpacing.toFloat(),
             range = ReaderSetting.NOVEL_PARA_SPACING_MIN.toFloat()..ReaderSetting.NOVEL_PARA_SPACING_MAX.toFloat(),
@@ -441,7 +452,7 @@ fun NovelSettingsScreen(
             },
         )
         SettingSliderRow(
-            title = "页边距",
+            title = uiString(UiR.string.base_ui_margin),
             valueText = "${sidePadding}dp",
             value = sidePadding.toFloat(),
             range = ReaderSetting.NOVEL_SIDE_PADDING_MIN.toFloat()..ReaderSetting.NOVEL_SIDE_PADDING_MAX.toFloat(),
@@ -451,7 +462,7 @@ fun NovelSettingsScreen(
             },
         )
         SettingSwitchRow(
-            title = "首行缩进",
+            title = uiString(UiR.string.base_ui_indent),
             checked = firstLineIndent,
             onCheckedChange = {
                 firstLineIndent = it
@@ -459,7 +470,7 @@ fun NovelSettingsScreen(
             },
         )
         SettingSwitchRow(
-            title = "两端对齐",
+            title = uiString(UiR.string.base_ui_justify),
             checked = justify,
             onCheckedChange = {
                 justify = it
@@ -467,9 +478,9 @@ fun NovelSettingsScreen(
             },
         )
 
-        SettingSectionTitle("显示")
+        SettingSectionTitle(uiString(UiR.string.base_ui_display))
         SettingSelectRow(
-            title = "阅读器主题",
+            title = uiString(UiR.string.base_ui_reader_theme),
             value = stringResource(themes.getValue(novelTheme)),
             options = themes.values.map { stringResource(it) },
             onSelect = { index ->

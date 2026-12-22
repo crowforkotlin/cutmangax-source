@@ -31,8 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import coil3.compose.AsyncImage
-import com.crow.base.R as baseR
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResult
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
+import com.crow.base.R as baseR
 
 /**
  * 评论弹层（Compose 版）。
@@ -57,12 +59,13 @@ fun CommentSheet(
     Column(modifier = Modifier.fillMaxSize()) {
         // 顶栏
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                    vertical = dimensionResource(baseR.dimen.base_dp5),
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = dimensionResource(baseR.dimen.base_dp10),
+                        vertical = dimensionResource(baseR.dimen.base_dp5),
+                    ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -85,26 +88,35 @@ fun CommentSheet(
                 }
             }
             TextButton(onClick = onClose) {
-                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_close))
+                Text(
+                    text =
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_close),
+                )
             }
         }
 
         // 输入框 + 发送
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
                 value = input,
                 onValueChange = onInputChange,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(text = "写评论…") },
+                placeholder = { Text(text = uiString(UiR.string.base_ui_comment)) },
                 maxLines = 3,
             )
             TextButton(onClick = onSubmit, enabled = submitEnabled) {
-                Text(text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_send))
+                Text(
+                    text =
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_send),
+                )
             }
         }
 
@@ -121,7 +133,7 @@ fun CommentSheet(
             if (refreshState is LoadState.Error && comments.itemCount == 0) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     TextButton(onClick = { comments.retry() }) {
-                        Text(text = "加载失败，点击重试")
+                        Text(text = uiString(UiR.string.base_ui_retry))
                     }
                 }
             } else {
@@ -139,18 +151,21 @@ fun CommentSheet(
                     if (append is LoadState.Loading || append is LoadState.Error) {
                         item {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when (append) {
-                                    is LoadState.Loading -> CircularProgressIndicator(
-                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                    )
-                                    is LoadState.Error -> TextButton(onClick = { comments.retry() }) {
-                                        Text(text = "加载失败，点击重试")
-                                    }
+                                    is LoadState.Loading ->
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                        )
+                                    is LoadState.Error ->
+                                        TextButton(onClick = { comments.retry() }) {
+                                            Text(text = uiString(UiR.string.base_ui_retry))
+                                        }
                                     else -> Unit
                                 }
                             }
@@ -166,26 +181,28 @@ fun CommentSheet(
 @Composable
 private fun CommentRow(item: ComicTotalCommentResult) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
     ) {
         AsyncImage(
             model = item.mUserAvatar,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape),
+            modifier =
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape),
         )
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = item.mUserName.orEmpty().ifBlank { "匿名" },
+                    text = item.mUserName.orEmpty().ifBlank { uiString(UiR.string.base_ui_anonymous) },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -214,14 +231,15 @@ private fun CommentRow(item: ComicTotalCommentResult) {
 @Composable
 private fun CommentPlaceholder(comments: LazyPagingItems<*>) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(72.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(72.dp),
         contentAlignment = Alignment.Center,
     ) {
         if (comments.loadState.prepend is LoadState.Error) {
             TextButton(onClick = { comments.retry() }) {
-                Text(text = "加载失败，点击重试")
+                Text(text = uiString(UiR.string.base_ui_retry))
             }
         } else {
             CircularProgressIndicator(modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)))

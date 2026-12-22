@@ -33,8 +33,7 @@ fun MangaXResultResp<*>.isThrottled(): Boolean = mCode == THROTTLE_CODE
 /** True when the server says the work itself is unavailable. */
 fun MangaXResultResp<*>.isWorkGone(): Boolean = isGoneWorkMessage(mMessage)
 
-private fun isGoneWorkMessage(message: String): Boolean =
-    GONE_MARKERS.any { it in message }
+private fun isGoneWorkMessage(message: String): Boolean = GONE_MARKERS.any { it in message }
 
 private const val THROTTLE_CODE = 210
 

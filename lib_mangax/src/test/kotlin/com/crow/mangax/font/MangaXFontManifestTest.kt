@@ -12,7 +12,6 @@ import org.junit.Test
  * 缺任何一侧都整份拒绝，否则客户端会拿一份没有完整性数据的字体列表去下载。
  */
 class MangaXFontManifestTest {
-
     private fun manifest(
         id: String = "test-font",
         fileName: String = "Test.ttf",
@@ -38,7 +37,7 @@ class MangaXFontManifestTest {
             }
           ]
         }
-    """.trimIndent()
+        """.trimIndent()
 
     private fun lock(
         key: String = "test-font/Test.ttf",
@@ -53,7 +52,7 @@ class MangaXFontManifestTest {
             "$key": { "size": $size, "sha256": "$sha256", "weight": $weight }
           }
         }
-    """.trimIndent()
+        """.trimIndent()
 
     @Test
     fun `按调用方语言取文案并从 lock 取 size 与哈希`() {
@@ -76,15 +75,25 @@ class MangaXFontManifestTest {
 
     @Test
     fun `多镜像按配置顺序展开`() {
-        val font = MangaXFontManifest.parse(
-            manifest(mirrors = """[
+        val font =
+            MangaXFontManifest
+                .parse(
+                    manifest(
+                        mirrors = """[
                 "https://gitee.com/natsuki486/fonts/releases/download/{tag}/{file}",
                 "https://github.com/example/fonts/releases/download/{tag}/{file}"
-            ]"""),
-            lock(),
-            listOf("en"),
-        )!!.single()
-        assertEquals(2, font.files.single().urls.size)
+            ]""",
+                    ),
+                    lock(),
+                    listOf("en"),
+                )!!
+                .single()
+        assertEquals(
+            2,
+            font.files
+                .single()
+                .urls.size,
+        )
         assertEquals("https://github.com/example/fonts/releases/download/v1.0.0/Test.ttf", font.files.single().urls[1])
     }
 
@@ -94,8 +103,12 @@ class MangaXFontManifestTest {
         assertNull(MangaXFontManifest.parse(manifest(id = "../evil"), lock()))
         assertNull(MangaXFontManifest.parse(manifest(id = MangaXFontCatalog.SYSTEM_ID), lock()))
         assertNull(MangaXFontManifest.parse(manifest(tag = "../v1"), lock()))
-        assertNull(MangaXFontManifest.parse(
-            manifest(mirrors = """["http://gitee.com/natsuki486/fonts/releases/download/{tag}/{file}"]"""), lock()))
+        assertNull(
+            MangaXFontManifest.parse(
+                manifest(mirrors = """["http://gitee.com/natsuki486/fonts/releases/download/{tag}/{file}"]"""),
+                lock(),
+            ),
+        )
         assertNull(MangaXFontManifest.parse(manifest(), lock(key = "other/Test.ttf")))
         assertNull(MangaXFontManifest.parse(manifest(), lock(size = 0L)))
         assertNull(MangaXFontManifest.parse(manifest(), lock(sha256 = "a".repeat(63))))

@@ -14,17 +14,21 @@ internal object DownloadStorage {
      * A failed import leaves its source intact and is retried by the next call.
      */
     @Synchronized
-    fun root(context: Context, name: String): File {
+    fun root(
+        context: Context,
+        name: String,
+    ): File {
         require(name == "comic_download" || name == "novel_download")
         val target = File(File(context.filesDir, "downloads"), name)
         val key = target.absolutePath
         if (key in readyRoots && target.isDirectory) return target
         readyRoots.remove(key)
         ensureDirectory(target)
-        val sources = listOfNotNull(
-            context.externalCacheDir?.let { "external" to File(it, name) },
-            "internal" to File(File(context.filesDir, "cache"), name)
-        ).distinctBy { it.second.absolutePath }
+        val sources =
+            listOfNotNull(
+                context.externalCacheDir?.let { "external" to File(it, name) },
+                "internal" to File(File(context.filesDir, "cache"), name),
+            ).distinctBy { it.second.absolutePath }
         sources.forEach { (location, source) ->
             val marker = File(target.parentFile, ".$name.legacy-$location.migrated")
             if (!marker.isFile && source.exists()) {
@@ -51,7 +55,10 @@ internal object DownloadStorage {
         }
     }
 
-    private fun merge(source: File, target: File) {
+    private fun merge(
+        source: File,
+        target: File,
+    ) {
         if (source.isDirectory) {
             ensureDirectory(target)
             val children = source.listFiles() ?: throw IOException("Cannot list legacy downloads")
@@ -78,9 +85,10 @@ internal object DownloadStorage {
     }
 
     /** 递归统计目录或文件占用的本地磁盘字节数，异常或缺失时安全返回 0。 */
-    fun directoryBytes(file: File): Long = runCatching {
-        if (!file.exists()) return 0L
-        if (file.isFile) return file.length().coerceAtLeast(0L)
-        file.listFiles()?.sumOf { child -> directoryBytes(child) } ?: 0L
-    }.getOrDefault(0L)
+    fun directoryBytes(file: File): Long =
+        runCatching {
+            if (!file.exists()) return 0L
+            if (file.isFile) return file.length().coerceAtLeast(0L)
+            file.listFiles()?.sumOf { child -> directoryBytes(child) } ?: 0L
+        }.getOrDefault(0L)
 }

@@ -1,11 +1,10 @@
 package com.crow.module_home.model.resp.homepage
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import com.crow.module_home.model.resp.homepage.results.AuthorResult
 import com.crow.module_home.model.resp.homepage.results.FreeTypeResult
 import com.crow.module_home.model.resp.homepage.results.ThemeResult
-
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 /**
  * Finish comic
@@ -23,28 +22,20 @@ import com.crow.module_home.model.resp.homepage.results.ThemeResult
 
 @Serializable
 data class FinishComic(
-
     @SerialName("name")
     val mName: String = "",
-
     @SerialName("path_word")
     val mPathWord: String = "",
-
     @SerialName("free_type")
     val mFreeType: FreeTypeResult? = null,
-
     @SerialName("author")
     val mAuthorResult: List<AuthorResult> = emptyList(),
-
     @SerialName("theme")
     val mTheme: List<ThemeResult> = emptyList(),
-
     @SerialName("cover")
     val mImageUrl: String = "",
-
     @SerialName("popular")
     val mPopular: Int = 0,
-
     @SerialName("datetime_updated")
     val mDatetimeUpdated: String = "",
 )

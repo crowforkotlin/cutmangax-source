@@ -3,8 +3,6 @@ package com.crow.module_home.model.resp.homepage
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * ComicPage datas
  *
@@ -18,16 +16,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class ComicDatas<T>(
-
     @SerialName("list")
     val mResult: List<T> = emptyList(),
-
     @SerialName("offset")
     val offset: Int = 0,
-
     @SerialName("limit")
     val mLimit: Int = 0,
-
     @SerialName("total")
-    val total: Int? = 0
+    val total: Int? = 0,
 )

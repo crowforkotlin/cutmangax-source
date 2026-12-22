@@ -19,15 +19,17 @@ import kotlinx.serialization.serializer
  * 所有方法都在 IO 线程上执行，失败一律返回 `Result.failure`，不抛异常给调用方：
  * 配置拿不到不是致命错误，界面应该退回内置默认值而不是崩溃或空白。
  */
-class AppRepository(private val config: ConfigRepository) {
-
+class AppRepository(
+    private val config: ConfigRepository,
+) {
     suspend fun site(): Result<SiteList> = read(Repository.SITE, serializer<SiteList>())
 
     private val noticeRequest = SingleFlight<Result<Notice>>()
 
-    suspend fun notice(): Result<Notice> = noticeRequest.await {
-        read(Repository.NOTICE, serializer<Notice>())
-    }
+    suspend fun notice(): Result<Notice> =
+        noticeRequest.await {
+            read(Repository.NOTICE, serializer<Notice>())
+        }
 
     suspend fun update(): Result<UpdateInfo> = read(Repository.UPDATE, serializer<UpdateInfo>())
 
@@ -39,8 +41,10 @@ class AppRepository(private val config: ConfigRepository) {
 
     suspend fun group(): Result<GroupLink> = read(Repository.GROUP, serializer<GroupLink>())
 
-    private suspend fun <T> read(file: String, serializer: kotlinx.serialization.KSerializer<T>): Result<T> =
-        withContext(Dispatchers.IO) { config.read(file, serializer) }
+    private suspend fun <T> read(
+        file: String,
+        serializer: kotlinx.serialization.KSerializer<T>,
+    ): Result<T> = withContext(Dispatchers.IO) { config.read(file, serializer) }
 }
 
 // 前台回调和轮询服务可能同时发起请求。等待者取消不影响其他调用方。

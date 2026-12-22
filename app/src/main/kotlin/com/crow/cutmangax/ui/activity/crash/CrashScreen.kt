@@ -24,16 +24,21 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import kotlinx.coroutines.launch
 
 @Composable
-fun CrashScreen(exception: Throwable?, onRestartClick: () -> Unit, onAcceptClick: () -> Unit) {
+fun CrashScreen(
+    exception: Throwable?,
+    onRestartClick: () -> Unit,
+    onAcceptClick: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     InfoScreen(
         icon = Icons.Outlined.BugReport,
         headingText = stringResource(R.string.base_crash_screen_title),
-        subtitleText = stringResource(
-            R.string.base_crash_screen_description,
-            stringResource(R.string.base_app_name)
-        ),
+        subtitleText =
+            stringResource(
+                R.string.base_crash_screen_description,
+                stringResource(R.string.base_app_name),
+            ),
         acceptText = stringResource(R.string.base_crash_screen_shared),
         onAcceptClick = {
             scope.launch {
@@ -44,21 +49,23 @@ fun CrashScreen(exception: Throwable?, onRestartClick: () -> Unit, onAcceptClick
         onRejectClick = onRestartClick,
     ) {
         Box(
-            modifier = Modifier
-                .padding(vertical = MaterialTheme.padding.small)
-                .clip(MaterialTheme.shapes.small)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+            modifier =
+                Modifier
+                    .padding(vertical = MaterialTheme.padding.small)
+                    .clip(MaterialTheme.shapes.small)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             Text(
                 text = exception?.stackTraceToString() ?: "No stack trace was provided for this crash.",
                 fontWeight = FontWeight.Bold,
                 fontSize = 10.sp,
                 letterSpacing = TextUnit(0f, TextUnitType.Sp),
-                modifier = Modifier
-                    .padding(all = MaterialTheme.padding.small)
-                    .fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary
+                modifier =
+                    Modifier
+                        .padding(all = MaterialTheme.padding.small)
+                        .fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
             )
         }
     }
@@ -71,11 +78,9 @@ private fun CrashScreenPreview() {
         CrashScreen(
             exception = RuntimeException("Dummy"),
             onRestartClick = {
-
             },
             onAcceptClick = {
-
-            }
+            },
         )
     }
 }

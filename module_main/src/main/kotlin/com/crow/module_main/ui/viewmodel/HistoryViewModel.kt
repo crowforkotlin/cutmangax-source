@@ -17,13 +17,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 
-class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIntent>() {
-
-
+class HistoryViewModel(
+    val repository: MainRepository,
+) : BaseMviViewModel<MainIntent>() {
     private var mOrder: String = ""
 
     internal var localSnapshot: LocalHistorySnapshot? = null
-
 
     // 暴露的 漫画流
     var mComicHistoryFlowPager: Flow<PagingData<ComicHistoryResult>>? = null
@@ -33,55 +32,65 @@ class HistoryViewModel(val repository: MainRepository) : BaseMviViewModel<MainIn
     var mNovelHistoryFlowPager: Flow<PagingData<NovelHistoryResult>>? = null
         private set
 
-
     private fun getComicHistory(intent: MainIntent.GetComicHistory) {
         if (mComicHistoryFlowPager != null) return
-        mComicHistoryFlowPager = Pager(
-            config = PagingConfig(
-                pageSize = 30,
-                initialLoadSize = 30,
-                enablePlaceholders = true
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<ComicHistoryResult>("历史记录") { position, pageSize ->
-                    flowResult(
-                        repository.getComicHistory(
-                            offset = position,
-                            limit = pageSize,
-                            order = mOrder
-                        ), intent
-                    ) { value -> intent.copy(comic = value.mResults) }.mResults
-                        .let { OffsetPage(it.mList, it.mTotal) }
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+        mComicHistoryFlowPager =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 30,
+                        initialLoadSize = 30,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<ComicHistoryResult>("历史记录") { position, pageSize ->
+                        flowResult(
+                            repository.getComicHistory(
+                                offset = position,
+                                limit = pageSize,
+                                order = mOrder,
+                            ),
+                            intent,
+                        ) { value -> intent.copy(comic = value.mResults) }
+                            .mResults
+                            .let { OffsetPage(it.mList, it.mTotal) }
+                    }
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     private fun getNovelHistory(intent: MainIntent.GetNovelHistory) {
         if (mNovelHistoryFlowPager != null) return
-        mNovelHistoryFlowPager = Pager(
-            config = PagingConfig(
-                pageSize = 30,
-                initialLoadSize = 30,
-                enablePlaceholders = true
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<NovelHistoryResult>("历史记录") { position, pageSize ->
-                    flowResult(
-                        repository.getNovelHistory(
-                            offset = position,
-                            limit = pageSize,
-                            order = mOrder
-                        ), intent
-                    ) { value -> intent.copy(novel = value.mResults) }.mResults
-                        .let { OffsetPage(it.mList, it.mTotal) }
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+        mNovelHistoryFlowPager =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 30,
+                        initialLoadSize = 30,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<NovelHistoryResult>("历史记录") { position, pageSize ->
+                        flowResult(
+                            repository.getNovelHistory(
+                                offset = position,
+                                limit = pageSize,
+                                order = mOrder,
+                            ),
+                            intent,
+                        ) { value -> intent.copy(novel = value.mResults) }
+                            .mResults
+                            .let { OffsetPage(it.mList, it.mTotal) }
+                    }
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
-    override fun dispatcher(intent: MainIntent, onEndAction: () -> Unit) {
-        when(intent) {
+    override fun dispatcher(
+        intent: MainIntent,
+        onEndAction: () -> Unit,
+    ) {
+        when (intent) {
             is MainIntent.GetComicHistory -> getComicHistory(intent = intent)
             is MainIntent.GetNovelHistory -> getNovelHistory(intent = intent)
         }

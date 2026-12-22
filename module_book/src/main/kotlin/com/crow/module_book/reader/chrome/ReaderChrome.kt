@@ -72,14 +72,15 @@ fun ReaderChrome(
                 percent = controller.infoPercent,
                 chapterIndex = controller.infoChapterIndex,
                 chapterCount = controller.infoChapterCount,
-                modifier = Modifier.align(
-                    when (controller.infoPosition) {
-                        1 -> Alignment.TopEnd
-                        2 -> Alignment.BottomStart
-                        3 -> Alignment.BottomEnd
-                        else -> Alignment.TopStart
-                    },
-                ),
+                modifier =
+                    Modifier.align(
+                        when (controller.infoPosition) {
+                            1 -> Alignment.TopEnd
+                            2 -> Alignment.BottomStart
+                            3 -> Alignment.BottomEnd
+                            else -> Alignment.TopStart
+                        },
+                    ),
             )
         }
 

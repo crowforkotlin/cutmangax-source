@@ -8,7 +8,6 @@ package com.crow.mangax.model
  * @formatter:on
  */
 object MangaXEvent {
-
     // 打开抽屉
     const val OPEN_DRAWER = 1
 
@@ -22,7 +21,7 @@ object MangaXEvent {
     const val UPDATE_CHAPTER = "UPDATE_CHAPTER"
 
     // 更新 路线
-    const val UPDATE_ROUTE =  4
+    const val UPDATE_ROUTE = 4
 
     // 更新 站点
     const val UPDATE_SITE = 5

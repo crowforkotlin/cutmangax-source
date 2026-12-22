@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import com.crow.mangax.model.MangaXPreferencesConfig
 import java.io.File
 import kotlin.math.abs
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 把"当前选中的字体"翻译成 Compose 与 View 两侧各自能用的对象。
@@ -22,7 +24,6 @@ import kotlin.math.abs
  * 缓存的失效只有一个入口 —— [invalidate]。切换字体、删除字体之后必须调用它。
  */
 object MangaXFontProvider {
-
     /** 常规字重，也是清单里 weight 缺省时的取值 */
     const val WEIGHT_NORMAL = 400
 
@@ -30,9 +31,11 @@ object MangaXFontProvider {
     const val WEIGHT_BOLD = 700
 
     @Volatile private var mFilesResolved = false
+
     @Volatile private var mFiles: List<Pair<File, Int>> = emptyList()
 
     @Volatile private var mFontFamily: FontFamily? = null
+
     @Volatile private var mFontFamilyResolved = false
 
     /**
@@ -52,22 +55,23 @@ object MangaXFontProvider {
         synchronized(mTypefaces) { mTypefaces.clear() }
     }
 
-    /** 当前选中的字体；偏好里的 id 失效时回退到"跟随系统"。 */
-    fun selectedFont(): MangaXFont =
-        MangaXFontCatalog.findOrSystem(MangaXPreferencesConfig.mFontFamilyId)
+    /** 当前选中的字体；偏好里的 id 失效时回退到uiString(UiR.string.base_ui_system)。 */
+    fun selectedFont(): MangaXFont = MangaXFontCatalog.findOrSystem(MangaXPreferencesConfig.mFontFamilyId)
 
-    /** 磁盘上确实存在的字重文件及其字重，按字重升序；"跟随系统"或文件缺失时为空。 */
+    /** 磁盘上确实存在的字重文件及其字重，按字重升序；uiString(UiR.string.base_ui_system)或文件缺失时为空。 */
     private fun files(context: Context): List<Pair<File, Int>> {
         if (mFilesResolved) return mFiles
         val font = selectedFont()
-        val loaded = if (font.isSystem) {
-            emptyList()
-        } else {
-            font.files.mapNotNull { entry ->
-                val file = MangaXFontStore.fileOf(context, font.id, entry.fileName)
-                if (file.length() > 0L) file to entry.weight else null
-            }.sortedBy { it.second }
-        }
+        val loaded =
+            if (font.isSystem) {
+                emptyList()
+            } else {
+                font.files
+                    .mapNotNull { entry ->
+                        val file = MangaXFontStore.fileOf(context, font.id, entry.fileName)
+                        if (file.length() > 0L) file to entry.weight else null
+                    }.sortedBy { it.second }
+            }
         mFiles = loaded
         mFilesResolved = true
         return loaded
@@ -80,9 +84,12 @@ object MangaXFontProvider {
      * 取最接近的一档：只有常规体的字体被要求显示粗体时，用它的常规体，比整段掉回系统字体合理。
      *
      * 拿到 null 的调用方必须显式把 typeface 置回 Typeface.DEFAULT ——
-     * 从自定义字体切回"跟随系统"时，控件上还留着上一次的 Typeface，不动它就不会变。
+     * 从自定义字体切回「跟随系统」时，控件上还留着上一次的 Typeface，不动它就不会变。
      */
-    fun typeface(context: Context, weight: Int = WEIGHT_NORMAL): Typeface? {
+    fun typeface(
+        context: Context,
+        weight: Int = WEIGHT_NORMAL,
+    ): Typeface? {
         synchronized(mTypefaces) { if (mTypefaces.containsKey(weight)) return mTypefaces[weight] }
         val file = files(context).minByOrNull { abs(it.second - weight) }?.first
         val loaded = file?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
@@ -96,16 +103,20 @@ object MangaXFontProvider {
      * 与 [typeface] 的区别只有一点：没装自定义字体（或文件读不出来）时给的是系统默认字体，
      * 于是调用方不必再写 `?: Typeface.DEFAULT_BOLD` 这种兜底，硬编码字体的地方换成它即可。
      */
-    fun viewTypeface(context: Context, bold: Boolean = false): Typeface =
+    fun viewTypeface(
+        context: Context,
+        bold: Boolean = false,
+    ): Typeface =
         typeface(context, if (bold) WEIGHT_BOLD else WEIGHT_NORMAL)
             ?: Typeface.create(Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
 
     /** Compose 侧要的 FontFamily；返回 null 表示"用系统默认字体"。 */
     fun fontFamily(context: Context): FontFamily? {
         if (mFontFamilyResolved) return mFontFamily
-        val entries = files(context).map { (file, weight) ->
-            Font(file = file, weight = FontWeight(weight), style = FontStyle.Normal)
-        }
+        val entries =
+            files(context).map { (file, weight) ->
+                Font(file = file, weight = FontWeight(weight), style = FontStyle.Normal)
+            }
         val loaded = if (entries.isEmpty()) null else FontFamily(entries)
         mFontFamily = loaded
         mFontFamilyResolved = true
@@ -116,18 +127,22 @@ object MangaXFontProvider {
      * 指定字体的 FontFamily（不是当前选中的那款），只给设置页的逐行预览用。
      *
      * 每行都拿当前选中字体渲染的话，列表上每一行长得一模一样，等于没有预览。
-     * 文件不齐或就是"跟随系统"时返回 null，调用方走默认字体即可。
+     * 文件不齐或就是「跟随系统」时返回 null，调用方走默认字体即可。
      */
-    fun fontFamilyOf(context: Context, font: MangaXFont): FontFamily? {
+    fun fontFamilyOf(
+        context: Context,
+        font: MangaXFont,
+    ): FontFamily? {
         if (font.isSystem) return null
-        val entries = font.files.mapNotNull { entry ->
-            val file = MangaXFontStore.fileOf(context, font.id, entry.fileName)
-            if (file.length() <= 0L) {
-                null
-            } else {
-                Font(file = file, weight = FontWeight(entry.weight), style = FontStyle.Normal)
+        val entries =
+            font.files.mapNotNull { entry ->
+                val file = MangaXFontStore.fileOf(context, font.id, entry.fileName)
+                if (file.length() <= 0L) {
+                    null
+                } else {
+                    Font(file = file, weight = FontWeight(entry.weight), style = FontStyle.Normal)
+                }
             }
-        }
         return if (entries.isEmpty()) null else FontFamily(entries)
     }
 

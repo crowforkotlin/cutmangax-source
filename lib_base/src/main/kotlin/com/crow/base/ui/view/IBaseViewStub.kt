@@ -1,6 +1,5 @@
 package com.crow.base.ui.view
 
-
 import android.view.View
 import androidx.viewbinding.ViewBinding
 
@@ -13,5 +12,8 @@ import androidx.viewbinding.ViewBinding
  * @formatter:on
  **************************/
 fun interface IBaseViewStub<VB : ViewBinding> {
-    fun onBinding(view: View, binding: VB)
+    fun onBinding(
+        view: View,
+        binding: VB,
+    )
 }

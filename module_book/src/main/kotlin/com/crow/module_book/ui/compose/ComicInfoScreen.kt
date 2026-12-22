@@ -30,11 +30,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
-import com.crow.base.R as baseR
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import kotlin.math.roundToInt
+import com.crow.base.R as baseR
 
 /**
  * 漫画详情页（Compose 版）。
@@ -86,18 +86,19 @@ fun ComicInfoScreen(
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Column(
-                    modifier = Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    modifier =
+                        Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
                     ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick)
                     // 宽屏也是按钮紧跟封面、简介在后
                     ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
                     BookDescBlock(
                         state = descState,
-                onThemeClick = onThemeClick,
+                        onThemeClick = onThemeClick,
                         fontScale = fontScale,
                         modifier = Modifier.padding(vertical = dimensionResource(baseR.dimen.base_dp5)),
                     )
@@ -139,73 +140,85 @@ fun ComicInfoScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
-                    ) {
-                        item { ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
-                        item { BookButtonsSlot(pinnedState) }
-                        item {
-                            BookDescBlock(
-                                state = descState,
-                onThemeClick = onThemeClick,
-                                fontScale = fontScale,
-                                modifier = Modifier.padding(
-                                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                    vertical = dimensionResource(baseR.dimen.base_dp5),
-                                ),
-                            )
-                        }
-                        item { BookTabsSlot(pinnedState) }
-                        itemsIndexed(chapters) { index, chapter ->
-                            // 切分组 / 分段标签时章节从侧向滑入：章节与封面、简介同在一个 LazyColumn 里，
-                            // 没有独立容器可以整页滑动，所以位移挂在条目上（不改布局、不丢滚动位置）
-                            Box(
-                                modifier = Modifier
-                                    .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
-                                    .alpha(tabTransition.opacity),
-                            ) {
-                                ChapterItemCard(
-                                    state = ChapterItemState(
-                                        name = chapter.name,
-                                        time = chapter.datetimeCreated.orEmpty(),
-                                        isRead = readChapter != null && chapter.name == readChapter,
-                                        isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
-                                        showBottomDivider = index == chapters.lastIndex,
-                                    ),
-                                    onClick = { onChapterClick(chapter) },
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
+                        ) {
+                            item { ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
+                            item { BookButtonsSlot(pinnedState) }
+                            item {
+                                BookDescBlock(
+                                    state = descState,
+                                    onThemeClick = onThemeClick,
+                                    fontScale = fontScale,
+                                    modifier =
+                                        Modifier.padding(
+                                            horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                            vertical = dimensionResource(baseR.dimen.base_dp5),
+                                        ),
                                 )
                             }
+                            item { BookTabsSlot(pinnedState) }
+                            itemsIndexed(chapters) { index, chapter ->
+                                // 切分组 / 分段标签时章节从侧向滑入：章节与封面、简介同在一个 LazyColumn 里，
+                                // 没有独立容器可以整页滑动，所以位移挂在条目上（不改布局、不丢滚动位置）
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
+                                            .alpha(tabTransition.opacity),
+                                ) {
+                                    ChapterItemCard(
+                                        state =
+                                            ChapterItemState(
+                                                name = chapter.name,
+                                                time = chapter.datetimeCreated.orEmpty(),
+                                                isRead = readChapter != null && chapter.name == readChapter,
+                                                isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
+                                                showBottomDivider = index == chapters.lastIndex,
+                                            ),
+                                        onClick = { onChapterClick(chapter) },
+                                    )
+                                }
+                            }
                         }
-                    }
 
-                    // 两层吸附：画在列表之上，位置直接由两个占位的滚动偏移决定
-                    BookPinnedStack(
-                        listState = listState,
-                        state = pinnedState,
-                        buttonsSlotIndex = 1,
-                        tabsSlotIndex = 3,
-                        buttons = {
-                            ComicActionRow(
-                                actionState, onCollect, onDownload, onComment, onReadNow, fontScale,
-                            )
-                        },
-                        tabs = {
-                            ComicTabRows(
-                                moreTabLabels, moreTabSelected, chapterTabLabels,
-                                chapterTabSelected, onMoreTabSelect, onChapterTabSelect,
-                            )
-                        },
-                    )
+                        // 两层吸附：画在列表之上，位置直接由两个占位的滚动偏移决定
+                        BookPinnedStack(
+                            listState = listState,
+                            state = pinnedState,
+                            buttonsSlotIndex = 1,
+                            tabsSlotIndex = 3,
+                            buttons = {
+                                ComicActionRow(
+                                    actionState,
+                                    onCollect,
+                                    onDownload,
+                                    onComment,
+                                    onReadNow,
+                                    fontScale,
+                                )
+                            },
+                            tabs = {
+                                ComicTabRows(
+                                    moreTabLabels,
+                                    moreTabSelected,
+                                    chapterTabLabels,
+                                    chapterTabSelected,
+                                    onMoreTabSelect,
+                                    onChapterTabSelect,
+                                )
+                            },
+                        )
 
-                    if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
+                        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
                     }
                 }
             }
-            }
         }
     }
+}
 
 @Composable
 private fun ComicCoverAndMeta(
@@ -215,13 +228,14 @@ private fun ComicCoverAndMeta(
     onCoverClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = dimensionResource(baseR.dimen.base_dp10),
-                end = dimensionResource(baseR.dimen.base_dp10),
-                top = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = dimensionResource(baseR.dimen.base_dp10),
+                    end = dimensionResource(baseR.dimen.base_dp10),
+                    top = dimensionResource(baseR.dimen.base_dp5),
+                ),
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.Top,
     ) {
@@ -246,12 +260,13 @@ private fun ComicActionRow(
         onComment = onComment,
         onReadNow = onReadNow,
         fontScale = fontScale,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
     )
 }
 
@@ -266,9 +281,10 @@ private fun ComicTabRows(
 ) {
     if (moreTabLabels.isEmpty() && chapterTabLabels.isEmpty()) return
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
     ) {
         if (moreTabLabels.isNotEmpty()) {
             BookTabRow(labels = moreTabLabels, selectedIndex = moreTabSelected, onSelect = onMoreTabSelect)
@@ -307,13 +323,14 @@ private fun ComicChapterBox(
             ) {
                 itemsIndexed(chapters) { index, chapter ->
                     ChapterItemCard(
-                        state = ChapterItemState(
-                            name = chapter.name,
-                            time = chapter.datetimeCreated.orEmpty(),
-                            isRead = readChapter != null && chapter.name == readChapter,
-                            isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
-                            showBottomDivider = index == chapters.lastIndex,
-                        ),
+                        state =
+                            ChapterItemState(
+                                name = chapter.name,
+                                time = chapter.datetimeCreated.orEmpty(),
+                                isRead = readChapter != null && chapter.name == readChapter,
+                                isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
+                                showBottomDivider = index == chapters.lastIndex,
+                            ),
                         onClick = { onChapterClick(chapter) },
                     )
                 }

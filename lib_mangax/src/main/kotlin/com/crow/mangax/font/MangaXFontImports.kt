@@ -25,19 +25,19 @@ data class MangaXFontImport(
     /** 导入时间，仅用于排序。 */
     val importedAt: Long = 0L,
 ) {
-
     /**
      * 转成清单条目，与内置字体走同一套列表渲染与字体加载路径。
      *
      * [MangaXFontFile.urls] 留空：导入的字体没有下载地址，设置页对导入项也不给下载入口。
      */
-    fun toFont(): MangaXFont = MangaXFont(
-        id = id,
-        name = name,
-        author = IMPORT_AUTHOR,
-        desc = fileName,
-        files = listOf(MangaXFontFile(fileName = fileName, size = size)),
-    )
+    fun toFont(): MangaXFont =
+        MangaXFont(
+            id = id,
+            name = name,
+            author = IMPORT_AUTHOR,
+            desc = fileName,
+            files = listOf(MangaXFontFile(fileName = fileName, size = size)),
+        )
 
     companion object {
         /** 列表副标题里的来源，对应内置字体那两栏的「寒蝉字库」「LXGW」。 */
@@ -54,7 +54,6 @@ data class MangaXFontImport(
  * 缓存的 key 就是原始 JSON 串：偏好被别处改写时缓存自然失效，不需要额外的失效调用。
  */
 object MangaXFontImports {
-
     /**
      * 导入字体的 id 前缀。
      *
@@ -67,6 +66,7 @@ object MangaXFontImports {
     private val mSerializer = ListSerializer(MangaXFontImport.serializer())
 
     @Volatile private var mCacheKey: String = ""
+
     @Volatile private var mCache: List<MangaXFontImport> = emptyList()
 
     fun isImported(id: String): Boolean = id.startsWith(ID_PREFIX)
@@ -75,11 +75,12 @@ object MangaXFontImports {
     fun records(): List<MangaXFontImport> {
         val raw = MangaXPreferencesConfig.mFontImports
         if (raw == mCacheKey) return mCache
-        val loaded = if (raw.isBlank()) {
-            emptyList()
-        } else {
-            runCatching { mJson.decodeFromString(mSerializer, raw) }.getOrDefault(emptyList())
-        }
+        val loaded =
+            if (raw.isBlank()) {
+                emptyList()
+            } else {
+                runCatching { mJson.decodeFromString(mSerializer, raw) }.getOrDefault(emptyList())
+            }
         val sorted = loaded.sortedBy { it.importedAt }
         mCache = sorted
         mCacheKey = raw

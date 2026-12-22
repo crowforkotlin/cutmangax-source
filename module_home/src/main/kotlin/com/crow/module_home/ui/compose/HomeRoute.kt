@@ -4,13 +4,13 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import com.crow.base.tools.extensions.interval
 import com.crow.base.tools.extensions.toast
@@ -71,28 +71,29 @@ fun HomeRoute(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is HomeIntent.GetHomePage -> intent.mViewState
-                    .doOnSuccess {
-                        state = state.copy(homeRefreshing = false, contentVisible = true, errorVisible = false)
-                    }
-                    .doOnError { _, _ ->
-                        state = state.copy(homeRefreshing = false)
-                        // 有旧数据就继续显示，只在列表为空时整屏报错
-                        state = if (vm.mBanners.value.isEmpty()) {
-                            state.copy(contentVisible = false, errorVisible = true)
-                        } else {
-                            state.copy(contentVisible = true, errorVisible = false)
+                is HomeIntent.GetHomePage ->
+                    intent.mViewState
+                        .doOnSuccess {
+                            state = state.copy(homeRefreshing = false, contentVisible = true, errorVisible = false)
+                        }.doOnError { _, _ ->
+                            state = state.copy(homeRefreshing = false)
+                            // 有旧数据就继续显示，只在列表为空时整屏报错
+                            state =
+                                if (vm.mBanners.value.isEmpty()) {
+                                    state.copy(contentVisible = false, errorVisible = true)
+                                } else {
+                                    state.copy(contentVisible = true, errorVisible = false)
+                                }
                         }
-                    }
 
                 // 刷新获取推荐：不启用加载动画，失败只提示
-                is HomeIntent.GetRecPageByRefresh -> intent.mViewState
-                    .doOnError { _, _ ->
-                        (intent.mViewState as? BaseViewState.Error)?.showOnce {
-                            toast(context.getString(mangaR.string.mangax_loading_error))
-                        }
-                    }
-                    .doOnSuccess { }
+                is HomeIntent.GetRecPageByRefresh ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            (intent.mViewState as? BaseViewState.Error)?.showOnce {
+                                toast(context.getString(mangaR.string.mangax_loading_error))
+                            }
+                        }.doOnSuccess { }
 
                 else -> Unit
             }
@@ -112,17 +113,19 @@ fun HomeRoute(
 
     // 下拉刷新首页；连点由 BaseEvent 的间隔挡住
     val refreshHome: () -> Unit = {
-        BaseEvent.getSIngleInstance().interval(object : BaseIEventIntervalExt<BaseEvent> {
-            override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
-                state = state.copy(homeRefreshing = true)
-                vm.input(HomeIntent.GetHomePage())
-            }
+        BaseEvent.getSIngleInstance().interval(
+            object : BaseIEventIntervalExt<BaseEvent> {
+                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
+                    state = state.copy(homeRefreshing = true)
+                    vm.input(HomeIntent.GetHomePage())
+                }
 
-            override fun onIntervalFailure(gapTime: Long) {
-                // 被间隔挡住：把指示器收回去，否则会一直转
-                state = state.copy(homeRefreshing = false)
-            }
-        })
+                override fun onIntervalFailure(gapTime: Long) {
+                    // 被间隔挡住：把指示器收回去，否则会一直转
+                    state = state.copy(homeRefreshing = false)
+                }
+            },
+        )
     }
 
     HomeScreen(
@@ -138,14 +141,16 @@ fun HomeRoute(
         onHomeRefresh = refreshHome,
         onRetry = refreshHome,
         onBannerClick = { banner ->
-            BaseEvent.getSIngleInstance().interval(object : BaseIEventIntervalExt<BaseEvent> {
-                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
-                    val pathword = banner.mComic?.mPathWord ?: return
-                    onComicInfo(banner.mBrief, pathword)
-                }
+            BaseEvent.getSIngleInstance().interval(
+                object : BaseIEventIntervalExt<BaseEvent> {
+                    override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
+                        val pathword = banner.mComic?.mPathWord ?: return
+                        onComicInfo(banner.mBrief, pathword)
+                    }
 
-                override fun onIntervalFailure(gapTime: Long) = Unit
-            })
+                    override fun onIntervalFailure(gapTime: Long) = Unit
+                },
+            )
         },
         onRecommendClick = { name, pathword -> onComicInfo(name, pathword) },
         onTopicClick = onTopic,

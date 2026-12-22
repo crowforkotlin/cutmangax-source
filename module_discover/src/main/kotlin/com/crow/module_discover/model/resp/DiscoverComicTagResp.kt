@@ -1,11 +1,10 @@
 package com.crow.module_discover.model.resp
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import com.crow.module_discover.model.resp.comic_tag.Ordering
 import com.crow.module_discover.model.resp.comic_tag.Theme
 import com.crow.module_discover.model.resp.comic_tag.Top
-
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 @Serializable
 data class DiscoverComicTagResp(
@@ -14,5 +13,5 @@ data class DiscoverComicTagResp(
     @SerialName("theme")
     val theme: List<Theme> = emptyList(),
     @SerialName("top")
-    val top: List<Top> = emptyList()
+    val top: List<Top> = emptyList(),
 )

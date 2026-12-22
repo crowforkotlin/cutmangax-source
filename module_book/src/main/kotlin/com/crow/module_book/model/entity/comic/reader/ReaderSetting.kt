@@ -6,7 +6,6 @@ import com.crow.base.tools.extensions.baseMMKV
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 
 object ReaderSetting {
-
     /** 屏幕方向取值，与设置页的下标一致。 */
     const val DEVICE_FOLLOW_SYSTEM = 0
     const val DEVICE_LANDSCAPE = 1
@@ -43,8 +42,7 @@ object ReaderSetting {
     const val INFO_BOTTOM_END = 3
     const val INFO_OFF = 4
 
-    /** 阅读器内部深浅主题：0 跟随应用/系统、1 浅色、2 深色。 */
-    /** 默认亮度 100 = 不加遮罩（屏幕自身最亮）。 */
+    /** 阅读器内部深浅主题：0 跟随应用/系统、1 浅色、2 深色。 默认亮度 100 = 不加遮罩（屏幕自身最亮）。 */
     const val DEFAULT_LIGHT = 100
 
     const val THEME_FOLLOW = 0
@@ -95,10 +93,10 @@ object ReaderSetting {
     private const val NOVEL_BG_CUSTOM = "B-NOVEL-BG-CUSTOM"
     private const val NOVEL_TEXT_COLOR = "B-NOVEL-TEXT-COLOR"
 
-
     /** 亮度 0..100。100 表示不加遮罩（屏幕自身最亮）。 */
     var mLight: Int = DEFAULT_LIGHT
         private set
+
     fun saveLight(value: Int) {
         baseMMKV.putInt(READER_LIGHT, value)
         mLight = value
@@ -106,6 +104,7 @@ object ReaderSetting {
 
     var mReaderMode: Int = ComicCategories.READER_MODE_STRIPT
         private set
+
     fun saveReaderMode(value: Int) {
         baseMMKV.putInt(READER_MODE, value)
         mReaderMode = value
@@ -113,6 +112,7 @@ object ReaderSetting {
 
     var mReaderPrefetchCount: Int = 2
         private set
+
     fun saveReaderPrefetchCount(value: Int) {
         baseMMKV.putInt(READER_PREFETCH_COUNT, value)
         mReaderPrefetchCount = value
@@ -120,6 +120,7 @@ object ReaderSetting {
 
     var mReaderArea: Int = 1
         private set
+
     fun saveReaderArea(value: Int) {
         baseMMKV.putInt(READER_AREA, value)
         mReaderArea = value
@@ -127,6 +128,7 @@ object ReaderSetting {
 
     var mReaderAreaAnimation: Boolean = true
         private set
+
     fun saveReaderAreaAnimation(value: Boolean) {
         baseMMKV.putBoolean(READER_AREA_ANIMATION, value)
         mReaderAreaAnimation = value
@@ -134,6 +136,7 @@ object ReaderSetting {
 
     var mReaderScrollMode: Int = 2
         private set
+
     fun saveReaderScrollMode(value: Int) {
         baseMMKV.putInt(READER_SCROLL_MODE, value)
         mReaderScrollMode = value
@@ -141,6 +144,7 @@ object ReaderSetting {
 
     var mReaderScrollValue: Int = 500
         private set
+
     fun saveReaderScrollValue(value: Int) {
         baseMMKV.putInt(READER_SCROLL_VALUE, value)
         mReaderScrollValue = value
@@ -148,6 +152,7 @@ object ReaderSetting {
 
     var mReaderVolumeTopMode: Int = 0
         private set
+
     fun saveReaderVolumeTopMode(value: Int) {
         baseMMKV.putInt(READER_VOLUME_TOP_MODE, value)
         mReaderVolumeTopMode = value
@@ -155,6 +160,7 @@ object ReaderSetting {
 
     var mReaderVolumeBottomMode: Int = 0
         private set
+
     fun saveReaderVolumeBottomMode(value: Int) {
         baseMMKV.putInt(READER_VOLUME_BOTTOM_MODE, value)
         mReaderVolumeBottomMode = value
@@ -162,6 +168,7 @@ object ReaderSetting {
 
     var mReaderUpdateWhen: String = ""
         private set
+
     fun saveReaderUpdateWhen(value: String) {
         baseMMKV.putString(READER_UPDATE_WHEN, value)
         mReaderUpdateWhen = value
@@ -174,6 +181,7 @@ object ReaderSetting {
      */
     var mDeviceDirection: Int = DEVICE_FOLLOW_SYSTEM
         private set
+
     fun saveDeviceDirection(value: Int) {
         baseMMKV.putInt(READER_DEVICE_DIRECTION, value)
         mDeviceDirection = value
@@ -187,6 +195,7 @@ object ReaderSetting {
      */
     var mAreaRatio: Int = DEFAULT_AREA_RATIO
         private set
+
     fun saveAreaRatio(value: Int) {
         val safe = value.coerceIn(MIN_AREA_RATIO, MAX_AREA_RATIO)
         baseMMKV.putInt(READER_AREA_RATIO, safe)
@@ -202,6 +211,7 @@ object ReaderSetting {
      */
     var mDisplayFirstPageAlone: Boolean = false
         private set
+
     fun saveDisplayFirstPageAlone(value: Boolean) {
         baseMMKV.putBoolean(READER_FIRST_PAGE_ALONE, value)
         mDisplayFirstPageAlone = value
@@ -213,8 +223,7 @@ object ReaderSetting {
      * 与全站主题分开：漫画页用白底还是黑底是阅读偏好，不该被"设置里切了深色"绑架，
      * 也不该反过来影响别的页面。实现上只改本 Activity 的 localNightMode，
      * 不碰全局 AppCompatDelegate。
-     */
-    /**
+
      * 音量键翻页。
      *
      * 打开后音量上键翻上一页、音量下键翻下一页，并且不再改变系统音量。
@@ -222,6 +231,7 @@ object ReaderSetting {
      */
     var mVolumeKeyPage: Boolean = true
         private set
+
     fun saveVolumeKeyPage(value: Boolean) {
         baseMMKV.putBoolean(READER_VOLUME_KEY_PAGE, value)
         mVolumeKeyPage = value
@@ -230,6 +240,7 @@ object ReaderSetting {
     /** 信息栏位置，取值见 `INFO_*`。 */
     var mInfoPosition: Int = INFO_TOP_START
         private set
+
     fun saveInfoPosition(value: Int) {
         baseMMKV.putInt(READER_INFO_POSITION, value)
         mInfoPosition = value
@@ -238,6 +249,7 @@ object ReaderSetting {
     /** 信息栏显示页码。 */
     var mInfoShowPage: Boolean = true
         private set
+
     fun saveInfoShowPage(value: Boolean) {
         baseMMKV.putBoolean(READER_INFO_PAGE, value)
         mInfoShowPage = value
@@ -246,6 +258,7 @@ object ReaderSetting {
     /** 信息栏显示时间。 */
     var mInfoShowTime: Boolean = true
         private set
+
     fun saveInfoShowTime(value: Boolean) {
         baseMMKV.putBoolean(READER_INFO_TIME, value)
         mInfoShowTime = value
@@ -254,6 +267,7 @@ object ReaderSetting {
     /** 信息栏显示进度百分比。 */
     var mInfoShowProgress: Boolean = true
         private set
+
     fun saveInfoShowProgress(value: Boolean) {
         baseMMKV.putBoolean(READER_INFO_PROGRESS, value)
         mInfoShowProgress = value
@@ -262,6 +276,7 @@ object ReaderSetting {
     /** 信息栏显示章节。 */
     var mInfoShowChapter: Boolean = true
         private set
+
     fun saveInfoShowChapter(value: Boolean) {
         baseMMKV.putBoolean(READER_INFO_CHAPTER, value)
         mInfoShowChapter = value
@@ -275,6 +290,7 @@ object ReaderSetting {
      */
     var mNovelFontId: String = "system"
         private set
+
     fun saveNovelFontId(value: String) {
         baseMMKV.putString(NOVEL_FONT_ID, value)
         mNovelFontId = value
@@ -283,6 +299,7 @@ object ReaderSetting {
     /** 小说正文字号（sp）。 */
     var mNovelFontSize: Int = NOVEL_FONT_DEFAULT
         private set
+
     fun saveNovelFontSize(value: Int) {
         val safe = value.coerceIn(NOVEL_FONT_MIN, NOVEL_FONT_MAX)
         baseMMKV.putInt(NOVEL_FONT_SIZE, safe)
@@ -292,15 +309,16 @@ object ReaderSetting {
     /** 小说阅读器背景：0 跟随主题，其余为预设色板下标。 */
     var mNovelBackground: Int = 0
         private set
+
     fun saveNovelBackground(value: Int) {
         baseMMKV.putInt(NOVEL_BACKGROUND, value)
         mNovelBackground = value
     }
 
-    /** 小说阅读器深浅主题，取值与 THEME_* 一致。 */
-    /** 行高百分比：180 表示行高为字号的 1.8 倍。 */
+    /** 小说阅读器深浅主题，取值与 THEME_* 一致。 行高百分比：180 表示行高为字号的 1.8 倍。 */
     var mNovelLineHeight: Int = NOVEL_LINE_HEIGHT_DEFAULT
         private set
+
     fun saveNovelLineHeight(value: Int) {
         val safe = value.coerceIn(NOVEL_LINE_HEIGHT_MIN, NOVEL_LINE_HEIGHT_MAX)
         baseMMKV.putInt(NOVEL_LINE_HEIGHT, safe)
@@ -310,6 +328,7 @@ object ReaderSetting {
     /** 段间距（dp）。 */
     var mNovelParagraphSpacing: Int = NOVEL_PARA_SPACING_DEFAULT
         private set
+
     fun saveNovelParagraphSpacing(value: Int) {
         val safe = value.coerceIn(NOVEL_PARA_SPACING_MIN, NOVEL_PARA_SPACING_MAX)
         baseMMKV.putInt(NOVEL_PARAGRAPH_SPACING, safe)
@@ -319,6 +338,7 @@ object ReaderSetting {
     /** 两侧留白（dp）。 */
     var mNovelSidePadding: Int = NOVEL_SIDE_PADDING_DEFAULT
         private set
+
     fun saveNovelSidePadding(value: Int) {
         val safe = value.coerceIn(NOVEL_SIDE_PADDING_MIN, NOVEL_SIDE_PADDING_MAX)
         baseMMKV.putInt(NOVEL_SIDE_PADDING, safe)
@@ -328,6 +348,7 @@ object ReaderSetting {
     /** 首行缩进两字。 */
     var mNovelFirstLineIndent: Boolean = true
         private set
+
     fun saveNovelFirstLineIndent(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_FIRST_LINE_INDENT, value)
         mNovelFirstLineIndent = value
@@ -336,6 +357,7 @@ object ReaderSetting {
     /** 两端对齐。 */
     var mNovelJustify: Boolean = true
         private set
+
     fun saveNovelJustify(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_JUSTIFY, value)
         mNovelJustify = value
@@ -344,6 +366,7 @@ object ReaderSetting {
     /** 背景图 URI，空串表示不用图。 */
     var mNovelBackgroundUri: String = ""
         private set
+
     fun saveNovelBackgroundUri(value: String) {
         baseMMKV.putString(NOVEL_BG_URI, value)
         mNovelBackgroundUri = value
@@ -352,6 +375,7 @@ object ReaderSetting {
     /** 背景图遮罩不透明度（0..80 百分比）。 */
     var mNovelBackgroundDim: Int = NOVEL_BG_DIM_DEFAULT
         private set
+
     fun saveNovelBackgroundDim(value: Int) {
         val safe = value.coerceIn(NOVEL_BG_DIM_MIN, NOVEL_BG_DIM_MAX)
         baseMMKV.putInt(NOVEL_BG_DIM, safe)
@@ -361,6 +385,7 @@ object ReaderSetting {
     /** 点击/音量键翻页的距离：0 = 整屏，1..40 = 按行数。 */
     var mNovelPageLines: Int = NOVEL_PAGE_LINES_DEFAULT
         private set
+
     fun saveNovelPageLines(value: Int) {
         val safe = value.coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
         baseMMKV.putInt(NOVEL_PAGE_LINES, safe)
@@ -373,6 +398,7 @@ object ReaderSetting {
      */
     var mNovelBackgroundCustom: Int = 0xFFF7F1E3.toInt()
         private set
+
     fun saveNovelBackgroundCustom(value: Int) {
         baseMMKV.putInt(NOVEL_BG_CUSTOM, value)
         mNovelBackgroundCustom = value
@@ -383,6 +409,7 @@ object ReaderSetting {
      */
     var mNovelTextColor: Int = -1
         private set
+
     fun saveNovelTextColor(value: Int) {
         baseMMKV.putInt(NOVEL_TEXT_COLOR, value)
         mNovelTextColor = value
@@ -391,6 +418,7 @@ object ReaderSetting {
     /** 逐页模式：true 走左右翻页，false 走上下滚动。 */
     var mNovelPaged: Boolean = false
         private set
+
     fun saveNovelPaged(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_PAGED, value)
         mNovelPaged = value
@@ -404,6 +432,7 @@ object ReaderSetting {
      */
     var mNovelDualColumn: Boolean = true
         private set
+
     fun saveNovelDualColumn(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_DUAL_COLUMN, value)
         mNovelDualColumn = value
@@ -412,6 +441,7 @@ object ReaderSetting {
     /** 点击屏幕左右三分之一翻页。 */
     var mNovelTapPage: Boolean = true
         private set
+
     fun saveNovelTapPage(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_TAP_PAGE, value)
         mNovelTapPage = value
@@ -420,6 +450,7 @@ object ReaderSetting {
     /** 音量键翻页。 */
     var mNovelVolumeKeyPage: Boolean = true
         private set
+
     fun saveNovelVolumeKeyPage(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_VOLUME_KEY_PAGE, value)
         mNovelVolumeKeyPage = value
@@ -427,6 +458,7 @@ object ReaderSetting {
 
     var mNovelTheme: Int = THEME_FOLLOW
         private set
+
     fun saveNovelTheme(value: Int) {
         baseMMKV.putInt(NOVEL_THEME, value)
         mNovelTheme = value
@@ -434,6 +466,7 @@ object ReaderSetting {
 
     var mReaderTheme: Int = THEME_FOLLOW
         private set
+
     fun saveReaderTheme(value: Int) {
         baseMMKV.putInt(READER_THEME, value)
         mReaderTheme = value
@@ -451,8 +484,10 @@ object ReaderSetting {
         mReaderVolumeBottomMode = baseMMKV.getInt(READER_VOLUME_BOTTOM_MODE, 0)
         mReaderUpdateWhen = baseMMKV.getString(READER_UPDATE_WHEN, "") ?: ""
         mDeviceDirection = baseMMKV.getInt(READER_DEVICE_DIRECTION, DEVICE_FOLLOW_SYSTEM)
-        mAreaRatio = baseMMKV.getInt(READER_AREA_RATIO, DEFAULT_AREA_RATIO)
-            .coerceIn(MIN_AREA_RATIO, MAX_AREA_RATIO)
+        mAreaRatio =
+            baseMMKV
+                .getInt(READER_AREA_RATIO, DEFAULT_AREA_RATIO)
+                .coerceIn(MIN_AREA_RATIO, MAX_AREA_RATIO)
         mDisplayFirstPageAlone = baseMMKV.getBoolean(READER_FIRST_PAGE_ALONE, false)
         mReaderTheme = baseMMKV.getInt(READER_THEME, THEME_FOLLOW)
         mVolumeKeyPage = baseMMKV.getBoolean(READER_VOLUME_KEY_PAGE, true)
@@ -462,29 +497,40 @@ object ReaderSetting {
         mInfoShowProgress = baseMMKV.getBoolean(READER_INFO_PROGRESS, true)
         mInfoShowChapter = baseMMKV.getBoolean(READER_INFO_CHAPTER, true)
         mNovelFontId = baseMMKV.getString(NOVEL_FONT_ID, "system") ?: "system"
-        mNovelFontSize = baseMMKV.getInt(NOVEL_FONT_SIZE, NOVEL_FONT_DEFAULT)
-            .coerceIn(NOVEL_FONT_MIN, NOVEL_FONT_MAX)
+        mNovelFontSize =
+            baseMMKV
+                .getInt(NOVEL_FONT_SIZE, NOVEL_FONT_DEFAULT)
+                .coerceIn(NOVEL_FONT_MIN, NOVEL_FONT_MAX)
         mNovelBackground = baseMMKV.getInt(NOVEL_BACKGROUND, 0)
         mNovelTheme = baseMMKV.getInt(NOVEL_THEME, THEME_FOLLOW)
-        mNovelLineHeight = baseMMKV.getInt(NOVEL_LINE_HEIGHT, NOVEL_LINE_HEIGHT_DEFAULT)
-            .coerceIn(NOVEL_LINE_HEIGHT_MIN, NOVEL_LINE_HEIGHT_MAX)
-        mNovelParagraphSpacing = baseMMKV.getInt(NOVEL_PARAGRAPH_SPACING, NOVEL_PARA_SPACING_DEFAULT)
-            .coerceIn(NOVEL_PARA_SPACING_MIN, NOVEL_PARA_SPACING_MAX)
-        mNovelSidePadding = baseMMKV.getInt(NOVEL_SIDE_PADDING, NOVEL_SIDE_PADDING_DEFAULT)
-            .coerceIn(NOVEL_SIDE_PADDING_MIN, NOVEL_SIDE_PADDING_MAX)
+        mNovelLineHeight =
+            baseMMKV
+                .getInt(NOVEL_LINE_HEIGHT, NOVEL_LINE_HEIGHT_DEFAULT)
+                .coerceIn(NOVEL_LINE_HEIGHT_MIN, NOVEL_LINE_HEIGHT_MAX)
+        mNovelParagraphSpacing =
+            baseMMKV
+                .getInt(NOVEL_PARAGRAPH_SPACING, NOVEL_PARA_SPACING_DEFAULT)
+                .coerceIn(NOVEL_PARA_SPACING_MIN, NOVEL_PARA_SPACING_MAX)
+        mNovelSidePadding =
+            baseMMKV
+                .getInt(NOVEL_SIDE_PADDING, NOVEL_SIDE_PADDING_DEFAULT)
+                .coerceIn(NOVEL_SIDE_PADDING_MIN, NOVEL_SIDE_PADDING_MAX)
         mNovelFirstLineIndent = baseMMKV.getBoolean(NOVEL_FIRST_LINE_INDENT, true)
         mNovelJustify = baseMMKV.getBoolean(NOVEL_JUSTIFY, true)
         mNovelBackgroundUri = baseMMKV.getString(NOVEL_BG_URI, "") ?: ""
-        mNovelBackgroundDim = baseMMKV.getInt(NOVEL_BG_DIM, NOVEL_BG_DIM_DEFAULT)
-            .coerceIn(NOVEL_BG_DIM_MIN, NOVEL_BG_DIM_MAX)
+        mNovelBackgroundDim =
+            baseMMKV
+                .getInt(NOVEL_BG_DIM, NOVEL_BG_DIM_DEFAULT)
+                .coerceIn(NOVEL_BG_DIM_MIN, NOVEL_BG_DIM_MAX)
         mNovelTapPage = baseMMKV.getBoolean(NOVEL_TAP_PAGE, true)
         mNovelVolumeKeyPage = baseMMKV.getBoolean(NOVEL_VOLUME_KEY_PAGE, true)
         mNovelBackgroundCustom = baseMMKV.getInt(NOVEL_BG_CUSTOM, 0xFFF7F1E3.toInt())
         mNovelTextColor = baseMMKV.getInt(NOVEL_TEXT_COLOR, -1)
         mNovelPaged = baseMMKV.getBoolean(NOVEL_PAGED, false)
         mNovelDualColumn = baseMMKV.getBoolean(NOVEL_DUAL_COLUMN, true)
-        mNovelPageLines = baseMMKV.getInt(NOVEL_PAGE_LINES, NOVEL_PAGE_LINES_DEFAULT)
-            .coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
+        mNovelPageLines =
+            baseMMKV
+                .getInt(NOVEL_PAGE_LINES, NOVEL_PAGE_LINES_DEFAULT)
+                .coerceIn(NOVEL_PAGE_LINES_MIN, NOVEL_PAGE_LINES_MAX)
     }
-
 }

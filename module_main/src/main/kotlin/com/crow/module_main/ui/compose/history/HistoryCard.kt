@@ -94,34 +94,38 @@ fun HistoryCard(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
     ) {
         Row(Modifier.fillMaxWidth()) {
             Card(
                 modifier = Modifier.width(coverWidth).aspectRatio(3f / 4f),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                border = BorderStroke(
-                    width = dimensionResource(baseR.dimen.base_dp1),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                ),
+                border =
+                    BorderStroke(
+                        width = dimensionResource(baseR.dimen.base_dp1),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
                 CoverImage(
                     url = state.cover,
                     // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                 )
             }
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 10.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp),
             ) {
                 HistoryLine(name, screenMatchedSp(baseR.dimen.base_sp11))
                 Spacer(Modifier.height(10.dp))
@@ -143,7 +147,10 @@ fun HistoryCard(
 
 /** 右侧信息的一行 */
 @Composable
-private fun HistoryLine(text: String, fontSize: TextUnit) {
+private fun HistoryLine(
+    text: String,
+    fontSize: TextUnit,
+) {
     Text(
         text = text,
         fontSize = fontSize,
@@ -162,27 +169,37 @@ private fun HistoryLine(text: String, fontSize: TextUnit) {
  * 卡片回收时必须注销，否则 URL 会一直留在全局表里。
  */
 @Composable
-private fun CoverImage(url: String, modifier: Modifier = Modifier) {
+private fun CoverImage(
+    url: String,
+    modifier: Modifier = Modifier,
+) {
     var loading by remember(url) { mutableStateOf(true) }
     var progress by remember(url) { mutableIntStateOf(0) }
-    val cover = remember(url) {
-        if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
-    }
+    val cover =
+        remember(url) {
+            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+        }
 
     DisposableEffect(cover) {
-        val factory = if (cover.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (cover.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
     Box(modifier) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(cover).allowHardware(false).build(),
+            model =
+                ImageRequest
+                    .Builder(LocalContext.current)
+                    .data(cover)
+                    .allowHardware(false)
+                    .build(),
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -213,7 +230,9 @@ private fun CoverImage(url: String, modifier: Modifier = Modifier) {
  * 把 XML 侧 screenMatch 生成的 sp 尺寸换算成 Compose 的 sp。
  */
 @Composable
-private fun screenMatchedSp(@androidx.annotation.DimenRes id: Int): TextUnit {
+private fun screenMatchedSp(
+    @androidx.annotation.DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

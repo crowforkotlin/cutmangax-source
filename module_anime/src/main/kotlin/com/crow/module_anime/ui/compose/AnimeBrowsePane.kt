@@ -13,14 +13,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +76,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -142,16 +144,22 @@ fun AnimeBrowsePane(
     }
 
     /** 年份选项：全部 + 今年起往前 20 年，与番剧详情页的年份弹窗一致 */
-    val currentYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
-    val yearLabels = remember(currentYear, allLabel) {
-        List(22) { index ->
-            when (index) {
-                0 -> allLabel
-                1 -> currentYear.toString()
-                else -> (currentYear - (index - 1)).toString()
+    val currentYear =
+        remember {
+            java.util.Calendar
+                .getInstance()
+                .get(java.util.Calendar.YEAR)
+        }
+    val yearLabels =
+        remember(currentYear, allLabel) {
+            List(22) { index ->
+                when (index) {
+                    0 -> allLabel
+                    1 -> currentYear.toString()
+                    else -> (currentYear - (index - 1)).toString()
+                }
             }
         }
-    }
 
     /** 初始化失败重试：先换域名（仅在没有凭据时）再注册/登录，与番剧详情页一致 */
     fun onRetryError() {
@@ -184,7 +192,10 @@ fun AnimeBrowsePane(
     }
 
     /** 点条目：token 为空先走初始化，初始化完成后用户再点一次才跳 */
-    fun openInfo(pathword: String, name: String) {
+    fun openInfo(
+        pathword: String,
+        name: String,
+    ) {
         if (MangaXPreferencesConfig.mHotToken.isEmpty()) {
             cancelTokenDialog = false
             tokenDialogVisible = true
@@ -203,13 +214,17 @@ fun AnimeBrowsePane(
         // currentSite 用"当前 host 的 base64"：内置站点列表本身就是 base64 编码的 host，
         // 直接比对才能在弹窗里把正在用的站点高亮出来
         val currentHost = MangaXStrings.URL.HotManga.removePrefix("https://")
-        siteDialogState = AnimeSiteDialogUiState(
-            visible = true,
-            staticSites = vm.getSiteList(),
-            currentSite = android.util.Base64.encodeToString(currentHost.toByteArray(), android.util.Base64.NO_WRAP).trimEnd('='),
-            currentHost = currentHost,
-            loading = true,
-        )
+        siteDialogState =
+            AnimeSiteDialogUiState(
+                visible = true,
+                staticSites = vm.getSiteList(),
+                currentSite =
+                    android.util.Base64
+                        .encodeToString(currentHost.toByteArray(), android.util.Base64.NO_WRAP)
+                        .trimEnd('='),
+                currentHost = currentHost,
+                loading = true,
+            )
         vm.input(AnimeIntent.AnimeSiteIntent())
     }
 
@@ -233,8 +248,7 @@ fun AnimeBrowsePane(
                         .doOnSuccess {
                             isLoading = false
                             isError = false
-                        }
-                        .doOnError { _, _ ->
+                        }.doOnError { _, _ ->
                             isLoading = false
                             // 一条数据都没有时才整屏报错；已有内容就只停掉加载态
                             if (itemCount == 0) isError = true
@@ -253,8 +267,7 @@ fun AnimeBrowsePane(
                             } else {
                                 onRetryError()
                             }
-                        }
-                        .doOnError { _, _ -> onRetryError() }
+                        }.doOnError { _, _ -> onRetryError() }
                 }
 
                 is AnimeIntent.LoginIntent -> {
@@ -265,17 +278,21 @@ fun AnimeBrowsePane(
                                 vm.finishHotInit()
                                 toast(context.getString(R.string.anime_token_ok))
                             }
-                        }
-                        .doOnError { _, _ -> onRetryError() }
+                        }.doOnError { _, _ -> onRetryError() }
                 }
 
                 is AnimeIntent.AnimeSiteIntent -> {
-                    val sites = intent.siteResp?.mApi?.flatten().orEmpty()
-                    siteDialogState = siteDialogState.copy(
-                        loading = false,
-                        error = sites.isEmpty(),
-                        dynamicSites = sites,
-                    )
+                    val sites =
+                        intent.siteResp
+                            ?.mApi
+                            ?.flatten()
+                            .orEmpty()
+                    siteDialogState =
+                        siteDialogState.copy(
+                            loading = false,
+                            error = sites.isEmpty(),
+                            dynamicSites = sites,
+                        )
                 }
 
                 else -> Unit
@@ -392,12 +409,13 @@ fun AnimeBrowsePane(
                     val item = items[index]
                     if (item != null) {
                         ComicListCard(
-                            state = ComicCardUiState(
-                                name = item.mName.orEmpty(),
-                                hot = formatHotValue(item.mPopular),
-                                time = item.mYears,
-                                cover = item.mCover.orEmpty(),
-                            ),
+                            state =
+                                ComicCardUiState(
+                                    name = item.mName.orEmpty(),
+                                    hot = formatHotValue(item.mPopular),
+                                    time = item.mYears,
+                                    cover = item.mCover.orEmpty(),
+                                ),
                             onClick = { openInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -410,9 +428,10 @@ fun AnimeBrowsePane(
                 if (items.itemCount == 0 && (isLoading || userRefreshing)) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)))
@@ -424,14 +443,14 @@ fun AnimeBrowsePane(
                 if (items.itemCount == 0 && !isLoading && isError) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    isLoading = true
-                                    isError = false
-                                    vm.input(AnimeIntent.DiscoverPageIntent())
-                                }
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        isLoading = true
+                                        isError = false
+                                        vm.input(AnimeIntent.DiscoverPageIntent())
+                                    }.padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -448,9 +467,10 @@ fun AnimeBrowsePane(
                 if (items.itemCount == 0 && !isLoading && !isError && !userRefreshing && refreshState is LoadState.NotLoading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -467,19 +487,22 @@ fun AnimeBrowsePane(
                 if (append is LoadState.Loading || append is LoadState.Error) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                             contentAlignment = Alignment.Center,
                         ) {
                             when (append) {
-                                is LoadState.Loading -> CircularProgressIndicator(
-                                    modifier = Modifier.height(dimensionResource(baseR.dimen.base_dp24)),
-                                )
+                                is LoadState.Loading ->
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.height(dimensionResource(baseR.dimen.base_dp24)),
+                                    )
 
-                                is LoadState.Error -> TextButton(onClick = { items.retry() }) {
-                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                }
+                                is LoadState.Error ->
+                                    TextButton(onClick = { items.retry() }) {
+                                        Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                    }
                             }
                         }
                     }
@@ -547,7 +570,10 @@ fun AnimeBrowsePane(
 }
 
 /** 番剧排序字段：与漫画 / 轻小说的 ordering 取值一致，空串以外的部分由升/降序决定前缀 */
-internal fun orderOf(hot: Boolean, ascending: Boolean): String {
+internal fun orderOf(
+    hot: Boolean,
+    ascending: Boolean,
+): String {
     val field = if (hot) "popular" else "datetime_updated"
     return if (ascending) field else "-$field"
 }
@@ -562,9 +588,10 @@ private fun SortRowWithSite(
     onSiteClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -590,7 +617,8 @@ private fun SortRowWithSite(
                 fontWeight = FontWeight.Bold,
             )
         }
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        androidx.compose.foundation.layout
+            .Spacer(Modifier.weight(1f))
         TextButton(onClick = onSiteClick) {
             Text(text = stringResource(R.string.anime_site_setting), fontWeight = FontWeight.Bold)
         }
@@ -611,9 +639,10 @@ private fun FilterChipsRow(
     onSelect: (Int, String) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -622,9 +651,10 @@ private fun FilterChipsRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         LazyRow(
-            modifier = Modifier
-                .padding(start = dimensionResource(baseR.dimen.base_dp5))
-                .height(dimensionResource(baseR.dimen.base_dp48)),
+            modifier =
+                Modifier
+                    .padding(start = dimensionResource(baseR.dimen.base_dp5))
+                    .height(dimensionResource(baseR.dimen.base_dp48)),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -653,20 +683,25 @@ private fun FilterChipsRow(
  * 向前加载失败时在占位中央给重试按钮，让用户能恢复被中断的翻页。
  */
 @Composable
-internal fun AnimeCardPlaceholder(paging: LazyPagingItems<*>, modifier: Modifier = Modifier) {
+internal fun AnimeCardPlaceholder(
+    paging: LazyPagingItems<*>,
+    modifier: Modifier = Modifier,
+) {
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
             AnimePlaceholderText(
                 fontSize = animeMatchedSp(baseR.dimen.base_sp11),
@@ -705,7 +740,7 @@ private fun AnimePlaceholderText(
     minLines: Int = 1,
 ) {
     Text(
-        text = "占位",
+        text = uiString(UiR.string.base_ui_placeholder),
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center,
@@ -718,7 +753,9 @@ private fun AnimePlaceholderText(
 }
 
 @Composable
-private fun animeMatchedSp(@DimenRes id: Int): TextUnit {
+private fun animeMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

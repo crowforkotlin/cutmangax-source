@@ -65,7 +65,12 @@ fun HistoryScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -95,10 +100,11 @@ fun HistoryScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable { onRetry() }
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .clickable { onRetry() }
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }
         }

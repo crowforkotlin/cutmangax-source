@@ -9,16 +9,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -42,10 +40,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.base.R as baseR
@@ -116,35 +116,38 @@ fun ReaderSettingsSheet(
         // 抽屉固定高度、只有顶部手柄能拖：内容区怎么滑都不会把面板顶上去
         dragHandle = {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(dimensionResource(baseR.dimen.base_dp32)),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(dimensionResource(baseR.dimen.base_dp32)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    modifier = Modifier
-                        .width(dimensionResource(baseR.dimen.base_dp32))
-                        .height(dimensionResource(baseR.dimen.base_dp4))
-                        .background(
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                            RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
-                        ),
+                    modifier =
+                        Modifier
+                            .width(dimensionResource(baseR.dimen.base_dp32))
+                            .height(dimensionResource(baseR.dimen.base_dp4))
+                            .background(
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
+                            ),
                 )
             }
         },
         scrimColor = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = (screenHeight * 0.6f).dp)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp15),
-                    end = dimensionResource(baseR.dimen.base_dp15),
-                    bottom = dimensionResource(baseR.dimen.base_dp15),
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = (screenHeight * 0.6f).dp)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(
+                        start = dimensionResource(baseR.dimen.base_dp15),
+                        end = dimensionResource(baseR.dimen.base_dp15),
+                        bottom = dimensionResource(baseR.dimen.base_dp15),
+                    ),
         ) {
             Text(
                 text = stringResource(R.string.book_reader_settings),
@@ -356,12 +359,13 @@ fun ReaderSettingsSheet(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     infoContents.forEach { item ->
-                        val checked = when (item.index) {
-                            0 -> infoShowPage
-                            1 -> infoShowTime
-                            2 -> infoShowProgress
-                            else -> infoShowChapter
-                        }
+                        val checked =
+                            when (item.index) {
+                                0 -> infoShowPage
+                                1 -> infoShowTime
+                                2 -> infoShowProgress
+                                else -> infoShowChapter
+                            }
                         FilterChip(
                             selected = checked,
                             onClick = {
@@ -395,72 +399,83 @@ fun ReaderSettingsSheet(
  * 「经典」（竖向列表 + 上一话/下一话按钮）与「从下至上(翻页)」没有列进来；
  * 「适配宽度」「横向连续」需要改各模式 Fragment 的排版逻辑，不在本次范围。
  */
-private val readingDirections = listOf(
-    0 to R.string.book_read_direction_top2bottom_continuous,
-    4 to R.string.book_read_direction_top2bottom_page,
-    2 to R.string.book_read_direction_left2right_single,
-    6 to R.string.book_read_direction_left2right_double,
-    3 to R.string.book_read_direction_right2left_single,
-    7 to R.string.book_read_direction_right2left_double,
-)
+private val readingDirections =
+    listOf(
+        0 to R.string.book_read_direction_top2bottom_continuous,
+        4 to R.string.book_read_direction_top2bottom_page,
+        2 to R.string.book_read_direction_left2right_single,
+        6 to R.string.book_read_direction_left2right_double,
+        3 to R.string.book_read_direction_right2left_single,
+        7 to R.string.book_read_direction_right2left_double,
+    )
 
 /**
  * 不在下拉里、但仍可能被旧设置选中的模式的名字。
  *
  * 保留名字是为了当前值仍能正确显示，而不是回退成列表第一项。
  */
-private val readingDirectionsLegacy = mapOf(
-    1 to R.string.book_comic_standard,
-    5 to R.string.book_comic_page_vertical_btt,
-)
+private val readingDirectionsLegacy =
+    mapOf(
+        1 to R.string.book_comic_standard,
+        5 to R.string.book_comic_page_vertical_btt,
+    )
 
 /** 点击区域的可选项：取值与 `ComicCategories.AREA_*` / `CLOSE` 一致。 */
-private val areas = listOf(
-    0 to R.string.book_reader_close,
-    1 to R.string.book_reader_adaptive,
-    2 to R.string.book_reader_left_right,
-    3 to R.string.book_reader_l_shape,
-)
+private val areas =
+    listOf(
+        0 to R.string.book_reader_close,
+        1 to R.string.book_reader_adaptive,
+        2 to R.string.book_reader_left_right,
+        3 to R.string.book_reader_l_shape,
+    )
 
 /** 翻页距离模式：取值与 `ComicCategories.SCROLL_CUSTOM` / `SCROLL_HALF` / `PAGE` 一致。 */
-private val scrollModes = listOf(
-    1 to R.string.book_custom_pixel,
-    2 to R.string.book_screen_height_half,
-    3 to R.string.book_page,
-)
+private val scrollModes =
+    listOf(
+        1 to R.string.book_custom_pixel,
+        2 to R.string.book_screen_height_half,
+        3 to R.string.book_page,
+    )
 
 /** 信息栏位置：取值与 `ReaderSetting.INFO_*` 一致。 */
-private val infoPositions = listOf(
-    ReaderSetting.INFO_TOP_START to R.string.book_reader_info_top_start,
-    ReaderSetting.INFO_TOP_END to R.string.book_reader_info_top_end,
-    ReaderSetting.INFO_BOTTOM_START to R.string.book_reader_info_bottom_start,
-    ReaderSetting.INFO_BOTTOM_END to R.string.book_reader_info_bottom_end,
-    ReaderSetting.INFO_OFF to R.string.book_reader_close,
-)
+private val infoPositions =
+    listOf(
+        ReaderSetting.INFO_TOP_START to R.string.book_reader_info_top_start,
+        ReaderSetting.INFO_TOP_END to R.string.book_reader_info_top_end,
+        ReaderSetting.INFO_BOTTOM_START to R.string.book_reader_info_bottom_start,
+        ReaderSetting.INFO_BOTTOM_END to R.string.book_reader_info_bottom_end,
+        ReaderSetting.INFO_OFF to R.string.book_reader_close,
+    )
 
 /** 信息栏内容四段，index 用于回调里区分。 */
-private val infoContents = listOf(
-    InfoContentItem(0, R.string.book_reader_info_page),
-    InfoContentItem(1, R.string.book_reader_info_time),
-    InfoContentItem(2, R.string.book_reader_info_progress),
-    InfoContentItem(3, R.string.book_reader_info_chapter),
-)
+private val infoContents =
+    listOf(
+        InfoContentItem(0, R.string.book_reader_info_page),
+        InfoContentItem(1, R.string.book_reader_info_time),
+        InfoContentItem(2, R.string.book_reader_info_progress),
+        InfoContentItem(3, R.string.book_reader_info_chapter),
+    )
 
-private data class InfoContentItem(val index: Int, val labelRes: Int)
+private data class InfoContentItem(
+    val index: Int,
+    val labelRes: Int,
+)
 
 /** 阅读器主题的可选项：取值与 `ReaderSetting.THEME_*` 一致。 */
-private val readerThemes = listOf(
-    ReaderSetting.THEME_FOLLOW to R.string.book_reader_theme_follow,
-    ReaderSetting.THEME_LIGHT to R.string.book_reader_theme_light,
-    ReaderSetting.THEME_DARK to R.string.book_reader_theme_dark,
-)
+private val readerThemes =
+    listOf(
+        ReaderSetting.THEME_FOLLOW to R.string.book_reader_theme_follow,
+        ReaderSetting.THEME_LIGHT to R.string.book_reader_theme_light,
+        ReaderSetting.THEME_DARK to R.string.book_reader_theme_dark,
+    )
 
 /** 屏幕方向的可选项：取值与 `ReaderSetting.DEVICE_*` 一致。 */
-private val deviceDirections = listOf(
-    ReaderSetting.DEVICE_FOLLOW_SYSTEM to R.string.book_reader_follow_system,
-    ReaderSetting.DEVICE_LANDSCAPE to R.string.book_reader_landscape,
-    ReaderSetting.DEVICE_PORTRAIT to R.string.book_reader_portrait,
-)
+private val deviceDirections =
+    listOf(
+        ReaderSetting.DEVICE_FOLLOW_SYSTEM to R.string.book_reader_follow_system,
+        ReaderSetting.DEVICE_LANDSCAPE to R.string.book_reader_landscape,
+        ReaderSetting.DEVICE_PORTRAIT to R.string.book_reader_portrait,
+    )
 
 /**
  * 阅读方向一行：左侧标题、右侧下拉。
@@ -474,15 +489,17 @@ private fun ReaderDirectionRow(
     onModePick: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val currentLabel = readingDirections.firstOrNull { it.first == readingMode }?.second
-        ?: readingDirectionsLegacy[readingMode]
-        ?: readingDirections.first().second
+    val currentLabel =
+        readingDirections.firstOrNull { it.first == readingMode }?.second
+            ?: readingDirectionsLegacy[readingMode]
+            ?: readingDirections.first().second
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = dimensionResource(baseR.dimen.base_dp5)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = dimensionResource(baseR.dimen.base_dp5)),
     ) {
         Text(
             text = stringResource(R.string.book_read_direction),
@@ -538,9 +555,10 @@ internal fun ReaderSwitchRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = dimensionResource(baseR.dimen.base_dp10)),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -590,10 +608,11 @@ internal fun ReaderSectionTitle(text: String) {
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Bold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(
-            top = dimensionResource(baseR.dimen.base_dp15),
-            bottom = dimensionResource(baseR.dimen.base_dp2_5),
-        ),
+        modifier =
+            Modifier.padding(
+                top = dimensionResource(baseR.dimen.base_dp15),
+                bottom = dimensionResource(baseR.dimen.base_dp2_5),
+            ),
     )
 }
 

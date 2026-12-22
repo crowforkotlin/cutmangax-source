@@ -8,5 +8,5 @@ data class BaseActivityContextBean(
     val mActivity: AppCompatActivity,
     val mLayoutInflater: LayoutInflater,
     val mLifecycleScope: LifecycleCoroutineScope,
-    val mValue: Any
+    val mValue: Any,
 )

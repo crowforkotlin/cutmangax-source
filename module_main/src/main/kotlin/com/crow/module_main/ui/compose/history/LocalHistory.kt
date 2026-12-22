@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +34,8 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 只存在于本机的一条阅读记录。
@@ -55,10 +58,11 @@ data class LocalHistoryItem(
 )
 
 /** 链接作为单个路由参数使用；不接受空串、路径分隔符或查询片段。 */
-internal fun historyPath(value: String?): String? = value?.trim()?.takeIf { path ->
-    path.isNotEmpty() && path != "." && path != ".." &&
-        path.none { it in "/\\?#%" || it.isWhitespace() || it.isISOControl() }
-}
+internal fun historyPath(value: String?): String? =
+    value?.trim()?.takeIf { path ->
+        path.isNotEmpty() && path != "." && path != ".." &&
+            path.none { it in "/\\?#%" || it.isWhitespace() || it.isISOControl() }
+    }
 
 internal fun needsHistoryRefresh(
     previous: List<LocalHistoryItem>?,
@@ -73,15 +77,25 @@ internal fun resolveHistoryPath(
 ): String? {
     historyPath(saved)?.let { return it }
     if (uuid.isBlank()) return null
-    return candidates().filter { it.first == uuid }.mapNotNull { historyPath(it.second) }
-        .distinct().take(2).singleOrNull()
+    return candidates()
+        .filter { it.first == uuid }
+        .mapNotNull { historyPath(it.second) }
+        .distinct()
+        .take(2)
+        .singleOrNull()
 }
 
-internal fun historyProgress(chapterName: String, page: Int): String = when {
-    page <= 0 -> chapterName.ifBlank { "章级进度" }
-    chapterName.isBlank() -> "第 $page 页"
-    else -> "$chapterName · 第 $page 页"
-}
+internal fun historyProgress(
+    chapterName: String,
+    page: Int,
+    chapterOnly: String,
+    pageLabel: (Int) -> String,
+): String =
+    when {
+        page <= 0 -> chapterName.ifBlank { chapterOnly }
+        chapterName.isBlank() -> pageLabel(page)
+        else -> "$chapterName · ${pageLabel(page)}"
+    }
 
 /**
  * 本机记录卡片。
@@ -103,16 +117,22 @@ fun LocalHistoryCard(
         name = if (convert) MangaXChineseConverter.convert(item.mName) else item.mName
         chapterName = if (convert) MangaXChineseConverter.convert(item.mChapterName) else item.mChapterName
     }
-    val time = remember(item.mUpdatedAt) {
-        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(item.mUpdatedAt))
-    }
-    val progress = historyProgress(chapterName, item.mPage)
+    val time =
+        remember(item.mUpdatedAt) {
+            SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(item.mUpdatedAt))
+        }
+    val context = LocalContext.current
+    val progress =
+        historyProgress(chapterName, item.mPage, uiString(UiR.string.base_ui_chapter_only)) { page ->
+            context.getString(UiR.string.base_ui_page, page)
+        }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 5.dp, vertical = 10.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 5.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -125,14 +145,16 @@ fun LocalHistoryCard(
                 modifier = Modifier.weight(1f),
             )
             Text(
-                text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_local),
+                text =
+                    androidx.compose.ui.res
+                        .stringResource(com.crow.base.R.string.base_action_local),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary,
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "已读至：$progress",
+            text = uiString(UiR.string.base_ui_read_to, progress),
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -140,7 +162,7 @@ fun LocalHistoryCard(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "阅读于：$time",
+            text = uiString(UiR.string.base_ui_read_time, time),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -159,9 +181,9 @@ fun LocalHistoryCard(
 class LocalHistoryAdapter(
     private val onClick: (LocalHistoryItem) -> Unit,
 ) : ListAdapter<LocalHistoryItem, LocalHistoryAdapter.HistoryVH>(DiffCallback()) {
-
-    inner class HistoryVH(view: ComposeView) : RecyclerView.ViewHolder(view) {
-
+    inner class HistoryVH(
+        view: ComposeView,
+    ) : RecyclerView.ViewHolder(view) {
         /** 当前条目：点击时用它，避免回收期间 position 失效 */
         private var mItem: LocalHistoryItem? = null
 
@@ -188,26 +210,36 @@ class LocalHistoryAdapter(
     }
 
     class DiffCallback : DiffUtil.ItemCallback<LocalHistoryItem>() {
-        override fun areItemsTheSame(oldItem: LocalHistoryItem, newItem: LocalHistoryItem): Boolean {
-            return oldItem.mUuid == newItem.mUuid
-        }
+        override fun areItemsTheSame(
+            oldItem: LocalHistoryItem,
+            newItem: LocalHistoryItem,
+        ): Boolean = oldItem.mUuid == newItem.mUuid
 
-        override fun areContentsTheSame(oldItem: LocalHistoryItem, newItem: LocalHistoryItem): Boolean {
-            return oldItem == newItem
-        }
+        override fun areContentsTheSame(
+            oldItem: LocalHistoryItem,
+            newItem: LocalHistoryItem,
+        ): Boolean = oldItem == newItem
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HistoryVH {
-        val view = ComposeView(parent.context).apply {
-            layoutParams = RecyclerView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ): HistoryVH {
+        val view =
+            ComposeView(parent.context).apply {
+                layoutParams =
+                    RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+            }
         return HistoryVH(view)
     }
 
-    override fun onBindViewHolder(holder: HistoryVH, position: Int) {
+    override fun onBindViewHolder(
+        holder: HistoryVH,
+        position: Int,
+    ) {
         holder.bind(getItem(position))
     }
 }

@@ -73,7 +73,9 @@ private fun MetaLine(text: String) {
  * 所以读资源再按当前 density 反算，保证与未迁移的控件同尺寸。
  */
 @Composable
-private fun screenMatchedSp(@DimenRes id: Int): TextUnit {
+private fun screenMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     // toSp() 按当前 density 与 fontScale 反算，等价于 XML 侧 sp 的渲染尺寸

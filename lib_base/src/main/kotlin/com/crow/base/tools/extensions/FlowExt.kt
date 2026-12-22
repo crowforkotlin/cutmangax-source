@@ -26,20 +26,28 @@ import java.net.UnknownHostException
  * @Description: Flow扩展
  * @formatter:off
  **************************/
-
-// 异步请求
 internal fun <R> ProducerScope<R>.callEnqueueFlow(call: Call<R>) {
-    call.enqueue(object : Callback<R> {
-        override fun onResponse(call: Call<R>, response: Response<R>) {
-            processing(response)
-        }
+    call.enqueue(
+        object : Callback<R> {
+            override fun onResponse(
+                call: Call<R>,
+                response: Response<R>,
+            ) {
+                processing(response)
+            }
 
-        override fun onFailure(call: Call<R>, t: Throwable) {
-            if (BuildConfig.DEBUG) t.stackTraceToString().error()
-            if (t is UnknownHostException) { close(ViewStateException("解析地址错误！请检查您的网络！", t)) }
-            close(t)
-        }
-    })
+            override fun onFailure(
+                call: Call<R>,
+                t: Throwable,
+            ) {
+                if (BuildConfig.DEBUG) t.stackTraceToString().error()
+                if (t is UnknownHostException) {
+                    close(ViewStateException("解析地址错误！请检查您的网络！", t))
+                }
+                close(t)
+            }
+        },
+    )
 }
 
 // 同步请求
@@ -52,7 +60,7 @@ internal fun <R> ProducerScope<R>.callFlow(call: Call<R>) {
 }
 
 internal fun <R> ProducerScope<R>.processing(response: Response<R>) {
-    //HttpCode 为 200
+    // HttpCode 为 200
     if (response.isSuccessful) {
         val body = response.body()
         val code = response.code()
@@ -66,8 +74,9 @@ internal fun <R> ProducerScope<R>.processing(response: Response<R>) {
                 .onFailure { cancel(CancellationException(it?.localizedMessage, it)) }
         }
     } else {
-        if (response.code() == 403) cancel(CancellationException("请求次数过多，服务器拒绝访问，请等待一段时间再来吧！"))
-        else {
+        if (response.code() == 403) {
+            cancel(CancellationException("请求次数过多，服务器拒绝访问，请等待一段时间再来吧！"))
+        } else {
             val msg = response.errorBody()?.string()
             cancel(CancellationException((msg ?: response.message())))
         }
@@ -87,12 +96,21 @@ suspend inline fun <T> Flow<T>.toDataNullable(): T? {
 }
 
 fun interface IBaseFlowCollectLifecycle<T> {
-    suspend fun onCollect(value : T)
+    suspend fun onCollect(value: T)
 }
-fun<T> Flow<T>.onCollect(fragment: Fragment, lifecycleState: Lifecycle.State = Lifecycle.State.STARTED, iBaseFlowCollectLifecycle: IBaseFlowCollectLifecycle<T>) {
+
+fun <T> Flow<T>.onCollect(
+    fragment: Fragment,
+    lifecycleState: Lifecycle.State = Lifecycle.State.STARTED,
+    iBaseFlowCollectLifecycle: IBaseFlowCollectLifecycle<T>,
+) {
     fragment.repeatOnLifecycle(lifecycleState) { collect { iBaseFlowCollectLifecycle.onCollect(it) } }
 }
 
-fun<T> Flow<T>.onCollect(activity: AppCompatActivity, lifecycleState: Lifecycle.State = Lifecycle.State.STARTED, iBaseFlowCollectLifecycle: IBaseFlowCollectLifecycle<T>) {
+fun <T> Flow<T>.onCollect(
+    activity: AppCompatActivity,
+    lifecycleState: Lifecycle.State = Lifecycle.State.STARTED,
+    iBaseFlowCollectLifecycle: IBaseFlowCollectLifecycle<T>,
+) {
     activity.repeatOnLifecycle(lifecycleState) { collect { iBaseFlowCollectLifecycle.onCollect(it) } }
 }

@@ -17,7 +17,9 @@ import androidx.compose.ui.unit.TextUnit
  * 由调用方把倍率乘在返回值上。
  */
 @Composable
-internal fun detailScreenMatchedSp(@DimenRes id: Int): TextUnit {
+internal fun detailScreenMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

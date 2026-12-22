@@ -75,13 +75,13 @@ fun ReaderBottomBar(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .onGloballyPositioned { onPositioned(it.boundsInWindow()) }
-                .padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .onGloballyPositioned { onPositioned(it.boundsInWindow()) }
+                    .padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
         ) {
-
             if (pageUrls.isNotEmpty()) {
                 ReaderPageThumbnails(
                     pageUrls = pageUrls,
@@ -130,23 +130,25 @@ private fun ReaderPageThumbnails(
         reverseLayout = reverse,
         horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = dimensionResource(baseR.dimen.base_dp5)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(top = dimensionResource(baseR.dimen.base_dp5)),
     ) {
         itemsIndexed(pageUrls) { index, url ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    modifier = Modifier
-                        .width(ThumbnailWidth)
-                        .height(ThumbnailHeight)
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable(
-                            // 缩略图没有水波纹：拖动预览条时水波会闪，观感比点击反馈更吵
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) { onPick(index + 1) },
+                    modifier =
+                        Modifier
+                            .width(ThumbnailWidth)
+                            .height(ThumbnailHeight)
+                            .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(
+                                // 缩略图没有水波纹：拖动预览条时水波会闪，观感比点击反馈更吵
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { onPick(index + 1) },
                 ) {
                     AsyncImage(
                         model = url,
@@ -157,28 +159,30 @@ private fun ReaderPageThumbnails(
                 }
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .padding(top = dimensionResource(baseR.dimen.base_dp2_5))
-                        .width(dimensionResource(baseR.dimen.base_dp20))
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)))
-                        .background(
-                            if (currentPage == index + 1) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                androidx.compose.ui.graphics.Color.Transparent
-                            },
-                        ),
+                    modifier =
+                        Modifier
+                            .padding(top = dimensionResource(baseR.dimen.base_dp2_5))
+                            .width(dimensionResource(baseR.dimen.base_dp20))
+                            .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)))
+                            .background(
+                                if (currentPage == index + 1) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    androidx.compose.ui.graphics.Color.Transparent
+                                },
+                            ),
                 ) {
                     Text(
                         text = (index + 1).toString(),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
-                        color = if (currentPage == index + 1) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color =
+                            if (currentPage == index + 1) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                     )
                 }
             }
@@ -210,9 +214,10 @@ private fun ReaderPageSlider(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(dimensionResource(baseR.dimen.base_dp44)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(dimensionResource(baseR.dimen.base_dp44)),
     ) {
         Text(
             text = if (reverse) end.toInt().toString() else value.toInt().toString(),
@@ -220,9 +225,10 @@ private fun ReaderPageSlider(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .width(dimensionResource(baseR.dimen.base_dp40))
-                .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+            modifier =
+                Modifier
+                    .width(dimensionResource(baseR.dimen.base_dp40))
+                    .padding(start = dimensionResource(baseR.dimen.base_dp10)),
         )
         Box(modifier = Modifier.weight(1f)) {
             Slider(
@@ -231,11 +237,12 @@ private fun ReaderPageSlider(
                 valueRange = start..end,
                 interactionSource = interactionSource,
                 thumb = { ReaderSliderThumb() },
-                modifier = Modifier
-                    // 右到左：滑块整体翻转 180°，拖动方向与翻页方向一致
-                    .graphicsLayer { if (reverse) rotationZ = 180f }
-                    .fillMaxWidth()
-                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp2_5)),
+                modifier =
+                    Modifier
+                        // 右到左：滑块整体翻转 180°，拖动方向与翻页方向一致
+                        .graphicsLayer { if (reverse) rotationZ = 180f }
+                        .fillMaxWidth()
+                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp2_5)),
             )
             if (dragging) {
                 // 浮标：拖动时在滑块上方显示目标页，替代旧 Material Slider 的 labelBehavior
@@ -249,10 +256,11 @@ private fun ReaderPageSlider(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(
-                            horizontal = dimensionResource(baseR.dimen.base_dp5),
-                            vertical = dimensionResource(baseR.dimen.base_dp1),
-                        ),
+                        modifier =
+                            Modifier.padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp5),
+                                vertical = dimensionResource(baseR.dimen.base_dp1),
+                            ),
                     )
                 }
             }
@@ -263,9 +271,10 @@ private fun ReaderPageSlider(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier
-                .width(dimensionResource(baseR.dimen.base_dp40))
-                .padding(end = dimensionResource(baseR.dimen.base_dp10)),
+            modifier =
+                Modifier
+                    .width(dimensionResource(baseR.dimen.base_dp40))
+                    .padding(end = dimensionResource(baseR.dimen.base_dp10)),
         )
     }
 }
@@ -277,13 +286,12 @@ private fun ReaderPageSlider(
  * （长度减半、厚度加 50%），在深色底与密集的阅读界面上更好按、也更显眼。
  */
 @Composable
-fun ReaderSliderThumb(
-    color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary,
-) {
+fun ReaderSliderThumb(color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary) {
     Box(
-        modifier = Modifier
-            .size(width = 6.dp, height = 22.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(color),
+        modifier =
+            Modifier
+                .size(width = 6.dp, height = 22.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(color),
     )
 }

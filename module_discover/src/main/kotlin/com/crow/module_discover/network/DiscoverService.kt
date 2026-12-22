@@ -21,7 +21,6 @@ import retrofit2.http.Query
  * @formatter:on
  **************************/
 interface DiscoverService {
-
     @GET(MangaXStrings.URL.DiscoverComicTag)
     fun getComicTag(
         @Query("type") type: Int = 1,

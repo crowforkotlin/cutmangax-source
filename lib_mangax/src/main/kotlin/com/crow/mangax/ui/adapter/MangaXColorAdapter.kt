@@ -3,11 +3,10 @@ package com.crow.mangax.ui.adapter
 import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView.ViewHolder
-import com.crow.mangax.R
 import com.crow.base.application.app
+import com.crow.mangax.R
 
-interface MangaXColorAdapter<T: ViewHolder> {
-
+interface MangaXColorAdapter<T : ViewHolder> {
     private val mRed: Int get() {
         return ContextCompat.getColor(app, R.color.mangax_book_red)
     }
@@ -17,9 +16,15 @@ interface MangaXColorAdapter<T: ViewHolder> {
     private val mGreen: Int get() = ContextCompat.getColor(app, R.color.mangax_book_green)
     private val mGrey: Int get() = ContextCompat.getColor(app, R.color.mangax_book_grey)
 
-    fun setColor(vh: T, @ColorInt color: Int)
+    fun setColor(
+        vh: T,
+        @ColorInt color: Int,
+    )
 
-    fun toSetColor(vh: T, popular: Int) {
+    fun toSetColor(
+        vh: T,
+        popular: Int,
+    ) {
         when {
             popular > 1000_0000 -> setColor(vh, mRed)
             popular > 100_0000 -> setColor(vh, mPurple)

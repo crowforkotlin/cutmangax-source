@@ -120,12 +120,13 @@ private fun SwatchCard(
     val checkIconColor = MaterialTheme.colorScheme.onPrimaryContainer
 
     Surface(
-        modifier = modifier
-            .size(64.dp)
-            .semantics {
-                this.selected = selected
-                role = Role.RadioButton
-            },
+        modifier =
+            modifier
+                .size(64.dp)
+                .semantics {
+                    this.selected = selected
+                    role = Role.RadioButton
+                },
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         enabled = enabled,
@@ -134,11 +135,12 @@ private fun SwatchCard(
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.align(Alignment.Center)) { circle() }
             Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(CircleShape)
-                    .size(containerSize)
-                    .drawBehind { drawCircle(checkContainerColor) },
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(CircleShape)
+                        .size(containerSize)
+                        .drawBehind { drawCircle(checkContainerColor) },
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Check,
@@ -152,7 +154,10 @@ private fun SwatchCard(
 }
 
 /** 同色相、指定明度的颜色 */
-private fun tone(base: Color, lightness: Float): Color {
+private fun tone(
+    base: Color,
+    lightness: Float,
+): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(base.toArgb(), hsv)
     val sat = hsv[1].coerceIn(0.30f, 0.80f) * 0.72f
@@ -160,6 +165,13 @@ private fun tone(base: Color, lightness: Float): Color {
 }
 
 /** 色环的七个锚点：红→黄→绿→青→蓝→洋红→红 */
-private val HUE_RING = listOf(
-    Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red,
-)
+private val HUE_RING =
+    listOf(
+        Color.Red,
+        Color.Yellow,
+        Color.Green,
+        Color.Cyan,
+        Color.Blue,
+        Color.Magenta,
+        Color.Red,
+    )

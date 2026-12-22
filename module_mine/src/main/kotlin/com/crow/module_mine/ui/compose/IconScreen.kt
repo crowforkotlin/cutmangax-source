@@ -19,12 +19,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.crow.base.R as baseR
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.module_mine.R
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.OnImageEventListener
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+import com.crow.base.R as baseR
 
 /**
  * 头像查看页（只含宿主 UI）。
@@ -45,32 +45,42 @@ fun IconScreen(
     onEdit: () -> Unit,
 ) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black),
     ) {
         // key(icon)：头像变化时整体重建，避免在 update 里反复入队加载。
         key(icon) {
             AndroidView(
                 factory = { context ->
                     SubsamplingScaleImageView(context).apply {
-                        setOnImageEventListener(object : OnImageEventListener {
-                            override fun onImageLoadError(e: Throwable) {}
-                            override fun onImageLoaded() {}
-                            override fun onPreviewLoadError(e: Throwable) {}
-                            override fun onPreviewReleased() {}
-                            override fun onTileLoadError(e: Throwable) {}
-                            override fun onReady() {
-                                minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_CUSTOM
-                                val scale = 2f * maxOf(
-                                    width / sWidth.toFloat(),
-                                    height / sHeight.toFloat(),
-                                )
-                                maxScale = scale
-                                doubleTapZoomScale = scale
-                                resetScaleAndCenter()
-                            }
-                        })
+                        setOnImageEventListener(
+                            object : OnImageEventListener {
+                                override fun onImageLoadError(e: Throwable) {}
+
+                                override fun onImageLoaded() {}
+
+                                override fun onPreviewLoadError(e: Throwable) {}
+
+                                override fun onPreviewReleased() {}
+
+                                override fun onTileLoadError(e: Throwable) {}
+
+                                override fun onReady() {
+                                    minimumScaleType = SubsamplingScaleImageView.SCALE_TYPE_CUSTOM
+                                    val scale =
+                                        2f *
+                                            maxOf(
+                                                width / sWidth.toFloat(),
+                                                height / sHeight.toFloat(),
+                                            )
+                                    maxScale = scale
+                                    doubleTapZoomScale = scale
+                                    resetScaleAndCenter()
+                                }
+                            },
+                        )
                         loadIcon(icon, context.resources.getDimension(baseR.dimen.base_dp24)) { drawable ->
                             // loadIcon 统一做了圆形裁剪与尺寸缩放，拿到的必然是位图
                             (drawable as? BitmapDrawable)?.bitmap?.let { setImage(ImageSource.Bitmap(it)) }
@@ -84,15 +94,17 @@ fun IconScreen(
         if (canEdit) {
             Button(
                 onClick = onEdit,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0x39FFFFFF),
-                    contentColor = Color(0x80FFFFFF),
-                ),
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = Color(0x39FFFFFF),
+                        contentColor = Color(0x80FFFFFF),
+                    ),
                 shape = RoundedCornerShape(7.5.dp),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 10.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 60.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 60.dp),
             ) {
                 Text(
                     text = stringResource(R.string.mine_change_icon),
@@ -105,9 +117,10 @@ fun IconScreen(
             text = stringResource(R.string.mine_blank_black_tips),
             color = Color.White,
             fontSize = 7.sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 10.dp),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 10.dp),
         )
     }
 }

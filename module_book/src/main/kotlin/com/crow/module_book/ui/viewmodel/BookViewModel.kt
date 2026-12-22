@@ -1,8 +1,5 @@
 package com.crow.module_book.ui.viewmodel
 
-import com.crow.module_book.ui.helper.ReadingSync
-import com.crow.mangax.model.MangaXPreferencesConfig
-import kotlinx.serialization.json.JsonElement
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -16,10 +13,11 @@ import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.database.appMangaXDatabase
+import com.crow.mangax.database.entity.MangaXChapterEntity
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
 import com.crow.module_book.R
-import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.ComicInfoResp
@@ -29,17 +27,20 @@ import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.comic_browser.Browse
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResult
 import com.crow.module_book.network.BookRepository
+import com.crow.module_book.ui.helper.ReadingSync
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import java.net.HttpURLConnection
 
-class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookIntent>() {
-
+class BookViewModel(
+    val repository: BookRepository,
+) : BaseMviViewModel<BookIntent>() {
     /**
      * 检索章节 起始位置
      *
@@ -69,7 +70,10 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      */
     val mChapterCache = mutableMapOf<String, ComicChapterResp>()
 
-    fun chapterCacheKey(group: String, startPos: Int) = "$group#$startPos"
+    fun chapterCacheKey(
+        group: String,
+        startPos: Int,
+    ) = "$group#$startPos"
 
     /** 轻小说信息页 */
     var mNovelInfoPage: NovelInfoResp? = null
@@ -85,7 +89,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
         private set
 
     private var commentJob: kotlinx.coroutines.Job? = null
-    var mComicCommentFlowPage : Flow<PagingData<ComicTotalCommentResult>>? = null
+    var mComicCommentFlowPage: Flow<PagingData<ComicTotalCommentResult>>? = null
 
     /**
      * 书页章节实体数据
@@ -134,29 +138,35 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
         val context = viewModelScope.coroutineContext
         val job = kotlinx.coroutines.SupervisorJob(context[kotlinx.coroutines.Job])
         commentJob = job
-        mComicCommentFlowPage = Pager(
-            config = PagingConfig(
-                pageSize = 20,
-                initialLoadSize = 20,
-                enablePlaceholders = true,
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<ComicTotalCommentResult>("作品评论") { position, pagesize ->
-                    val result = flowResult(
-                        repository.getComicTotalComment(intent.comicId, position, pagesize),
-                        intent,
-                    ) { value ->
-                        requireEnvelopeOk(value, "作品评论")
-                        intent.copy(resp = value.mResults)
+        mComicCommentFlowPage =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 20,
+                        initialLoadSize = 20,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<ComicTotalCommentResult>("作品评论") { position, pagesize ->
+                        val result =
+                            flowResult(
+                                repository.getComicTotalComment(intent.comicId, position, pagesize),
+                                intent,
+                            ) { value ->
+                                requireEnvelopeOk(value, "作品评论")
+                                intent.copy(resp = value.mResults)
+                            }
+                        val page = result.mResults
+                        OffsetPage(items = page.mList.orEmpty(), total = page.mTotal)
                     }
-                    val page = result.mResults
-                    OffsetPage(items = page.mList.orEmpty(), total = page.mTotal)
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(kotlinx.coroutines.CoroutineScope(context + job))
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(kotlinx.coroutines.CoroutineScope(context + job))
     }
 
-    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+    private fun requireEnvelopeOk(
+        value: MangaXResultResp<*>?,
+        source: String,
+    ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
             throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
         }
@@ -166,18 +176,14 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      * 更新数据库中书页章节
      *
      * 2023-06-28 22:24:38 周三 下午
-     */
-    /**
+
      * One-shot chapter read for screens outside the MVI graph (the download screen).
      *
      * Returns the raw envelope so the caller decides what a non-200 means; the
      * repository instance is already injected here, and opening a second DI path for
      * two calls would only add wiring.
-     */
-    /** 一次性取漫画详情；下载页用它把详情落盘，供离线进入详情页时展示。 */
-    fun getComicInfoOnce(pathword: String): Flow<MangaXResultResp<ComicInfoResp>> =
-        repository.getComicInfo(pathword)
-
+     一次性取漫画详情；下载页用它把详情落盘，供离线进入详情页时展示。 */
+    fun getComicInfoOnce(pathword: String): Flow<MangaXResultResp<ComicInfoResp>> = repository.getComicInfo(pathword)
 
     /**
      * 用本地缓存的详情填充状态，供离线进入详情页时渲染。
@@ -188,30 +194,43 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
         mComicInfoPage = info
         mUuid = info.mComic?.mUuid
     }
-    fun getChapterOnce(pathword: String, group: String): Flow<MangaXResultResp<JsonElement>> =
-        repository.getComicChapter(pathword, group, 0, 500)
+
+    fun getChapterOnce(
+        pathword: String,
+        group: String,
+    ): Flow<MangaXResultResp<JsonElement>> = repository.getComicChapter(pathword, group, 0, 500)
 
     /** One-shot page read, same contract as [getChapterOnce]. */
-    fun getPageOnce(pathword: String, uuid: String): Flow<MangaXResultResp<JsonElement>> =
-        repository.getComicPage(pathword, uuid)
+    fun getPageOnce(
+        pathword: String,
+        uuid: String,
+    ): Flow<MangaXResultResp<JsonElement>> = repository.getComicPage(pathword, uuid)
 
     /** One-shot volume list of a novel (`/volumes`, metadata only). */
-    fun getVolumesOnce(pathword: String): Flow<MangaXResultResp<JsonElement>> =
-        repository.getNovelChapter(pathword)
+    fun getVolumesOnce(pathword: String): Flow<MangaXResultResp<JsonElement>> = repository.getNovelChapter(pathword)
 
     /** One-shot catalogue read for a specific volume (the novel reader). */
-    fun getCatalogueOnce(pathword: String, volumeId: String): Flow<MangaXResultResp<NovelCatelogueResp>> =
-        repository.getNovelCatelogueByVolume(pathword, volumeId)
+    fun getCatalogueOnce(
+        pathword: String,
+        volumeId: String,
+    ): Flow<MangaXResultResp<NovelCatelogueResp>> = repository.getNovelCatelogueByVolume(pathword, volumeId)
 
     /** 离线/缓存阅读轻小说时补发一次卷接口以同步服务端阅读记录（失败静默忽略） */
-    fun syncNovelReadProgress(pathword: String, volumeId: String) {
+    fun syncNovelReadProgress(
+        pathword: String,
+        volumeId: String,
+    ) {
         ReadingSync.submit(repository, pathword, volumeId, novel = true)
     }
 
     /** Encodings the API is known to serve for novel text files. */
-    private val LEGACY_CHARSETS = listOf(
-        charset("GBK"), charset("GB18030"), charset("UTF-8"), charset("BIG5")
-    )
+    private val legacyCharsets =
+        listOf(
+            charset("GBK"),
+            charset("GB18030"),
+            charset("UTF-8"),
+            charset("BIG5"),
+        )
 
     private val chapterIO = Dispatchers.IO.limitedParallelism(1)
 
@@ -232,7 +251,10 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
      * `MangaXChapterEntity.mBookUuid`），主键对不上就查不到本地进度。
      * 游客和登录账号分别查询。
      */
-    fun findReadedBookChapterOnDB(bookUuid: String, bookType: Int) {
+    fun findReadedBookChapterOnDB(
+        bookUuid: String,
+        bookType: Int,
+    ) {
         val account = MangaXPreferencesConfig.mCopyName
         val before = _mChapterEntity.value
         viewModelScope.launch(chapterIO) {
@@ -253,21 +275,21 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
     private fun addNovelToBookshelf(intent: BookIntent.AddNovelToBookshelf) {
         flowResult(
             intent,
-            repository.addNovelToBookshelf(intent.novelId, intent.isCollect)
+            repository.addNovelToBookshelf(intent.novelId, intent.isCollect),
         ) { value -> intent.copy(baseResultResp = value) }
     }
 
     private fun addComicToBookshelf(intent: BookIntent.AddComicToBookshelf) {
         flowResult(
             intent,
-            repository.addComicToBookshelf(intent.comicId, intent.isCollect)
+            repository.addComicToBookshelf(intent.comicId, intent.isCollect),
         ) { value -> intent.copy(baseResultResp = value) }
     }
 
     private fun getComicBrowserHistory(intent: BookIntent.GetComicBrowserHistory) {
         flowResult(
             intent,
-            repository.getComicBrowserHistory(intent.pathword)
+            repository.getComicBrowserHistory(intent.pathword),
         ) { value ->
             mComicBrowser = value.mResults.mBrowse
             intent.copy(comicBrowser = value.mResults)
@@ -277,7 +299,8 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
     private fun getComicInfoPage(intent: BookIntent.GetComicInfoPage) {
         flowResult(intent, repository.getComicInfo(intent.pathword)) { value ->
             // 在覆盖已有详情、写缓存或发起目录请求之前先校验业务结果。
-            DetailFailure.fromResponse(value.mCode, value.mMessage, value.mResults.mComic?.mUuid)
+            DetailFailure
+                .fromResponse(value.mCode, value.mMessage, value.mResults.mComic?.mUuid)
                 ?.let { throw IllegalStateException(it.hint) }
             mComicInfoPage = value.mResults
             mUuid = mComicInfoPage?.mComic?.mUuid
@@ -300,7 +323,7 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
                 trace(
                     "comicChapter code=${value.mCode} parsed=${parsed != null} " +
                         "items=${parsed?.mList?.size ?: -1} total=${parsed?.mTotal ?: -1} " +
-                        "resultsClass=${value.mResults?.let { it::class.java.name }}"
+                        "resultsClass=${value.mResults?.let { it::class.java.name }}",
                 )
                 mComicChapterResp = parsed
                 parsed?.let { resp ->
@@ -316,8 +339,6 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
             }
         }
     }
-
-
 
     /**
      * Picks an existing chapter group for the comic.
@@ -336,16 +357,18 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
             val count = groups[requested]?.mCount ?: 0
             if (count > 0) return requested
         }
-        val best = groups.entries
-            .filter { (it.value.mCount ?: 0) > 0 }
-            .maxByOrNull { it.value.mCount ?: 0 }
+        val best =
+            groups.entries
+                .filter { (it.value.mCount ?: 0) > 0 }
+                .maxByOrNull { it.value.mCount ?: 0 }
         return best?.key ?: requested
     }
 
     private fun getNovelInfoPage(intent: BookIntent.GetNovelInfoPage) {
         flowResult(intent, repository.getNovelInfo(intent.pathword)) { value ->
             // 在覆盖已有详情、写缓存或发起目录请求之前先校验业务结果。
-            DetailFailure.fromResponse(value.mCode, value.mMessage, value.mResults.mNovel?.mUuid)
+            DetailFailure
+                .fromResponse(value.mCode, value.mMessage, value.mResults.mNovel?.mUuid)
                 ?.let { throw IllegalStateException(it.hint) }
             mNovelInfoPage = value.mResults
             mUuid = mNovelInfoPage?.mNovel?.mUuid.orEmpty()
@@ -376,7 +399,6 @@ class BookViewModel(val repository: BookRepository) : BaseMviViewModel<BookInten
             intent.copy(novelPage = value)
         }
     }
-
 }
 
 /** Debug-only trace; the tag is what the device harness filters on. */
@@ -391,21 +413,26 @@ private fun trace(message: String) {
  * hands back the raw text, as a JSON string. Both are accepted, and a failure is
  * reported through the normal load-error path instead of leaving an empty list.
  */
-private inline fun <reified T> Any?.toEntityOf(): T? = runCatching {
-    when (this) {
-        null -> null
-        is String -> toTypeEntity<T>(this)
-        else -> toTypeEntity<T>(this)
-    }
-}.getOrNull()
+private inline fun <reified T> Any?.toEntityOf(): T? =
+    runCatching {
+        when (this) {
+            null -> null
+            is String -> toTypeEntity<T>(this)
+            else -> toTypeEntity<T>(this)
+        }
+    }.getOrNull()
 
 private fun Any?.toComicChapterResp(): ComicChapterResp? = attemptChapterParse(this, "chapter")
 
-private fun attemptChapterParse(source: Any?, label: String): ComicChapterResp? = try {
-    // toTypeEntity drops explicit JSON nulls before decoding, so a null `prev` on
-    // the first chapter falls back to the model default instead of failing.
-    toTypeEntity<ComicChapterResp>(source)
-} catch (failure: Throwable) {
-    trace("$label failed: ${failure.javaClass.simpleName}: ${failure.message?.take(220)}")
-    null
-}
+private fun attemptChapterParse(
+    source: Any?,
+    label: String,
+): ComicChapterResp? =
+    try {
+        // toTypeEntity drops explicit JSON nulls before decoding, so a null `prev` on
+        // the first chapter falls back to the model default instead of failing.
+        toTypeEntity<ComicChapterResp>(source)
+    } catch (failure: Throwable) {
+        trace("$label failed: ${failure.javaClass.simpleName}: ${failure.message?.take(220)}")
+        null
+    }

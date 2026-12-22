@@ -13,7 +13,6 @@ import java.io.File
  **************************/
 class FileEntity(
     val file: File,
-
     @IntRange(from = 1L, to = 999L)
-    var currentChunkPos: Long
+    var currentChunkPos: Long,
 )

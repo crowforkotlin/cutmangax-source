@@ -24,44 +24,49 @@ import kotlinx.coroutines.launch
  * @Description: BaseMviBottomSheetDF
  * @formatter:on
  **************************/
-abstract class BaseMviBottomDialog<out VB: ViewBinding> : BottomSheetDialog, IBaseFragment {
-
+abstract class BaseMviBottomDialog<out VB : ViewBinding> :
+    BottomSheetDialog,
+    IBaseFragment {
     constructor(context: Context) : super(context)
-    constructor(context: Context, @StyleRes theme: Int) : super(context, theme)
-    constructor(context: Context, cancelable: Boolean, cancelListener: DialogInterface.OnCancelListener) : super(context, cancelable, cancelListener)
+    constructor(
+        context: Context,
+        @StyleRes theme: Int,
+    ) : super(context, theme)
+    constructor(
+        context: Context,
+        cancelable: Boolean,
+        cancelListener: DialogInterface.OnCancelListener,
+    ) : super(context, cancelable, cancelListener)
 
-
-    private var _mBinding: VB? = null
-    protected val mBinding get() = _mBinding!!
+    private var bindingRef: VB? = null
+    protected val mBinding get() = bindingRef!!
 
     lateinit var mContext: Context
 
     abstract fun getViewBinding(view: View): VB
 
-    fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(state: Lifecycle.State = Lifecycle.State.CREATED, baseMviSuspendResult: BaseMviSuspendResult<I>) {
+    fun <I : BaseMviIntent> BaseMviViewModel<I>.onOutput(
+        state: Lifecycle.State = Lifecycle.State.CREATED,
+        baseMviSuspendResult: BaseMviSuspendResult<I>,
+    ) {
         lifecycleScope.launch {
             repeatOnLifecycle(state) { output { intent -> baseMviSuspendResult.onResult(intent) } }
         }
     }
 
-
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        _mBinding = null
+        bindingRef = null
     }
 
     override fun setContentView(view: View) {
         super.setContentView(view)
-        getViewBinding(view).also { _mBinding = it }.root
+        getViewBinding(view).also { bindingRef = it }.root
     }
-
-
-
 
     override fun initView(bundle: Bundle?) { }
 
     override fun initListener() { }
 
     override fun initObserver(saveInstanceState: Bundle?) { }
-
 }

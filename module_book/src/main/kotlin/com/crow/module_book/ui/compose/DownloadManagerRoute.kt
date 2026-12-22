@@ -2,8 +2,6 @@
 
 package com.crow.module_book.ui.compose
 
-import kotlinx.coroutines.NonCancellable
-import androidx.compose.material3.AlertDialog
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
@@ -15,13 +13,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items as lazyItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +29,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.crow.base.tools.extensions.toast
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
@@ -57,21 +56,22 @@ import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.download.formatDownloadBytes
 import com.crow.mangax.tools.extensions.MangaXGrid
-import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.module_book.R
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.foundation.lazy.items as lazyItems
 import com.crow.base.R as baseR
-import com.crow.base.tools.extensions.toast
-import com.crow.module_book.R
 
 /**
  * 下载管理页的路由串。
@@ -116,19 +116,20 @@ fun DownloadManagerRoute(
     var novelTotalBytes by remember { mutableStateOf(0L) }
 
     val queueMap by DownloadQueue.items.collectAsStateWithLifecycle()
-    val queueList = remember(queueMap) {
-        queueMap.values.sortedWith(
-            compareBy<DownloadQueueItem> {
-                when (it.status) {
-                    DownloadStatus.RUNNING -> 0
-                    DownloadStatus.QUEUED -> 1
-                    DownloadStatus.PAUSED -> 2
-                    DownloadStatus.FAILED -> 3
-                    DownloadStatus.COMPLETED -> 4
-                }
-            }.thenBy { it.enqueuedAt }
-        )
-    }
+    val queueList =
+        remember(queueMap) {
+            queueMap.values.sortedWith(
+                compareBy<DownloadQueueItem> {
+                    when (it.status) {
+                        DownloadStatus.RUNNING -> 0
+                        DownloadStatus.QUEUED -> 1
+                        DownloadStatus.PAUSED -> 2
+                        DownloadStatus.FAILED -> 3
+                        DownloadStatus.COMPLETED -> 4
+                    }
+                }.thenBy { it.enqueuedAt },
+            )
+        }
     val activeCount = queueList.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedCount = queueList.count { it.status == DownloadStatus.PAUSED }
     val failedCount = queueList.count { it.status == DownloadStatus.FAILED }
@@ -145,60 +146,66 @@ fun DownloadManagerRoute(
     fun comicRows(appContext: Context): Pair<List<DownloadRow>, Long> {
         val summaries = ComicDownloadStore.listBookSummaries(appContext)
         val total = summaries.sumOf { it.totalBytes }
-        val list = summaries.map { book ->
-            DownloadRow(
-                key = book.bookUuid,
-                title = book.name.orEmpty().ifBlank { book.bookUuid },
-                cover = book.cover,
-                pathword = book.pathWord.orEmpty(),
-                isComic = true,
-                subtitle = appContext.getString(
-                    R.string.book_download_comic_summary,
-                    book.chapterCount,
-                    formatDownloadBytes(book.totalBytes),
-                ),
-            )
-        }
+        val list =
+            summaries.map { book ->
+                DownloadRow(
+                    key = book.bookUuid,
+                    title = book.name.orEmpty().ifBlank { book.bookUuid },
+                    cover = book.cover,
+                    pathword = book.pathWord.orEmpty(),
+                    isComic = true,
+                    subtitle =
+                        appContext.getString(
+                            R.string.book_download_comic_summary,
+                            book.chapterCount,
+                            formatDownloadBytes(book.totalBytes),
+                        ),
+                )
+            }
         return list to total
     }
 
     fun novelRows(appContext: Context): Pair<List<DownloadRow>, Long> {
         val summaries = NovelDownloadStore.listBookSummaries(appContext)
         val total = summaries.sumOf { it.mTotalBytes }
-        val list = summaries.map { book ->
-            DownloadRow(
-                key = book.mPathword,
-                title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
-                needsMetadata = book.mBookName.isNullOrBlank() || book.mCover.isNullOrBlank(),
-                cover = book.mCover,
-                pathword = book.mPathword,
-                isComic = false,
-                subtitle = appContext.getString(
-                    R.string.book_download_novel_summary,
-                    book.mVolumeCount,
-                    formatDownloadBytes(book.mTotalBytes),
-                ),
-            )
-        }
+        val list =
+            summaries.map { book ->
+                DownloadRow(
+                    key = book.mPathword,
+                    title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
+                    needsMetadata = book.mBookName.isNullOrBlank() || book.mCover.isNullOrBlank(),
+                    cover = book.mCover,
+                    pathword = book.mPathword,
+                    isComic = false,
+                    subtitle =
+                        appContext.getString(
+                            R.string.book_download_novel_summary,
+                            book.mVolumeCount,
+                            formatDownloadBytes(book.mTotalBytes),
+                        ),
+                )
+            }
         return list to total
     }
 
     fun refresh() {
         val appContext = context.applicationContext
         refreshJob?.cancel()
-        refreshJob = scope.launch {
-            val (comicResult, novelResult) = withContext(Dispatchers.IO) {
-                comicRows(appContext) to novelRows(appContext)
-            }
-            val (comicList, comicBytes) = comicResult
-            val (novelList, novelBytes) = novelResult
-            comicCache = comicList
-            novelCache = novelList
-            comicTotalBytes = comicBytes
-            novelTotalBytes = novelBytes
+        refreshJob =
+            scope.launch {
+                val (comicResult, novelResult) =
+                    withContext(Dispatchers.IO) {
+                        comicRows(appContext) to novelRows(appContext)
+                    }
+                val (comicList, comicBytes) = comicResult
+                val (novelList, novelBytes) = novelResult
+                comicCache = comicList
+                novelCache = novelList
+                comicTotalBytes = comicBytes
+                novelTotalBytes = novelBytes
 
-            scanVersion++
-        }
+                scanVersion++
+            }
     }
 
     // 只在小说页补齐旧下载的元数据。用首次扫描的结果，避免每本书都重扫整个目录。
@@ -214,17 +221,23 @@ fun DownloadManagerRoute(
                 val book = response.mResults.mNovel ?: continue
                 if (version != scanVersion || tabIndex != 1) break
                 if (row.deleteKey in deletingKeys) continue
-                val saved = withContext(Dispatchers.IO) {
-                    NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
-                }
-                if (saved && version == scanVersion) {
-                    novelCache = novelCache.map {
-                        if (it.key != row.key) it else it.copy(
-                            title = book.mName,
-                            cover = book.mCover.takeIf { url -> url.isNotBlank() } ?: it.cover,
-                            needsMetadata = false,
-                        )
+                val saved =
+                    withContext(Dispatchers.IO) {
+                        NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
                     }
+                if (saved && version == scanVersion) {
+                    novelCache =
+                        novelCache.map {
+                            if (it.key != row.key) {
+                                it
+                            } else {
+                                it.copy(
+                                    title = book.mName,
+                                    cover = book.mCover.takeIf { url -> url.isNotBlank() } ?: it.cover,
+                                    needsMetadata = false,
+                                )
+                            }
+                        }
                 }
             } catch (_: TimeoutCancellationException) {
                 // 单本超时不影响其余作品。
@@ -264,23 +277,24 @@ fun DownloadManagerRoute(
         val appContext = context.applicationContext
         scope.launch {
             try {
-                val deleted = withContext(Dispatchers.IO + NonCancellable) {
-                    try {
-                        if (row.isComic) {
-                            DownloadQueue.deleteBook(DownloadKind.COMIC, row.key) {
-                                ComicDownloadStore.deleteBook(appContext, row.key)
+                val deleted =
+                    withContext(Dispatchers.IO + NonCancellable) {
+                        try {
+                            if (row.isComic) {
+                                DownloadQueue.deleteBook(DownloadKind.COMIC, row.key) {
+                                    ComicDownloadStore.deleteBook(appContext, row.key)
+                                }
+                            } else {
+                                DownloadQueue.deleteBook(DownloadKind.NOVEL, row.pathword) {
+                                    NovelDownloadStore.deleteBook(appContext, row.pathword)
+                                }
                             }
-                        } else {
-                            DownloadQueue.deleteBook(DownloadKind.NOVEL, row.pathword) {
-                                NovelDownloadStore.deleteBook(appContext, row.pathword)
-                            }
+                        } catch (_: java.io.IOException) {
+                            false
+                        } catch (_: SecurityException) {
+                            false
                         }
-                    } catch (_: java.io.IOException) {
-                        false
-                    } catch (_: SecurityException) {
-                        false
                     }
-                }
                 val message = if (deleted) R.string.book_download_deleted else R.string.book_download_delete_failed
                 toast(context.getString(message, row.title))
                 refresh()
@@ -303,9 +317,10 @@ fun DownloadManagerRoute(
     // LifecycleEventEffect 之类的 Compose 版生命周期 API 不可用。
     val activity = context as? AppCompatActivity
     DisposableEffect(activity) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) refresh()
-        }
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) refresh()
+            }
         // 注册观察者会同步当前生命周期，已恢复的 Activity 会立即收到 ON_RESUME。
         if (activity == null) refresh() else activity.lifecycle.addObserver(observer)
         onDispose {
@@ -339,11 +354,12 @@ fun DownloadManagerRoute(
         }
         DownloadManagerScreen(
             tab = tabIndex,
-            isEmpty = when (tabIndex) {
-                0 -> scanVersion > 0 && comicCache.isEmpty()
-                1 -> scanVersion > 0 && novelCache.isEmpty()
-                else -> queueList.isEmpty()
-            },
+            isEmpty =
+                when (tabIndex) {
+                    0 -> scanVersion > 0 && comicCache.isEmpty()
+                    1 -> scanVersion > 0 && novelCache.isEmpty()
+                    else -> queueList.isEmpty()
+                },
             queueCount = queueBadgeCount,
             onBack = onBack,
             onTabChange = { tabIndex = it },
@@ -355,12 +371,13 @@ fun DownloadManagerRoute(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        horizontal = dimensionResource(baseR.dimen.base_dp10),
-                                        vertical = 4.dp,
-                                    ),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            horizontal = dimensionResource(baseR.dimen.base_dp10),
+                                            vertical = 4.dp,
+                                        ),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
@@ -395,31 +412,34 @@ fun DownloadManagerRoute(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = dimensionResource(baseR.dimen.base_dp12),
-                                    vertical = 8.dp,
-                                ),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        horizontal = dimensionResource(baseR.dimen.base_dp12),
+                                        vertical = 8.dp,
+                                    ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = stringResource(
-                                        R.string.book_download_storage_summary,
-                                        formatDownloadBytes(comicTotalBytes + novelTotalBytes),
-                                    ),
+                                    text =
+                                        stringResource(
+                                            R.string.book_download_storage_summary,
+                                            formatDownloadBytes(comicTotalBytes + novelTotalBytes),
+                                        ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = stringResource(
-                                        R.string.book_download_storage_breakdown,
-                                        formatDownloadBytes(comicTotalBytes),
-                                        formatDownloadBytes(novelTotalBytes),
-                                    ),
+                                    text =
+                                        stringResource(
+                                            R.string.book_download_storage_breakdown,
+                                            formatDownloadBytes(comicTotalBytes),
+                                            formatDownloadBytes(novelTotalBytes),
+                                        ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -427,25 +447,28 @@ fun DownloadManagerRoute(
                             if (queueBadgeCount > 0) {
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
-                                    color = if (failedCount > 0) {
-                                        MaterialTheme.colorScheme.errorContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    },
+                                    color =
+                                        if (failedCount > 0) {
+                                            MaterialTheme.colorScheme.errorContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        },
                                     modifier = Modifier.clickable { tabIndex = 2 },
                                 ) {
                                     Text(
-                                        text = stringResource(
-                                            R.string.book_download_active_banner,
-                                            activeCount + pausedCount,
-                                            failedCount,
-                                        ),
+                                        text =
+                                            stringResource(
+                                                R.string.book_download_active_banner,
+                                                activeCount + pausedCount,
+                                                failedCount,
+                                            ),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (failedCount > 0) {
-                                            MaterialTheme.colorScheme.onErrorContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        },
+                                        color =
+                                            if (failedCount > 0) {
+                                                MaterialTheme.colorScheme.onErrorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            },
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                     )
                                 }
@@ -484,11 +507,12 @@ fun DownloadManagerRoute(
                         ) {
                             items(rows, key = { it.key }) { row ->
                                 DownloadCard(
-                                    state = DownloadCardUiState(
-                                        title = row.title,
-                                        subtitle = row.subtitle,
-                                        cover = row.cover,
-                                    ),
+                                    state =
+                                        DownloadCardUiState(
+                                            title = row.title,
+                                            subtitle = row.subtitle,
+                                            cover = row.cover,
+                                        ),
                                     onClick = { if (page == tabIndex) openDetail(row) },
                                     onLongClick = { if (page == tabIndex) pendingDelete = row },
                                 )
@@ -510,9 +534,10 @@ private fun QueueTaskRow(
     onCancel: () -> Unit,
 ) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -529,38 +554,50 @@ private fun QueueTaskRow(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                val statusText = when (item.status) {
-                    DownloadStatus.QUEUED -> stringResource(R.string.book_download_queued)
-                    DownloadStatus.RUNNING -> if (item.total > 0) "${item.saved}/${item.total}" else stringResource(R.string.book_download_started_count)
-                    DownloadStatus.PAUSED -> stringResource(R.string.book_download_paused)
-                    DownloadStatus.FAILED -> stringResource(R.string.book_download_failed, item.error.orEmpty())
-                    DownloadStatus.COMPLETED -> stringResource(R.string.book_download_ready)
-                }
+                val statusText =
+                    when (item.status) {
+                        DownloadStatus.QUEUED -> stringResource(R.string.book_download_queued)
+                        DownloadStatus.RUNNING ->
+                            if (item.total >
+                                0
+                            ) {
+                                "${item.saved}/${item.total}"
+                            } else {
+                                stringResource(R.string.book_download_started_count)
+                            }
+                        DownloadStatus.PAUSED -> stringResource(R.string.book_download_paused)
+                        DownloadStatus.FAILED -> stringResource(R.string.book_download_failed, item.error.orEmpty())
+                        DownloadStatus.COMPLETED -> stringResource(R.string.book_download_ready)
+                    }
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (item.status == DownloadStatus.FAILED) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color =
+                        if (item.status == DownloadStatus.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             when (item.status) {
-                DownloadStatus.QUEUED, DownloadStatus.RUNNING -> TextButton(onClick = onPause) {
-                    Text(stringResource(R.string.book_download_pause))
-                }
-                DownloadStatus.PAUSED -> TextButton(onClick = onResume) {
-                    Text(stringResource(R.string.book_download_resume))
-                }
-                DownloadStatus.FAILED -> TextButton(onClick = onRetry) {
-                    Text(
-                        text = stringResource(R.string.book_download_retry),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                DownloadStatus.QUEUED, DownloadStatus.RUNNING ->
+                    TextButton(onClick = onPause) {
+                        Text(stringResource(R.string.book_download_pause))
+                    }
+                DownloadStatus.PAUSED ->
+                    TextButton(onClick = onResume) {
+                        Text(stringResource(R.string.book_download_resume))
+                    }
+                DownloadStatus.FAILED ->
+                    TextButton(onClick = onRetry) {
+                        Text(
+                            text = stringResource(R.string.book_download_retry),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 DownloadStatus.COMPLETED -> Unit
             }
             if (item.status != DownloadStatus.COMPLETED) {
@@ -605,7 +642,8 @@ private data class DownloadRow(
 }
 
 internal fun completedDownloads(items: Collection<DownloadQueueItem>): Set<Pair<String, Long>> =
-    items.asSequence()
+    items
+        .asSequence()
         .filter { it.status == DownloadStatus.COMPLETED }
         .map { it.key to it.enqueuedAt }
         .toSet()

@@ -60,12 +60,12 @@ fun BookDescBlock(
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             ) {
                 state.themes.forEach { theme ->
-                        ThemeChip(
-                            text = theme,
-                            fontScale = fontScale,
-                            onClick = onThemeClick?.let { click -> { click(theme) } },
-                        )
-                    }
+                    ThemeChip(
+                        text = theme,
+                        fontScale = fontScale,
+                        onClick = onThemeClick?.let { click -> { click(theme) } },
+                    )
+                }
             }
         }
 
@@ -94,24 +94,28 @@ fun BookDescBlock(
  * Material3 的 AssistChip/SuggestionChip 都带点击语义与水波纹，反而不对。
  */
 @Composable
-private fun ThemeChip(text: String, fontScale: Float, onClick: (() -> Unit)? = null) {
+private fun ThemeChip(
+    text: String,
+    fontScale: Float,
+    onClick: (() -> Unit)? = null,
+) {
     // 配色：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
     // 标签是"读一眼"的辅助信息，不该用填充色抢简介和书名的注意力
     val shape = MaterialTheme.shapes.small
     Box(
-        modifier = Modifier
-            .clip(shape)
-            // 传了 onClick 才可点：详情页的 tag 现在用来钻取到分类结果页
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .border(
-                width = dimensionResource(baseR.dimen.base_dp1),
-                color = MaterialTheme.colorScheme.outline,
-                shape = shape,
-            )
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .clip(shape)
+                // 传了 onClick 才可点：详情页的 tag 现在用来钻取到分类结果页
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .border(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
     ) {
         Text(
             text = text,

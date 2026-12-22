@@ -20,7 +20,6 @@ import java.io.IOException
  * 因为不同线路的 `network2` 返回值本来就不同（`api.*` 与 `mapi.*` 各有自己的内容）。
  */
 object CopySiteResolver {
-
     /** 探测用路径：两组主机都实现它，且响应体最小。 */
     private const val PROBE_PATH = "/api/v3/system/network2"
 
@@ -33,11 +32,13 @@ object CopySiteResolver {
      * 配置里可能写 `https://host`、`http://host/`、或裸 `host`，三者都要归一化成同一个值，
      * 否则同一个站点会以两种形式存进偏好，切换时命不中。
      */
-    fun normalizeHost(url: String): String = url.trim()
-        .removePrefix("https://")
-        .removePrefix("http://")
-        .trimEnd('/')
-        .substringBefore('/')
+    fun normalizeHost(url: String): String =
+        url
+            .trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .trimEnd('/')
+            .substringBefore('/')
 
     /**
      * 主机名是否至少语法合法。
@@ -66,14 +67,15 @@ object CopySiteResolver {
         candidates: List<Pair<String, Int>>,
         fallbacks: List<String>,
     ): String? {
-        val ordered = candidates
-            .map { (url, level) -> normalizeHost(url) to level }
-            .filter { isValidHost(it.first) }
-            // 同名主机取最小 level：配置里重复写一条不会让顺序错乱
-            .groupBy({ it.first }, { it.second })
-            .map { (host, levels) -> host to (levels.minOrNull() ?: Int.MAX_VALUE) }
-            .sortedBy { it.second }
-            .map { it.first }
+        val ordered =
+            candidates
+                .map { (url, level) -> normalizeHost(url) to level }
+                .filter { isValidHost(it.first) }
+                // 同名主机取最小 level：配置里重复写一条不会让顺序错乱
+                .groupBy({ it.first }, { it.second })
+                .map { (host, levels) -> host to (levels.minOrNull() ?: Int.MAX_VALUE) }
+                .sortedBy { it.second }
+                .map { it.first }
 
         for (host in (ordered + fallbacks.map(::normalizeHost)).distinct()) {
             if (probe(client, host)) return host
@@ -87,42 +89,51 @@ object CopySiteResolver {
      * 只看三件事：HTTP 2xx、正文是 JSON 对象、带 `code` 成员。之所以不校验 `code == 200`，
      * 是因为限流与强制升级都会返回 210，而它们证明"这个主机是 API"这一点同样成立。
      */
-    suspend fun probe(client: OkHttpClient, host: String): Boolean = withContext(Dispatchers.IO) {
-        if (!isValidHost(host)) return@withContext false
-        val request = Request.Builder()
-            .url("https://$host$PROBE_PATH")
-            // 探测同样走真实头表：UA/version 组合不对时，服务端可能直接返回裸 error，
-            // 那时"探不通"是正确结论，而不是误判。
-            //
-            // `accept` 与 `webp` 不能省：详情组（mapi.*）上缺任一项都回裸 `error`，
-            // 于是所有详情主机全被判死、`URL.CopyMangaDetail` 永远停在旧值。
-            // 2026-11-17 实测：mapi 缺 `webp` 返回 `error`，补上即 `code:200`。
-            .header("user-agent", CopyProbeHeaders.USER_AGENT)
-            .header("platform", CopyProbeHeaders.PLATFORM)
-            .header("version", CopyProbeHeaders.VERSION)
-            .header("accept", "*/*")
-            .header("webp", CopyProbeHeaders.WEBP)
-            .build()
-        val clientWithTimeout = client.newBuilder()
-            .callTimeout(PROBE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-            .build()
-        try {
-            clientWithTimeout.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use false
-                val body = response.body?.string().orEmpty()
-                if (body.isBlank()) return@use false
-                val obj = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
-                    ?: return@use false
-                obj.containsKey("code")
+    suspend fun probe(
+        client: OkHttpClient,
+        host: String,
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            if (!isValidHost(host)) return@withContext false
+            val request =
+                Request
+                    .Builder()
+                    .url("https://$host$PROBE_PATH")
+                    // 探测同样走真实头表：UA/version 组合不对时，服务端可能直接返回裸 error，
+                    // 那时"探不通"是正确结论，而不是误判。
+                    //
+                    // `accept` 与 `webp` 不能省：详情组（mapi.*）上缺任一项都回裸 `error`，
+                    // 于是所有详情主机全被判死、`URL.CopyMangaDetail` 永远停在旧值。
+                    // 2026-11-17 实测：mapi 缺 `webp` 返回 `error`，补上即 `code:200`。
+                    .header("user-agent", CopyProbeHeaders.USER_AGENT)
+                    .header("platform", CopyProbeHeaders.PLATFORM)
+                    .header("version", CopyProbeHeaders.VERSION)
+                    .header("accept", "*/*")
+                    .header("webp", CopyProbeHeaders.WEBP)
+                    .build()
+            val clientWithTimeout =
+                client
+                    .newBuilder()
+                    .callTimeout(PROBE_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    .build()
+            try {
+                clientWithTimeout.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use false
+                    val body = response.body?.string().orEmpty()
+                    if (body.isBlank()) return@use false
+                    val obj =
+                        runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+                            ?: return@use false
+                    obj.containsKey("code")
+                }
+            } catch (_: IOException) {
+                // 连接被拒、TLS 断开、超时都归为"不可用"，这是探测的正常结果而非异常
+                false
+            } catch (_: IllegalArgumentException) {
+                // HttpUrl 解析失败，同样是"不可用"
+                false
             }
-        } catch (_: IOException) {
-            // 连接被拒、TLS 断开、超时都归为"不可用"，这是探测的正常结果而非异常
-            false
-        } catch (_: IllegalArgumentException) {
-            // HttpUrl 解析失败，同样是"不可用"
-            false
         }
-    }
 
     /**
      * 探测请求头。
@@ -137,6 +148,7 @@ object CopySiteResolver {
                 "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
         const val PLATFORM = "1"
         const val VERSION = "3.1.1"
+
         /** 详情组主机的必需头之一；缺失时 mapi 直接回裸 `error`。 */
         const val WEBP = "1"
     }

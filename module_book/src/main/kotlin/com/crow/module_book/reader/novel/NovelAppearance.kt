@@ -60,28 +60,27 @@ data class NovelPalette(
  * 会得到"白底白字"。这条规则不开放给用户，少一个能配错的地方。
  */
 object NovelAppearance {
-
     /** 预设背景。「跟随主题」用 0，其余是固定色板，最后一个是自定义。 */
     const val FOLLOW_THEME = 0
 
     /** 自定义背景的下标：色板之后的那一格。 */
     const val CUSTOM = 7
 
-    private val palette: List<Color> = listOf(
-        Color(0xFFF7F1E3), // 米黄（纸色）
-        Color(0xFFFFFFFF), // 纯白
-        Color(0xFFCCE8CF), // 护眼绿
-        Color(0xFFEAEAEA), // 浅灰
-        Color(0xFF2B2B2B), // 深灰
-        Color(0xFF000000), // 纯黑
-    )
+    private val palette: List<Color> =
+        listOf(
+            Color(0xFFF7F1E3), // 米黄（纸色）
+            Color(0xFFFFFFFF), // 纯白
+            Color(0xFFCCE8CF), // 护眼绿
+            Color(0xFFEAEAEA), // 浅灰
+            Color(0xFF2B2B2B), // 深灰
+            Color(0xFF000000), // 纯黑
+        )
 
     /** 背景可选项数量：1 个「跟随主题」+ 色板 + 1 个自定义。 */
     val count: Int get() = palette.size + 2
 
     /** 某个下标对应的固定颜色；[FOLLOW_THEME] 与 [CUSTOM] 返回 null，由调用方另行决定。 */
-    fun colorOf(index: Int): Color? =
-        if (index == CUSTOM) null else palette.getOrNull(index - 1)
+    fun colorOf(index: Int): Color? = if (index == CUSTOM) null else palette.getOrNull(index - 1)
 
     /** 取色器里的 ARGB 转 Compose 颜色。 */
     fun colorOfArgb(argb: Int): Color = Color(argb)
@@ -96,11 +95,15 @@ object NovelAppearance {
      */
     @Composable
     @ReadOnlyComposable
-    fun backgroundColor(index: Int, customArgb: Int = 0xFFF7F1E3.toInt()): Color = when (index) {
-        CUSTOM -> Color(customArgb)
-        FOLLOW_THEME -> MaterialTheme.colorScheme.surface
-        else -> colorOf(index) ?: MaterialTheme.colorScheme.surface
-    }
+    fun backgroundColor(
+        index: Int,
+        customArgb: Int = 0xFFF7F1E3.toInt(),
+    ): Color =
+        when (index) {
+            CUSTOM -> Color(customArgb)
+            FOLLOW_THEME -> MaterialTheme.colorScheme.surface
+            else -> colorOf(index) ?: MaterialTheme.colorScheme.surface
+        }
 
     /**
      * 正文颜色。

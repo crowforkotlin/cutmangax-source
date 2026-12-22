@@ -9,8 +9,8 @@
  * @Description: 项目配置 应用配置
  * @formatter:on
  *************************/
-object AppConfigs {
 
+object AppConfigs {
     // 命名空间
     val namespace get() = application_id
 

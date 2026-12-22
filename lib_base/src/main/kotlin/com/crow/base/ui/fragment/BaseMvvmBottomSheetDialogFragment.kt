@@ -20,15 +20,17 @@ import com.crow.base.ui.viewmodel.doOnSuccess
  * @formatter:on
  **************************/
 abstract class BaseMvvmBottomSheetDialogFragment<out VB : ViewBinding, out VM : BaseViewModel> : BaseBottomSheetDialogFragmentImpl() {
-
-    private var _mBinding: VB? = null
-    protected val mBinding get() = _mBinding!!
+    private var bindingRef: VB? = null
+    protected val mBinding get() = bindingRef!!
 
     protected val mViewModel by lazy { getViewModel().value }
 
     abstract fun getViewBinding(inflater: LayoutInflater): VB
+
     abstract fun getViewModel(): Lazy<VM>
+
     abstract fun showLoadingAnim()
+
     abstract fun dismissLoadingAnim()
 
     override fun initView(bundle: Bundle?) {}
@@ -36,7 +38,7 @@ abstract class BaseMvvmBottomSheetDialogFragment<out VB : ViewBinding, out VM : 
     override fun initObserver(saveInstanceState: Bundle?) {
         mViewModel.baseViewState.observe(viewLifecycleOwner) { viewState ->
             viewState
-                .doOnLoading{ showLoadingAnim() }
+                .doOnLoading { showLoadingAnim() }
                 .doOnSuccess { dismissLoadingAnim() }
                 .doOnError { _, msg ->
                     dismissLoadingAnim()
@@ -45,18 +47,24 @@ abstract class BaseMvvmBottomSheetDialogFragment<out VB : ViewBinding, out VM : 
         }
     }
 
-    override fun getView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
-        return getViewBinding(inflater)
-            .also { _mBinding = it }
+    override fun getView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View? =
+        getViewBinding(inflater)
+            .also { bindingRef = it }
             .root
-    }
 
     override fun onDestroyView() {
-        _mBinding = null
+        bindingRef = null
         super.onDestroyView()
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    override fun onViewCreated(
+        view: View,
+        savedInstanceState: Bundle?,
+    ) {
         super.onViewCreated(view, savedInstanceState)
         initObserver(savedInstanceState)
     }

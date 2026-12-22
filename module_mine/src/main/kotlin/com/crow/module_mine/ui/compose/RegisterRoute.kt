@@ -86,55 +86,67 @@ fun RegisterRoute(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
-                is MineIntent.Reg -> intent.mViewState
-                    .doOnError { _, msg ->
-                        if (!regPending) return@doOnError
-                        regPending = false
-                        state = state.copy(isLoading = false)
-                        toast(msg ?: context.getString(mangaR.string.mangax_unknow_error))
-                    }
-                    .doOnSuccess {
-                        if (!regPending) return@doOnSuccess
-                        regPending = false
-                        if (intent.mineResultsResp != null) {
-                            if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
-                                toast(context.getString(R.string.mine_reg_login_auto))
-                                // 注册响应里没有 token，必须拿刚校验过的账号密码再发一次登录；
-                                // 这里刻意不关掉 isLoading：进度条一直转到自动登录出结果
-                                loginPending = true
-                                vm.input(MineIntent.Login(username = username, password = password))
-                            } else {
-                                toast(context.getString(R.string.mine_reg_ok))
-                                onBack()
-                            }
-                        } else {
+                is MineIntent.Reg ->
+                    intent.mViewState
+                        .doOnError { _, msg ->
+                            if (!regPending) return@doOnError
+                            regPending = false
                             state = state.copy(isLoading = false)
-                            // 服务端把错误信息放在 detail 里，带 "Error: " 前缀，展示前去掉
-                            toast(intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: "), false)
+                            toast(msg ?: context.getString(mangaR.string.mangax_unknow_error))
+                        }.doOnSuccess {
+                            if (!regPending) return@doOnSuccess
+                            regPending = false
+                            if (intent.mineResultsResp != null) {
+                                if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+                                    toast(context.getString(R.string.mine_reg_login_auto))
+                                    // 注册响应里没有 token，必须拿刚校验过的账号密码再发一次登录；
+                                    // 这里刻意不关掉 isLoading：进度条一直转到自动登录出结果
+                                    loginPending = true
+                                    vm.input(MineIntent.Login(username = username, password = password))
+                                } else {
+                                    toast(context.getString(R.string.mine_reg_ok))
+                                    onBack()
+                                }
+                            } else {
+                                state = state.copy(isLoading = false)
+                                // 服务端把错误信息放在 detail 里，带 "Error: " 前缀，展示前去掉
+                                toast(
+                                    intent.mineResultErrorResp
+                                        ?.mDetail
+                                        .orEmpty()
+                                        .removePrefix("Error: "),
+                                    false,
+                                )
+                            }
                         }
-                    }
 
-                is MineIntent.Login -> intent.mViewState
-                    .doOnError { _, msg ->
-                        // 自动登录失败：旧实现提示后直接返回，让用户自己再登一次
-                        if (!loginPending) return@doOnError
-                        loginPending = false
-                        toast(msg ?: context.getString(mangaR.string.mangax_unknow_error))
-                        onBack()
-                    }
-                    .doOnSuccess {
-                        if (!loginPending) return@doOnSuccess
-                        loginPending = false
-                        val account = intent.mineResultOkResp
-                        if (account != null) {
-                            globalVm.updateAccount(account)
-                            toast(context.getString(R.string.mine_login_ok))
-                        } else if (intent.mineResultErrorResp != null) {
-                            toast(intent.mineResultErrorResp?.mDetail.orEmpty().removePrefix("Error: "), false)
+                is MineIntent.Login ->
+                    intent.mViewState
+                        .doOnError { _, msg ->
+                            // 自动登录失败：旧实现提示后直接返回，让用户自己再登一次
+                            if (!loginPending) return@doOnError
+                            loginPending = false
+                            toast(msg ?: context.getString(mangaR.string.mangax_unknow_error))
+                            onBack()
+                        }.doOnSuccess {
+                            if (!loginPending) return@doOnSuccess
+                            loginPending = false
+                            val account = intent.mineResultOkResp
+                            if (account != null) {
+                                globalVm.updateAccount(account)
+                                toast(context.getString(R.string.mine_login_ok))
+                            } else if (intent.mineResultErrorResp != null) {
+                                toast(
+                                    intent.mineResultErrorResp
+                                        ?.mDetail
+                                        .orEmpty()
+                                        .removePrefix("Error: "),
+                                    false,
+                                )
+                            }
+                            // 与旧实现一致：无论自动登录成败都退出注册页
+                            onBack()
                         }
-                        // 与旧实现一致：无论自动登录成败都退出注册页
-                        onBack()
-                    }
 
                 else -> Unit
             }

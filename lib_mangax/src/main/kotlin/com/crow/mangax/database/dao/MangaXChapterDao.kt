@@ -1,6 +1,5 @@
 package com.crow.mangax.database.dao
 
-import kotlinx.coroutines.flow.Flow
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -9,8 +8,13 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
 import com.crow.mangax.database.entity.MangaXChapterEntity
+import kotlinx.coroutines.flow.Flow
 
-data class ReadName(val book_type: Int, val book_uuid: String, val chapter_name: String)
+data class ReadName(
+    val book_type: Int,
+    val book_uuid: String,
+    val chapter_name: String,
+)
 
 @Dao
 interface MangaXChapterDao {
@@ -23,8 +27,14 @@ interface MangaXChapterDao {
     @Query("SELECT * FROM copymanga_book_chapter_table WHERE account = :account")
     fun forAccount(account: String): List<MangaXChapterEntity>
 
-    @Query("SELECT * FROM copymanga_book_chapter_table WHERE account = :account AND book_uuid = :bookUuid AND book_type = :bookType LIMIT 1")
-    fun find(account: String, bookUuid: String, bookType: Int): MangaXChapterEntity?
+    @Query(
+        "SELECT * FROM copymanga_book_chapter_table WHERE account = :account AND book_uuid = :bookUuid AND book_type = :bookType LIMIT 1",
+    )
+    fun find(
+        account: String,
+        bookUuid: String,
+        bookType: Int,
+    ): MangaXChapterEntity?
 
     /**
      * 设置页按作品类型清除本机阅读记录。
@@ -33,7 +43,10 @@ interface MangaXChapterDao {
      * 返回删除条数，调用方据此决定提示语（现在页面上不显示条数，但结果提示要用）。
      */
     @Query("DELETE FROM copymanga_book_chapter_table WHERE account = :account AND book_type = :bookType")
-    fun clearByType(account: String, bookType: Int): Int
+    fun clearByType(
+        account: String,
+        bookType: Int,
+    ): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertAll(vararg mangaXChapterEntity: MangaXChapterEntity)

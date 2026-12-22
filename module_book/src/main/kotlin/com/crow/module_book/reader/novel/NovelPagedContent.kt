@@ -51,6 +51,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 逐页模式的正文区。
@@ -99,16 +101,17 @@ internal fun NovelPagedContent(
     // 等属性会跟着进来；只拿自己构造的样式去测量，测出来的行数和渲染出来的行数
     // 会有细微差别，累积到栏底就是最后一行被切掉一半。
     val baseStyle = LocalTextStyle.current
-    val textStyle = remember(typography, baseStyle) {
-        baseStyle.merge(
-            TextStyle(
-                fontFamily = typography.fontFamily,
-                fontSize = typography.fontSize.sp,
-                lineHeight = typography.lineHeightSp.sp,
-                textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
-            ),
-        )
-    }
+    val textStyle =
+        remember(typography, baseStyle) {
+            baseStyle.merge(
+                TextStyle(
+                    fontFamily = typography.fontFamily,
+                    fontSize = typography.fontSize.sp,
+                    lineHeight = typography.lineHeightSp.sp,
+                    textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
+                ),
+            )
+        }
     val paragraphSpacingPx = with(density) { typography.paragraphSpacing.dp.toPx() }
     val gutterPx = with(density) { COLUMN_GUTTER.toPx() }
 
@@ -118,17 +121,19 @@ internal fun NovelPagedContent(
 
     val areaWidthDp = with(density) { areaWidth.toDp().value }
     val areaHeightDp = with(density) { areaHeight.toDp().value }
-    val columns = novelColumnCount(
-        dualColumn = dualColumn,
-        widthDp = areaWidthDp,
-        heightDp = areaHeightDp,
-        fontSize = typography.fontSize,
-    )
-    val columnWidthPx = if (columns == 2) {
-        ((areaWidth - gutterPx) / 2f).toInt()
-    } else {
-        areaWidth
-    }
+    val columns =
+        novelColumnCount(
+            dualColumn = dualColumn,
+            widthDp = areaWidthDp,
+            heightDp = areaHeightDp,
+            fontSize = typography.fontSize,
+        )
+    val columnWidthPx =
+        if (columns == 2) {
+            ((areaWidth - gutterPx) / 2f).toInt()
+        } else {
+            areaWidth
+        }
 
     // 分页结果按「章 + 版式」缓存。
     //
@@ -137,40 +142,45 @@ internal fun NovelPagedContent(
     // 所以第二次起直接命中缓存；改了版式则键不同，自然重排。
     val pageCache = remember { mutableMapOf<String, List<NovelPage>>() }
 
-    fun layoutKeyOf(index: Int): String = buildString {
-        append(index).append('|')
-        append(columnWidthPx).append('|')
-        append(areaHeight).append('|')
-        append(columns).append('|')
-        append(typography.fontSize).append('|')
-        append(typography.lineHeightPercent).append('|')
-        append(typography.paragraphSpacing).append('|')
-        append(typography.sidePadding).append('|')
-        append(typography.firstLineIndent).append('|')
-        append(typography.justify).append('|')
-        append(typography.fontFamily?.hashCode() ?: 0)
-    }
+    fun layoutKeyOf(index: Int): String =
+        buildString {
+            append(index).append('|')
+            append(columnWidthPx).append('|')
+            append(areaHeight).append('|')
+            append(columns).append('|')
+            append(typography.fontSize).append('|')
+            append(typography.lineHeightPercent).append('|')
+            append(typography.paragraphSpacing).append('|')
+            append(typography.sidePadding).append('|')
+            append(typography.firstLineIndent).append('|')
+            append(typography.justify).append('|')
+            append(typography.fontFamily?.hashCode() ?: 0)
+        }
 
-    fun paginateCached(index: Int, source: List<String>): List<NovelPage> {
+    fun paginateCached(
+        index: Int,
+        source: List<String>,
+    ): List<NovelPage> {
         if (columnWidthPx <= 0 || areaHeight <= 0 || source.isEmpty()) return emptyList()
         return pageCache.getOrPut(layoutKeyOf(index)) {
-            NovelPaginator.paginate(
-                measurer = measurer,
-                paragraphs = source,
-                style = textStyle,
-                // 比渲染宽度窄 1~2px：让测量结果只会「偏高」不会「偏矮」。
-                // 偏高的代价是栏底偶尔空一行，偏矮的代价是最后一行被切掉——后者不能接受。
-                columnWidthPx = (columnWidthPx - 2).coerceAtLeast(1),
-                columnHeightPx = areaHeight,
-                columns = columns,
-                paragraphSpacingPx = paragraphSpacingPx,
-                indent = typography.firstLineIndent,
-            ).also {
-                // 只留最近几章：换版式后旧键失效，不清会一直涨
-                if (pageCache.size > PAGE_CACHE_LIMIT) {
-                    pageCache.keys.take(pageCache.size - PAGE_CACHE_LIMIT).forEach(pageCache::remove)
+            NovelPaginator
+                .paginate(
+                    measurer = measurer,
+                    paragraphs = source,
+                    style = textStyle,
+                    // 比渲染宽度窄 1~2px：让测量结果只会「偏高」不会「偏矮」。
+                    // 偏高的代价是栏底偶尔空一行，偏矮的代价是最后一行被切掉——后者不能接受。
+                    columnWidthPx = (columnWidthPx - 2).coerceAtLeast(1),
+                    columnHeightPx = areaHeight,
+                    columns = columns,
+                    paragraphSpacingPx = paragraphSpacingPx,
+                    indent = typography.firstLineIndent,
+                ).also {
+                    // 只留最近几章：换版式后旧键失效，不清会一直涨
+                    if (pageCache.size > PAGE_CACHE_LIMIT) {
+                        pageCache.keys.take(pageCache.size - PAGE_CACHE_LIMIT).forEach(pageCache::remove)
+                    }
                 }
-            }
         }
     }
 
@@ -216,9 +226,10 @@ internal fun NovelPagedContent(
     // 手感上像"滑不动"。这里把第 0 页和最后一页留给相邻章节的页面，
     // 真正的内容页是 1..pages.size，页码对外仍然从 1 开始。
     val pageCount = pages.size + 2
-    val pagerState: PagerState = rememberPagerState(
-        initialPage = startPage + 1,
-    ) { pageCount }
+    val pagerState: PagerState =
+        rememberPagerState(
+            initialPage = startPage + 1,
+        ) { pageCount }
 
     // 换章后立刻把位置挪到内容页。
     //
@@ -275,30 +286,32 @@ internal fun NovelPagedContent(
     }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(palette.background)
-            .pointerInput(pagerState, pageCount) {
-                detectTapGestures { offset ->
-                    val width = size.width.toFloat()
-                    val height = size.height.toFloat()
-                    val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
-                    val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
-                    if (inCenterColumn && inCenterRow) {
-                        onToggleToolbar()
-                        return@detectTapGestures
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .pointerInput(pagerState, pageCount) {
+                    detectTapGestures { offset ->
+                        val width = size.width.toFloat()
+                        val height = size.height.toFloat()
+                        val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
+                        val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
+                        if (inCenterColumn && inCenterRow) {
+                            onToggleToolbar()
+                            return@detectTapGestures
+                        }
+                        // 上下点按也翻页：竖屏单手时更容易够到
+                        val dx = offset.x - width / 2f
+                        val dy = offset.y - height / 2f
+                        val forward = if (abs(dx) >= abs(dy)) dx > 0 else dy > 0
+                        val target =
+                            (pagerState.currentPage + if (forward) 1 else -1)
+                                .coerceIn(0, pageCount - 1)
+                        if (target != pagerState.currentPage) {
+                            scope.launch { pagerState.animateScrollToPage(target) }
+                        }
                     }
-                    // 上下点按也翻页：竖屏单手时更容易够到
-                    val dx = offset.x - width / 2f
-                    val dy = offset.y - height / 2f
-                    val forward = if (abs(dx) >= abs(dy)) dx > 0 else dy > 0
-                    val target = (pagerState.currentPage + if (forward) 1 else -1)
-                        .coerceIn(0, pageCount - 1)
-                    if (target != pagerState.currentPage) {
-                        scope.launch { pagerState.animateScrollToPage(target) }
-                    }
-                }
-            },
+                },
     ) {
         HorizontalPager(
             state = pagerState,
@@ -312,7 +325,7 @@ internal fun NovelPagedContent(
                     if (page != null) {
                         NovelPageView(page, typography, palette, textStyle, density)
                     } else {
-                        ChapterTurnHint(PREV_CHAPTER_HINT, palette.text.copy(alpha = 0.4f))
+                        ChapterTurnHint(uiString(UiR.string.base_action_previous_chapter), palette.text.copy(alpha = 0.4f))
                     }
                 }
                 // 最后一页：下一章的第一页
@@ -321,42 +334,46 @@ internal fun NovelPagedContent(
                     if (page != null) {
                         NovelPageView(page, typography, palette, textStyle, density)
                     } else {
-                        ChapterTurnHint(NEXT_CHAPTER_HINT, palette.text.copy(alpha = 0.4f))
+                        ChapterTurnHint(uiString(UiR.string.base_action_next_chapter), palette.text.copy(alpha = 0.4f))
                     }
                 }
-                else -> NovelPageView(
-                    page = pages[index - 1],
-                    typography = typography,
-                    palette = palette,
-                    textStyle = textStyle,
-                    density = density,
-                    // 转屏/分屏后可用区会变，这里跟着更新才能重新分页
-                    onAreaChanged = { width, height ->
-                        areaWidth = width
-                        areaHeight = height
-                    },
-                )
+                else ->
+                    NovelPageView(
+                        page = pages[index - 1],
+                        typography = typography,
+                        palette = palette,
+                        textStyle = textStyle,
+                        density = density,
+                        // 转屏/分屏后可用区会变，这里跟着更新才能重新分页
+                        onAreaChanged = { width, height ->
+                            areaWidth = width
+                            areaHeight = height
+                        },
+                    )
             }
         }
 
         // 页码胶囊：逐页模式下比「已读百分比」更有用，压在右下角不挡正文
         Text(
-            text = if (pagerState.currentPage in 1..pages.size) {
-                "${pagerState.currentPage} / ${pages.size}"
-            } else {
-                ""
-            },
+            text =
+                if (pagerState.currentPage in 1..pages.size) {
+                    "${pagerState.currentPage} / ${pages.size}"
+                } else {
+                    ""
+                },
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = palette.text.copy(alpha = 0.5f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(
-                    end = 12.dp,
-                    bottom = with(density) {
-                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                    } + 6.dp,
-                ),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(
+                        end = 12.dp,
+                        bottom =
+                            with(density) {
+                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                            } + 6.dp,
+                    ),
         )
     }
 }
@@ -376,25 +393,27 @@ private fun NovelPageView(
             page.columns.forEachIndexed { columnIndex, column ->
                 if (columnIndex > 0) Spacer(modifier = Modifier.width(COLUMN_GUTTER))
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        // 裁到这一栏的**真实高度**，而不是整个可用区。
-                        // 本栏最后一个切分点早于一栏高度时，下面会空出一截，
-                        // 裁到可用区就会把下一栏（或下一页）的首行露出来再截半行，
-                        // 于是同一行在本栏半截、在下一栏/下一页完整各出现一次。
-                        .height(with(density) { column.height.toDp() })
-                        .clipToBounds(),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            // 裁到这一栏的**真实高度**，而不是整个可用区。
+                            // 本栏最后一个切分点早于一栏高度时，下面会空出一截，
+                            // 裁到可用区就会把下一栏（或下一页）的首行露出来再截半行，
+                            // 于是同一行在本栏半截、在下一栏/下一页完整各出现一次。
+                            .height(with(density) { column.height.toDp() })
+                            .clipToBounds(),
                 ) {
                     column.blocks.forEach { block ->
                         Text(
                             text = block.text,
                             style = textStyle.copy(color = palette.text),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                // 整段按它在整章里的位置摆放，超出本栏的部分由上层裁掉
-                                .offset {
-                                    IntOffset(0, (block.top - column.top).roundToInt())
-                                },
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    // 整段按它在整章里的位置摆放，超出本栏的部分由上层裁掉
+                                    .offset {
+                                        IntOffset(0, (block.top - column.top).roundToInt())
+                                    },
                         )
                     }
                 }
@@ -418,21 +437,21 @@ private fun PageContentArea(
     val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(
-                start = sidePadding.dp,
-                end = sidePadding.dp,
-                top = statusBar + PAGE_EDGE_PADDING,
-                bottom = navBar + PAGE_EDGE_PADDING,
-            )
-            .then(
-                if (onSizeChanged == null) {
-                    Modifier
-                } else {
-                    Modifier.onSizeChanged { onSizeChanged(it.width, it.height) }
-                },
-            ),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(
+                    start = sidePadding.dp,
+                    end = sidePadding.dp,
+                    top = statusBar + PAGE_EDGE_PADDING,
+                    bottom = navBar + PAGE_EDGE_PADDING,
+                ).then(
+                    if (onSizeChanged == null) {
+                        Modifier
+                    } else {
+                        Modifier.onSizeChanged { onSizeChanged(it.width, it.height) }
+                    },
+                ),
     ) {
         content()
     }
@@ -444,7 +463,10 @@ private fun PageContentArea(
  * 正常情况下看不到：当前章画完后就会在空闲时把相邻章排好，换章页直接显示正文。
  */
 @Composable
-private fun ChapterTurnHint(text: String, color: Color) {
+private fun ChapterTurnHint(
+    text: String,
+    color: Color,
+) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(
             text = text,
@@ -461,11 +483,7 @@ private const val PAGE_CACHE_LIMIT = 6
 /** 预分页延迟：让当前章先画出来，避免首屏和预分页抢主线程 */
 private const val PREWARM_DELAY_MS = 300L
 
-/** 换章页上的兜底提示文字 */
-private const val PREV_CHAPTER_HINT = "上一章"
-private const val NEXT_CHAPTER_HINT = "下一章"
-
-/** 栏间距：两栏之间要留够空白，否则会读成一段 */
+/** 换章页上的兜底提示文字 栏间距：两栏之间要留够空白，否则会读成一段 */
 private val COLUMN_GUTTER = 32.dp
 
 /** 正文与状态栏/导航栏之间再留一点呼吸，避免第一行贴着系统栏 */

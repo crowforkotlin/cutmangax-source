@@ -21,8 +21,9 @@ import kotlinx.coroutines.withContext
  * 配置全部来自签名过的远程 JSON，因此这里没有"解密"步骤：验签在
  * [com.crow.mangax.config.ConfigRepository] 内部完成，拿到的就是可用对象。
  */
-class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<AppIntent>() {
-
+class MainViewModel(
+    private val repository: AppRepository,
+) : BaseMviViewModel<AppIntent>() {
     init {
         MangaXStrings.URL.CopyManga = MangaXPreferencesConfig.mCopyMangaSite
         MangaXStrings.URL.CopyMangaDetail = MangaXPreferencesConfig.mCopyDetailSite
@@ -36,16 +37,18 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
             is AppIntent.GetGroup -> load(intent) { intent.copy(resp = repository.group().getOrThrow()) }
             is AppIntent.GetSite -> load(intent) { intent.copy(resp = repository.site().getOrThrow()) }
             is AppIntent.GetNotice -> load(intent) { intent.copy(resp = repository.notice().getOrThrow()) }
-            is AppIntent.GetHeaderCopy -> load(intent) {
-                val patch = repository.headerCopy().getOrThrow()
-                applyCopyHeader(patch)
-                intent.copy(resp = patch)
-            }
-            is AppIntent.GetHeaderHot -> load(intent) {
-                val patch = repository.headerHot().getOrThrow()
-                applyHotHeader(patch)
-                intent.copy(resp = patch)
-            }
+            is AppIntent.GetHeaderCopy ->
+                load(intent) {
+                    val patch = repository.headerCopy().getOrThrow()
+                    applyCopyHeader(patch)
+                    intent.copy(resp = patch)
+                }
+            is AppIntent.GetHeaderHot ->
+                load(intent) {
+                    val patch = repository.headerHot().getOrThrow()
+                    applyHotHeader(patch)
+                    intent.copy(resp = patch)
+                }
         }
     }
 
@@ -55,9 +58,10 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
      * 走 suspend 通道而不是 [dispatcher]：调用方只需要结果，不需要多一条意图输出，
      * 也就不会和已有的 GetNotice 流程争同一个弹窗。
      */
-    suspend fun getNoticeOnce(): Notice? = withContext(Dispatchers.IO) {
-        repository.notice().getOrNull()
-    }
+    suspend fun getNoticeOnce(): Notice? =
+        withContext(Dispatchers.IO) {
+            repository.notice().getOrNull()
+        }
 
     /**
      * 把一次取数包装成 Loading → Success/Error 的意图流。
@@ -65,7 +69,10 @@ class MainViewModel(private val repository: AppRepository) : BaseMviViewModel<Ap
      * 失败通过抛异常交给 [flowResult] 的 catch，界面据此显示错误或退回默认值；
      * 不在这里吞掉错误返回空对象，否则界面无法区分"配置为空"和"配置没取到"。
      */
-    private fun load(intent: AppIntent, block: suspend () -> AppIntent) {
+    private fun load(
+        intent: AppIntent,
+        block: suspend () -> AppIntent,
+    ) {
         val source: Flow<AppIntent> = flow { emit(block()) }.flowOn(Dispatchers.IO)
         flowResult(intent, source) { it }
     }

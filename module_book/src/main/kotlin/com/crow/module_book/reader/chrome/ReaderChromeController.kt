@@ -16,11 +16,9 @@ import androidx.compose.ui.geometry.Rect
  * 字段用 Compose 的 [mutableStateOf]，Activity 直接写、Compose 直接读，不需要额外订阅。
  */
 class ReaderChromeController {
-
     /** 控件是否可见。点击中央区域切换它。 */
     var visible by mutableStateOf(false)
         private set
-
 
     /**
      * 阅读设置页是否展开。
@@ -42,7 +40,6 @@ class ReaderChromeController {
     /** 双列模式的「首页单独显示」，只在双列模式下显示对应开关。 */
     var firstPageAlone by mutableStateOf(false)
         private set
-
 
     /** 音量键翻页开关（设置页展示用；实际拦截在 Activity）。 */
     var volumeKeyPage by mutableStateOf(false)
@@ -126,7 +123,10 @@ class ReaderChromeController {
         private set
     private var pageUrlsKey: String = ""
 
-    fun setPages(chapterKey: String, urls: List<String>) {
+    fun setPages(
+        chapterKey: String,
+        urls: List<String>,
+    ) {
         if (chapterKey == pageUrlsKey && urls.size == pageUrls.size) return
         pageUrlsKey = chapterKey
         pageUrls = urls
@@ -141,12 +141,18 @@ class ReaderChromeController {
     private var topRect: Rect? = null
     private var bottomRect: Rect? = null
 
-    fun setTitle(title: String, subtitle: String) {
+    fun setTitle(
+        title: String,
+        subtitle: String,
+    ) {
         this.title = title
         this.subtitle = subtitle
     }
 
-    fun setPage(current: Int, total: Int) {
+    fun setPage(
+        current: Int,
+        total: Int,
+    ) {
         this.page = current.toFloat()
         this.total = total.toFloat().coerceAtLeast(1f)
     }
@@ -166,7 +172,6 @@ class ReaderChromeController {
     fun openSettings() {
         settingsVisible = true
     }
-
 
     fun closeSettings() {
         settingsVisible = false
@@ -208,14 +213,25 @@ class ReaderChromeController {
         infoPosition = value
     }
 
-    fun updateInfoContent(page: Boolean, time: Boolean, progress: Boolean, chapter: Boolean) {
+    fun updateInfoContent(
+        page: Boolean,
+        time: Boolean,
+        progress: Boolean,
+        chapter: Boolean,
+    ) {
         infoShowPage = page
         infoShowTime = time
         infoShowProgress = progress
         infoShowChapter = chapter
     }
 
-    fun updateInfoValues(page: Int, total: Int, percent: Int, chapterIndex: Int, chapterCount: Int) {
+    fun updateInfoValues(
+        page: Int,
+        total: Int,
+        percent: Int,
+        chapterIndex: Int,
+        chapterCount: Int,
+    ) {
         infoPage = page
         infoTotal = total
         infoPercent = percent
@@ -243,7 +259,6 @@ class ReaderChromeController {
         visible = false
     }
 
-
     fun updateTopRect(rect: Rect?) {
         topRect = rect
     }
@@ -253,7 +268,10 @@ class ReaderChromeController {
     }
 
     /** 控件隐藏时一律不命中，保证隐藏状态下不会吞掉翻页与显隐判定。 */
-    fun hitTest(x: Float, y: Float): Boolean {
+    fun hitTest(
+        x: Float,
+        y: Float,
+    ): Boolean {
         if (!visible) return false
         val point = Offset(x, y)
         return topRect?.contains(point) == true || bottomRect?.contains(point) == true

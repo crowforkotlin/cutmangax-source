@@ -11,8 +11,9 @@ import kotlinx.coroutines.flow.flowOn
  * @Description: DiscoveryRepository
  * @formatter:on
  **************************/
-class DiscoverRepository(val service: DiscoverService) {
-
+class DiscoverRepository(
+    val service: DiscoverService,
+) {
     fun getComicTag() = service.getComicTag().flowOn(Dispatchers.IO)
 
     fun getComicHome(
@@ -21,13 +22,23 @@ class DiscoverRepository(val service: DiscoverService) {
         order: String,
         theme: String,
         region: String,
-    ) = service.getComicHome(start, limit.coerceAtMost(COMIC_LIMIT_MAX), order = order, theme = theme, region = region).flowOn(
-        Dispatchers.IO)
+    ) = service
+        .getComicHome(
+            start,
+            limit.coerceAtMost(COMIC_LIMIT_MAX),
+            order = order,
+            theme = theme,
+            region = region,
+        ).flowOn(Dispatchers.IO)
 
     fun getNovelTag() = service.getNovelTag().flowOn(Dispatchers.IO)
 
-    fun getNovelHome(start: Int, limit: Int, order: String, theme: String = "") =
-        service.getNovelHome(start, limit.coerceAtMost(NOVEL_LIMIT_MAX), order, theme).flowOn(Dispatchers.IO)
+    fun getNovelHome(
+        start: Int,
+        limit: Int,
+        order: String,
+        theme: String = "",
+    ) = service.getNovelHome(start, limit.coerceAtMost(NOVEL_LIMIT_MAX), order, theme).flowOn(Dispatchers.IO)
 
     companion object {
         /**

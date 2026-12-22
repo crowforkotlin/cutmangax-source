@@ -1,10 +1,8 @@
 package com.crow.module_mine.model.resp.user_info
 
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-
-
+import kotlinx.serialization.json.JsonElement
 
 /**
  * Info
@@ -22,28 +20,20 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class Info(
-
     @SerialName("avatar")
     val mIconUrl: String = "",
-
     @SerialName("avatar_rp")
     val mIconUrlRP: String = "",
-
     @SerialName("gender")
     val mGender: GenderX? = null,
-
     @SerialName("invite_code")
     val mInviteCode: JsonElement? = null,
-
     @SerialName("mobile")
     val mMobile: JsonElement? = null,
-
     @SerialName("mobile_region")
     val mMobileRegion: JsonElement? = null,
-
     @SerialName("nickname")
     val mNickname: String = "",
-
     @SerialName("username")
-    val mUsername: String? = null
+    val mUsername: String? = null,
 )

@@ -18,7 +18,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.PagingData
@@ -92,7 +92,6 @@ import com.crow.mangax.R as mangaR
  * 切换阅读方向、阅读主题、双列首页单独显示或中区宽度时直接重组，不再重建 Activity 或 Fragment。
  */
 class ComicActivity : BaseActivityImpl() {
-
     companion object {
         const val INFO = "INFO"
         const val ROTATE = "ROTATE"
@@ -130,8 +129,8 @@ class ComicActivity : BaseActivityImpl() {
     override fun onCreate(savedInstanceState: Bundle?) {
         MangaXThemeHost.applyTo(this)
         ReaderSetting.sync()
-        ComicCategories.CURRENT_AREA = ReaderSetting.mReaderArea
-        ComicCategories.CURRENT_READER_MODE = ReaderSetting.mReaderMode
+        ComicCategories.currentArea = ReaderSetting.mReaderArea
+        ComicCategories.currentReaderMode = ReaderSetting.mReaderMode
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && !BaseWindowSize.isLargeScreen(this)) {
             requestedOrientation = orientationOf(ReaderSetting.mDeviceDirection)
@@ -165,9 +164,10 @@ class ComicActivity : BaseActivityImpl() {
 
                 MangaXTheme(darkTheme = darkTheme) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MangaXThemeDefaults.pageBackground),
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .background(MangaXThemeDefaults.pageBackground),
                     ) {
                         ComicReaderCanvas(
                             chapters = chapters,
@@ -211,9 +211,10 @@ class ComicActivity : BaseActivityImpl() {
 
                         if (initialLoadError && chapters.isEmpty()) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(MangaXThemeDefaults.pageBackground),
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(MangaXThemeDefaults.pageBackground),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(
@@ -257,7 +258,7 @@ class ComicActivity : BaseActivityImpl() {
                             },
                             onAreaChange = { value ->
                                 ReaderSetting.saveReaderArea(value)
-                                ComicCategories.CURRENT_AREA = value
+                                ComicCategories.currentArea = value
                                 mChrome.updateArea(value)
                                 showGestureTipView()
                             },
@@ -310,9 +311,10 @@ class ComicActivity : BaseActivityImpl() {
                         val maskAlpha = ((100f - mChrome.brightness.coerceIn(0f, 100f)) * 190f / 100f) / 255f
                         if (maskAlpha > 0f) {
                             Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = maskAlpha)),
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = maskAlpha)),
                             )
                         }
                     }
@@ -342,7 +344,9 @@ class ComicActivity : BaseActivityImpl() {
                                 if (page != null && !mHasShownInitialTip) {
                                     mHasShownInitialTip = true
                                     updateConvertedTitles(page.mComic.mName, page.mChapter.mName)
-                                    val count = page.mChapter.mContents.size.coerceAtLeast(1)
+                                    val count =
+                                        page.mChapter.mContents.size
+                                            .coerceAtLeast(1)
                                     mChrome.setPage(1, count)
                                     showGestureTipView()
                                 }
@@ -362,8 +366,7 @@ class ComicActivity : BaseActivityImpl() {
                                 .doOnError { _, _ ->
                                     mCommentSubmitting = false
                                     toast(getString(mangaR.string.mangax_loading_error))
-                                }
-                                .doOnSuccess {
+                                }.doOnSuccess {
                                     mCommentSubmitting = false
                                     if (intent.resp?.mCode == 200) {
                                         mCommentInput = ""
@@ -375,11 +378,12 @@ class ComicActivity : BaseActivityImpl() {
                                             toast(getString(mangaR.string.mangax_loading_error))
                                         } else {
                                             lifecycleScope.launch {
-                                                val converted = if (mChineseConvert) {
-                                                    MangaXChineseConverter.convert(msg)
-                                                } else {
-                                                    msg
-                                                }
+                                                val converted =
+                                                    if (mChineseConvert) {
+                                                        MangaXChineseConverter.convert(msg)
+                                                    } else {
+                                                        msg
+                                                    }
                                                 toast(converted)
                                             }
                                         }
@@ -394,9 +398,10 @@ class ComicActivity : BaseActivityImpl() {
 
     override fun initData(savedInstanceState: Bundle?) {
         if (mComicVm.mChapterPages.value.isEmpty()) {
-            val info = runCatching {
-                toTypeEntity<ComicActivityInfo>(intent.getStringExtra(INFO))
-            }.getOrNull() ?: return finishActivity(getString(mangaR.string.mangax_loading_error))
+            val info =
+                runCatching {
+                    toTypeEntity<ComicActivityInfo>(intent.getStringExtra(INFO))
+                }.getOrNull() ?: return finishActivity(getString(mangaR.string.mangax_loading_error))
 
             mComicVm.mComicInfo = info
             mComicVm.mChapterNextUuid = info.mChapterNextUuid
@@ -477,7 +482,11 @@ class ComicActivity : BaseActivityImpl() {
         )
     }
 
-    private fun handleProgressChanged(chapterId: Int, pagePos: Int, offsetPx: Int) {
+    private fun handleProgressChanged(
+        chapterId: Int,
+        pagePos: Int,
+        offsetPx: Int,
+    ) {
         val reader = mComicVm.mChapterPageMapper[chapterId] ?: return
         mActiveChapterId = chapterId
         mComicVm.mCurrentChapterPageKey = chapterId
@@ -501,11 +510,12 @@ class ComicActivity : BaseActivityImpl() {
         if (chapterChanged || safePage != mLastChromePage || totalPage != mLastChromeTotalPages) {
             mLastChromePage = safePage
             mLastChromeTotalPages = totalPage
-            val percent = mComicVm.computePercent(
-                pageIndex = safePage,
-                totalPage = totalPage,
-                info = reader.mChapterInfo,
-            )
+            val percent =
+                mComicVm.computePercent(
+                    pageIndex = safePage,
+                    totalPage = totalPage,
+                    info = reader.mChapterInfo,
+                )
             mChrome.updateInfoValues(
                 page = safePage,
                 total = totalPage,
@@ -568,7 +578,10 @@ class ComicActivity : BaseActivityImpl() {
         }
     }
 
-    private fun updateConvertedTitles(comicName: String?, chapterName: String?) {
+    private fun updateConvertedTitles(
+        comicName: String?,
+        chapterName: String?,
+    ) {
         val rawTitle = comicName.orEmpty()
         val rawSubtitle = chapterName.orEmpty()
         val source = rawTitle to rawSubtitle
@@ -576,11 +589,12 @@ class ComicActivity : BaseActivityImpl() {
         mLastTitleSource = source
         mTitleConvertJob?.cancel()
         if (mChineseConvert) {
-            mTitleConvertJob = lifecycleScope.launch {
-                val t = MangaXChineseConverter.convert(rawTitle)
-                val s = MangaXChineseConverter.convert(rawSubtitle)
-                mChrome.setTitle(t, s)
-            }
+            mTitleConvertJob =
+                lifecycleScope.launch {
+                    val t = MangaXChineseConverter.convert(rawTitle)
+                    val s = MangaXChineseConverter.convert(rawSubtitle)
+                    mChrome.setTitle(t, s)
+                }
         } else {
             mChrome.setTitle(rawTitle, rawSubtitle)
         }
@@ -641,11 +655,12 @@ class ComicActivity : BaseActivityImpl() {
         }
     }
 
-    private fun isReaderDark(): Boolean = when (mChrome.readerTheme) {
-        ReaderSetting.THEME_LIGHT -> false
-        ReaderSetting.THEME_DARK -> true
-        else -> MangaXThemeExt.isDarkMode()
-    }
+    private fun isReaderDark(): Boolean =
+        when (mChrome.readerTheme) {
+            ReaderSetting.THEME_LIGHT -> false
+            ReaderSetting.THEME_DARK -> true
+            else -> MangaXThemeExt.isDarkMode()
+        }
 
     private fun applyBrightness(value: Int) {
         val light = value.coerceIn(0, 100)
@@ -656,7 +671,7 @@ class ComicActivity : BaseActivityImpl() {
     private fun pickReadingMode(mode: Int) {
         if (mode == ReaderSetting.mReaderMode) return
         ReaderSetting.saveReaderMode(mode)
-        ComicCategories.CURRENT_READER_MODE = mode
+        ComicCategories.currentReaderMode = mode
         mChrome.updateReadingMode(mode)
         mChrome.updateReverse(isRightToLeftMode(mode))
         showGestureTipView()
@@ -683,11 +698,12 @@ class ComicActivity : BaseActivityImpl() {
         requestedOrientation = target
     }
 
-    private fun orientationOf(direction: Int): Int = when (direction) {
-        ReaderSetting.DEVICE_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        ReaderSetting.DEVICE_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-    }
+    private fun orientationOf(direction: Int): Int =
+        when (direction) {
+            ReaderSetting.DEVICE_LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            ReaderSetting.DEVICE_PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
 
     private fun isRightToLeftMode(mode: Int): Boolean =
         mode == ComicCategories.READER_MODE_PAGE_HORIZONTAL_RTL ||
@@ -701,11 +717,12 @@ class ComicActivity : BaseActivityImpl() {
             return
         }
         mGestureTipVisible = true
-        mTipViewVisibilityJob = lifecycleScope.launch {
-            delay(2000)
-            mGestureTipVisible = false
-            mTipViewVisibilityJob = null
-        }
+        mTipViewVisibilityJob =
+            lifecycleScope.launch {
+                delay(2000)
+                mGestureTipVisible = false
+                mTipViewVisibilityJob = null
+            }
     }
 
     @Suppress("DEPRECATION")

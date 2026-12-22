@@ -7,7 +7,10 @@ import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
 
-fun Context.getInstallIntent(file: File, authority : String = "${this.packageName}.provider"): Intent {
+fun Context.getInstallIntent(
+    file: File,
+    authority: String = "${this.packageName}.provider",
+): Intent {
     val intent = Intent(Intent.ACTION_VIEW)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         val apkUri: Uri = FileProvider.getUriForFile(this, authority, file)

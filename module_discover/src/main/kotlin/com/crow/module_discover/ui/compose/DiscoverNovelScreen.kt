@@ -57,7 +57,12 @@ fun DiscoverNovelScreen(
             actions = {
                 // 搜索是独立页面（打开新标签页），这里只负责上抛
                 IconButton(onClick = onOpenSearch) {
-                    Icon(imageVector = Icons.Filled.Search, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_search))
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_search),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -73,10 +78,11 @@ fun DiscoverNovelScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable { onRetry() }
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .clickable { onRetry() }
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }
         }

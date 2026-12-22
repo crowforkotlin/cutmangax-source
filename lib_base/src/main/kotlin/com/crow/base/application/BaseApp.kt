@@ -7,11 +7,12 @@ import com.orhanobut.logger.Logger
 
 val app = BaseApp.context
 
-const val GlobalEvent = "I1liIlLiONXUWBO"
+const val GLOBAL_EVENT = "I1liIlLiONXUWBO"
 
 open class BaseApp : Application() {
-
-    companion object { lateinit var context: Application }
+    companion object {
+        lateinit var context: Application
+    }
 
     @SuppressLint("RestrictedApi")
     override fun onCreate() {

@@ -1,6 +1,5 @@
 package com.crow.module_anime.network
 
-import kotlinx.serialization.json.JsonElement
 import androidx.annotation.IntRange
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
@@ -13,6 +12,7 @@ import com.crow.module_anime.model.resp.search.SearchResp
 import com.crow.module_anime.model.resp.site.SiteResp
 import com.crow.module_anime.model.resp.video.AnimeVideoResp
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.json.JsonElement
 import retrofit2.http.Body
 import retrofit2.http.Field
 import retrofit2.http.FormUrlEncoded
@@ -23,7 +23,6 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface AnimeService {
-
     @GET(MangaXStrings.URL.HotManga_AnimeChapterList)
     fun getAnimeChapterList(
         @Path(MangaXStrings.PATH_WORD) pathword: String,

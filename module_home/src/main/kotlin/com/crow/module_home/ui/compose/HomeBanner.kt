@@ -79,14 +79,17 @@ fun Banner(
     val pageStart = Int.MAX_VALUE shr 1
     val pageStateBanner = rememberPagerState(initialPage = pageStart) { Int.MAX_VALUE }
     var pageIsDragging by remember { mutableStateOf(false) }
-    Box(modifier = Modifier
-        .fillMaxWidth()
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth(),
     ) {
         HorizontalPager(
             state = pageStateBanner,
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(),
         ) { page ->
             val index = pageMapper(pageStart, pageCount, page)
             SelectionContainer {
@@ -109,9 +112,10 @@ fun Banner(
             dotSpacing = 8.dp,
             pageCount = pageCount,
             pageStart = pageStart,
-            modifier = Modifier
-                .padding(bottom = 10.dp)
-                .align(Alignment.BottomCenter)
+            modifier =
+                Modifier
+                    .padding(bottom = 10.dp)
+                    .align(Alignment.BottomCenter),
         )
     }
 
@@ -137,8 +141,9 @@ fun Banner(
                     val current = pageStateBanner.currentPage
                     val nextPage = current + 1
                     if (pageIsDragging.not()) {
-                        val toPage = nextPage.takeIf { nextPage < pageStateBanner.pageCount }
-                            ?: (current + pageStart + 1)
+                        val toPage =
+                            nextPage.takeIf { nextPage < pageStateBanner.pageCount }
+                                ?: (current + pageStart + 1)
                         if (toPage > current) {
                             pageStateBanner.animateScrollToPage(toPage)
                         } else {
@@ -164,15 +169,16 @@ fun BannerItem(
     pageStart: Int,
     onImageSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
-    val colors = listOf(
-        // 沉浸式轮播：上下边缘用页面底色淡出，与图片自然衔接。
-        // 不能用 primaryContainer，否则 banner 会被染上主题色，破坏沉浸感。
-        MaterialTheme.colorScheme.surface,
-        Color.Transparent,
-        Color.Transparent,
-        Color.Transparent,
-        MaterialTheme.colorScheme.surface
-    )
+    val colors =
+        listOf(
+            // 沉浸式轮播：上下边缘用页面底色淡出，与图片自然衔接。
+            // 不能用 primaryContainer，否则 banner 会被染上主题色，破坏沉浸感。
+            MaterialTheme.colorScheme.surface,
+            Color.Transparent,
+            Color.Transparent,
+            Color.Transparent,
+            MaterialTheme.colorScheme.surface,
+        )
     // 创建一个状态来保存转换后的文本
     val convertedText = remember { mutableStateOf(banner?.mBrief ?: "") }
 
@@ -182,41 +188,59 @@ fun BannerItem(
         }
     }
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
-            .graphicsLayer {
-                // Calculate the absolute offset for the current page from the
-                // scroll position. We use the absolute value which allows us to mirror
-                // any effects for both directions
-                val pageOffset = ((pageMapper(
-                    pageStart,
-                    pageCount,
-                    pagerState.currentPage
-                ) - index) + pagerState.currentPageOffsetFraction).absoluteValue
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .graphicsLayer {
+                    // Calculate the absolute offset for the current page from the
+                    // scroll position. We use the absolute value which allows us to mirror
+                    // any effects for both directions
+                    val pageOffset =
+                        (
+                            (
+                                pageMapper(
+                                    pageStart,
+                                    pageCount,
+                                    pagerState.currentPage,
+                                ) - index
+                            ) + pagerState.currentPageOffsetFraction
+                        ).absoluteValue
 
-                // We animate the alpha, between 50% and 100%
-                alpha = lerp(
-                    start = 0.5f,
-                    stop = 1f,
-                    fraction = 1f - pageOffset.coerceIn(0f, 1f)
-                )
+                    // We animate the alpha, between 50% and 100%
+                    alpha =
+                        lerp(
+                            start = 0.5f,
+                            stop = 1f,
+                            fraction = 1f - pageOffset.coerceIn(0f, 1f),
+                        )
 
-                lerp(
-                    start = 0.7f,
-                    stop = 1f,
-                    fraction = 1f - pageOffset.coerceIn(0f, 1f)
-                ).also { scale ->
-                    scaleX = scale
-                    scaleY = scale
-                }
-            }
-            .combinedClickable(
-                onClick = { banner?.let { bannerClick(banner) } },
-                onLongClick = null,
-            )
+                    lerp(
+                        start = 0.7f,
+                        stop = 1f,
+                        fraction = 1f - pageOffset.coerceIn(0f, 1f),
+                    ).also { scale ->
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }.combinedClickable(
+                    onClick = { banner?.let { bannerClick(banner) } },
+                    onLongClick = null,
+                ),
     ) {
-        val request = ImageRequest.Builder(LocalContext.current).data(if(banner == null) null else getImageUrlByProxy(banner.mImgUrl.orEmpty())).allowHardware(false).build()
+        val request =
+            ImageRequest
+                .Builder(LocalContext.current)
+                .data(
+                    if (banner ==
+                        null
+                    ) {
+                        null
+                    } else {
+                        getImageUrlByProxy(banner.mImgUrl.orEmpty())
+                    },
+                ).allowHardware(false)
+                .build()
         AsyncImage(
             model = request,
             contentDescription = null,
@@ -228,30 +252,34 @@ fun BannerItem(
                 val image = state.result.image
                 if (image.height > 0) onImageSize?.invoke(image.width, image.height)
             },
-            modifier = Modifier
-                .matchParentSize()
-                .drawWithContent {
-                    drawContent()
-                    drawRect(brush = Brush.verticalGradient(colors))
-                }
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(brush = Brush.verticalGradient(colors))
+                    },
         )
         DrawOutlineText(
             text = convertedText.value,
             textMaxLine = 3,
-            modifier = Modifier
-                .wrapContentSize()
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 18.dp, start = 16.dp, end = 16.dp),
-            outlineStokeTextStyle = getOutlineStokeTextStyle()
-                .copy(
-                    textAlign = TextAlign.Center,
-                    fontSize = 16.sp
-                 ),
-            outlineFillTextStyle = getOutlineFillTextStyle()
-                .copy(
-                    textAlign = TextAlign.Center,
-                    fontSize = 16.sp,
-                ),
+            modifier =
+                Modifier
+                    .wrapContentSize()
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp, start = 16.dp, end = 16.dp),
+            outlineStokeTextStyle =
+                getOutlineStokeTextStyle()
+                    .copy(
+                        textAlign = TextAlign.Center,
+                        fontSize = 16.sp,
+                    ),
+            outlineFillTextStyle =
+                getOutlineFillTextStyle()
+                    .copy(
+                        textAlign = TextAlign.Center,
+                        fontSize = 16.sp,
+                    ),
         )
     }
 }
@@ -268,63 +296,68 @@ private fun DrawOutlineText(
 ) {
     val textMeasureStoke = rememberTextMeasurer()
     // 描边同样要自己带字体族：TextMeasurer 不读 LocalTextStyle
-    val stokeStyle = if (outlineStokeTextStyle.fontFamily == null) {
-        outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-    } else {
-        outlineStokeTextStyle
-    }
+    val stokeStyle =
+        if (outlineStokeTextStyle.fontFamily == null) {
+            outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+        } else {
+            outlineStokeTextStyle
+        }
     // 填充那一遍是 Text 自己画的，显式 style 不吃 LocalTextStyle，也得补字体族：
     // 只补描边的话，Banner 大标题的描边是新字体、填充还是系统字体，两层字形对不上
-    val fillStyle = if (outlineFillTextStyle.fontFamily == null) {
-        outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-    } else {
-        outlineFillTextStyle
-    }
+    val fillStyle =
+        if (outlineFillTextStyle.fontFamily == null) {
+            outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+        } else {
+            outlineFillTextStyle
+        }
     Text(
         text = text,
         maxLines = textMaxLine,
         minLines = textMinLine,
         overflow = textOverFlow,
-        modifier = modifier
-            .drawBehind {
-                drawText(
-                    textMeasurer = textMeasureStoke,
-                    text = text,
-                    overflow = textOverFlow,
-                    style = stokeStyle
-                )
-            },
+        modifier =
+            modifier
+                .drawBehind {
+                    drawText(
+                        textMeasurer = textMeasureStoke,
+                        text = text,
+                        overflow = textOverFlow,
+                        style = stokeStyle,
+                    )
+                },
         style = fillStyle,
     )
 }
 
-private fun getOutlineStokeTextStyle(): TextStyle {
-    return TextStyle(
+private fun getOutlineStokeTextStyle(): TextStyle =
+    TextStyle(
         fontSize = 20.sp,
         color = Color.Black,
-        drawStyle = Stroke(
-            width = 12f,
-            miter = 5f,
-            join = StrokeJoin.Round
-        )
+        drawStyle =
+            Stroke(
+                width = 12f,
+                miter = 5f,
+                join = StrokeJoin.Round,
+            ),
     )
-}
 
-private fun getOutlineFillTextStyle(): TextStyle {
-    return TextStyle(
+private fun getOutlineFillTextStyle(): TextStyle =
+    TextStyle(
         fontSize = 20.sp,
         color = Color.White,
     )
-}
 
-private infix fun Int.floorMod(other: Int): Int = when (other) {
-    0 -> this
-    else -> this - floorDiv(other) * other
-}
+private infix fun Int.floorMod(other: Int): Int =
+    when (other) {
+        0 -> this
+        else -> this - floorDiv(other) * other
+    }
 
-private fun pageMapper(startPage: Int, pageCount: Int, index: Int): Int {
-    return (index - startPage) floorMod pageCount
-}
+private fun pageMapper(
+    startPage: Int,
+    pageCount: Int,
+    index: Int,
+): Int = (index - startPage) floorMod pageCount
 
 @Composable
 private fun BanneIndicator(
@@ -334,19 +367,20 @@ private fun BanneIndicator(
     dotSpacing: Dp,
     pageCount: Int,
     pageStart: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val inactiveColor = Color.Gray.copy(alpha = 0.5F)
-    val activeColor = if (MangaXThemeExt.isDarkMode()) {
-        Color.White
-    } else {
-        Color.Black
-    }
+    val activeColor =
+        if (MangaXThemeExt.isDarkMode()) {
+            Color.White
+        } else {
+            Color.Black
+        }
     val dotSpacingPx = (LocalDensity.current.run { dotSpacing.roundToPx() })
     val dotWidthPx = (LocalDensity.current.run { dotWidth.roundToPx() })
     Box(
         modifier = modifier,
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart,
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(dotSpacing),
@@ -354,12 +388,13 @@ private fun BanneIndicator(
         ) {
             repeat(pageCount) {
                 Box(
-                    modifier = Modifier
-                        .size(width = dotWidth, height = dotHeight)
-                        .background(
-                            color = inactiveColor,
-                            shape = RoundedCornerShape(3.dp)
-                        )
+                    modifier =
+                        Modifier
+                            .size(width = dotWidth, height = dotHeight)
+                            .background(
+                                color = inactiveColor,
+                                shape = RoundedCornerShape(3.dp),
+                            ),
                 )
             }
         }
@@ -369,28 +404,29 @@ private fun BanneIndicator(
                 .offset {
                     val position = pageMapper(pageStart, pageCount, pagerState.currentPage)
                     val offset = pagerState.currentPageOffsetFraction
-                    val next = pageMapper(
-                        pageStart,
-                        pageCount,
-                        pagerState.currentPage + offset.sign.toInt()
-                    )
-                    val scrollPosition = ((next - position) * offset.absoluteValue + position)
-                        .coerceIn(
-                            0f,
-                            (pageCount - 1)
-                                .coerceAtLeast(0)
-                                .toFloat()
+                    val next =
+                        pageMapper(
+                            pageStart,
+                            pageCount,
+                            pagerState.currentPage + offset.sign.toInt(),
                         )
+                    val scrollPosition =
+                        ((next - position) * offset.absoluteValue + position)
+                            .coerceIn(
+                                0f,
+                                (pageCount - 1)
+                                    .coerceAtLeast(0)
+                                    .toFloat(),
+                            )
                     IntOffset(
                         x = ((dotWidthPx + dotSpacingPx) * scrollPosition).toInt(),
-                        y = 0
+                        y = 0,
                     )
-                }
-                .size(width = dotWidth, height = dotHeight)
+                }.size(width = dotWidth, height = dotHeight)
                 .background(
                     color = activeColor,
                     shape = RoundedCornerShape(3.dp),
-                )
+                ),
         )
     }
 }

@@ -16,12 +16,12 @@ import kotlinx.serialization.json.JsonElement
  * 让真正的结构性问题更难发现。
  */
 object ModelTreeCoercer {
-
     /** 删掉树里的 null 成员后返回。 */
     fun complete(tree: Any?): JsonElement = tree.toJsonElement().withoutNulls()
 
     /** 删 null 后编码为文本，失败返回 null。 */
-    fun encodeWithoutNulls(tree: Any?): String? = runCatching {
-        baseJson.encodeToString(JsonElement.serializer(), tree.toJsonElement().withoutNulls())
-    }.getOrNull()
+    fun encodeWithoutNulls(tree: Any?): String? =
+        runCatching {
+            baseJson.encodeToString(JsonElement.serializer(), tree.toJsonElement().withoutNulls())
+        }.getOrNull()
 }

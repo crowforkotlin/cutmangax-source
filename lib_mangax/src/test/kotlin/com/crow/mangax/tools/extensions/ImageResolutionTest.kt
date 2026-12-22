@@ -17,7 +17,6 @@ import org.junit.Test
  * 只测纯函数 [rewriteImageResolution]：`MangaXPreferencesConfig` 走 MMKV，单元测试里没有 Android 运行时。
  */
 class ImageResolutionTest {
-
     private val chapterUrl =
         "https://ss.mangafunb.fun/s/starttanxianduipian/71d34/1672668991030003.jpg.h1500x.jpg"
     private val coverUrl =
@@ -28,7 +27,7 @@ class ImageResolutionTest {
         val reduced = rewriteImageResolution(chapterUrl, 800)
         assertEquals(
             "https://ss.mangafunb.fun/s/starttanxianduipian/71d34/1672668991030003.jpg.h800x.jpg",
-            reduced
+            reduced,
         )
         assertFalse("改写后不应残留原来的 h1500x", reduced.contains("h1500x"))
     }
@@ -43,11 +42,11 @@ class ImageResolutionTest {
     fun `封面图的 c 档位会被改写`() {
         assertEquals(
             "https://ss.mangafunb.fun/s/starttanxianduipian/cover/1672668771.jpg.c1200x.jpg",
-            rewriteImageResolution(coverUrl, 1200)
+            rewriteImageResolution(coverUrl, 1200),
         )
         assertEquals(
             "https://ss.mangafunb.fun/s/starttanxianduipian/cover/1672668771.jpg.c1500x.jpg",
-            rewriteImageResolution(coverUrl, 1500)
+            rewriteImageResolution(coverUrl, 1500),
         )
     }
 
@@ -57,7 +56,7 @@ class ImageResolutionTest {
         assertEquals(chapterUrl, rewriteImageResolution(chapterUrl, 300))
         assertEquals(
             "https://ss.mangafunb.fun/s/starttanxianduipian/cover/1672668771.jpg.c1500x.jpg",
-            rewriteImageResolution(coverUrl, 2048)
+            rewriteImageResolution(coverUrl, 2048),
         )
     }
 

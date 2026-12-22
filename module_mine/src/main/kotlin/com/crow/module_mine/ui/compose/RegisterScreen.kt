@@ -94,7 +94,12 @@ fun RegisterScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
                 colors = MangaXThemeDefaults.topAppBarColors(),
@@ -102,17 +107,19 @@ fun RegisterScreen(
         },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 30.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 30.dp),
         ) {
             if (state.isLoading) {
                 LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
                 )
             }
 
@@ -158,7 +165,15 @@ fun RegisterScreen(
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (passwordVisible) androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_hide_password) else androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_show_password),
+                            contentDescription =
+                                if (passwordVisible) {
+                                    androidx.compose.ui.res.stringResource(
+                                        com.crow.base.R.string.base_action_hide_password,
+                                    )
+                                } else {
+                                    androidx.compose.ui.res
+                                        .stringResource(com.crow.base.R.string.base_action_show_password)
+                                },
                         )
                     }
                 },
@@ -186,9 +201,10 @@ fun RegisterScreen(
             Button(
                 onClick = onRegister,
                 enabled = !state.isLoading,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
             ) {
                 Text(
                     text = stringResource(R.string.mine_reg),

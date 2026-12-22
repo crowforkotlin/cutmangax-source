@@ -2,20 +2,19 @@ package com.crow.module_home.ui.viewmodel
 
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
-import java.net.HttpURLConnection
-import com.crow.mangax.model.resp.MangaXResultResp
-import com.crow.mangax.model.resp.errorText
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
+import com.crow.mangax.model.resp.MangaXResultResp
+import com.crow.mangax.model.resp.errorText
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Banner
 import com.crow.module_home.model.resp.homepage.ComicDatas
@@ -29,9 +28,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
+import java.net.HttpURLConnection
 
-class HomeViewModel(private val repository: HomeRepository, private val mHandle: SavedStateHandle) : BaseMviViewModel<HomeIntent>() {
-
+class HomeViewModel(
+    private val repository: HomeRepository,
+    private val mHandle: SavedStateHandle,
+) : BaseMviViewModel<HomeIntent>() {
     /**
      * 轮播图数据
      *
@@ -60,9 +62,8 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
     fun saveScrollY(y: Int) {
         mHandle["scrollY"] = y
     }
-    fun getScrollY(): Int? {
-        return mHandle.get<Int>("scrollY")
-    }
+
+    fun getScrollY(): Int? = mHandle.get<Int>("scrollY")
 
     /**
      * 刷新起始索引 默认 = 3
@@ -76,15 +77,21 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
      * 搜索分页流：每次搜索意图输入都会整体换掉，替换本身没有任何通知机制，
      * 所以调用方（[SearchRoute]）要用递增的搜索计数作 key 重新 collect。
      */
-    var mComicSearchFlowPage : Flow<PagingData<SearchComicResult>>? = null
-    var mNovelSearchFlowPage : Flow<PagingData<SearchNovelResult>>? = null
+    var mComicSearchFlowPage: Flow<PagingData<SearchComicResult>>? = null
+    var mNovelSearchFlowPage: Flow<PagingData<SearchNovelResult>>? = null
 
     /** 获取主页 （返回数据量很多）*/
     private fun getHomePage(intent: HomeIntent.GetHomePage) {
         flowResult(intent, repository.getHomePage()) { value ->
             mBanners.value = value.mResults.mBanners.filter { banner: Banner -> banner.mType <= 2 }
-            mTopics.value = value.mResults.mTopics?.mResult.orEmpty()
-            mRecommend.value = value.mResults.mRecComicsResult?.mResult.orEmpty()
+            mTopics.value =
+                value.mResults.mTopics
+                    ?.mResult
+                    .orEmpty()
+            mRecommend.value =
+                value.mResults.mRecComicsResult
+                    ?.mResult
+                    .orEmpty()
             mRefreshStartIndex = mRecommend.value.size
             mRecEmptyPages = 0
             mRecExhausted = false
@@ -106,7 +113,8 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
         mRecLoading = true
         flowResult(
             intent,
-            repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex)
+            repository
+                .getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex)
                 .onCompletion { cause -> if (cause != null) mRecLoading = false },
         ) { value ->
             val incoming = value.mResults.mResult
@@ -137,22 +145,25 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
         mRecLoading = true
         flowResult(
             intent,
-            repository.getPopularComics(REC_PAGE_SIZE, mPopularOffset)
+            repository
+                .getPopularComics(REC_PAGE_SIZE, mPopularOffset)
                 .onCompletion { cause -> if (cause != null) mRecLoading = false },
         ) { value ->
             val incoming = value.mResults.mResult
             val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
-            val mapped = incoming.map { comic ->
-                RecComicsResult(
-                    mType = 1,
-                    mComic = ComicResultXX(
-                        mName = comic.mName,
-                        mPathWord = comic.mPathWord,
-                        mImageUrl = comic.mImageUrl,
-                        mPopular = comic.mPopular,
-                    ),
-                )
-            }
+            val mapped =
+                incoming.map { comic ->
+                    RecComicsResult(
+                        mType = 1,
+                        mComic =
+                            ComicResultXX(
+                                mName = comic.mName,
+                                mPathWord = comic.mPathWord,
+                                mImageUrl = comic.mImageUrl,
+                                mPopular = comic.mPopular,
+                            ),
+                    )
+                }
             val fresh = mapped.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
             mRecommend.value = mRecommend.value + fresh
             mPopularOffset += incoming.size
@@ -162,71 +173,88 @@ class HomeViewModel(private val repository: HomeRepository, private val mHandle:
             }
             mRecLoading = false
             intent.copy(
-                recPageData = MangaXResultResp(
-                    mCode = value.mCode,
-                    mMessage = value.mMessage,
-                    mResults = ComicDatas(
-                        mResult = mapped,
-                        offset = value.mResults.offset,
-                        mLimit = value.mResults.mLimit,
-                        total = value.mResults.total,
+                recPageData =
+                    MangaXResultResp(
+                        mCode = value.mCode,
+                        mMessage = value.mMessage,
+                        mResults =
+                            ComicDatas(
+                                mResult = mapped,
+                                offset = value.mResults.offset,
+                                mLimit = value.mResults.mLimit,
+                                total = value.mResults.total,
+                            ),
                     ),
-                ),
             )
         }
     }
 
     private fun onSearchComic(intent: HomeIntent.SearchComic) {
-        mComicSearchFlowPage = Pager(
-            config = PagingConfig(
-                pageSize = 20,
-                initialLoadSize = 20,
-                enablePlaceholders = true,
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<SearchComicResult>("漫画搜索") { position, pagesize ->
-                    // 限流走 HTTP 200 + code 210 信封，results 为空，不在这里拦下来
-                    // UI 就会把「服务器拒绝」当成「查无结果」。其他非 200 同理：
-                    // 把服务器的原话抛出去，分页源落到 LoadResult.Error 走重试。
-                    var envelope: MangaXResultResp<*>? = null
-                    val result = flowResult(repository.doSearchComic(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value ->
-                        envelope = value
-                        intent.copy(searchComicResp = value.mResults)
+        mComicSearchFlowPage =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 20,
+                        initialLoadSize = 20,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<SearchComicResult>("漫画搜索") { position, pagesize ->
+                        // 限流走 HTTP 200 + code 210 信封，results 为空，不在这里拦下来
+                        // UI 就会把「服务器拒绝」当成「查无结果」。其他非 200 同理：
+                        // 把服务器的原话抛出去，分页源落到 LoadResult.Error 走重试。
+                        var envelope: MangaXResultResp<*>? = null
+                        val result =
+                            flowResult(
+                                repository.doSearchComic(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize),
+                                intent,
+                            ) { value ->
+                                envelope = value
+                                intent.copy(searchComicResp = value.mResults)
+                            }
+                        requireEnvelopeOk(envelope) { "漫画搜索" }
+                        OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
-                    requireEnvelopeOk(envelope) { "漫画搜索" }
-                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     private fun onSearchNovel(intent: HomeIntent.SearchNovel) {
-        mNovelSearchFlowPage = Pager(
-            config = PagingConfig(
-                pageSize = 20,
-                initialLoadSize = 20,
-                enablePlaceholders = true,
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<SearchNovelResult>("轻小说搜索") { position, pagesize ->
-                    // 同漫画搜索：非 200 信封抛服务器原话，避免错误被当成空结果
-                    var envelope: MangaXResultResp<*>? = null
-                    val result = flowResult(repository.doSearchNovel(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize), intent) { value ->
-                        envelope = value
-                        intent.copy(searchNovelResp = value.mResults)
+        mNovelSearchFlowPage =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 20,
+                        initialLoadSize = 20,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<SearchNovelResult>("轻小说搜索") { position, pagesize ->
+                        // 同漫画搜索：非 200 信封抛服务器原话，避免错误被当成空结果
+                        var envelope: MangaXResultResp<*>? = null
+                        val result =
+                            flowResult(
+                                repository.doSearchNovel(intent.keyword.orEmpty(), intent.type.orEmpty(), position, pagesize),
+                                intent,
+                            ) { value ->
+                                envelope = value
+                                intent.copy(searchNovelResp = value.mResults)
+                            }
+                        requireEnvelopeOk(envelope) { "轻小说搜索" }
+                        OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
-                    requireEnvelopeOk(envelope) { "轻小说搜索" }
-                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     /**
      * 非 200 业务码的响应信封直接抛错（消息取服务器原话），而不是把空 results 当正常返回。
      * 随后由 PagingSource 的 catch 落到 LoadResult.Error，UI 显示重试而非"查无结果"。
      */
-    private fun <T> requireEnvelopeOk(value: MangaXResultResp<T>?, source: () -> String) {
+    private fun <T> requireEnvelopeOk(
+        value: MangaXResultResp<T>?,
+        source: () -> String,
+    ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
             throw IllegalStateException(value?.errorText() ?: "${source()}响应为空")
         }

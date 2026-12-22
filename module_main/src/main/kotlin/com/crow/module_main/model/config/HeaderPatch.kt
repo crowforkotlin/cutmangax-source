@@ -3,7 +3,6 @@ package com.crow.module_main.model.config
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
 /**
  * `header-copy.json` / `header-hot.json` 的结构。
  *
@@ -18,5 +17,5 @@ import kotlinx.serialization.Serializable
 data class HeaderPatch(
     @SerialName("remove") val remove: List<String> = emptyList(),
     @SerialName("append") val append: Map<String, String> = emptyMap(),
-    @SerialName("region") val region: String? = null
+    @SerialName("region") val region: String? = null,
 )

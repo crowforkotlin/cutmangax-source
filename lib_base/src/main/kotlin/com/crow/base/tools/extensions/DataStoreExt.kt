@@ -35,13 +35,11 @@ import kotlinx.coroutines.withContext
  **************************/
 
 object DataStoreAgent {
-
     val APP_CONFIG = stringPreferencesKey("app.config")
     val DATA_USER = stringPreferencesKey("data.user")
     val DATA_USER_RELA = stringPreferencesKey("data.user.rela")
     val DATA_BOOK = stringPreferencesKey("data.book")
 }
-
 
 // 固定 DataStore 文件名前缀：避免修改应用展示名（base_app_name）后因文件名区分大小写而丢失本地偏好
 private const val DATASTORE_NAME_PREFIX = "cutmangax"
@@ -50,8 +48,7 @@ val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(DATASTO
 val Context.appConfigDataStore: DataStore<Preferences> by preferencesDataStore(DATASTORE_NAME_PREFIX.plus(DataStoreAgent.APP_CONFIG.name))
 val Context.appBookDataStore: DataStore<Preferences> by preferencesDataStore(DATASTORE_NAME_PREFIX.plus(DataStoreAgent.DATA_BOOK.name))
 
-suspend fun DataStore<Preferences>.getIntData(name: String) =
-    data.map { preferences -> preferences[intPreferencesKey(name)] ?: 0 }.first()
+suspend fun DataStore<Preferences>.getIntData(name: String) = data.map { preferences -> preferences[intPreferencesKey(name)] ?: 0 }.first()
 
 suspend fun DataStore<Preferences>.getLonganData(name: String) =
     data.map { preferences -> preferences[longPreferencesKey(name)] ?: 0L }.first()
@@ -71,13 +68,14 @@ suspend fun DataStore<Preferences>.getStringData(name: String) =
 suspend fun DataStore<Preferences>.getStringSetData(name: String) =
     data.map { preferences -> preferences[stringSetPreferencesKey(name)] ?: emptySet() }.first()
 
-suspend fun <T> DataStore<Preferences>.asyncEncode(key: Preferences.Key<T>, value: T) {
+suspend fun <T> DataStore<Preferences>.asyncEncode(
+    key: Preferences.Key<T>,
+    value: T,
+) {
     edit { it[key] = value }
 }
 
-suspend fun <T> DataStore<Preferences>.asyncDecode(preferencesKey: Preferences.Key<T>): T? {
-    return data.map { it[preferencesKey] }.first()
-}
+suspend fun <T> DataStore<Preferences>.asyncDecode(preferencesKey: Preferences.Key<T>): T? = data.map { it[preferencesKey] }.first()
 
 suspend fun <T> Preferences.Key<T>.asyncEncode(value: T) {
     if (this == DataStoreAgent.DATA_USER || this == DataStoreAgent.DATA_USER_RELA) {
@@ -93,13 +91,17 @@ suspend fun <T> Preferences.Key<T>.asyncRemove() {
 }
 
 suspend fun <T> Preferences.Key<T>.asyncDecode(): T? {
-    val stored = app.appDataStore.data.firstOrNull()?.get(this) ?: return null
+    val stored =
+        app.appDataStore.data
+            .firstOrNull()
+            ?.get(this) ?: return null
     if (this != DataStoreAgent.DATA_USER && this != DataStoreAgent.DATA_USER_RELA) return stored
     val raw = stored as String
     if (raw.isNotEmpty() && !SecretStore.isSealed(raw)) {
-        val encrypted = withContext(Dispatchers.IO) {
-            runCatching { SecretStore.seal(name, raw) }.getOrNull()
-        } ?: return stored
+        val encrypted =
+            withContext(Dispatchers.IO) {
+                runCatching { SecretStore.seal(name, raw) }.getOrNull()
+            } ?: return stored
         app.appDataStore.edit { prefs ->
             if (prefs[this] == stored) prefs[stringPreferencesKey(name)] = encrypted
         }
@@ -108,10 +110,7 @@ suspend fun <T> Preferences.Key<T>.asyncDecode(): T? {
     return withContext(Dispatchers.IO) { SecretStore.open(name, raw) } as T?
 }
 
-fun String.getSharedPreferences(): SharedPreferences {
-    return app.getSharedPreferences(this, Context.MODE_PRIVATE)
-}
+fun String.getSharedPreferences(): SharedPreferences = app.getSharedPreferences(this, Context.MODE_PRIVATE)
 
-inline fun <reified T : RoomDatabase> buildDatabase(dbName: String): T {
-    return Room.databaseBuilder(app, T::class.java, dbName).fallbackToDestructiveMigration(dropAllTables = true).build()
-}
+inline fun <reified T : RoomDatabase> buildDatabase(dbName: String): T =
+    Room.databaseBuilder(app, T::class.java, dbName).fallbackToDestructiveMigration(dropAllTables = true).build()

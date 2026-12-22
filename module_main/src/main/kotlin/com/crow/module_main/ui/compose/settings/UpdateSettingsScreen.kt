@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.module_main.model.config.Release
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 软件更新页。
@@ -66,30 +68,37 @@ fun UpdateSettingsScreen(
                     TopAppBar(
                         title = {
                             Text(
-                                text = SettingsTab.UPDATE.mTitle,
+                                text = uiString(SettingsTab.UPDATE.titleRes),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         },
                         navigationIcon = {
                             IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription =
+                                        androidx.compose.ui.res
+                                            .stringResource(com.crow.base.R.string.base_action_back),
+                                )
                             }
                         },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        ),
+                        colors =
+                            TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface,
+                                navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
                     )
                 },
             ) { padding ->
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 24.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(padding)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 24.dp),
                 ) {
                     UpdateContent(
                         currentVersion = currentVersion,
@@ -105,10 +114,11 @@ fun UpdateSettingsScreen(
             }
         } else {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 24.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
             ) {
                 UpdateContent(
                     currentVersion = currentVersion,
@@ -141,7 +151,9 @@ private fun UpdateContent(
     var expanded by rememberSaveable { mutableStateOf(false) }
 
     SettingRow(
-        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_current_version),
+        title =
+            androidx.compose.ui.res
+                .stringResource(com.crow.base.R.string.base_action_current_version),
         value = currentVersion,
         showArrow = false,
         onClick = null,
@@ -156,14 +168,17 @@ private fun UpdateContent(
 
     // 靠右的文字按钮：主色，不带背景，与页面里其它"动作"区分开
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
     ) {
         TextButton(onClick = onCheckUpdate) {
             Text(
-                text = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_check_update),
+                text =
+                    androidx.compose.ui.res
+                        .stringResource(com.crow.base.R.string.base_action_check_update),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -171,17 +186,21 @@ private fun UpdateContent(
     }
 
     SettingSwitchRow(
-        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_auto_update),
-        description = "有新版本时主动提示，关闭后仍可手动检查",
+        title =
+            androidx.compose.ui.res
+                .stringResource(com.crow.base.R.string.base_action_auto_update),
+        description = uiString(UiR.string.base_ui_auto_hint),
         checked = autoCheckUpdate,
         onCheckedChange = onAutoCheckUpdateChange,
     )
 
     SettingSwitchRow(
-        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_in_app_update),
+        title =
+            androidx.compose.ui.res
+                .stringResource(com.crow.base.R.string.base_action_in_app_update),
         // 当前只有 GitHub 发布一条源；以后加镜像站时，源列表随 update.json 一起下发，
         // 这个开关的语义不变：关掉就只给浏览器跳转，不在应用里下载
-        description = "允许在应用内直接下载并安装新版本（目前仅 GitHub 发布）",
+        description = uiString(UiR.string.base_ui_update_hint),
         checked = inAppUpdate,
         onCheckedChange = onInAppUpdateChange,
     )
@@ -201,21 +220,25 @@ private fun UpdateHistorySection(
     onToggle: () -> Unit,
 ) {
     SettingRow(
-        title = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_changes),
-        description = if (releases.isEmpty()) {
-            if (isLoading) "正在获取版本历史…" else "暂无版本历史"
-        } else {
-            "共 ${releases.size} 个版本"
-        },
-        value = if (expanded) "收起" else "展开",
+        title =
+            androidx.compose.ui.res
+                .stringResource(com.crow.base.R.string.base_action_changes),
+        description =
+            if (releases.isEmpty()) {
+                if (isLoading) uiString(UiR.string.base_ui_fetching) else uiString(UiR.string.base_ui_no_releases)
+            } else {
+                uiString(UiR.string.base_ui_release_count, releases.size)
+            },
+        value = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
         showArrow = false,
         onClick = if (releases.isEmpty()) null else onToggle,
     )
     if (expanded && releases.isNotEmpty()) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
         ) {
             releases.forEach { release ->
                 Spacer(Modifier.size(8.dp))
@@ -235,9 +258,10 @@ private fun UpdateHistorySection(
 private fun ReleaseCardForSettings(release: Release) {
     var expanded by rememberSaveable(release.versionCode) { mutableStateOf(false) }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -256,7 +280,7 @@ private fun ReleaseCardForSettings(release: Release) {
             }
             TextButton(onClick = { expanded = !expanded }) {
                 Text(
-                    text = if (expanded) "收起" else "展开",
+                    text = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )

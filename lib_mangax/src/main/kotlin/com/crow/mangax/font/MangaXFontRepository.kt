@@ -43,7 +43,6 @@ data class MangaXFontState(
  * 进度也走同一条流 —— 拆成几条流之后，"刚下载完就选中"这种顺序问题会变得很难写。
  */
 object MangaXFontRepository {
-
     private const val TAG = "MangaXFont"
 
     private val mState = MutableStateFlow(MangaXFontState())
@@ -54,7 +53,8 @@ object MangaXFontRepository {
      * 也不受应用内代理开关影响（那两个 MIRROR 是公网 raw 地址，代理开关只针对 API 主机）。
      */
     private val mClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
@@ -75,11 +75,12 @@ object MangaXFontRepository {
         // 归位到「跟随系统」，否则设置页没有任何选中项，主题层还会继续找一份不存在的文件。
         val selected = catalog.firstOrNull { it.id == saved }?.id ?: MangaXFontCatalog.SYSTEM_ID
         if (selected != saved) MangaXPreferencesConfig.saveFontFamilyId(selected)
-        mState.value = mState.value.copy(
-            catalog = catalog,
-            selectedId = selected,
-            readyIds = MangaXFontStore.readyIds(app, catalog),
-        )
+        mState.value =
+            mState.value.copy(
+                catalog = catalog,
+                selectedId = selected,
+                readyIds = MangaXFontStore.readyIds(app, catalog),
+            )
     }
 
     /**
@@ -90,39 +91,44 @@ object MangaXFontRepository {
      *
      * 多入口（启动协程、设置页）可能同时触发，互斥保证只下载一份。
      */
-    suspend fun syncManifest(context: Context): Boolean = mManifestSync.withLock {
-        withContext(Dispatchers.IO) {
-            val manifestBytes = fetch(MangaXFontCatalog.MANIFEST_URL, MangaXFontManifest.MAX_BYTES)
-                ?: return@withContext false
-            val manifestSignature = signatureOf(fetch(MangaXFontCatalog.MANIFEST_SIGNATURE_URL, 1024))
-                ?: return@withContext false
-            if (!ConfigSignature.verify(MangaXFontManifest.FILE_NAME, manifestBytes, manifestSignature)) {
-                Log.w(TAG, "字体配置验签失败，继续使用缓存")
-                return@withContext false
-            }
+    suspend fun syncManifest(context: Context): Boolean =
+        mManifestSync.withLock {
+            withContext(Dispatchers.IO) {
+                val manifestBytes =
+                    fetch(MangaXFontCatalog.MANIFEST_URL, MangaXFontManifest.MAX_BYTES)
+                        ?: return@withContext false
+                val manifestSignature =
+                    signatureOf(fetch(MangaXFontCatalog.MANIFEST_SIGNATURE_URL, 1024))
+                        ?: return@withContext false
+                if (!ConfigSignature.verify(MangaXFontManifest.FILE_NAME, manifestBytes, manifestSignature)) {
+                    Log.w(TAG, "字体配置验签失败，继续使用缓存")
+                    return@withContext false
+                }
 
-            val lockBytes = fetch(MangaXFontCatalog.LOCK_URL, MangaXFontManifest.MAX_LOCK_BYTES)
-                ?: return@withContext false
-            val lockSignature = signatureOf(fetch(MangaXFontCatalog.LOCK_SIGNATURE_URL, 1024))
-                ?: return@withContext false
-            if (!ConfigSignature.verify(MangaXFontManifest.LOCK_FILE_NAME, lockBytes, lockSignature)) {
-                Log.w(TAG, "字体哈希清单验签失败，继续使用缓存")
-                return@withContext false
-            }
+                val lockBytes =
+                    fetch(MangaXFontCatalog.LOCK_URL, MangaXFontManifest.MAX_LOCK_BYTES)
+                        ?: return@withContext false
+                val lockSignature =
+                    signatureOf(fetch(MangaXFontCatalog.LOCK_SIGNATURE_URL, 1024))
+                        ?: return@withContext false
+                if (!ConfigSignature.verify(MangaXFontManifest.LOCK_FILE_NAME, lockBytes, lockSignature)) {
+                    Log.w(TAG, "字体哈希清单验签失败，继续使用缓存")
+                    return@withContext false
+                }
 
-            val manifestRaw = String(manifestBytes, Charsets.UTF_8)
-            val lockRaw = String(lockBytes, Charsets.UTF_8)
-            if (!MangaXFontCatalog.apply(manifestRaw, lockRaw)) {
-                Log.w(TAG, "字体配置结构不合法，继续使用缓存")
-                return@withContext false
+                val manifestRaw = String(manifestBytes, Charsets.UTF_8)
+                val lockRaw = String(lockBytes, Charsets.UTF_8)
+                if (!MangaXFontCatalog.apply(manifestRaw, lockRaw)) {
+                    Log.w(TAG, "字体配置结构不合法，继续使用缓存")
+                    return@withContext false
+                }
+                MangaXPreferencesConfig.saveFontManifest(manifestRaw)
+                MangaXPreferencesConfig.saveFontLock(lockRaw)
+                MangaXFontProvider.invalidate()
+                refresh(context)
+                true
             }
-            MangaXPreferencesConfig.saveFontManifest(manifestRaw)
-            MangaXPreferencesConfig.saveFontLock(lockRaw)
-            MangaXFontProvider.invalidate()
-            refresh(context)
-            true
         }
-    }
 
     /** 128 位十六进制文本 -> 64 字节 Ed25519 签名；长度或字符不合法返回 null。 */
     private fun signatureOf(bytes: ByteArray?): ByteArray? {
@@ -139,24 +145,36 @@ object MangaXFontRepository {
      * 清单与签名都必须完整读入后再验签，不能边下边解析；上限同时挡住被替换成
      * 大文件时的内存占用。重定向由 OkHttp 默认跟随（gitee raw → giteeusercontent）。
      */
-    private fun fetch(url: String, limit: Int): ByteArray? = runCatching {
-        mClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException(url + " 返回 HTTP " + response.code)
-            val body = response.body
-            if (body.contentLength() > limit) throw IOException(url + " 超过 " + limit + " 字节")
-            val output = ByteArrayOutputStream()
-            body.byteStream().use { input ->
-                val buffer = ByteArray(16 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    if (output.size() + count > limit) throw IOException(url + " 超过 " + limit + " 字节")
-                    output.write(buffer, 0, count)
+    private fun fetch(
+        url: String,
+        limit: Int,
+    ): ByteArray? =
+        runCatching {
+            mClient
+                .newCall(
+                    Request
+                        .Builder()
+                        .url(url)
+                        .get()
+                        .build(),
+                ).execute()
+                .use { response ->
+                    if (!response.isSuccessful) throw IOException(url + " 返回 HTTP " + response.code)
+                    val body = response.body
+                    if (body.contentLength() > limit) throw IOException(url + " 超过 " + limit + " 字节")
+                    val output = ByteArrayOutputStream()
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (output.size() + count > limit) throw IOException(url + " 超过 " + limit + " 字节")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    output.toByteArray()
                 }
-            }
-            output.toByteArray()
-        }
-    }.getOrNull()
+        }.getOrNull()
 
     /**
      * 选中一款字体。
@@ -164,7 +182,10 @@ object MangaXFontRepository {
      * 文件没下齐时只更新状态、不落偏好：否则主题层会拿一个不存在的文件去加载，
      * 表现成"点了没反应"，而下一次启动还会照着这个坏 id 去加载。
      */
-    fun select(context: Context, fontId: String) {
+    fun select(
+        context: Context,
+        fontId: String,
+    ) {
         val font = MangaXFontCatalog.findOrSystem(fontId)
         if (!MangaXFontStore.isReady(context.applicationContext, font)) return
         MangaXPreferencesConfig.saveFontFamilyId(font.id)
@@ -175,10 +196,11 @@ object MangaXFontRepository {
     /** 中止某款字体的下载。读写中的流会因为 OkHttp 抛 IOException 而结束。 */
     fun cancel(fontId: String) {
         mCalls.remove(fontId)?.cancel()
-        mState.value = mState.value.copy(
-            progress = mState.value.progress - fontId,
-            errors = mState.value.errors - fontId,
-        )
+        mState.value =
+            mState.value.copy(
+                progress = mState.value.progress - fontId,
+                errors = mState.value.errors - fontId,
+            )
     }
 
     /**
@@ -187,7 +209,10 @@ object MangaXFontRepository {
      * 逐个文件下到同目录的 .part 再改名：中途断网或被系统 kill 掉留下的半个文件，
      * 不会让 [MangaXFontStore.isReady] 误判成已就绪 —— 它只看长度是否大于 0。
      */
-    suspend fun download(context: Context, font: MangaXFont): Result<Unit> =
+    suspend fun download(
+        context: Context,
+        font: MangaXFont,
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             if (font.isSystem) return@withContext Result.success(Unit)
             val app = context.applicationContext
@@ -195,10 +220,11 @@ object MangaXFontRepository {
             if (!dir.exists() && !dir.mkdirs()) {
                 return@withContext fail(font.id, "无法创建字体目录：" + dir.absolutePath)
             }
-            mState.value = mState.value.copy(
-                progress = mState.value.progress + (font.id to 0f),
-                errors = mState.value.errors - font.id,
-            )
+            mState.value =
+                mState.value.copy(
+                    progress = mState.value.progress + (font.id to 0f),
+                    errors = mState.value.errors - font.id,
+                )
             val declared = font.declaredBytes
             var finished = 0L
             try {
@@ -231,16 +257,20 @@ object MangaXFontRepository {
             }
             mCalls.remove(font.id)
             MangaXFontProvider.invalidate()
-            mState.value = mState.value.copy(
-                readyIds = mState.value.readyIds + font.id,
-                progress = mState.value.progress - font.id,
-                errors = mState.value.errors - font.id,
-            )
+            mState.value =
+                mState.value.copy(
+                    readyIds = mState.value.readyIds + font.id,
+                    progress = mState.value.progress - font.id,
+                    errors = mState.value.errors - font.id,
+                )
             Result.success(Unit)
         }
 
     /** 删除一款字体的文件；导入项连记录一起删。删的正好是当前选中的那款时，一并切回"跟随系统"。 */
-    fun remove(context: Context, font: MangaXFont): Boolean {
+    fun remove(
+        context: Context,
+        font: MangaXFont,
+    ): Boolean {
         val app = context.applicationContext
         cancel(font.id)
         val deleted = MangaXFontStore.remove(app, font.id)
@@ -266,40 +296,45 @@ object MangaXFontRepository {
      *
      * 导入后不自动选中：这是列表里多了一款可选项，不是立刻全站换字；换字要用户自己点一次。
      */
-    suspend fun importFont(context: Context, uri: Uri): Result<MangaXFont> = withContext(Dispatchers.IO) {
-        val app = context.applicationContext
-        val fileName = resolveFileName(app, uri)
-        val id = MangaXFontImports.ID_PREFIX + System.currentTimeMillis().toString(36)
-        val dir = MangaXFontStore.dirOf(app, id)
-        val target = MangaXFontStore.fileOf(app, id, fileName)
-        try {
-            if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建字体目录：" + dir.absolutePath)
-            val copied = app.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            } ?: throw IOException("无法读取所选文件")
-            if (copied <= 0L) throw IOException("所选文件是空文件")
-            if (!looksLikeFont(target)) throw IOException("不是字体文件，只认 ttf / otf / ttc")
-            if (runCatching { Typeface.createFromFile(target) }.getOrNull() == null) {
-                throw IOException("字体文件无法解析")
+    suspend fun importFont(
+        context: Context,
+        uri: Uri,
+    ): Result<MangaXFont> =
+        withContext(Dispatchers.IO) {
+            val app = context.applicationContext
+            val fileName = resolveFileName(app, uri)
+            val id = MangaXFontImports.ID_PREFIX + System.currentTimeMillis().toString(36)
+            val dir = MangaXFontStore.dirOf(app, id)
+            val target = MangaXFontStore.fileOf(app, id, fileName)
+            try {
+                if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建字体目录：" + dir.absolutePath)
+                val copied =
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
+                    } ?: throw IOException("无法读取所选文件")
+                if (copied <= 0L) throw IOException("所选文件是空文件")
+                if (!looksLikeFont(target)) throw IOException("不是字体文件，只认 ttf / otf / ttc")
+                if (runCatching { Typeface.createFromFile(target) }.getOrNull() == null) {
+                    throw IOException("字体文件无法解析")
+                }
+                MangaXFontImports.add(
+                    MangaXFontImport(
+                        id = id,
+                        name = fileName.substringBeforeLast('.', fileName).take(24),
+                        fileName = fileName,
+                        size = copied,
+                        importedAt = System.currentTimeMillis(),
+                    ),
+                )
+                refresh(app)
+                Result.success(MangaXFontCatalog.findOrSystem(id))
+            } catch (t: Throwable) {
+                target.delete()
+                dir.delete()
+                Log.w(TAG, "导入字体失败：" + (t.message ?: t.javaClass.simpleName))
+                Result.failure(IOException(t.message ?: "导入失败"))
             }
-            MangaXFontImports.add(
-                MangaXFontImport(
-                    id = id,
-                    name = fileName.substringBeforeLast('.', fileName).take(24),
-                    fileName = fileName,
-                    size = copied,
-                    importedAt = System.currentTimeMillis(),
-                ),
-            )
-            refresh(app)
-            Result.success(MangaXFontCatalog.findOrSystem(id))
-        } catch (t: Throwable) {
-            target.delete()
-            dir.delete()
-            Log.w(TAG, "导入字体失败：" + (t.message ?: t.javaClass.simpleName))
-            Result.failure(IOException(t.message ?: "导入失败"))
         }
-    }
 
     /**
      * 取所选文件的落盘名。
@@ -307,18 +342,26 @@ object MangaXFontRepository {
      * DISPLAY_NAME 可能带路径分隔符（部分文件管理器给的是完整路径），直接拼进目录就是一次
      * 目录穿越，所以只留最后一段，再剔掉文件系统不接受的字符。
      */
-    private fun resolveFileName(context: Context, uri: Uri): String {
-        val raw = runCatching {
-            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        }.getOrNull() ?: uri.lastPathSegment
-        val cleaned = raw.orEmpty()
-            .substringAfterLast('/')
-            .substringAfterLast('\\')
-            .filterNot { it.isISOControl() || it in "\\/:*?\"<>|" }
-            .trim()
-        val usable = cleaned.takeIf { it.isNotEmpty() && it != "." && it != ".." }
-            ?: ("imported-" + System.currentTimeMillis().toString(36) + ".ttf")
+    private fun resolveFileName(
+        context: Context,
+        uri: Uri,
+    ): String {
+        val raw =
+            runCatching {
+                context.contentResolver
+                    .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment
+        val cleaned =
+            raw
+                .orEmpty()
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .filterNot { it.isISOControl() || it in "\\/:*?\"<>|" }
+                .trim()
+        val usable =
+            cleaned.takeIf { it.isNotEmpty() && it != "." && it != ".." }
+                ?: ("imported-" + System.currentTimeMillis().toString(36) + ".ttf")
         // 文件名过长在个别文件系统上会创建失败，保留尾部以带上后缀
         return if (usable.length <= 96) usable else usable.takeLast(96)
     }
@@ -339,12 +382,16 @@ object MangaXFontRepository {
             head[2].toInt() == 0x00 && head[3].toInt() == 0x00
     }
 
-    private fun fail(fontId: String, message: String): Result<Unit> {
+    private fun fail(
+        fontId: String,
+        message: String,
+    ): Result<Unit> {
         Log.w(TAG, "下载失败 " + fontId + "：" + message)
-        mState.value = mState.value.copy(
-            progress = mState.value.progress - fontId,
-            errors = mState.value.errors + (fontId to message),
-        )
+        mState.value =
+            mState.value.copy(
+                progress = mState.value.progress - fontId,
+                errors = mState.value.errors + (fontId to message),
+            )
         return Result.failure(IOException(message))
     }
 
@@ -354,7 +401,13 @@ object MangaXFontRepository {
      * 清单只发 HTTPS 绝对地址（URL 已被签名覆盖），不再拼镜像前缀：路径不是 https 直接失败，
      * 避免明文回退把字体换成中间人给的文件。进度按"已下字节 / 声明总字节"算。
      */
-    private fun downloadOne(fontId: String, entry: MangaXFontFile, part: File, finished: Long, declared: Long) {
+    private fun downloadOne(
+        fontId: String,
+        entry: MangaXFontFile,
+        part: File,
+        finished: Long,
+        declared: Long,
+    ) {
         if (entry.urls.isEmpty()) throw IOException("字体没有下载地址")
         var last: Throwable? = null
         for (url in entry.urls) {
@@ -362,7 +415,14 @@ object MangaXFontRepository {
                 last = IOException("字体地址必须是 HTTPS：" + url)
                 continue
             }
-            val call = mClient.newCall(Request.Builder().url(url).get().build())
+            val call =
+                mClient.newCall(
+                    Request
+                        .Builder()
+                        .url(url)
+                        .get()
+                        .build(),
+                )
             mCalls[fontId] = call
             try {
                 if (part.exists()) part.delete()
@@ -397,7 +457,11 @@ object MangaXFontRepository {
         throw IOException(last?.message ?: "全部镜像都下载失败")
     }
 
-    private fun report(fontId: String, done: Long, total: Long) {
+    private fun report(
+        fontId: String,
+        done: Long,
+        total: Long,
+    ) {
         val value = if (total <= 0L) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
         mState.value = mState.value.copy(progress = mState.value.progress + (fontId to value))
     }

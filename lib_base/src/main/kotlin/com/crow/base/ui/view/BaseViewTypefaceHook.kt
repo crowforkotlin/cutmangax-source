@@ -22,7 +22,6 @@ import androidx.appcompat.app.AppCompatActivity
  * lib_mangax 在 Application 启动时把自己的实现挂上来。钩子为空时不接管 LayoutInflater，一切照旧。
  */
 object BaseViewTypefaceHook {
-
     private const val WEIGHT_NORMAL = 400
     private const val WEIGHT_BOLD = 700
 
@@ -81,7 +80,6 @@ object BaseViewTypefaceHook {
     private class TypefaceFactory(
         private val mDownstream: LayoutInflater.Factory2?,
     ) : LayoutInflater.Factory2 {
-
         override fun onCreateView(
             parent: View?,
             name: String,
@@ -93,7 +91,10 @@ object BaseViewTypefaceHook {
             return view
         }
 
-        override fun onCreateView(name: String, context: Context, attrs: AttributeSet): View? =
-            mDownstream?.onCreateView(name, context, attrs)?.also { BaseViewTypefaceHook.apply(it) }
+        override fun onCreateView(
+            name: String,
+            context: Context,
+            attrs: AttributeSet,
+        ): View? = mDownstream?.onCreateView(name, context, attrs)?.also { BaseViewTypefaceHook.apply(it) }
     }
 }

@@ -11,15 +11,20 @@ import java.io.File
  * 一并清掉，不留下垃圾。
  */
 object MangaXFontStore {
-
     private const val ROOT = "fonts"
 
     /** 字体所在目录，不保证存在。 */
-    fun dirOf(context: Context, fontId: String): File = File(File(context.filesDir, ROOT), fontId)
+    fun dirOf(
+        context: Context,
+        fontId: String,
+    ): File = File(File(context.filesDir, ROOT), fontId)
 
     /** 单个字重文件的落盘位置。 */
-    fun fileOf(context: Context, fontId: String, fileName: String): File =
-        File(dirOf(context, fontId), fileName)
+    fun fileOf(
+        context: Context,
+        fontId: String,
+        fileName: String,
+    ): File = File(dirOf(context, fontId), fileName)
 
     /**
      * 字体文件是否齐了。
@@ -30,7 +35,10 @@ object MangaXFontStore {
      * 清单声明了 size 时必须长度一致：远程清单把某一款字体换成新文件后，旧文件不会
      * 因为"存在且非空"继续冒充已就绪，用户会看到下载入口并拿到新版本。
      */
-    fun isReady(context: Context, font: MangaXFont): Boolean {
+    fun isReady(
+        context: Context,
+        font: MangaXFont,
+    ): Boolean {
         if (font.isSystem) return true
         return font.files.all { entry ->
             val file = fileOf(context, font.id, entry.fileName)
@@ -39,18 +47,26 @@ object MangaXFontStore {
     }
 
     /** 当前已就绪的字体 id 集合，供状态层使用；跟随系统恒在其中。 */
-    fun readyIds(context: Context, catalog: List<MangaXFont>): Set<String> =
-        catalog.filter { isReady(context, it) }.map { it.id }.toSet()
+    fun readyIds(
+        context: Context,
+        catalog: List<MangaXFont>,
+    ): Set<String> = catalog.filter { isReady(context, it) }.map { it.id }.toSet()
 
     /** 该字体实际占用的字节数。按磁盘上的文件长度算，不信任清单里的 size。 */
-    fun usedBytes(context: Context, fontId: String): Long {
+    fun usedBytes(
+        context: Context,
+        fontId: String,
+    ): Long {
         val dir = dirOf(context, fontId)
         if (!dir.isDirectory) return 0L
         return dir.listFiles()?.fold(0L) { sum, file -> sum + file.length() } ?: 0L
     }
 
     /** 删除一款字体的全部文件。返回是否真的删掉了东西。 */
-    fun remove(context: Context, fontId: String): Boolean {
+    fun remove(
+        context: Context,
+        fontId: String,
+    ): Boolean {
         val dir = dirOf(context, fontId)
         if (!dir.exists()) return false
         return dir.deleteRecursively()

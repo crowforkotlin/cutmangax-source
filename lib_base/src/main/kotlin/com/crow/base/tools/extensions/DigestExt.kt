@@ -8,8 +8,7 @@ import android.util.Base64
  * 这里只保留编解码。RSA/AES 的加解密函数已随配置签名方案一起删除：
  * 远程配置现在用 Ed25519 分离签名，app 内不再持有任何私钥，
  * 见 `lib_mangax` 的 `ConfigRepository` 与 native 的 `ConfigSignature.c`。
- */
-/**
+
  * 解码 Base64 字符串。
  *
  * Android 的 `Base64.DEFAULT` 解码器不接受"长度不是 4 的倍数"的输入，

@@ -3,8 +3,6 @@ package com.crow.module_book.model.resp.novel_browser
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 @Serializable
 data class Browse(
     @SerialName("book_id")
@@ -14,5 +12,5 @@ data class Browse(
     @SerialName("chapter_name")
     val chapterName: String = "",
     @SerialName("path_word")
-    val pathWord: String? = null
+    val pathWord: String? = null,
 )

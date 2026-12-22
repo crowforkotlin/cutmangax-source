@@ -3,7 +3,6 @@ package com.crow.module_mine.model.resp
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
  * @Path: module_user/src/main/kotlin/com/crow/module_user/model/resp/user_login
@@ -15,7 +14,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 data class MineResultErrorResp(
-
     @SerialName("detail")
     val mDetail: String? = null,
 )

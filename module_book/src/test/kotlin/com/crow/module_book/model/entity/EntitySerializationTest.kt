@@ -18,14 +18,14 @@ import org.junit.Test
  * 而且不抛异常，只返回 null。
  */
 class EntitySerializationTest {
-
     @Test
     fun `Download 往返后保留分组与章节数`() {
-        val group = Group(
-            mPathWord = "pw",
-            mCount = 3,
-            mName = "组"
-        )
+        val group =
+            Group(
+                mPathWord = "pw",
+                mCount = 3,
+                mName = "组",
+            )
         val original = Download(mGroups = mapOf("pw" to group), mChapterTabCount = 7)
 
         val text = toJson(original)
@@ -40,15 +40,16 @@ class EntitySerializationTest {
 
     @Test
     fun `ComicActivityInfo 往返后保留全部章节指针`() {
-        val original = ComicActivityInfo(
-            mTitle = "标题",
-            mSubTitle = "副标题",
-            mPathword = "pw",
-            mComicUuid = "cu",
-            mChapterCurrentUuid = "cur",
-            mChapterNextUuid = "next",
-            mChapterPrevUuid = "prev"
-        )
+        val original =
+            ComicActivityInfo(
+                mTitle = "标题",
+                mSubTitle = "副标题",
+                mPathword = "pw",
+                mComicUuid = "cu",
+                mChapterCurrentUuid = "cur",
+                mChapterNextUuid = "next",
+                mChapterPrevUuid = "prev",
+            )
 
         val text = toJson(original)
         assertNotNull("toJson(ComicActivityInfo) 返回了 null", text)

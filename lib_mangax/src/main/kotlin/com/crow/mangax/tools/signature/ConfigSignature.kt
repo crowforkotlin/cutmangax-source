@@ -10,8 +10,9 @@ package com.crow.mangax.tools.signature
  * 调用方不能自己拼消息，否则两边实现容易漂移。
  */
 object ConfigSignature {
-
-    init { System.loadLibrary("Signature") }
+    init {
+        System.loadLibrary("Signature")
+    }
 
     /**
      * 校验一份配置载荷。
@@ -20,7 +21,11 @@ object ConfigSignature {
      * @param payload 密文原文（签名覆盖的是仓库里那份字节，不是解密后的 JSON）。
      * @param signature 64 字节 Ed25519 签名。
      */
-    fun verify(fileId: String, payload: ByteArray, signature: ByteArray): Boolean {
+    fun verify(
+        fileId: String,
+        payload: ByteArray,
+        signature: ByteArray,
+    ): Boolean {
         if (payload.isEmpty() || signature.size != 64) return false
         return nativeVerify(fileId, payload, signature)
     }
@@ -33,7 +38,10 @@ object ConfigSignature {
      *
      * @return 明文字节；标签校验失败返回 null，调用方必须当作"没有配置"。
      */
-    fun open(fileId: String, sealed: ByteArray): ByteArray? {
+    fun open(
+        fileId: String,
+        sealed: ByteArray,
+    ): ByteArray? {
         if (sealed.size <= MAC_SIZE) return null
         return nativeOpen(fileId, sealed)
     }
@@ -41,9 +49,16 @@ object ConfigSignature {
     /** 内嵌公钥，仅用于诊断与密钥轮换时的人工比对。 */
     fun publicKey(): ByteArray = nativePublicKey()
 
-    private external fun nativeVerify(fileId: String, payload: ByteArray, signature: ByteArray): Boolean
+    private external fun nativeVerify(
+        fileId: String,
+        payload: ByteArray,
+        signature: ByteArray,
+    ): Boolean
 
-    private external fun nativeOpen(fileId: String, sealed: ByteArray): ByteArray?
+    private external fun nativeOpen(
+        fileId: String,
+        sealed: ByteArray,
+    ): ByteArray?
 
     private external fun nativePublicKey(): ByteArray
 

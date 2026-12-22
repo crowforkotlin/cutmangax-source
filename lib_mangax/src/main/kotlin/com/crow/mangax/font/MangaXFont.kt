@@ -25,7 +25,6 @@ data class MangaXFont(
      */
     val files: List<MangaXFontFile> = emptyList(),
 ) {
-
     /** 跟随系统。Provider 见到它就返回 null，让调用方走系统默认字体。 */
     val isSystem: Boolean get() = files.isEmpty()
 

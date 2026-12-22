@@ -1,10 +1,10 @@
 package com.crow.module_anime.ui.compose
 
+import androidx.annotation.DimenRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -49,9 +49,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -61,14 +58,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -83,7 +84,6 @@ import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
-import androidx.annotation.DimenRes
 
 /**
  * 番剧详情页的显示内容。
@@ -146,16 +146,19 @@ fun AnimeInfoScreen(
         topBar = {
             // 顶栏与漫画 / 轻小说详情页同一套：10dp 内边距、主色书名、返回用 Material 的 ArrowBack
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(topBarWindowInsets)
-                    .padding(start = 10.dp, end = 10.dp, top = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(topBarWindowInsets)
+                        .padding(start = 10.dp, end = 10.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(21.dp),
                     )
@@ -181,16 +184,18 @@ fun AnimeInfoScreen(
         }
         if (isWide) {
             Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
             ) {
                 Column(
-                    modifier = Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                    modifier =
+                        Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                 ) {
                     InfoHeader(
                         state = state,
@@ -202,9 +207,10 @@ fun AnimeInfoScreen(
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
-                    modifier = Modifier
-                        .weight(0.58f)
-                        .fillMaxHeight(),
+                    modifier =
+                        Modifier
+                            .weight(0.58f)
+                            .fillMaxHeight(),
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 96.dp),
@@ -220,9 +226,10 @@ fun AnimeInfoScreen(
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 40.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 40.dp),
                                 )
                             }
                         }
@@ -240,9 +247,10 @@ fun AnimeInfoScreen(
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = onRefresh,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding),
             ) {
                 LazyVerticalGrid(
                     // 章节按钮按可用宽度自适应：手机上仍是 3 列，平板横屏能排下更多列
@@ -271,9 +279,10 @@ fun AnimeInfoScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 40.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
                             )
                         }
                     }
@@ -395,44 +404,53 @@ private fun CoverImage(
 
     // 进度监听按 url 注册在全局工厂里，离开页面必须摘掉
     DisposableEffect(url) {
-        val factory = if (url.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(url) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (url.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(url) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
     Card(
-        modifier = Modifier
-            .width(width)
-            .aspectRatio(3f / 4f)
-            .clickable(onClick = onClick),
+        modifier =
+            Modifier
+                .width(width)
+                .aspectRatio(3f / 4f)
+                .clickable(onClick = onClick),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Box(Modifier.fillMaxSize()) {
             AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(url).allowHardware(false).build(),
+                model =
+                    ImageRequest
+                        .Builder(LocalContext.current)
+                        .data(url)
+                        .allowHardware(false)
+                        .build(),
                 imageLoader = app.imageLoader,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
                 // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(1.dp / 2f),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(1.dp / 2f),
                 onLoading = { isLoading = true },
                 onSuccess = { isLoading = false },
                 onError = { isLoading = false },
             )
             if (isLoading) {
                 CircularProgressIndicator(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(36.dp),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .size(36.dp),
                     strokeWidth = 3.dp,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -465,24 +483,27 @@ private fun InfoLine(text: String) {
 
 /** 题材标签：不可点击，只用来看 */
 @Composable
-private fun ThemeTag(name: String, onClick: () -> Unit) {
+private fun ThemeTag(
+    name: String,
+    onClick: () -> Unit,
+) {
     // 与详情页的 tag 一致：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，
     // 标签是辅助信息，不该用填充色抢简介和书名的注意力
     val shape = MaterialTheme.shapes.small
     Box(
-        modifier = Modifier
-            .clip(shape)
-            // 有 onClick 才有水波纹，标签从此可点（钻取到分类页）
-            .clickable(onClick = onClick)
-            .border(
-                width = dimensionResource(baseR.dimen.base_dp1),
-                color = MaterialTheme.colorScheme.outline,
-                shape = shape,
-            )
-            .padding(
-                horizontal = dimensionResource(baseR.dimen.base_dp10),
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
+        modifier =
+            Modifier
+                .clip(shape)
+                // 有 onClick 才有水波纹，标签从此可点（钻取到分类页）
+                .clickable(onClick = onClick)
+                .border(
+                    width = dimensionResource(baseR.dimen.base_dp1),
+                    color = MaterialTheme.colorScheme.outline,
+                    shape = shape,
+                ).padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
     ) {
         Text(
             text = name,
@@ -506,14 +527,16 @@ private fun ChapterButton(
         // 与浏览页 tab 里选中态 chip（「全部」这种）同色：FilterChip 选中态用的就是
         // secondaryContainer / onSecondaryContainer，这里保持一致，不再自铺灰底
         shape = MaterialTheme.shapes.small,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        ),
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            ),
         contentPadding = PaddingValues(horizontal = 4.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(40.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp),
     ) {
         Text(
             text = name,
@@ -525,6 +548,7 @@ private fun ChapterButton(
         )
     }
 }
+
 /**
  * 把 XML 侧 screenMatch 生成的 sp 尺寸换算回 Compose 的 sp。
  *
@@ -532,7 +556,9 @@ private fun ChapterButton(
  * 读资源像素值，再按当前 density（含 fontScale）反算成 sp，保证与漫画 / 轻小说详情页同字号。
  */
 @Composable
-private fun screenMatchedSp(@DimenRes id: Int): TextUnit {
+private fun screenMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

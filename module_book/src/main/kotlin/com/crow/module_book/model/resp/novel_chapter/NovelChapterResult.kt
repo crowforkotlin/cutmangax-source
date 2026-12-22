@@ -3,10 +3,8 @@ package com.crow.module_book.model.resp.novel_chapter
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 @Serializable
-data class NovelChapterResult (
+data class NovelChapterResult(
     @SerialName("book_id")
     val bookId: String? = null,
     @SerialName("book_path_word")
@@ -24,5 +22,5 @@ data class NovelChapterResult (
     @SerialName("prev")
     val prev: String = "",
     @SerialName("sort")
-    val sort: Int? = 0
+    val sort: Int? = 0,
 )

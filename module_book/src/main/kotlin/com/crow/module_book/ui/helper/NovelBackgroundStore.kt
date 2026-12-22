@@ -15,34 +15,35 @@ import java.io.File
  * 存自己的绝对路径——既不受权限生命周期影响，也离线可用。
  */
 object NovelBackgroundStore {
-
     private const val DIR = "novel_bg"
     private const val NAME = "background.img"
 
-    private fun file(context: Context): File =
-        File(File(context.filesDir, DIR).apply { mkdirs() }, NAME)
+    private fun file(context: Context): File = File(File(context.filesDir, DIR).apply { mkdirs() }, NAME)
 
     /**
      * 把选中的图片复制进来，返回新路径；失败返回 null（调用方保持原值）。
      *
      * 先写临时文件再改名：中途失败不会把已有的背景图覆盖成半张。
      */
-    fun import(context: Context, uri: Uri): String? = runCatching {
-        val target = file(context)
-        val part = File(target.parentFile, "$NAME.part")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            part.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-        if (!part.renameTo(target)) {
-            part.delete()
-            return null
-        }
-        target.absolutePath
-    }.getOrNull()
+    fun import(
+        context: Context,
+        uri: Uri,
+    ): String? =
+        runCatching {
+            val target = file(context)
+            val part = File(target.parentFile, "$NAME.part")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                part.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            if (!part.renameTo(target)) {
+                part.delete()
+                return null
+            }
+            target.absolutePath
+        }.getOrNull()
 
     /** 当前背景图文件；不存在返回 null。 */
-    fun current(context: Context): File? =
-        file(context).takeIf { it.length() > 0L }
+    fun current(context: Context): File? = file(context).takeIf { it.length() > 0L }
 
     fun clear(context: Context) {
         file(context).delete()

@@ -37,27 +37,32 @@ fun Context.showNoticeDialog(
     layoutInflater: LayoutInflater,
     isForce: Boolean,
     dismissCallback: (() -> Unit)? = null,
-    retry: () -> Unit): Pair<MainNoticeLayoutBinding, AlertDialog> {
+    retry: () -> Unit,
+): Pair<MainNoticeLayoutBinding, AlertDialog> {
     val binding = layoutInflater.getNoticeBinding()
-    return binding to newMaterialDialog { dialog ->
-        (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight = (resources.displayMetrics.heightPixels / 1.5).toInt()
-        if (!isForce) {
-            binding.close.animateFadeIn()
-            binding.close.isClickable = true
+    return binding to
+        newMaterialDialog { dialog ->
+            (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight =
+                (resources.displayMetrics.heightPixels / 1.5).toInt()
+            if (!isForce) {
+                binding.close.animateFadeIn()
+                binding.close.isClickable = true
+            }
+            binding.close.setClickListener { dismissCallback?.invoke() }
+            binding.readed.setClickListener { dismissCallback?.invoke() }
+            binding.retry.setClickListener { retry() }
+            dialog.setCancelable(false)
+            dialog.setView(binding.root)
         }
-        binding.close.setClickListener { dismissCallback?.invoke() }
-        binding.readed.setClickListener { dismissCallback?.invoke() }
-        binding.retry.setClickListener { retry() }
-        dialog.setCancelable(false)
-        dialog.setView(binding.root)
-    }
 }
+
 fun LayoutInflater.getNoticeBinding() = MainNoticeLayoutBinding.inflate(this)
+
 fun Context.showNoticeDialog(
     layoutInflater: LayoutInflater,
     lifecycleScope: LifecycleCoroutineScope,
     response: Notice,
-    dismissCallback: () -> Unit
+    dismissCallback: () -> Unit,
 ) {
     lifecycleScope.launch {
         var noticeDialog: AlertDialog? = null
@@ -65,34 +70,56 @@ fun Context.showNoticeDialog(
         val remoteVersion: Long = response.version
         if (version >= remoteVersion) return@launch
         val binding = layoutInflater.getNoticeBinding()
-        (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight = (resources.displayMetrics.heightPixels / 1.5).toInt()
+        (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight =
+            (resources.displayMetrics.heightPixels / 1.5).toInt()
         launch {
             app.imageLoader.execute(
-                ImageRequest.Builder(app)
+                ImageRequest
+                    .Builder(app)
                     .data(com.crow.mangax.R.drawable.base_icon_app) // 加载的图片地址或占位符
-                    .decoderFactory { result, option, _->
-                        Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
-                    }
-                    .target { binding.icon.setImageBitmap((it as BitmapDrawable).bitmap) }
-                    .build()
+                    .decoderFactory { result, option, _ ->
+                        Decoder {
+                            DecodeResult(
+                                image =
+                                    BitmapFactory
+                                        .decodeStream(
+                                            result.source.source().inputStream(),
+                                        ).toDrawable(option.context.resources)
+                                        .asImage(),
+                                false,
+                            )
+                        }
+                    }.target { binding.icon.setImageBitmap((it as BitmapDrawable).bitmap) }
+                    .build(),
             )
             app.imageLoader.execute(
-                ImageRequest.Builder(app)
+                ImageRequest
+                    .Builder(app)
                     .data(response.avatar) // 加载的图片地址或占位符
-                    .decoderFactory { result, option, _->
-                        Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
-                    }
-                    .target { binding.icon.setImageBitmap(it.toBitmap()) }
-                    .build()
+                    .decoderFactory { result, option, _ ->
+                        Decoder {
+                            DecodeResult(
+                                image =
+                                    BitmapFactory
+                                        .decodeStream(
+                                            result.source.source().inputStream(),
+                                        ).toDrawable(option.context.resources)
+                                        .asImage(),
+                                false,
+                            )
+                        }
+                    }.target { binding.icon.setImageBitmap(it.toBitmap()) }
+                    .build(),
             )
         }
-        val dismiss: BaseIEventInterval<View> = BaseIEventInterval {
-            // 取两者最大值再写：本地已读可能比远端更高（远端回退过版本号），
-            // 直接写 remoteVersion 会把它改小，导致同一条公告下次启动又弹。
-            MangaXPreferencesConfig.saveNoticeVersion(maxOf(MangaXPreferencesConfig.mNoticeVersion, remoteVersion))
-            noticeDialog?.dismiss()
-            dismissCallback()
-        }
+        val dismiss: BaseIEventInterval<View> =
+            BaseIEventInterval {
+                // 取两者最大值再写：本地已读可能比远端更高（远端回退过版本号），
+                // 直接写 remoteVersion 会把它改小，导致同一条公告下次启动又弹。
+                MangaXPreferencesConfig.saveNoticeVersion(maxOf(MangaXPreferencesConfig.mNoticeVersion, remoteVersion))
+                noticeDialog?.dismiss()
+                dismissCallback()
+            }
         binding.close.setClickListener(iEven = dismiss)
         binding.readed.setClickListener(iEven = dismiss)
         binding.loading.isGone = true
@@ -122,15 +149,21 @@ fun Context.showNoticeDialog(
             binding.close.isClickable = true
             binding.readed.isClickable = true
         }
-        noticeDialog = newMaterialDialog { dialog ->
-            dialog.setCancelable(false)
-            dialog.setView(binding.root)
-        }
+        noticeDialog =
+            newMaterialDialog { dialog ->
+                dialog.setCancelable(false)
+                dialog.setView(binding.root)
+            }
     }
 }
 
-fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: Notice, skipForce: Boolean = false) {
-    binding.loading.animateFadeOut(BaseEvent.BASE_FLAG_TIME_1000 shr 1)
+fun LifecycleCoroutineScope.initContent(
+    binding: MainNoticeLayoutBinding,
+    resp: Notice,
+    skipForce: Boolean = false,
+) {
+    binding.loading
+        .animateFadeOut(BaseEvent.BASE_FLAG_TIME_1000 shr 1)
         .withEndAction {
             binding.icon.animateFadeIn()
             binding.readed.animateFadeIn()
@@ -142,22 +175,42 @@ fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: 
             binding.content.text = resp.content
             launch {
                 app.imageLoader.execute(
-                    ImageRequest.Builder(app)
+                    ImageRequest
+                        .Builder(app)
                         .data(com.crow.mangax.R.drawable.base_icon_app) // 加载的图片地址或占位符
-                        .decoderFactory { result, option, _->
-                            Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
-                        }
-                        .target { binding.icon.setImageBitmap(it.toBitmap()) }
-                        .build()
+                        .decoderFactory { result, option, _ ->
+                            Decoder {
+                                DecodeResult(
+                                    image =
+                                        BitmapFactory
+                                            .decodeStream(
+                                                result.source.source().inputStream(),
+                                            ).toDrawable(option.context.resources)
+                                            .asImage(),
+                                    false,
+                                )
+                            }
+                        }.target { binding.icon.setImageBitmap(it.toBitmap()) }
+                        .build(),
                 )
                 app.imageLoader.enqueue(
-                    ImageRequest.Builder(app)
+                    ImageRequest
+                        .Builder(app)
                         .data(resp.avatar) // 加载的图片地址或占位符
-                        .decoderFactory { result, option, _->
-                            Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
-                        }
-                        .target { binding.icon.setImageBitmap(it.toBitmap()) }
-                        .build()
+                        .decoderFactory { result, option, _ ->
+                            Decoder {
+                                DecodeResult(
+                                    image =
+                                        BitmapFactory
+                                            .decodeStream(
+                                                result.source.source().inputStream(),
+                                            ).toDrawable(option.context.resources)
+                                            .asImage(),
+                                    false,
+                                )
+                            }
+                        }.target { binding.icon.setImageBitmap(it.toBitmap()) }
+                        .build(),
                 )
             }
             if (resp.forceSeconds > 0 && !skipForce) {
@@ -182,21 +235,27 @@ fun LifecycleCoroutineScope.initContent(binding: MainNoticeLayoutBinding, resp: 
             }
         }
 }
+
 fun MainNoticeLayoutBinding.initFailureView() {
-    if (loading.isVisible || retry.isGone)
-    loading.animateFadeOut()
-        .withEndAction {
-            loading.isInvisible = true
-            retry.animateFadeIn()
-        }
+    if (loading.isVisible || retry.isGone) {
+        loading
+            .animateFadeOut()
+            .withEndAction {
+                loading.isInvisible = true
+                retry.animateFadeIn()
+            }
+    }
 }
+
 inline fun MainNoticeLayoutBinding.initRetryView(crossinline endAction: () -> Unit) {
     if (retry.isVisible) {
-        retry.animateFadeOut()
+        retry
+            .animateFadeOut()
             .withEndAction {
                 retry.isGone = true
                 if (loading.isInvisible) {
-                    loading.animateFadeIn()
+                    loading
+                        .animateFadeIn()
                         .withEndAction { endAction() }
                 } else {
                     endAction()
@@ -214,6 +273,7 @@ class NoticeDialog(
     companion object {
         private var isShowing = false
     }
+
     init {
         if (!isShowing && (mResponse.version > MangaXPreferencesConfig.mNoticeVersion)) {
             isShowing = true
@@ -223,4 +283,3 @@ class NoticeDialog(
         }
     }
 }
-

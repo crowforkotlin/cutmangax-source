@@ -14,7 +14,6 @@ import com.crow.module_book.model.resp.comic_page.Content
  * @formatter:on
  */
 class ComicChapterLoader {
-
     companion object {
         const val MAX_PAGE_SIZE = 150
         const val MAX_CHAPTER_SIZE = 2
@@ -28,16 +27,16 @@ class ComicChapterLoader {
      * 2024-01-15 23:46:34 周一 下午
      * @author crowforkotlin
      */
-    val _mChapterPageList: MutableList<Pair<Int, ReaderContent>> = mutableListOf()
-    val _mChapterPageMapper: HashMap<Int, ReaderContent> = hashMapOf()
+    val chapterPageList: MutableList<Pair<Int, ReaderContent>> = mutableListOf()
+    val chapterPageMapper: HashMap<Int, ReaderContent> = hashMapOf()
     var mPageTotalSize = 0
 
     var mLoadPrevUuid: String? = null
     var mLoadNextUuid: String? = null
 
     fun clear() {
-        _mChapterPageList.clear()
-        _mChapterPageMapper.clear()
+        chapterPageList.clear()
+        chapterPageMapper.clear()
         mPageTotalSize = 0
         mLoadPrevUuid = null
         mLoadNextUuid = null
@@ -49,45 +48,52 @@ class ComicChapterLoader {
      * 2024-03-09 01:19:59 周六 上午
      * @author crowforkotlin
      */
-    fun obtainReaderContent(isNext: Boolean?, page: ComicPageResp) : ReaderContent {
+    fun obtainReaderContent(
+        isNext: Boolean?,
+        page: ComicPageResp,
+    ): ReaderContent {
         val chapterUuid = page.mChapter.mUuid.orEmpty()
         // 并发预加载或失败重试返回同一章时直接复用已有项，避免列表重复插入同一话
-        _mChapterPageList.firstOrNull { it.second.mChapterInfo.mChapterUuid == chapterUuid }?.let {
+        chapterPageList.firstOrNull { it.second.mChapterInfo.mChapterUuid == chapterUuid }?.let {
             return it.second
         }
         return with(page) {
             val pages = createChapterPages()
-            val info = ReaderInfo(
-                mChapterIndex = mChapter.mIndex,
-                mChapterUuid = chapterUuid,
-                mChapterName = mChapter.mName.orEmpty(),
-                mChapterCount = mChapter.mCount,
-                mChapterUpdate = mChapter.mDatetimeCreated.orEmpty(),
-                mPrevUUID = mChapter.mPrev,
-                mNextUUID = mChapter.mNext
-            )
-            val reader = ReaderContent(
-                mComicName = mComic.mName.orEmpty(),
-                mComicUuid = mComic.mUuid.orEmpty(),
-                mComicPathword = mComic.mPathWord.orEmpty(),
-                mPages = pages,
-                mChapterInfo = info
-            )
+            val info =
+                ReaderInfo(
+                    mChapterIndex = mChapter.mIndex,
+                    mChapterUuid = chapterUuid,
+                    mChapterName = mChapter.mName.orEmpty(),
+                    mChapterCount = mChapter.mCount,
+                    mChapterUpdate = mChapter.mDatetimeCreated.orEmpty(),
+                    mPrevUUID = mChapter.mPrev,
+                    mNextUUID = mChapter.mNext,
+                )
+            val reader =
+                ReaderContent(
+                    mComicName = mComic.mName.orEmpty(),
+                    mComicUuid = mComic.mUuid.orEmpty(),
+                    mComicPathword = mComic.mPathWord.orEmpty(),
+                    mPages = pages,
+                    mChapterInfo = info,
+                )
             mPageTotalSize += pages.size
-            if (_mChapterPageList.size > MAX_CHAPTER_SIZE && mPageTotalSize > MAX_PAGE_SIZE) { _mChapterPageList.tryDeleteCache(isNext) }
-            if (_mChapterPageList.size == 0) {
+            if (chapterPageList.size > MAX_CHAPTER_SIZE && mPageTotalSize > MAX_PAGE_SIZE) {
+                chapterPageList.tryDeleteCache(isNext)
+            }
+            if (chapterPageList.size == 0) {
                 mLoadNextUuid = info.mNextUUID
                 mLoadPrevUuid = info.mPrevUUID
             }
             if (isNext == true) {
-                _mChapterPageList.add(mIncrementPageID to reader)
+                chapterPageList.add(mIncrementPageID to reader)
                 mLoadNextUuid = info.mNextUUID
             } else {
-                _mChapterPageList.add(0, mIncrementPageID to reader)
+                chapterPageList.add(0, mIncrementPageID to reader)
                 mLoadPrevUuid = info.mPrevUUID
             }
-            _mChapterPageMapper[mIncrementPageID] = reader
-            mIncrementPageID ++
+            chapterPageMapper[mIncrementPageID] = reader
+            mIncrementPageID++
             reader
         }
     }
@@ -104,12 +110,12 @@ class ComicChapterLoader {
         if (isNext == true) {
             mPageTotalSize -= prev.second.mPages.size
             removeAt(0)
-            _mChapterPageMapper.remove(prev.first)
+            chapterPageMapper.remove(prev.first)
             mLoadPrevUuid = first().second.mChapterInfo.mPrevUUID
         } else {
             mPageTotalSize -= next.second.mPages.size
             removeAt(size - 1)
-            _mChapterPageMapper.remove(next.first)
+            chapterPageMapper.remove(next.first)
             mLoadNextUuid = last().second.mChapterInfo.mNextUUID
         }
     }
@@ -126,17 +132,17 @@ class ComicChapterLoader {
         if (mChapter.mWords.size != mChapter.mContents.size) {
             mChapter.mWords = MutableList(mChapter.mContents.size) { it }
         }
-        val pages: List<Content> = mChapter.mWords
-            .zip(mChapter.mContents)
-            .sortedBy { it.first }
-            .mapIndexed { index, pair ->
-                val content = pair.second
-                content.mChapterPagePos = index
-                content.mChapterID = mIncrementPageID
-                content
-            }
-            .also { mChapter.mContents = it.toMutableList() }
-            .toList()
+        val pages: List<Content> =
+            mChapter.mWords
+                .zip(mChapter.mContents)
+                .sortedBy { it.first }
+                .mapIndexed { index, pair ->
+                    val content = pair.second
+                    content.mChapterPagePos = index
+                    content.mChapterID = mIncrementPageID
+                    content
+                }.also { mChapter.mContents = it.toMutableList() }
+                .toList()
         return pages
     }
 }

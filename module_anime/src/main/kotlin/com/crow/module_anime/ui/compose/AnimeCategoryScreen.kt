@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -31,7 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,8 +43,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.module_anime.R
@@ -75,16 +75,22 @@ fun AnimeCategoryRoute(
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     val allLabel = stringResource(mangaR.string.mangax_all)
-    val currentYear = remember { java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) }
-    val yearLabels = remember(currentYear, allLabel) {
-        List(22) { index ->
-            when (index) {
-                0 -> allLabel
-                1 -> currentYear.toString()
-                else -> (currentYear - (index - 1)).toString()
+    val currentYear =
+        remember {
+            java.util.Calendar
+                .getInstance()
+                .get(java.util.Calendar.YEAR)
+        }
+    val yearLabels =
+        remember(currentYear, allLabel) {
+            List(22) { index ->
+                when (index) {
+                    0 -> allLabel
+                    1 -> currentYear.toString()
+                    else -> (currentYear - (index - 1)).toString()
+                }
             }
         }
-    }
 
     fun ordering(): String {
         val field = if (sortByHot) "popular" else "datetime_updated"
@@ -119,7 +125,12 @@ fun AnimeCategoryRoute(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -161,12 +172,13 @@ fun AnimeCategoryRoute(
                     val item = items[index]
                     if (item != null) {
                         ComicListCard(
-                            state = ComicCardUiState(
-                                name = item.mName.orEmpty(),
-                                hot = formatHotValue(item.mPopular),
-                                time = item.mYears,
-                                cover = item.mCover.orEmpty(),
-                            ),
+                            state =
+                                ComicCardUiState(
+                                    name = item.mName.orEmpty(),
+                                    hot = formatHotValue(item.mPopular),
+                                    time = item.mYears,
+                                    cover = item.mCover.orEmpty(),
+                                ),
                             onClick = { onAnimeInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -178,9 +190,10 @@ fun AnimeCategoryRoute(
                 if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             CircularProgressIndicator(
@@ -193,9 +206,10 @@ fun AnimeCategoryRoute(
                 if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -210,9 +224,10 @@ fun AnimeCategoryRoute(
                 if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -236,19 +251,22 @@ fun AnimeCategoryRoute(
                 if (append is LoadState.Loading || append is LoadState.Error) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                             contentAlignment = Alignment.Center,
                         ) {
                             when (append) {
-                                is LoadState.Loading -> CircularProgressIndicator(
-                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                )
+                                is LoadState.Loading ->
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                    )
 
-                                is LoadState.Error -> TextButton(onClick = { items.retry() }) {
-                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                }
+                                is LoadState.Error ->
+                                    TextButton(onClick = { items.retry() }) {
+                                        Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
+                                    }
 
                                 else -> Unit
                             }
@@ -270,9 +288,10 @@ private fun FilterChipsRow(
     onSelect: (Int, String) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -312,9 +331,10 @@ private fun SortRow(
     onToggleDirection: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

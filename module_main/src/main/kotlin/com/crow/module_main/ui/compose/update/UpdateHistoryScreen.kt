@@ -55,6 +55,8 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_main.R
 import com.crow.module_main.model.config.Release
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 版本历史页的三态。
@@ -91,14 +93,19 @@ fun UpdateHistoryScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = "版本历史记录",
+                        text = uiString(UiR.string.base_ui_history),
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleLarge,
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
                 colors = MangaXThemeDefaults.topAppBarColors(),
@@ -108,9 +115,10 @@ fun UpdateHistoryScreen(
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             Box(Modifier.fillMaxSize()) {
                 if (state.isLoading && state.releases.isEmpty()) {
@@ -205,7 +213,7 @@ private fun ReleaseCard(release: Release) {
                 ) {
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = if (expanded) "收起" else "展开",
+                        contentDescription = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.rotate(arrowRotation),
                     )

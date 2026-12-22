@@ -3,8 +3,6 @@ package com.crow.module_home.model.resp.search.comic_reuslt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
-
 /**
  * Result
  *
@@ -19,26 +17,19 @@ import kotlinx.serialization.Serializable
  */
 
 @Serializable
-data class SearchComicResult (
-
+data class SearchComicResult(
     @SerialName("alias")
     val mAlias: String = "",
-
     @SerialName("author")
     val mAuthor: List<Author> = emptyList(),
-
     @SerialName("cover")
     val mImageUrl: String = "",
-
     @SerialName("img_type")
     val mImgType: Int = 0,
-
     @SerialName("name")
     val mName: String = "",
-
     @SerialName("path_word")
     val mPathWord: String = "",
-
     @SerialName("popular")
-    val mPopular: Int? = 0
+    val mPopular: Int? = 0,
 )

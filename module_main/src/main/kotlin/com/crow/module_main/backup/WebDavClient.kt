@@ -30,15 +30,17 @@ data class WebDavConfig(
 
 /** WebDAV 凭据只在本机 MMKV 独立存放，不写进导出的 JSON，防止云端备份反向泄露账号密码。 */
 object WebDavPrefs {
-
-    fun load(): WebDavConfig = WebDavConfig(
-        serverUrl = baseMMKV.getString(APP_WEBDAV_URL, "").orEmpty(),
-        username = baseMMKV.getString(APP_WEBDAV_USER, "").orEmpty(),
-        password = SecretStore.read(APP_WEBDAV_PASS).orEmpty(),
-        remoteFileName = baseMMKV.getString(APP_WEBDAV_FILE, WebDavConfig.DEFAULT_REMOTE_FILE)
-            .orEmpty()
-            .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
-    )
+    fun load(): WebDavConfig =
+        WebDavConfig(
+            serverUrl = baseMMKV.getString(APP_WEBDAV_URL, "").orEmpty(),
+            username = baseMMKV.getString(APP_WEBDAV_USER, "").orEmpty(),
+            password = SecretStore.read(APP_WEBDAV_PASS).orEmpty(),
+            remoteFileName =
+                baseMMKV
+                    .getString(APP_WEBDAV_FILE, WebDavConfig.DEFAULT_REMOTE_FILE)
+                    .orEmpty()
+                    .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
+        )
 
     fun save(config: WebDavConfig) {
         baseMMKV.putString(APP_WEBDAV_URL, config.serverUrl.trim())
@@ -58,12 +60,12 @@ object WebDavPrefs {
  * 发向个人 WebDAV 服务会泄露凭据且破坏地址路由。
  */
 object WebDavClient {
-
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val emptyBody = ByteArray(0).toRequestBody(null)
 
     private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        OkHttpClient
+            .Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
@@ -73,76 +75,96 @@ object WebDavClient {
     }
 
     /** 校验并标准化 WebDAV 目录地址，只放行 HTTPS 并补齐结尾斜杠。 */
-    fun normalizeDirectoryUrl(rawUrl: String): Result<String> = runCatching {
-        val trimmed = rawUrl.trim()
-        require(trimmed.isNotEmpty()) { "请先填写 WebDAV 目录地址" }
-        val parsed = trimmed.toHttpUrlOrNull()
-        require(parsed != null && parsed.isHttps && parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.host.isNotBlank()) {
-            "WebDAV 地址格式无效（请使用 HTTPS 地址并单独填写账号密码）"
+    fun normalizeDirectoryUrl(rawUrl: String): Result<String> =
+        runCatching {
+            val trimmed = rawUrl.trim()
+            require(trimmed.isNotEmpty()) { "请先填写 WebDAV 目录地址" }
+            val parsed = trimmed.toHttpUrlOrNull()
+            require(
+                parsed != null && parsed.isHttps && parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.host.isNotBlank(),
+            ) {
+                "WebDAV 地址格式无效（请使用 HTTPS 地址并单独填写账号密码）"
+            }
+            if (trimmed.endsWith("/")) trimmed else "$trimmed/"
         }
-        if (trimmed.endsWith("/")) trimmed else "$trimmed/"
-    }
 
     /** 拼出目标备份文件 URL，拒绝含斜杠或路径穿越片段的文件名。 */
-    fun resolveFileUrl(rawUrl: String, remoteFileName: String): Result<String> = runCatching {
-        val dirUrl = normalizeDirectoryUrl(rawUrl).getOrThrow()
-        val fileName = remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE }
-        require('/' !in fileName && '\\' !in fileName && !fileName.contains("..")) {
-            "备份文件名只能是单级文件名，不能包含路径分隔符"
-        }
-        "$dirUrl$fileName"
-    }
-
-    suspend fun testConnection(config: WebDavConfig): Result<String> = withContext(Dispatchers.IO) {
+    fun resolveFileUrl(
+        rawUrl: String,
+        remoteFileName: String,
+    ): Result<String> =
         runCatching {
-            val dirUrl = normalizeDirectoryUrl(config.serverUrl).getOrThrow()
-            val propfind = requestBuilder(dirUrl, config)
-                .method("PROPFIND", emptyBody)
-                .header("Depth", "0")
-                .build()
-            val code = client.newCall(propfind).execute().use { resp ->
-                if (resp.code != 405) return@use resp.code
-                val options = requestBuilder(dirUrl, config)
-                    .method("OPTIONS", null)
-                    .build()
-                client.newCall(options).execute().use { it.code }
+            val dirUrl = normalizeDirectoryUrl(rawUrl).getOrThrow()
+            val fileName = remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE }
+            require('/' !in fileName && '\\' !in fileName && !fileName.contains("..")) {
+                "备份文件名只能是单级文件名，不能包含路径分隔符"
             }
-            ensureHttpOk(code, allowMultiStatus = true)
-            "连接成功（HTTP $code）"
+            "$dirUrl$fileName"
         }
-    }
 
-    suspend fun upload(config: WebDavConfig, jsonContent: String): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val dirUrl = normalizeDirectoryUrl(config.serverUrl).getOrThrow()
-            val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
-            // 首次使用子目录时先顺手建目录；服务端已有目录或不支持 MKCOL（405）均放行继续 PUT
+    suspend fun testConnection(config: WebDavConfig): Result<String> =
+        withContext(Dispatchers.IO) {
             runCatching {
-                val mkcol = requestBuilder(dirUrl, config).method("MKCOL", emptyBody).build()
-                client.newCall(mkcol).execute().close()
-            }
-            val put = requestBuilder(fileUrl, config)
-                .put(jsonContent.toRequestBody(jsonMediaType))
-                .build()
-            val code = client.newCall(put).execute().use { it.code }
-            ensureHttpOk(code, allowMultiStatus = false)
-            "已备份到 WebDAV（HTTP $code）"
-        }
-    }
-
-    suspend fun download(config: WebDavConfig): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
-            val get = requestBuilder(fileUrl, config).get().build()
-            client.newCall(get).execute().use { resp ->
-                if (resp.code == 404) error("云端未找到备份文件（HTTP 404）")
-                ensureHttpOk(resp.code, allowMultiStatus = false)
-                resp.body?.string()?.takeIf { it.isNotBlank() } ?: error("云端备份文件为空")
+                val dirUrl = normalizeDirectoryUrl(config.serverUrl).getOrThrow()
+                val propfind =
+                    requestBuilder(dirUrl, config)
+                        .method("PROPFIND", emptyBody)
+                        .header("Depth", "0")
+                        .build()
+                val code =
+                    client.newCall(propfind).execute().use { resp ->
+                        if (resp.code != 405) return@use resp.code
+                        val options =
+                            requestBuilder(dirUrl, config)
+                                .method("OPTIONS", null)
+                                .build()
+                        client.newCall(options).execute().use { it.code }
+                    }
+                ensureHttpOk(code, allowMultiStatus = true)
+                "连接成功（HTTP $code）"
             }
         }
-    }
 
-    private fun requestBuilder(url: String, config: WebDavConfig): Request.Builder {
+    suspend fun upload(
+        config: WebDavConfig,
+        jsonContent: String,
+    ): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val dirUrl = normalizeDirectoryUrl(config.serverUrl).getOrThrow()
+                val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
+                // 首次使用子目录时先顺手建目录；服务端已有目录或不支持 MKCOL（405）均放行继续 PUT
+                runCatching {
+                    val mkcol = requestBuilder(dirUrl, config).method("MKCOL", emptyBody).build()
+                    client.newCall(mkcol).execute().close()
+                }
+                val put =
+                    requestBuilder(fileUrl, config)
+                        .put(jsonContent.toRequestBody(jsonMediaType))
+                        .build()
+                val code = client.newCall(put).execute().use { it.code }
+                ensureHttpOk(code, allowMultiStatus = false)
+                "已备份到 WebDAV（HTTP $code）"
+            }
+        }
+
+    suspend fun download(config: WebDavConfig): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
+                val get = requestBuilder(fileUrl, config).get().build()
+                client.newCall(get).execute().use { resp ->
+                    if (resp.code == 404) error("云端未找到备份文件（HTTP 404）")
+                    ensureHttpOk(resp.code, allowMultiStatus = false)
+                    resp.body?.string()?.takeIf { it.isNotBlank() } ?: error("云端备份文件为空")
+                }
+            }
+        }
+
+    private fun requestBuilder(
+        url: String,
+        config: WebDavConfig,
+    ): Request.Builder {
         val builder = Request.Builder().url(url)
         if (config.username.isNotBlank() || config.password.isNotEmpty()) {
             builder.header("Authorization", Credentials.basic(config.username.trim(), config.password))
@@ -150,7 +172,10 @@ object WebDavClient {
         return builder
     }
 
-    private fun ensureHttpOk(code: Int, allowMultiStatus: Boolean) {
+    private fun ensureHttpOk(
+        code: Int,
+        allowMultiStatus: Boolean,
+    ) {
         val ok = (code in 200..299) || (allowMultiStatus && code == 207)
         if (ok) return
         when (code) {

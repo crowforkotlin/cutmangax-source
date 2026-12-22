@@ -14,8 +14,10 @@ import android.content.res.Configuration
  * 宽度、高度都取「当前窗口」的 dp 值：分屏、自由窗口、折叠屏展开后窗口会变，
  * 不要用 [Configuration.orientation] 判断。
  */
-data class WindowSizeClass(val widthDp: Int, val heightDp: Int) {
-
+data class WindowSizeClass(
+    val widthDp: Int,
+    val heightDp: Int,
+) {
     val isWidthCompact: Boolean get() = widthDp < WIDTH_MEDIUM
 
     val isWidthAtLeastMedium: Boolean get() = widthDp >= WIDTH_MEDIUM
@@ -53,10 +55,11 @@ data class WindowSizeClass(val widthDp: Int, val heightDp: Int) {
  */
 fun Context.windowSizeClass(): WindowSizeClass = resources.configuration.windowSizeClass()
 
-fun Configuration.windowSizeClass(): WindowSizeClass = WindowSizeClass(
-    widthDp = screenWidthDp.coerceAtLeast(1),
-    heightDp = screenHeightDp.coerceAtLeast(1),
-)
+fun Configuration.windowSizeClass(): WindowSizeClass =
+    WindowSizeClass(
+        widthDp = screenWidthDp.coerceAtLeast(1),
+        heightDp = screenHeightDp.coerceAtLeast(1),
+    )
 
 // ---- 留白分档 ----
 // 档位取值：手机 16dp、宽窗口 24dp。

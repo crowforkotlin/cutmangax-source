@@ -2,20 +2,18 @@
 
 package com.crow.module_main.ui.compose.settings
 
-import com.crow.module_book.ui.helper.ReadingSync
-import com.crow.module_book.ui.helper.NovelProgressStore
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -26,7 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.crow.base.application.GlobalEvent
+import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.toast
@@ -35,11 +33,13 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXEvent
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.model.entity.BookType
+import com.crow.module_book.ui.helper.NovelProgressStore
+import com.crow.module_book.ui.helper.ReadingSync
 import com.crow.module_main.R
-import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -47,15 +47,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import com.crow.base.R as UiR
 
 /**
  * 远程没给出群链接时的兜底地址。
  *
  * 远程 `group.json` 才是首选：群满、换群只需改仓库，不必发版。
  * 这个常量只保证入口永远可点，与旧 SettingsFragment 的取值一致。
- */
 
-/**
  * 设置根页的路由标识。
  *
  * 常量放在对象里而不是文件顶层：关于 / 版本历史 / 样式这三个独立页面 Route 同处
@@ -109,26 +108,30 @@ fun SettingsRoute(
     // 存名字不存枚举：进程被回收后恢复时，如果新版本删过某一页，valueOf 会抛异常，
     // firstOrNull 只会退回根页。
     var subTabName by rememberSaveable { mutableStateOf("") }
-    val subTab = subTabName.takeIf { it.isNotEmpty() }
-        ?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } }
+    val subTab =
+        subTabName
+            .takeIf { it.isNotEmpty() }
+            ?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } }
 
     // 「清除中」标记放在 Route 层：两个清除入口共用它，连点与重复删同一个库都在这里拦住
     val isClearing = remember { mutableStateOf(false) }
-    val actions = remember(activity, scope, isClearing) {
-        SettingsHostActions(activity, scope, isClearing)
-    }
+    val actions =
+        remember(activity, scope, isClearing) {
+            SettingsHostActions(activity, scope, isClearing)
+        }
 
     // 本次检查更新请求是否还欠一次处理。
     // 只有用户主动检查时才显示检查结果。
     var updatePending by remember { mutableStateOf(false) }
 
     // 当前版本：从包信息读，避免依赖各模块自己的 BuildConfig
-    val currentVersion = remember(context) {
-        runCatching {
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            "${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
-        }.getOrDefault("")
-    }
+    val currentVersion =
+        remember(context) {
+            runCatching {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                "${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
+            }.getOrDefault("")
+        }
 
     // 版本历史：与版本历史页同一份 changelog.json，这里只用来在更新页里就地展开
     var releases by remember { mutableStateOf<List<com.crow.module_main.model.config.Release>>(emptyList()) }
@@ -138,14 +141,13 @@ fun SettingsRoute(
     var autoCheckUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mAutoCheckUpdate) }
     var inAppUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mInAppUpdate) }
 
-
     fun checkUpdate() {
         updatePending = true
         toast(context.getString(R.string.main_check_updating))
         vm.input(AppIntent.GetUpdate())
     }
 
-    // 进设置页时顺手拉一次版本历史：更新页要用，失败就保持空列表（页面会显示"暂无版本历史"）
+    // 进设置页时顺手拉一次版本历史：更新页要用，失败就保持空列表（「暂无版本历史」）
     LaunchedEffect(vm) {
         releasesLoading = true
         vm.input(AppIntent.GetChangelog())
@@ -155,28 +157,31 @@ fun SettingsRoute(
     LaunchedEffect(vm) {
         vm.output { intent ->
             when (intent) {
+                is AppIntent.GetChangelog ->
+                    intent.mViewState
+                        .doOnSuccess {
+                            releases = intent.resp?.releases.orEmpty()
+                            releasesLoading = false
+                        }.doOnError { _, _ -> releasesLoading = false }
 
-                is AppIntent.GetChangelog -> intent.mViewState
-                    .doOnSuccess { releases = intent.resp?.releases.orEmpty(); releasesLoading = false }
-                    .doOnError { _, _ -> releasesLoading = false }
-
-                is AppIntent.GetUpdate -> intent.mViewState
-                    .doOnError { _, _ ->
-                        if (!updatePending) return@doOnError
-                        updatePending = false
-                        toast(context.getString(R.string.main_update_error))
-                    }
-                    .doOnSuccess {
-                        if (!updatePending) return@doOnSuccess
-                        updatePending = false
-                        val resp = intent.resp ?: return@doOnSuccess
-                        // 更新弹窗仍由宿主统一弹：全局事件通道的落点在 FactoryModule，
-                        // 设置页只负责发起检查并交出结果，不自己画对话框
-                        scope.launch {
-                            FlowBus.withUnSafety<Any>(GlobalEvent)
-                                .postViewScope(BaseValue(MangaXStrings.UpdateDialog, resp))
+                is AppIntent.GetUpdate ->
+                    intent.mViewState
+                        .doOnError { _, _ ->
+                            if (!updatePending) return@doOnError
+                            updatePending = false
+                            toast(context.getString(R.string.main_update_error))
+                        }.doOnSuccess {
+                            if (!updatePending) return@doOnSuccess
+                            updatePending = false
+                            val resp = intent.resp ?: return@doOnSuccess
+                            // 更新弹窗仍由宿主统一弹：全局事件通道的落点在 FactoryModule，
+                            // 设置页只负责发起检查并交出结果，不自己画对话框
+                            scope.launch {
+                                FlowBus
+                                    .withUnSafety<Any>(GLOBAL_EVENT)
+                                    .postViewScope(BaseValue(MangaXStrings.UpdateDialog, resp))
+                            }
                         }
-                    }
 
                 else -> Unit
             }
@@ -195,84 +200,86 @@ fun SettingsRoute(
         targetState = subTab,
         transitionSpec = {
             val forward = targetState != null
-            val enter = slideInHorizontally(tween(SubPageEnterDuration)) { width ->
-                if (forward) width / SubPageSlideFraction else -width / SubPageSlideFraction
-            } + fadeIn(tween(SubPageEnterDuration))
-            val exit = slideOutHorizontally(tween(SubPageExitDuration)) { width ->
-                if (forward) -width / SubPageSlideFraction else width / SubPageSlideFraction
-            } + fadeOut(tween(SubPageExitDuration))
+            val enter =
+                slideInHorizontally(tween(SUB_PAGE_ENTER_DURATION)) { width ->
+                    if (forward) width / SUB_PAGE_SLIDE_FRACTION else -width / SUB_PAGE_SLIDE_FRACTION
+                } + fadeIn(tween(SUB_PAGE_ENTER_DURATION))
+            val exit =
+                slideOutHorizontally(tween(SUB_PAGE_EXIT_DURATION)) { width ->
+                    if (forward) -width / SUB_PAGE_SLIDE_FRACTION else width / SUB_PAGE_SLIDE_FRACTION
+                } + fadeOut(tween(SUB_PAGE_EXIT_DURATION))
             enter togetherWith exit
         },
         label = "settingsSubPage",
     ) { tab ->
-    if (tab == null) {
-        SettingsRootScreen(
-            onBack = onBack,
-            // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
-            onOpenInterface = { subTabName = SettingsTab.INTERFACE.name },
-            onOpenTheme = { subTabName = SettingsTab.THEME.name },
-            onOpenSite = { subTabName = SettingsTab.SITE.name },
-            onOpenProxy = { subTabName = SettingsTab.PROXY.name },
-            onOpenStorage = { subTabName = SettingsTab.STORAGE.name },
-            onOpenBackup = { subTabName = SettingsTab.BACKUP.name },
-            onOpenAbout = onOpenAbout,
-            onOpenComicSettings = { subTabName = SettingsTab.COMIC.name },
-            onOpenNovelSettings = { subTabName = SettingsTab.NOVEL.name },
-            onOpenUpdate = { subTabName = SettingsTab.UPDATE.name },
-            onOpenMine = onOpenMine,
-            showMine = showMine,
-            detailContent = { tab ->
-                SettingsDetailContent(
-                    tab = tab,
-                    actions = actions,
-                    embedded = true,
-                    isClearing = isClearing.value,
-                    onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
-                    onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
-                    onCheckUpdate = { checkUpdate() },
-                    onOpenUpdateHistory = onOpenUpdateHistory,
-                    currentVersion = currentVersion,
-                    releases = releases,
-                    isLoadingReleases = releasesLoading,
-                    autoCheckUpdate = autoCheckUpdate,
-                    onAutoCheckUpdateChange = { value ->
-                        MangaXPreferencesConfig.saveAutoCheckUpdate(value)
-                        autoCheckUpdate = value
-                    },
-                    inAppUpdate = inAppUpdate,
-                    onInAppUpdateChange = { value ->
-                        MangaXPreferencesConfig.saveInAppUpdate(value)
-                        inAppUpdate = value
-                    },
-                )
-            },
-        )
-    } else {
-        SettingsDetailContent(
-            tab = tab,
-            actions = actions,
-            embedded = false,
-            onBack = { subTabName = "" },
-            isClearing = isClearing.value,
-            onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
-            onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
-            onCheckUpdate = { checkUpdate() },
-            onOpenUpdateHistory = onOpenUpdateHistory,
-            currentVersion = currentVersion,
-            releases = releases,
-            isLoadingReleases = releasesLoading,
-            autoCheckUpdate = autoCheckUpdate,
-            onAutoCheckUpdateChange = { value ->
-                MangaXPreferencesConfig.saveAutoCheckUpdate(value)
-                autoCheckUpdate = value
-            },
-            inAppUpdate = inAppUpdate,
-            onInAppUpdateChange = { value ->
-                MangaXPreferencesConfig.saveInAppUpdate(value)
-                inAppUpdate = value
-            },
-        )
-    }
+        if (tab == null) {
+            SettingsRootScreen(
+                onBack = onBack,
+                // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
+                onOpenInterface = { subTabName = SettingsTab.INTERFACE.name },
+                onOpenTheme = { subTabName = SettingsTab.THEME.name },
+                onOpenSite = { subTabName = SettingsTab.SITE.name },
+                onOpenProxy = { subTabName = SettingsTab.PROXY.name },
+                onOpenStorage = { subTabName = SettingsTab.STORAGE.name },
+                onOpenBackup = { subTabName = SettingsTab.BACKUP.name },
+                onOpenAbout = onOpenAbout,
+                onOpenComicSettings = { subTabName = SettingsTab.COMIC.name },
+                onOpenNovelSettings = { subTabName = SettingsTab.NOVEL.name },
+                onOpenUpdate = { subTabName = SettingsTab.UPDATE.name },
+                onOpenMine = onOpenMine,
+                showMine = showMine,
+                detailContent = { tab ->
+                    SettingsDetailContent(
+                        tab = tab,
+                        actions = actions,
+                        embedded = true,
+                        isClearing = isClearing.value,
+                        onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
+                        onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
+                        onCheckUpdate = { checkUpdate() },
+                        onOpenUpdateHistory = onOpenUpdateHistory,
+                        currentVersion = currentVersion,
+                        releases = releases,
+                        isLoadingReleases = releasesLoading,
+                        autoCheckUpdate = autoCheckUpdate,
+                        onAutoCheckUpdateChange = { value ->
+                            MangaXPreferencesConfig.saveAutoCheckUpdate(value)
+                            autoCheckUpdate = value
+                        },
+                        inAppUpdate = inAppUpdate,
+                        onInAppUpdateChange = { value ->
+                            MangaXPreferencesConfig.saveInAppUpdate(value)
+                            inAppUpdate = value
+                        },
+                    )
+                },
+            )
+        } else {
+            SettingsDetailContent(
+                tab = tab,
+                actions = actions,
+                embedded = false,
+                onBack = { subTabName = "" },
+                isClearing = isClearing.value,
+                onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
+                onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
+                onCheckUpdate = { checkUpdate() },
+                onOpenUpdateHistory = onOpenUpdateHistory,
+                currentVersion = currentVersion,
+                releases = releases,
+                isLoadingReleases = releasesLoading,
+                autoCheckUpdate = autoCheckUpdate,
+                onAutoCheckUpdateChange = { value ->
+                    MangaXPreferencesConfig.saveAutoCheckUpdate(value)
+                    autoCheckUpdate = value
+                },
+                inAppUpdate = inAppUpdate,
+                onInAppUpdateChange = { value ->
+                    MangaXPreferencesConfig.saveInAppUpdate(value)
+                    inAppUpdate = value
+                },
+            )
+        }
     }
 }
 
@@ -282,20 +289,18 @@ fun SettingsRoute(
  * 这些动作要重建 Activity、弹 toast、删数据库，Compose 屏里都做不了，所以由 Route 实现后注入；
  * 单栏（本 Route 内部切换）与双栏（右栏内嵌）用同一份实现，
  * 避免同一个开关在两种布局下行为不同。
- */
-/** 子页切换动画：进入稍慢、退出稍快，方向感更清楚 */
-private const val SubPageEnterDuration = 260
-private const val SubPageExitDuration = 200
+ 子页切换动画：进入稍慢、退出稍快，方向感更清楚 */
+private const val SUB_PAGE_ENTER_DURATION = 260
+private const val SUB_PAGE_EXIT_DURATION = 200
 
 /** 滑动幅度：整屏的几分之一，只做方向提示，不做整屏位移 */
-private const val SubPageSlideFraction = 6
+private const val SUB_PAGE_SLIDE_FRACTION = 6
 
 private class SettingsHostActions(
     private val mActivity: Activity?,
     private val mScope: CoroutineScope,
     private val mIsClearing: MutableState<Boolean>,
 ) : SettingsDetailActions {
-
     override fun restartApp() {
         // 主题色 / 动态色彩 / 高对比度改完后 Compose 页面重组即生效，
         // 但历史、书架这些仍吃 XML 主题的旧页面只有重建 Activity 才会跟着换色
@@ -307,12 +312,27 @@ private class SettingsHostActions(
     }
 
     /** 漫画：页级表（reader_table）+ 漫画类型的章表记录 */
-    override fun clearComicCache() = clearCache(comic = true, done = "已清除本地漫画缓存")
+    override fun clearComicCache() =
+        clearCache(
+            comic = true,
+            done =
+                com.crow.base.application.app
+                    .getString(UiR.string.base_ui_comic_cleared),
+        )
 
     /** 小说：阅读器不写页级表，只有章表记录 */
-    override fun clearNovelCache() = clearCache(comic = false, done = "已清除本地轻小说缓存")
+    override fun clearNovelCache() =
+        clearCache(
+            comic = false,
+            done =
+                com.crow.base.application.app
+                    .getString(UiR.string.base_ui_novel_cleared),
+        )
 
-    private fun clearCache(comic: Boolean, done: String) {
+    private fun clearCache(
+        comic: Boolean,
+        done: String,
+    ) {
         // 先置位再起协程：等协程调度到主线程再置位的话，连点两次会各起一个协程，
         // 把同一个库删两遍、弹两次 toast
         if (mIsClearing.value) return
@@ -331,7 +351,7 @@ private class SettingsHostActions(
                 }
                 toast(done)
             } finally {
-                // 页面退出会取消这个作用域；标志位留在 true 的话，下次进来两个入口会一直是"清除中…"
+                // 页面退出会取消这个作用域；标志位留在 true 的话，「清除中…」
                 mIsClearing.value = false
             }
         }
@@ -344,7 +364,10 @@ private class SettingsHostActions(
  * 浏览器缺失时静默失败（旧 SettingsFragment 同样用 runCatching 包住）：
  * 打不开群链接不该把设置页带崩。
  */
-private fun openExternalLink(context: Context, url: String) {
+private fun openExternalLink(
+    context: Context,
+    url: String,
+) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
     // 宿主 Context 未必是 Activity：非 Activity 启动 Activity 必须带 NEW_TASK，否则直接抛异常
     if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

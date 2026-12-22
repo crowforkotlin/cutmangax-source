@@ -15,15 +15,22 @@ import androidx.viewbinding.ViewBinding
  * @formatter:off
  **************************/
 
-abstract class BaseRvVBListAdapter<T: Any, VB : ViewBinding>(
+abstract class BaseRvVBListAdapter<T : Any, VB : ViewBinding>(
     // Kotlin 2.4 不再允许在构造函数参数上使用 inline 修饰符；直接引用该函数类型参数
     // 即可获得同样的零额外对象调用效果。
-    val getContentIsSame : (oldItem: T, newItem: T) -> Boolean
+    val getContentIsSame: (oldItem: T, newItem: T) -> Boolean,
 ) : ListAdapter<T, RecyclerView.ViewHolder>(
-    object : DiffUtil.ItemCallback<T>() {
-        override fun areItemsTheSame(oldItem: T, newItem: T) = oldItem === newItem
-        override fun areContentsTheSame(oldItem: T, newItem: T) = getContentIsSame(oldItem, newItem)
-    })
-{
+        object : DiffUtil.ItemCallback<T>() {
+            override fun areItemsTheSame(
+                oldItem: T,
+                newItem: T,
+            ) = oldItem === newItem
+
+            override fun areContentsTheSame(
+                oldItem: T,
+                newItem: T,
+            ) = getContentIsSame(oldItem, newItem)
+        },
+    ) {
     abstract fun getViewBinding(parent: ViewGroup): VB
 }

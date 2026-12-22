@@ -5,33 +5,38 @@ import android.view.ViewGroup
 import androidx.paging.PagingDataAdapter
 import androidx.recyclerview.widget.DiffUtil
 import com.crow.base.tools.extensions.log
+import com.crow.base.tools.extensions.setClickListener
+import com.crow.base.ui.view.TooltipsView
 import com.crow.mangax.tools.extensions.appComicCardHeight
 import com.crow.mangax.tools.extensions.appComicCardWidth
-import com.crow.mangax.ui.adapter.MangaXColorAdapter
 import com.crow.mangax.tools.extensions.formatHotValue
-import com.crow.base.tools.extensions.setClickListener
 import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
-import com.crow.base.ui.view.TooltipsView
+import com.crow.mangax.ui.adapter.MangaXColorAdapter
 import com.crow.module_anime.databinding.AnimeFragmentSearchRvBinding
 import com.crow.module_anime.model.resp.search.SearchResult
 
 class AnimeAdapterSearchPageAdapter(
-    val mOnClick: (SearchResult) -> Unit
+    val mOnClick: (SearchResult) -> Unit,
 ) : PagingDataAdapter<SearchResult, AnimeAdapterSearchPageAdapter.MangaXLoadingViewHolder>(DiffCallback()),
     MangaXColorAdapter<AnimeAdapterSearchPageAdapter.MangaXLoadingViewHolder> {
-
     class DiffCallback : DiffUtil.ItemCallback<SearchResult>() {
-        override fun areItemsTheSame(oldItem: SearchResult, newItem: SearchResult): Boolean {
-            return oldItem.mName == newItem.mName
-        }
+        override fun areItemsTheSame(
+            oldItem: SearchResult,
+            newItem: SearchResult,
+        ): Boolean = oldItem.mName == newItem.mName
 
-        override fun areContentsTheSame(oldItem: SearchResult, newItem: SearchResult): Boolean {
-            return oldItem == newItem
-        }
+        override fun areContentsTheSame(
+            oldItem: SearchResult,
+            newItem: SearchResult,
+        ): Boolean = oldItem == newItem
     }
 
-    inner class MangaXLoadingViewHolder(binding: AnimeFragmentSearchRvBinding) : MangaXCoilViewHolder<AnimeFragmentSearchRvBinding>(binding) {
-        init { initComponent(binding.loading, binding.loadingText, binding.image) }
+    inner class MangaXLoadingViewHolder(
+        binding: AnimeFragmentSearchRvBinding,
+    ) : MangaXCoilViewHolder<AnimeFragmentSearchRvBinding>(binding) {
+        init {
+            initComponent(binding.loading, binding.loadingText, binding.image)
+        }
 
         fun onBind(item: SearchResult) {
             loadCoverImage(item.mCover)
@@ -41,9 +46,12 @@ class AnimeAdapterSearchPageAdapter(
         }
     }
 
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) : MangaXLoadingViewHolder {
-        return MangaXLoadingViewHolder(AnimeFragmentSearchRvBinding.inflate(LayoutInflater.from(parent.context), parent, false)).also { vh ->
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ): MangaXLoadingViewHolder {
+        val binding = AnimeFragmentSearchRvBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        return MangaXLoadingViewHolder(binding).also { vh ->
 
             vh.binding.image.layoutParams.apply {
                 height = appComicCardHeight
@@ -62,11 +70,17 @@ class AnimeAdapterSearchPageAdapter(
         }
     }
 
-    override fun onBindViewHolder(vh: MangaXLoadingViewHolder, position: Int) {
+    override fun onBindViewHolder(
+        vh: MangaXLoadingViewHolder,
+        position: Int,
+    ) {
         vh.onBind(getItem(position) ?: return)
     }
 
-    override fun setColor(vh: MangaXLoadingViewHolder, color: Int) {
+    override fun setColor(
+        vh: MangaXLoadingViewHolder,
+        color: Int,
+    ) {
         vh.binding.name.setTextColor(color)
         vh.binding.hot.setTextColor(color)
         vh.binding.time.setTextColor(color)

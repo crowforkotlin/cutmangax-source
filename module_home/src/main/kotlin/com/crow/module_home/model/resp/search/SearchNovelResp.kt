@@ -1,10 +1,8 @@
 package com.crow.module_home.model.resp.search
 
-
+import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
-
 
 /**
  * Novel search resp
@@ -18,16 +16,12 @@ import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 
 @Serializable
 data class SearchNovelResp(
-
     @SerialName("limit")
     val mLimit: Int = 0,
-
     @SerialName("list")
     val mList: List<SearchNovelResult> = emptyList(),
-
     @SerialName("offset")
     val mOffset: Int = 0,
-
     @SerialName("total")
-    val mTotal: Int? = 0
+    val mTotal: Int? = 0,
 )

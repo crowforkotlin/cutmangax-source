@@ -13,33 +13,45 @@ import com.crow.module_anime.model.resp.site.SiteResp
 import com.crow.module_anime.model.resp.video.AnimeVideoResp
 
 open class AnimeIntent : BaseMviIntent() {
+    data class ChapterListIntent(
+        val pathword: String,
+        val chapters: AnimeChapterResp? = null,
+    ) : AnimeIntent()
 
-    data class ChapterListIntent(val pathword: String, val chapters: AnimeChapterResp? = null) : AnimeIntent()
+    data class DiscoverPageIntent(
+        val pages: DiscoverPageResp? = null,
+    ) : AnimeIntent()
 
-    data class DiscoverPageIntent(val pages: DiscoverPageResp? = null) : AnimeIntent()
-
-    data class PageInfoIntent(val pathword: String, val info: AnimeInfoResp? = null) : AnimeIntent()
+    data class PageInfoIntent(
+        val pathword: String,
+        val info: AnimeInfoResp? = null,
+    ) : AnimeIntent()
 
     data class RegIntent(
         val reg: RegReq,
         val failureResp: UserFailureResp? = null,
-        val user: UserRegResp? = null
+        val user: UserRegResp? = null,
     ) : AnimeIntent()
 
     data class LoginIntent(
         val username: String,
         val password: String,
         val failureResp: UserFailureResp? = null,
-        val user: UserLoginResp? = null
+        val user: UserLoginResp? = null,
     ) : AnimeIntent()
 
     data class AnimeVideoIntent(
         val pathword: String,
         val chapterUUID: String,
-        val video: AnimeVideoResp? = null
+        val video: AnimeVideoResp? = null,
     ) : AnimeIntent()
 
-    data class AnimeSearchIntent(val queryString: String, val searchResp: SearchResp? = null) : AnimeIntent()
+    data class AnimeSearchIntent(
+        val queryString: String,
+        val searchResp: SearchResp? = null,
+    ) : AnimeIntent()
 
-    data class AnimeSiteIntent(val siteResp: SiteResp? = null) : AnimeIntent()
+    data class AnimeSiteIntent(
+        val siteResp: SiteResp? = null,
+    ) : AnimeIntent()
 }

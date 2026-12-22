@@ -13,6 +13,9 @@ indent_size = 2
 [*.bat]
 end_of_line = crlf
 
+[*.{kt,kts}]
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
 [**/com/crow/module_*/**/*.kt]
 # Android 业务模块沿用现有包名，改名会影响组件与序列化类的引用。
 ktlint_standard_package-name = disabled

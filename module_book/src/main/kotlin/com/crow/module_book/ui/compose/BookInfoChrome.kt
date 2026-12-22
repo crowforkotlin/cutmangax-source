@@ -1,33 +1,33 @@
 package com.crow.module_book.ui.compose
 
-import androidx.compose.ui.res.stringResource
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.crow.mangax.R as mangaR
 import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
 
 /**
  * 详情页顶栏：返回按钮 + 书名。
@@ -43,16 +43,19 @@ fun BookInfoTopBar(
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 10.dp, end = 10.dp, top = 10.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
             // 返回图标与搜索页统一：Material 的 ArrowBack，不再用旧的自绘资源
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
+                contentDescription =
+                    androidx.compose.ui.res
+                        .stringResource(com.crow.base.R.string.base_action_back),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(21.dp),
             )
@@ -73,7 +76,10 @@ fun BookInfoTopBar(
 
 /** 详情或目录加载失败时提供明确的重试入口。 */
 @Composable
-fun BookInfoErrorTips(text: String, onRetry: () -> Unit) {
+fun BookInfoErrorTips(
+    text: String,
+    onRetry: () -> Unit,
+) {
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,

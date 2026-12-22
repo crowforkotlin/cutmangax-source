@@ -13,14 +13,14 @@ import org.junit.Test
  * 或请求打到错误的主机，而不会在客户端报错。
  */
 class HeaderPatchRulesTest {
-
-    private val base = mapOf(
-        "user-agent" to "UA",
-        "platform" to "1",
-        "version" to "3.1.1",
-        "webp" to "1",
-        MangaXStrings.PMXAPI to "1",
-    )
+    private val base =
+        mapOf(
+            "user-agent" to "UA",
+            "platform" to "1",
+            "version" to "3.1.1",
+            "webp" to "1",
+            MangaXStrings.PMXAPI to "1",
+        )
 
     @Test
     fun `没有补丁时原样返回`() {

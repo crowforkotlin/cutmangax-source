@@ -30,9 +30,16 @@ const val BASE_ANIM_300L = 300L
 const val BASE_ANIM_200L = 200L
 const val BASE_ANIM_100L = 100L
 
-val appScreenRatio: Float by lazy { app.resources.displayMetrics.widthPixels.toFloat() / app.resources.displayMetrics.heightPixels.toFloat()  }
+val appScreenRatio: Float by lazy {
+    app.resources.displayMetrics.widthPixels
+        .toFloat() /
+        app.resources.displayMetrics.heightPixels
+            .toFloat()
+}
 
-fun interface IBaseUiCanvasEvent { fun doOnCanvas(canvas: Canvas) }
+fun interface IBaseUiCanvasEvent {
+    fun doOnCanvas(canvas: Canvas)
+}
 
 /**
 * 在进行 `dp` 到 `px` 的转换时，数值通常会变大，因为 `dp` 是设备无关像素，而 `px` 是实际的物理像素点，
@@ -49,31 +56,22 @@ val Int.dpToPx: Int
 val Dp.dpToPx: Float
     get() = this.value * Resources.getSystem().displayMetrics.density
 
-
 val Int.pxToSp: Int
     get() = (this / Resources.getSystem().displayMetrics.density).toInt()
 
 val Int.pxToDp: Int
     get() = (this / Resources.getSystem().displayMetrics.density).toInt()
 
-fun Context.dp2px(dp: Float): Float {
-    return (dp * resources.displayMetrics.density + 0.5f)
-}
-fun Context.px2dp(px: Float): Float {
-    return px / resources.displayMetrics.density + 0.5f
-}
+fun Context.dp2px(dp: Float): Float = (dp * resources.displayMetrics.density + 0.5f)
 
-fun Context.px2sp(px: Float): Float {
-    return px / resources.displayMetrics.density + 0.5f
-}
+fun Context.px2dp(px: Float): Float = px / resources.displayMetrics.density + 0.5f
 
-fun Context.dip2px(dp: Float): Int {
-    return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics).toInt()
-}
+fun Context.px2sp(px: Float): Float = px / resources.displayMetrics.density + 0.5f
 
-fun Context.px2dip(px: Float): Float {
-    return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_PX, px, resources.displayMetrics) / resources.displayMetrics.density + 0.5f
-}
+fun Context.dip2px(dp: Float): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, dp, resources.displayMetrics).toInt()
+
+fun Context.px2dip(px: Float): Float =
+    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_PX, px, resources.displayMetrics) / resources.displayMetrics.density + 0.5f
 
 // 淡入
 fun View.animateFadeIn(duration: Long = BASE_ANIM_200L): ViewPropertyAnimator {
@@ -82,7 +80,7 @@ fun View.animateFadeIn(duration: Long = BASE_ANIM_200L): ViewPropertyAnimator {
     return animate().alpha(1f).setDuration(duration)
 }
 
-//淡出
+// 淡出
 fun View.animateFadeOut(duration: Long = BASE_ANIM_300L): ViewPropertyAnimator {
     alpha = 1f
     visibility = View.VISIBLE
@@ -101,19 +99,21 @@ fun View.animateFadeOutGone(duration: Long = BASE_ANIM_300L): ViewPropertyAnimat
     return animate().alpha(0f).setDuration(duration).withEndAction { isVisible = false }
 }
 
-suspend fun View.suspendAnimateFadeIn(duration: Long = BASE_ANIM_200L) = suspendCancellableCoroutine { continuation ->
-    alpha = 0f
-    visibility = View.VISIBLE
-    animate().alpha(1f).setDuration(duration).also { it.withEndAction { continuation.resume(it) } }
-}
+suspend fun View.suspendAnimateFadeIn(duration: Long = BASE_ANIM_200L) =
+    suspendCancellableCoroutine { continuation ->
+        alpha = 0f
+        visibility = View.VISIBLE
+        animate().alpha(1f).setDuration(duration).also { it.withEndAction { continuation.resume(it) } }
+    }
 
-suspend fun View.suspendAnimateFadeOut(duration: Long = BASE_ANIM_300L) = suspendCancellableCoroutine { continuation ->
-    alpha = 1f
-    visibility = View.VISIBLE
-    animate().alpha(0f).setDuration(duration).also { it.withEndAction { continuation.resume(it) } }
-}
+suspend fun View.suspendAnimateFadeOut(duration: Long = BASE_ANIM_300L) =
+    suspendCancellableCoroutine { continuation ->
+        alpha = 1f
+        visibility = View.VISIBLE
+        animate().alpha(0f).setDuration(duration).also { it.withEndAction { continuation.resume(it) } }
+    }
 
-//淡出
+// 淡出
 fun View.animateCenterOut(duration: Long = BASE_ANIM_300L): ViewPropertyAnimator {
     alpha = 1f
     visibility = View.VISIBLE
@@ -125,35 +125,35 @@ fun View.animateCenterOut(duration: Long = BASE_ANIM_300L): ViewPropertyAnimator
 
 // 创建画笔
 @JvmOverloads
-fun View.createPaint(colorString: String? = null, @ColorInt color: Int? = null): Paint = Paint().utilReset(colorString, color)
+fun View.createPaint(
+    colorString: String? = null,
+    @ColorInt color: Int? = null,
+): Paint = Paint().utilReset(colorString, color)
 
 // 自定义画笔重置方法
 @JvmOverloads
-fun Paint.utilReset(colorString: String? = null, @ColorInt color: Int? = null) : Paint {
-    this.reset()                            // 清空
-    this.color = color ?: Color.parseColor(colorString ?: "#FFFFFF")    //这里默认值使用白色，可处理掉系统渲染抗锯齿时，人眼可观察到像素颜色
-    this.isAntiAlias = true           // 开启抗锯齿效果
-    this.style = Paint.Style.FILL   // 填充样式
-    this.strokeWidth = 0f           // 线宽 0
+fun Paint.utilReset(
+    colorString: String? = null,
+    @ColorInt color: Int? = null,
+): Paint {
+    this.reset() // 清空
+    this.color = color ?: Color.parseColor(colorString ?: "#FFFFFF") // 这里默认值使用白色，可处理掉系统渲染抗锯齿时，人眼可观察到像素颜色
+    this.isAntiAlias = true // 开启抗锯齿效果
+    this.style = Paint.Style.FILL // 填充样式
+    this.strokeWidth = 0f // 线宽 0
     return this
 }
 
 // 扩展获取绘制文字时在x轴上 垂直居中的y坐标
-fun Paint.getCenteredY(): Float {
-    return this.fontSpacing / 2 - this.fontMetrics.bottom
-}
+fun Paint.getCenteredY(): Float = this.fontSpacing / 2 - this.fontMetrics.bottom
 
 // 扩展获取绘制文字时在x轴上 贴紧x轴的上边缘的y坐标
-fun Paint.getBottomedY(): Float {
-    return -this.fontMetrics.bottom
-}
+fun Paint.getBottomedY(): Float = -this.fontMetrics.bottom
 
 // 扩展获取绘制文字时在x轴上 贴近x轴的下边缘的y坐标
-fun Paint.getToppedY(): Float {
-    return -this.fontMetrics.ascent
-}
+fun Paint.getToppedY(): Float = -this.fontMetrics.ascent
 
-/* 绘制辅助工具 */
+// 绘制辅助工具
 
 // 辅助绿幕背景
 
@@ -163,48 +163,39 @@ fun Canvas.helpGreenCurtain(debug: Boolean) {
     }
 }
 
-/* 属性计算工具 */
+// 属性计算工具
 
 // Flags基本操作 FlagSet是否包含Flag
-fun Int.containsFlag(flag: Int): Boolean {
-    return this or flag == this
-}
+fun Int.containsFlag(flag: Int): Boolean = this or flag == this
 
 // Flags基本操作 向FlagSet添加Flag
-fun Int.addFlag(flag: Int): Int {
-    return this or flag
-}
+fun Int.addFlag(flag: Int): Int = this or flag
 
 // Flags基本操作 FlagSet移除Flag
-fun Int.removeFlag(flag: Int): Int {
-    return this and (flag.inv())
-}
+fun Int.removeFlag(flag: Int): Int = this and (flag.inv())
 
 // 角度制转弧度制
-private fun Float.degree2radian(): Float {
-    return (this / 180f * PI).toFloat()
-}
+private fun Float.degree2radian(): Float = (this / 180f * PI).toFloat()
 
 // 计算某角度的sin值
-fun Float.degreeSin(): Float {
-    return sin(this.degree2radian())
-}
+fun Float.degreeSin(): Float = sin(this.degree2radian())
 
 // 计算某角度的cos值
-fun Float.degreeCos(): Float {
-    return cos(this.degree2radian())
-}
+fun Float.degreeCos(): Float = cos(this.degree2radian())
 
 // 计算一个点坐标，绕原点旋转一定角度后的坐标
-fun PointF.degreePointF(outPointF: PointF, degree: Float) {
+fun PointF.degreePointF(
+    outPointF: PointF,
+    degree: Float,
+) {
     outPointF.x = this.x * degree.degreeCos() - this.y * degree.degreeSin()
     outPointF.y = this.x * degree.degreeSin() + this.y * degree.degreeCos()
 }
 
 fun Canvas.doOnCanvas(iBaseUiCanvasEvent: IBaseUiCanvasEvent) {
-    save()           // 先保存画布状态
+    save() // 先保存画布状态
     iBaseUiCanvasEvent.doOnCanvas(this)
-    restore()       // 恢复状态，确保后续绘制操作在一个干净的画布状态下进行，避免之前的绘制操作对后续的绘制操作产生影响）
+    restore() // 恢复状态，确保后续绘制操作在一个干净的画布状态下进行，避免之前的绘制操作对后续的绘制操作产生影响）
 }
 
 /**
@@ -213,14 +204,21 @@ fun Canvas.doOnCanvas(iBaseUiCanvasEvent: IBaseUiCanvasEvent) {
  * 与控件自身的点击判定不同：这里同时要求控件可见，且坐标落在它的全局可见矩形里。
  * 手势层用它判断这一下点到了哪个子控件，避免被遮挡或已滚出屏幕的控件误判。
  */
-fun hasGlobalPoint(view: View, x: Int, y: Int): Boolean {
+fun hasGlobalPoint(
+    view: View,
+    x: Int,
+    y: Int,
+): Boolean {
     if (!view.isVisible) return false
     val rect = Rect()
     view.getGlobalVisibleRect(rect)
     return rect.contains(x, y)
 }
 
-fun View.measureDimension(desiredSize: Int, measureSpec: Int): Int {
+fun View.measureDimension(
+    desiredSize: Int,
+    measureSpec: Int,
+): Int {
     var result: Int
     val specMode = View.MeasureSpec.getMode(measureSpec)
     val specSize = View.MeasureSpec.getSize(measureSpec)
@@ -235,7 +233,6 @@ fun View.measureDimension(desiredSize: Int, measureSpec: Int): Int {
     return result
 }
 
-
 /**
  * Updates this view's padding. This version of the method allows using named parameters
  * to just set one or more axes.
@@ -246,7 +243,7 @@ public inline fun View.updatePadding(
     @Px left: Int = paddingLeft,
     @Px top: Int = paddingTop,
     @Px right: Int = paddingRight,
-    @Px bottom: Int = paddingBottom
+    @Px bottom: Int = paddingBottom,
 ) {
     setPadding(left, top, right, bottom)
 }

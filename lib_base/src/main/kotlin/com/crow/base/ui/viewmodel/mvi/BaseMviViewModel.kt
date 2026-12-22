@@ -22,9 +22,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,9 +35,11 @@ import kotlin.coroutines.EmptyCoroutineContext
  * MVI 视图模型基类，统一把数据流包装为 `Loading -> Success / Error` 意图事件发往界面层。
  */
 abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
-
     // 登录意图可能带密码，长期状态只保留操作类型和执行状态。
-    data class RequestState(val operation: Class<out BaseMviIntent>, val state: BaseViewState)
+    data class RequestState(
+        val operation: Class<out BaseMviIntent>,
+        val state: BaseViewState,
+    )
 
     private val current = MutableStateFlow<RequestState?>(null)
     val requestState = current.asStateFlow()
@@ -48,18 +50,28 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
 
     open fun dispatcher(intent: I) { }
 
-    open fun dispatcher(intent: I, onEndAction: () -> Unit) { }
+    open fun dispatcher(
+        intent: I,
+        onEndAction: () -> Unit,
+    ) { }
 
     fun input(intent: I) = dispatcher(intent)
 
-    fun input(intent: I, onEndAction: () -> Unit) = dispatcher(intent, onEndAction)
+    fun input(
+        intent: I,
+        onEndAction: () -> Unit,
+    ) = dispatcher(intent, onEndAction)
 
     suspend fun output(baseMviSuspendResult: BaseMviSuspendResult<I>) {
         effects.collect { baseMviSuspendResult.onResult(it) }
     }
 
     /** 订阅 [flow] 并将加载、成功与异常状态写入 [intent] 后发射到页面事件流。 */
-    fun <T> flowResult(intent: I, flow: Flow<T>, result: BaseMviFlowResult<I, T>) {
+    fun <T> flowResult(
+        intent: I,
+        flow: Flow<T>,
+        result: BaseMviFlowResult<I, T>,
+    ) {
         viewModelScope.launch {
             flow
                 .onStart { publish(intent.also { it.mViewState = Loading }) }
@@ -67,14 +79,14 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
                     if (catch is CancellationException) throw catch
                     publish(
                         intent.also {
-                            it.mViewState = Error(
-                                if (catch is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT,
-                                msg = catch.message,
-                            )
-                        }
+                            it.mViewState =
+                                Error(
+                                    if (catch is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT,
+                                    msg = catch.message,
+                                )
+                        },
                     )
-                }
-                .collect {
+                }.collect {
                     runCatching {
                         publish(result.onResult(it).also { event -> event.mViewState = Success })
                     }.onFailure { cause ->
@@ -96,33 +108,38 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
         intent: I? = null,
         context: CoroutineContext = Dispatchers.Main,
         result: BaseMviFlowResult<I, T>,
-    ): T = withContext(context) {
-        trySendIntent(intent, Loading)
-        var hasValue = false
-        var firstValue: T? = null
-        try {
-            flow.take(1).collect { value ->
-                firstValue = value
-                hasValue = true
-                if (intent != null) {
-                    publish(result.onResult(value).also { event -> event.mViewState = Success })
+    ): T =
+        withContext(context) {
+            trySendIntent(intent, Loading)
+            var hasValue = false
+            var firstValue: T? = null
+            try {
+                flow.take(1).collect { value ->
+                    firstValue = value
+                    hasValue = true
+                    if (intent != null) {
+                        publish(result.onResult(value).also { event -> event.mViewState = Success })
+                    }
                 }
+                if (!hasValue) {
+                    throw NoSuchElementException("Flow completed without emitting a value")
+                }
+                @Suppress("UNCHECKED_CAST")
+                firstValue as T
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (cause: Throwable) {
+                val code = if (cause is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT
+                trySendIntent(intent, Error(code, cause.message))
+                throw cause
             }
-            if (!hasValue) {
-                throw NoSuchElementException("Flow completed without emitting a value")
-            }
-            @Suppress("UNCHECKED_CAST")
-            firstValue as T
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (cause: Throwable) {
-            val code = if (cause is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT
-            trySendIntent(intent, Error(code, cause.message))
-            throw cause
         }
-    }
 
-    private suspend inline fun trySendIntent(intent: I?, state: BaseViewState, endLogic: () -> Unit = {}): I? {
+    private suspend inline fun trySendIntent(
+        intent: I?,
+        state: BaseViewState,
+        endLogic: () -> Unit = {},
+    ): I? {
         if (intent != null) {
             intent.mViewState = state
             publish(intent)
@@ -141,9 +158,10 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
     inline fun launchJob(
         context: CoroutineContext = EmptyCoroutineContext,
         start: CoroutineStart = CoroutineStart.DEFAULT,
-        coroutineExceptionHandler: CoroutineExceptionHandler = CoroutineExceptionHandler { _, catch ->
-            logger("BaseMviViewModel Catch : ${catch.stackTraceToString()}", Logger.ERROR)
-        },
-        crossinline block: suspend CoroutineScope.() -> Unit
-    ) : Job = viewModelScope.launch(context + coroutineExceptionHandler, start) { block() }
+        coroutineExceptionHandler: CoroutineExceptionHandler =
+            CoroutineExceptionHandler { _, catch ->
+                logger("BaseMviViewModel Catch : ${catch.stackTraceToString()}", Logger.ERROR)
+            },
+        crossinline block: suspend CoroutineScope.() -> Unit,
+    ): Job = viewModelScope.launch(context + coroutineExceptionHandler, start) { block() }
 }

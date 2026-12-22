@@ -1,10 +1,9 @@
 package com.crow.module_book.model.resp
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import com.crow.module_book.model.resp.novel_catelogue.Book
 import com.crow.module_book.model.resp.novel_catelogue.Volume
-
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 @Serializable
 data class NovelCatelogueResp(
@@ -19,5 +18,5 @@ data class NovelCatelogueResp(
     @SerialName("is_vip")
     val isVip: Boolean = false,
     @SerialName("volume")
-    val volume: Volume? = null
+    val volume: Volume? = null,
 )

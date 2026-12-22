@@ -1,9 +1,9 @@
 package com.crow.module_anime.ui.viewmodel
 
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.getValue
 import android.util.Base64
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
@@ -23,27 +23,28 @@ import com.crow.mangax.model.resp.errorText
 import com.crow.module_anime.model.entity.AccountEntity
 import com.crow.module_anime.model.entity.AnimeCategory
 import com.crow.module_anime.model.intent.AnimeIntent
-import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
-import com.crow.module_anime.model.resp.info.AnimeInfoResp
 import com.crow.module_anime.model.req.RegReq
+import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
 import com.crow.module_anime.model.resp.discover.DiscoverPageResult
+import com.crow.module_anime.model.resp.info.AnimeInfoResp
 import com.crow.module_anime.model.resp.login.UserLoginResp
 import com.crow.module_anime.model.resp.search.SearchResult
 import com.crow.module_anime.network.AnimeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonArray
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
 import java.net.HttpURLConnection
 
-class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIntent>() {
-
+class AnimeViewModel(
+    val repository: AnimeRepository,
+) : BaseMviViewModel<AnimeIntent>() {
     var mAnimeTotalCount: Int = 0
         private set
 
@@ -131,7 +132,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
     }
 
     override fun dispatcher(intent: AnimeIntent) {
-        when(intent) {
+        when (intent) {
             is AnimeIntent.DiscoverPageIntent -> onDiscoverPageIntent(intent)
             is AnimeIntent.PageInfoIntent -> onPageInfoIntent(intent)
             is AnimeIntent.ChapterListIntent -> onChapterListIntent(intent)
@@ -144,32 +145,39 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
     }
 
     private fun onAnimeSearchIntent(intent: AnimeIntent.AnimeSearchIntent) {
-        mSearchPageFlow = Pager(
-            config = PagingConfig(
-                pageSize = 30,
-                initialLoadSize = 30,
-                enablePlaceholders = true
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<SearchResult>("番剧搜索") { position, pageSize ->
-                    val result = flowResult(
-                        repository.getSearchPage(
-                            query = intent.queryString,
-                            offset = position,
-                            limit = pageSize
-                        ), intent
-                    ) { value ->
-                        requireEnvelopeOk(value, "番剧搜索")
-                        intent.copy(searchResp = value.mResults)
+        mSearchPageFlow =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 30,
+                        initialLoadSize = 30,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<SearchResult>("番剧搜索") { position, pageSize ->
+                        val result =
+                            flowResult(
+                                repository.getSearchPage(
+                                    query = intent.queryString,
+                                    offset = position,
+                                    limit = pageSize,
+                                ),
+                                intent,
+                            ) { value ->
+                                requireEnvelopeOk(value, "番剧搜索")
+                                intent.copy(searchResp = value.mResults)
+                            }
+                        OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
-                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     /** 非 200 业务码不能当成空结果，抛出服务器原话让分页源落到 LoadResult.Error 显示重试。 */
-    private fun requireEnvelopeOk(value: MangaXResultResp<*>?, source: String) {
+    private fun requireEnvelopeOk(
+        value: MangaXResultResp<*>?,
+        source: String,
+    ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
             throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
         }
@@ -194,8 +202,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
                 // 让下一次重试仍然用同一套凭据登录，而不是重新注册。
                 if (!user?.mToken.isNullOrEmpty()) clearCredential()
                 intent.copy(user = user?.also { resp -> resp.mToken?.let { MangaXPreferencesConfig.saveHotToken(it) } })
-            }
-            else {
+            } else {
                 intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
             }
         }
@@ -208,8 +215,9 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
                 mRegisteredUsername = intent.reg.mUsername
                 mRegisteredPassword = intent.reg.mPassword
                 intent.copy(user = (toTypeEntity(value.mResults) ?: return@flowResult intent))
+            } else {
+                intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
             }
-            else intent.copy(failureResp = (toTypeEntity(value.mResults) ?: return@flowResult intent))
         }
     }
 
@@ -233,65 +241,74 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
 
     private fun onPageInfoIntent(intent: AnimeIntent.PageInfoIntent) {
         flowResult(intent, repository.getAnimeInfoPage(intent.pathword)) { resp ->
-            intent.copy(info = resp.mResults.also {
-                mCover = it.mCartoon.mCover
-                // 记住本页题材的 path_word：详情页点标签时要带到分类结果页去
-                mInfoPathword = intent.pathword
-                mInfoPage = resp.mResults
-                mAnimeThemePaths = it.mCartoon.mTheme
-                    .mapNotNull { theme -> theme.mPathWord?.let { p -> theme.mName to p } }
-                    .toMap()
-            })
+            intent.copy(
+                info =
+                    resp.mResults.also {
+                        mCover = it.mCartoon.mCover
+                        // 记住本页题材的 path_word：详情页点标签时要带到分类结果页去
+                        mInfoPathword = intent.pathword
+                        mInfoPage = resp.mResults
+                        mAnimeThemePaths =
+                            it.mCartoon.mTheme
+                                .mapNotNull { theme -> theme.mPathWord?.let { p -> theme.mName to p } }
+                                .toMap()
+                    },
+            )
         }
     }
 
     private fun onDiscoverPageIntent(intent: AnimeIntent.DiscoverPageIntent) {
-        mAnimePagerFlow = Pager(
-            config = PagingConfig(
-                pageSize = 30,
-                initialLoadSize = 30,
-                enablePlaceholders = true
-            ),
-            pagingSourceFactory = {
-                OffsetPagingSource<DiscoverPageResult>("番剧浏览") { position, pageSize ->
-                    val result = flowResult(
-                        repository.getAnimeDiscoverPage(
-                            order = mOrder,
-                            year = mYear,
-                            theme = mTheme,
-                            offset = position,
-                            limit = pageSize
-                        ), intent
-                    ) { value ->
-                        requireEnvelopeOk(value, "番剧浏览")
-                        mAnimeTotalCount = value.mResults.mTotal
-                        intent.copy(pages = value.mResults)
+        mAnimePagerFlow =
+            Pager(
+                config =
+                    PagingConfig(
+                        pageSize = 30,
+                        initialLoadSize = 30,
+                        enablePlaceholders = true,
+                    ),
+                pagingSourceFactory = {
+                    OffsetPagingSource<DiscoverPageResult>("番剧浏览") { position, pageSize ->
+                        val result =
+                            flowResult(
+                                repository.getAnimeDiscoverPage(
+                                    order = mOrder,
+                                    year = mYear,
+                                    theme = mTheme,
+                                    offset = position,
+                                    limit = pageSize,
+                                ),
+                                intent,
+                            ) { value ->
+                                requireEnvelopeOk(value, "番剧浏览")
+                                mAnimeTotalCount = value.mResults.mTotal
+                                intent.copy(pages = value.mResults)
+                            }
+                        OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
-                    OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
-                }
-            }
-        ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+                },
+            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
     }
 
     private fun getRange36String(): StringBuffer {
-        val MAX_LENGTH = 36
-        val MIN_LENGTH = 6
+        val maxLength = 36
+        val minLength = 6
         val stringBuffer = StringBuffer()
         val time = System.currentTimeMillis().toString().toCharArray()
         val whichMethod = (0..1).random()
-        val value = when(whichMethod) {
-            0 -> {
-                time.shuffle()
-                time.concatToString()
+        val value =
+            when (whichMethod) {
+                0 -> {
+                    time.shuffle()
+                    time.concatToString()
+                }
+                1 -> time.concatToString()
+                else -> error("Invalid vethod value!")
             }
-            1 -> time.concatToString()
-            else -> error("Invalid vethod value!")
-        }
         when {
-            value.length > MAX_LENGTH -> repeat(MAX_LENGTH) { stringBuffer.append(value.random()) }
-            value.length < MIN_LENGTH -> repeat(MAX_LENGTH) { stringBuffer.append(value.random()) }
+            value.length > maxLength -> repeat(maxLength) { stringBuffer.append(value.random()) }
+            value.length < minLength -> repeat(maxLength) { stringBuffer.append(value.random()) }
             else -> {
-                val range = MAX_LENGTH - value.length
+                val range = maxLength - value.length
                 stringBuffer.append(value)
                 repeat(range) { stringBuffer.append(value.random()) }
             }
@@ -299,23 +316,22 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
         return stringBuffer
     }
 
-    fun getSite(index: Int): String? {
-        return runCatching {
+    fun getSite(index: Int): String? =
+        runCatching {
             val listOf = getSiteList()
             Base64.decode(listOf[index], Base64.DEFAULT).decodeToString()
-        }
-            .getOrNull()
-    }
+        }.getOrNull()
 
-    fun getSiteList() = listOf(
-        "d3d3LnJlbGFtYW5odWEuY29t",
-        "bWFwaS5ob3RtYW5nYXNnLmNvbQ",
-        "bWFwaS5ob3RtYW5nYXNkLmNvbQ",
-        "bWFwaS5ob3RtYW5nYXNmLmNvbQ",
-        "bWFwaS5lbGZnamZnaGtrLmNsdWI=",
-        "bWFwaS5mZ2pmZ2hra2NlbnRlci5jbHVi",
-        "bWFwaS5mZ2pmZ2hray5jbHVi"
-    )
+    fun getSiteList() =
+        listOf(
+            "d3d3LnJlbGFtYW5odWEuY29t",
+            "bWFwaS5ob3RtYW5nYXNnLmNvbQ",
+            "bWFwaS5ob3RtYW5nYXNkLmNvbQ",
+            "bWFwaS5ob3RtYW5nYXNmLmNvbQ",
+            "bWFwaS5lbGZnamZnaGtrLmNsdWI=",
+            "bWFwaS5mZ2pmZ2hra2NlbnRlci5jbHVi",
+            "bWFwaS5mZ2pmZ2hray5jbHVi",
+        )
 
     /**
      * 可用于 API 的番剧域名，按"换域名是否真的换了 IP"排序。
@@ -327,19 +343,22 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
      * 第 0 项 `www.relamanhua.com` 是漫画网页站而不是 API 后端，请求 api/v3 会拿到
      * HTML，直接排除。
      */
-    private fun apiHosts(): List<String> = listOf(
-        "mapi.elfgjfghkk.club",
-        "mapi.fgjfghkkcenter.club",
-        "mapi.fgjfghkk.club",
-        "mapi.hotmangasg.com",
-        "mapi.hotmangasd.com",
-        "mapi.hotmangasf.com",
-    )
+    private fun apiHosts(): List<String> =
+        listOf(
+            "mapi.elfgjfghkk.club",
+            "mapi.fgjfghkkcenter.club",
+            "mapi.fgjfghkk.club",
+            "mapi.hotmangasg.com",
+            "mapi.hotmangasd.com",
+            "mapi.hotmangasf.com",
+        )
 
     /** 当前正在使用的番剧域名在 [apiHosts] 里的下标。 */
-    private var mHostCursor: Int = apiHosts().indexOfFirst {
-        it.equals(MangaXStrings.URL.HotManga.removePrefix("https://"), ignoreCase = true)
-    }.coerceAtLeast(0)
+    private var mHostCursor: Int =
+        apiHosts()
+            .indexOfFirst {
+                it.equals(MangaXStrings.URL.HotManga.removePrefix("https://"), ignoreCase = true)
+            }.coerceAtLeast(0)
 
     /** 当前使用的番剧域名，供日志与诊断用。 */
     val currentHotHost: String get() = MangaXStrings.URL.HotManga.removePrefix("https://")
@@ -379,15 +398,13 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
      * 站点对漫画 / 轻小说用的是 `/api/v3/h5/filter/{comic|book}/tags`，番剧对应
      * `/api/v3/h5/filter/cartoon/tags`（已实测可用，20 项）。返回结构没有建模型，
      * 这里从 JSON 里挑出「元素都是带 name 字段的对象」的数组，按 name / path_word 组装。
-     */
-    /** 番剧类别：放 VM 里，从详情页返回时不会重新拉一遍、也不会闪一下空 chips */
-    /** 分类结果页当前的分页条件（theme|ordering|year）：返回本页时条件没变就不再重建分页源 */
+     番剧类别：放 VM 里，从详情页返回时不会重新拉一遍、也不会闪一下空 chips 分类结果页当前的分页条件（theme|ordering|year）：返回本页时条件没变就不再重建分页源 */
     var mCategoryKey: String = ""
 
-    /** 当前详情页的题材名 → path_word，供标签点击钻取 */
-    /** 详情回包缓存：从分类页 / tag 页返回时直接复用，不必再请求一次（否则页面会闪一下重建） */
+    /** 当前详情页的题材名 → path_word，供标签点击钻取 详情回包缓存：从分类页 / tag 页返回时直接复用，不必再请求一次（否则页面会闪一下重建） */
     var mInfoPathword: String? = null
     var mInfoPage: AnimeInfoResp? = null
+
     /** 章节列表缓存，配合 [mInfoPage] 一起复用 */
     var mChaptersCache: List<AnimeChapterResult> = emptyList()
     var mAnimeThemePaths: Map<String, String> = emptyMap()
@@ -406,6 +423,7 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
     private fun parseCategories(element: JsonElement?): List<AnimeCategory> {
         element ?: return emptyList()
         val arrays = ArrayList<JsonArray>()
+
         fun walk(node: JsonElement) {
             when (node) {
                 is JsonArray -> {
@@ -417,9 +435,10 @@ class AnimeViewModel(val repository: AnimeRepository) : BaseMviViewModel<AnimeIn
             }
         }
         walk(element)
-        val array = arrays.firstOrNull { list ->
-            list.isNotEmpty() && list.all { it is JsonObject && (it as JsonObject)["name"] is JsonPrimitive }
-        } ?: return emptyList()
+        val array =
+            arrays.firstOrNull { list ->
+                list.isNotEmpty() && list.all { it is JsonObject && (it as JsonObject)["name"] is JsonPrimitive }
+            } ?: return emptyList()
         return array.map { item ->
             val obj = item as JsonObject
             AnimeCategory(

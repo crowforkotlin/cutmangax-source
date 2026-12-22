@@ -5,9 +5,10 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import kotlin.math.roundToInt
 
-class GestureHelper(context: Context, private val listener: GestureListener) :
-    GestureDetector.SimpleOnGestureListener() {
-
+class GestureHelper(
+    context: Context,
+    private val listener: GestureListener,
+) : GestureDetector.SimpleOnGestureListener() {
     private val detector = GestureDetector(context, this)
     private val width = context.resources.displayMetrics.widthPixels
     private val height = context.resources.displayMetrics.heightPixels
@@ -18,8 +19,13 @@ class GestureHelper(context: Context, private val listener: GestureListener) :
         detector.setOnDoubleTapListener(this)
     }
 
-    fun dispatchTouchEvent(event: MotionEvent, isDispatching: Boolean) {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) { mIsDispatching = isDispatching }
+    fun dispatchTouchEvent(
+        event: MotionEvent,
+        isDispatching: Boolean,
+    ) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            mIsDispatching = isDispatching
+        }
         detector.onTouchEvent(event)
     }
 
@@ -40,14 +46,13 @@ class GestureHelper(context: Context, private val listener: GestureListener) :
                 }
                 2 -> AREA_RIGHT
                 else -> return false
-            }, ev = e
+            },
+            ev = e,
         )
         return true
     }
 
-    override fun onDoubleTap(e: MotionEvent): Boolean {
-        return super.onDoubleTap(e)
-    }
+    override fun onDoubleTap(e: MotionEvent): Boolean = super.onDoubleTap(e)
 
     companion object {
         const val AREA_CENTER = 1
@@ -58,8 +63,9 @@ class GestureHelper(context: Context, private val listener: GestureListener) :
     }
 
     interface GestureListener {
-
-        fun onTouch(area: Int, ev: MotionEvent)
-
+        fun onTouch(
+            area: Int,
+            ev: MotionEvent,
+        )
     }
 }

@@ -31,23 +31,24 @@ import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResu
  */
 class ComicTotalCommentRvAdapter(
     private val mLifecycleScope: LifecycleCoroutineScope,
-    private val onClick: (ComicTotalCommentResult) -> Unit
+    private val onClick: (ComicTotalCommentResult) -> Unit,
 ) : PagingDataAdapter<ComicTotalCommentResult, ComicTotalCommentRvAdapter.VHX>(DiffCallback()) {
-
     /**
      * DiffCallback
      *
      * 2023-10-22 01:28:53 周日 上午
      * @author crowforkotlin
      */
-    class DiffCallback: DiffUtil.ItemCallback<ComicTotalCommentResult>() {
-        override fun areItemsTheSame(oldItem: ComicTotalCommentResult, newItem: ComicTotalCommentResult): Boolean {
-            return oldItem.mId == newItem.mId
-        }
+    class DiffCallback : DiffUtil.ItemCallback<ComicTotalCommentResult>() {
+        override fun areItemsTheSame(
+            oldItem: ComicTotalCommentResult,
+            newItem: ComicTotalCommentResult,
+        ): Boolean = oldItem.mId == newItem.mId
 
-        override fun areContentsTheSame(oldItem: ComicTotalCommentResult, newItem: ComicTotalCommentResult): Boolean {
-            return oldItem == newItem
-        }
+        override fun areContentsTheSame(
+            oldItem: ComicTotalCommentResult,
+            newItem: ComicTotalCommentResult,
+        ): Boolean = oldItem == newItem
     }
 
     /**
@@ -56,24 +57,36 @@ class ComicTotalCommentRvAdapter(
      * 2023-10-22 01:29:27 周日 上午
      * @author crowforkotlin
      */
-    inner class VHX(binding: BookComicCommentRvBinding) : MangaXCoilViewHolder<BookComicCommentRvBinding>(binding) {
-
+    inner class VHX(
+        binding: BookComicCommentRvBinding,
+    ) : MangaXCoilViewHolder<BookComicCommentRvBinding>(binding) {
         init {
         }
 
         fun onBind(item: ComicTotalCommentResult) {
+            val avatar = with(item.mUserAvatar) { if (this == null) null else getImageUrlByProxy(this) }
 
-            val avatar = with(item.mUserAvatar) { if(this == null) null else getImageUrlByProxy(this) }
-
-            app.imageLoader.enqueue(ImageRequest.Builder(itemView.context)
-                .data(avatar)
-                .scale(Scale.FIT)
-                .placeholder(base_icon_app)
-                .decoderFactory { result, option, _->
-                    Decoder { DecodeResult( image = BitmapFactory.decodeStream(result.source.source().inputStream()).toDrawable(option.context.resources).asImage(), false) }
-                }
-                .target(binding.icon)
-                .build())
+            app.imageLoader.enqueue(
+                ImageRequest
+                    .Builder(itemView.context)
+                    .data(avatar)
+                    .scale(Scale.FIT)
+                    .placeholder(base_icon_app)
+                    .decoderFactory { result, option, _ ->
+                        Decoder {
+                            DecodeResult(
+                                image =
+                                    BitmapFactory
+                                        .decodeStream(
+                                            result.source.source().inputStream(),
+                                        ).toDrawable(option.context.resources)
+                                        .asImage(),
+                                false,
+                            )
+                        }
+                    }.target(binding.icon)
+                    .build(),
+            )
 
             binding.name.text = item.mUserName
             binding.comment.text = item.mComment
@@ -87,8 +100,12 @@ class ComicTotalCommentRvAdapter(
      * 2023-10-22 01:29:37 周日 上午
      * @author crowforkotlin
      */
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = VHX(BookComicCommentRvBinding.inflate(
-        LayoutInflater.from(parent.context), parent,false))
+    override fun onCreateViewHolder(
+        parent: ViewGroup,
+        viewType: Int,
+    ) = VHX(
+        BookComicCommentRvBinding.inflate(LayoutInflater.from(parent.context), parent, false),
+    )
 
     /**
      * onBindVH
@@ -96,5 +113,10 @@ class ComicTotalCommentRvAdapter(
      * 2023-10-22 01:29:46 周日 上午
      * @author crowforkotlin
      */
-    override fun onBindViewHolder(vh: VHX, position: Int) { vh.onBind(getItem(position) ?: return) }
+    override fun onBindViewHolder(
+        vh: VHX,
+        position: Int,
+    ) {
+        vh.onBind(getItem(position) ?: return)
+    }
 }

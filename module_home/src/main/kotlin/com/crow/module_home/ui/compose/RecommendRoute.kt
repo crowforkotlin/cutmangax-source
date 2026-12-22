@@ -75,10 +75,12 @@ fun RecommendRoute(
     LaunchedEffect(gridState) {
         snapshotFlow {
             val total = recommend.value.size
-            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val lastVisible =
+                gridState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: -1
             Triple(lastVisible, total, vm.mRecLoading to vm.mRecExhausted)
-        }
-            .distinctUntilChanged()
+        }.distinctUntilChanged()
             .collect { (lastVisible, total, flags) ->
                 val (loading, exhausted) = flags
                 if (!exhausted && !loading && total > 0 && lastVisible >= total - 6) {
@@ -98,7 +100,12 @@ fun RecommendRoute(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -109,10 +116,11 @@ fun RecommendRoute(
             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                horizontal = dimensionResource(baseR.dimen.base_dp1),
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
+            contentPadding =
+                PaddingValues(
+                    horizontal = dimensionResource(baseR.dimen.base_dp1),
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
@@ -122,12 +130,13 @@ fun RecommendRoute(
             ) { _, rec ->
                 val comic = rec.mComic ?: return@itemsIndexed
                 ComicListCard(
-                    state = ComicCardUiState(
-                        name = comic.mName,
-                        hot = formatHotValue(comic.mPopular),
-                        time = "",
-                        cover = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
-                    ),
+                    state =
+                        ComicCardUiState(
+                            name = comic.mName,
+                            hot = formatHotValue(comic.mPopular),
+                            time = "",
+                            cover = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
+                        ),
                     onClick = { onComicInfo(comic.mName, comic.mPathWord) },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -136,9 +145,10 @@ fun RecommendRoute(
             if (recommend.value.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (vm.mRecLoading) {

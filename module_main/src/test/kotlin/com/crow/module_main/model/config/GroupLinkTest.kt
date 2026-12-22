@@ -12,7 +12,6 @@ import org.junit.Test
  * 字段缺省、显式 `null`、旧版无 `qq` 配置隔离以及协议校验都必须在不发版改配置的前提下稳定生效。
  */
 class GroupLinkTest {
-
     private val defaultTitle = "闲聊、技术都可加群交流、非常欢迎^_^"
     private val defaultGroup = "Group : 554131516"
     private val defaultGroupUrl =
@@ -26,12 +25,13 @@ class GroupLinkTest {
         assertEquals("PasteMangaX 交流群", parsed.name)
         assertNull(parsed.qq)
 
-        val resolved = resolveAboutGroup(
-            remote = parsed,
-            defaultGroupTitle = defaultTitle,
-            defaultGroupValue = defaultGroup,
-            defaultGroupUrl = defaultGroupUrl,
-        )
+        val resolved =
+            resolveAboutGroup(
+                remote = parsed,
+                defaultGroupTitle = defaultTitle,
+                defaultGroupValue = defaultGroup,
+                defaultGroupUrl = defaultGroupUrl,
+            )
         assertEquals(defaultTitle, resolved.groupTitle)
         assertEquals("Group : 554131516", resolved.groupValue)
         assertEquals(defaultGroupUrl, resolved.groupUrl)
@@ -40,14 +40,15 @@ class GroupLinkTest {
 
     @Test
     fun `完整字段与未知扩展字段可正常反序列化`() {
-        val raw = """
+        val raw =
+            """
             {
               "name": "乌鸦交流二群",
               "qq": "987654321",
               "url": "https://qun.qq.com/universal-share/share?ac=1",
               "future_key": "ignored"
             }
-        """.trimIndent()
+            """.trimIndent()
         val parsed = baseJson.decodeFromString(GroupLink.serializer(), raw)
         assertEquals("乌鸦交流二群", parsed.name)
         assertEquals("987654321", parsed.qq)
@@ -59,21 +60,23 @@ class GroupLinkTest {
         val empty = baseJson.decodeFromString(GroupLink.serializer(), "{}")
         assertEquals(GroupLink(), empty)
 
-        val explicitNulls = baseJson.decodeFromString(
-            GroupLink.serializer(),
-            """{"url":null,"name":null,"qq":null}""",
-        )
+        val explicitNulls =
+            baseJson.decodeFromString(
+                GroupLink.serializer(),
+                """{"url":null,"name":null,"qq":null}""",
+            )
         assertEquals(GroupLink(), explicitNulls)
     }
 
     @Test
     fun `远程未返回或全空时回退本地默认群组信息与默认加群链接`() {
-        val expected = ResolvedAboutGroup(
-            groupTitle = defaultTitle,
-            groupValue = defaultGroup,
-            groupUrl = defaultGroupUrl,
-            groupCopyText = "554131516",
-        )
+        val expected =
+            ResolvedAboutGroup(
+                groupTitle = defaultTitle,
+                groupValue = defaultGroup,
+                groupUrl = defaultGroupUrl,
+                groupCopyText = "554131516",
+            )
         assertEquals(
             expected,
             resolveAboutGroup(null, defaultTitle, defaultGroup, defaultGroupUrl),
@@ -86,16 +89,18 @@ class GroupLinkTest {
 
     @Test
     fun `远程下发纯数字 qq 时自动拼装展示前缀并保留纯群号用于复制`() {
-        val resolved = resolveAboutGroup(
-            remote = GroupLink(
-                name = " 乌鸦交流二群 ",
-                qq = " 987654321 ",
-                url = " https://qun.qq.com/universal-share/share?ac=1 ",
-            ),
-            defaultGroupTitle = defaultTitle,
-            defaultGroupValue = defaultGroup,
-            defaultGroupUrl = defaultGroupUrl,
-        )
+        val resolved =
+            resolveAboutGroup(
+                remote =
+                    GroupLink(
+                        name = " 乌鸦交流二群 ",
+                        qq = " 987654321 ",
+                        url = " https://qun.qq.com/universal-share/share?ac=1 ",
+                    ),
+                defaultGroupTitle = defaultTitle,
+                defaultGroupValue = defaultGroup,
+                defaultGroupUrl = defaultGroupUrl,
+            )
         assertEquals("乌鸦交流二群", resolved.groupTitle)
         assertEquals("Group : 987654321", resolved.groupValue)
         assertEquals("https://qun.qq.com/universal-share/share?ac=1", resolved.groupUrl)
@@ -104,12 +109,13 @@ class GroupLinkTest {
 
     @Test
     fun `远程换群但未配新链接时不再跳转旧默认群链接`() {
-        val resolved = resolveAboutGroup(
-            remote = GroupLink(qq = "二群：987654321", url = ""),
-            defaultGroupTitle = defaultTitle,
-            defaultGroupValue = defaultGroup,
-            defaultGroupUrl = defaultGroupUrl,
-        )
+        val resolved =
+            resolveAboutGroup(
+                remote = GroupLink(qq = "二群：987654321", url = ""),
+                defaultGroupTitle = defaultTitle,
+                defaultGroupValue = defaultGroup,
+                defaultGroupUrl = defaultGroupUrl,
+            )
         assertEquals(defaultTitle, resolved.groupTitle)
         assertEquals("二群：987654321", resolved.groupValue)
         assertNull(resolved.groupUrl)
@@ -118,15 +124,17 @@ class GroupLinkTest {
 
     @Test
     fun `非法协议不作为外部跳转链接`() {
-        val resolved = resolveAboutGroup(
-            remote = GroupLink(
-                url = "javascript:alert(1)",
-                qq = "123456789",
-            ),
-            defaultGroupTitle = defaultTitle,
-            defaultGroupValue = defaultGroup,
-            defaultGroupUrl = defaultGroupUrl,
-        )
+        val resolved =
+            resolveAboutGroup(
+                remote =
+                    GroupLink(
+                        url = "javascript:alert(1)",
+                        qq = "123456789",
+                    ),
+                defaultGroupTitle = defaultTitle,
+                defaultGroupValue = defaultGroup,
+                defaultGroupUrl = defaultGroupUrl,
+            )
         assertNull(resolved.groupUrl)
         assertEquals("Group : 123456789", resolved.groupValue)
         assertEquals("123456789", resolved.groupCopyText)

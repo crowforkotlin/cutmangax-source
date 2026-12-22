@@ -24,17 +24,18 @@ import org.koin.dsl.module
  * @formatter:off
  **************************/
 
-val viewModelModule = module {
-    viewModel { MangaXViewModel() }
-    viewModel { HomeViewModel(get(), get()) }
-    viewModel { BookshelfViewModel(get()) }
-    viewModel { MainViewModel(get()) }
-    viewModel { DiscoverViewModel(get()) }
-    viewModel { BookViewModel(get()) }
-    viewModel { MineViewModel(get()) }
-    viewModel { ComicViewModel(get()) }
-    viewModel { ImageViewModel() }
-    viewModel { HistoryViewModel(get()) }
-    viewModel { AnimeViewModel(get()) }
-    viewModel { TopicViewModel(get()) }
-}
+val viewModelModule =
+    module {
+        viewModel { MangaXViewModel() }
+        viewModel { HomeViewModel(get(), get()) }
+        viewModel { BookshelfViewModel(get()) }
+        viewModel { MainViewModel(get()) }
+        viewModel { DiscoverViewModel(get()) }
+        viewModel { BookViewModel(get()) }
+        viewModel { MineViewModel(get()) }
+        viewModel { ComicViewModel(get()) }
+        viewModel { ImageViewModel() }
+        viewModel { HistoryViewModel(get()) }
+        viewModel { AnimeViewModel(get()) }
+        viewModel { TopicViewModel(get()) }
+    }

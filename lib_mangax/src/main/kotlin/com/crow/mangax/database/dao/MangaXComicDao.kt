@@ -28,8 +28,14 @@ interface MangaXComicDao {
     @Query("DELETE FROM copymanga_comic_reader_table WHERE account = :account")
     fun clearForAccount(account: String): Int
 
-    @Query("SELECT * FROM copymanga_comic_reader_table WHERE account = :account AND comic_uuid = :comicUuid AND chapter_uuid = :chapterUuid LIMIT 1")
-    fun getComic(account: String, comicUuid: String, chapterUuid: String): MangaXMineReaderComicEntity?
+    @Query(
+        "SELECT * FROM copymanga_comic_reader_table WHERE account = :account AND comic_uuid = :comicUuid AND chapter_uuid = :chapterUuid LIMIT 1",
+    )
+    fun getComic(
+        account: String,
+        comicUuid: String,
+        chapterUuid: String,
+    ): MangaXMineReaderComicEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertAllComic(vararg comics: MangaXMineReaderComicEntity)

@@ -1,23 +1,25 @@
 @file:Suppress(
     "SpellCheckingInspection",
-    "unused"
+    "unused",
 )
 
 package com.crow.mangax.model
 
-import com.crow.base.tools.extensions.SecretStore
 import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.crow.base.tools.extensions.SecretStore
 import com.crow.base.tools.extensions.baseMMKV
 import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.tools.extensions.MODE_COPY
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
-/* @formatter:off */
+// @formatter:off
 
 private const val APP_THEME = "A-THEME"
 private const val APP_START_PAGE = "A-START-PAGE"
@@ -50,24 +52,21 @@ private const val APP_COMIC_CHAPTER_REVERSE = "A-COMIC-CH-REV"
 private const val APP_HOT_SITE = "A-HOT-SITE"
 private const val APP_HOT_TOKEN = "A-HOT-TOKEN"
 private const val APP_COPY_TOKEN = "A-COPY-TOKEN"
-private const val APP_COPY_SITE  = "A-COPY-SITE"
-private const val APP_COPY_DETAIL_SITE  = "A-COPY-DETAIL-SITE"
-private const val APP_COPY_ROUTE  = "A-COPY-ROUTE"
-private const val APP_HOT_ROUTE  = "A-HOT-ROUTE"
-private const val APP_COPY_DYNAMIC_ROUTE  = "A-COPY-DYNAMIC-ROUTE"
-private const val APP_COPY_DYNAMIC_SITE  = "A-COPY-DYNAMIC-SITE"
-private const val APP_COPY_NAME  = "A-COPY-NAME"
-private const val APP_DEVELOPER_MODE  = "A-DEVELOPER-MODE"
-private const val APP_MODE  = "A-APP-MODE"
-private const val APP_COPY_HEADER  = "A-COPY-HEADER"
-private const val APP_HOT_HEADER  = "A-HOT-HEADER"
-
+private const val APP_COPY_SITE = "A-COPY-SITE"
+private const val APP_COPY_DETAIL_SITE = "A-COPY-DETAIL-SITE"
+private const val APP_COPY_ROUTE = "A-COPY-ROUTE"
+private const val APP_HOT_ROUTE = "A-HOT-ROUTE"
+private const val APP_COPY_DYNAMIC_ROUTE = "A-COPY-DYNAMIC-ROUTE"
+private const val APP_COPY_DYNAMIC_SITE = "A-COPY-DYNAMIC-SITE"
+private const val APP_COPY_NAME = "A-COPY-NAME"
+private const val APP_DEVELOPER_MODE = "A-DEVELOPER-MODE"
+private const val APP_MODE = "A-APP-MODE"
+private const val APP_COPY_HEADER = "A-COPY-HEADER"
+private const val APP_HOT_HEADER = "A-HOT-HEADER"
 
 object MangaXPreferencesConfig {
-
     /** 默认主题种子色，须与 Compose 侧 MangaXSeedColor(0xFF2F5BD6) 一致 */
     val DEFAULT_THEME_SEED: Int = 0xFF2F5BD6.toInt()
-
 
     /**
      * 把 token 写进请求头表。
@@ -76,14 +75,23 @@ object MangaXPreferencesConfig {
      * `Invalid token header. No credentials provided.`，只有"不带 authorization"
      * 才是真正的游客请求。
      */
-    private fun applyAuthorizationHeader(headers: MutableMap<String, String>, token: String) {
-        if (token.isBlank()) headers.remove("authorization")
-        else headers["authorization"] = "Token $token"
+    private fun applyAuthorizationHeader(
+        headers: MutableMap<String, String>,
+        token: String,
+    ) {
+        if (token.isBlank()) {
+            headers.remove("authorization")
+        } else {
+            headers["authorization"] = "Token $token"
+        }
     }
 
     /** 黑夜模式 0 follow system 1 light  2 dark */
     val mTheme: Int get() = baseMMKV.getInt(APP_THEME, 0)
-    fun saveTheme(value: Int) { baseMMKV.putInt(APP_THEME, value) }
+
+    fun saveTheme(value: Int) {
+        baseMMKV.putInt(APP_THEME, value)
+    }
 
     /**
      * 启动页：底部导航的下标，0 首页 / 1 漫画 / 2 书架 / 3 番剧。
@@ -92,7 +100,10 @@ object MangaXPreferencesConfig {
      * 旧值会静默指向错误页面；下标在页面顺序稳定时更可靠，越界时回退到首页。
      */
     val mStartPage: Int get() = baseMMKV.getInt(APP_START_PAGE, 0)
-    fun saveStartPage(value: Int) { baseMMKV.putInt(APP_START_PAGE, value) }
+
+    fun saveStartPage(value: Int) {
+        baseMMKV.putInt(APP_START_PAGE, value)
+    }
 
     /**
      * 主题种子色（ARGB）。
@@ -100,6 +111,7 @@ object MangaXPreferencesConfig {
      * 存的是色值而不是"第几个预设"：预设增删或调序后，旧的下标会指向另一个颜色。
      */
     val mThemeSeed: Int get() = baseMMKV.getInt(APP_THEME_SEED, DEFAULT_THEME_SEED)
+
     fun saveThemeSeed(value: Int) {
         baseMMKV.putInt(APP_THEME_SEED, value)
         // 选了预设色系就清掉自定义色，避免两套种子互相覆盖
@@ -114,7 +126,10 @@ object MangaXPreferencesConfig {
      * XML 页面只能在编译期资源里挑最接近的一档（由 MangaXThemeOverlay 吸附）。
      */
     val mCustomSeed: Int get() = baseMMKV.getInt(APP_CUSTOM_SEED, 0)
-    fun saveCustomSeed(value: Int) { baseMMKV.putInt(APP_CUSTOM_SEED, value) }
+
+    fun saveCustomSeed(value: Int) {
+        baseMMKV.putInt(APP_CUSTOM_SEED, value)
+    }
 
     /** 当前实际生效的种子色：自定义优先，否则用预设 */
     val mEffectiveSeed: Int get() = mCustomSeed.takeIf { it != 0 } ?: mThemeSeed
@@ -128,15 +143,21 @@ object MangaXPreferencesConfig {
      * 默认关闭：纯黑在非 OLED 屏上滚动会看到拖影，省电收益也只在 OLED 上成立。
      */
     val mBlackBackground: Boolean get() = baseMMKV.getBoolean(APP_BLACK_BACKGROUND, false)
-    fun saveBlackBackground(value: Boolean) { baseMMKV.putBoolean(APP_BLACK_BACKGROUND, value) }
+
+    fun saveBlackBackground(value: Boolean) {
+        baseMMKV.putBoolean(APP_BLACK_BACKGROUND, value)
+    }
 
     /**
      * 动态色彩：取系统壁纸的配色（Android 12+）。
      *
-     * 与"调色板"互斥：打开后调色板选择被忽略，关掉后回到用户手选的种子色。
+     * 与「调色板」互斥：打开后调色板选择被忽略，关掉后回到用户手选的种子色。
      */
     val mDynamicColor: Boolean get() = baseMMKV.getBoolean(APP_DYNAMIC_COLOR, false)
-    fun saveDynamicColor(value: Boolean) { baseMMKV.putBoolean(APP_DYNAMIC_COLOR, value) }
+
+    fun saveDynamicColor(value: Boolean) {
+        baseMMKV.putBoolean(APP_DYNAMIC_COLOR, value)
+    }
 
     /**
      * 字号倍率，按页面分别设置。
@@ -146,6 +167,7 @@ object MangaXPreferencesConfig {
      */
     var mFontScaleSettings: Float = 1.15f
         private set
+
     fun saveFontScaleSettings(value: Float) {
         baseMMKV.putFloat(APP_FONT_SETTINGS, value)
         mFontScaleSettings = value
@@ -153,6 +175,7 @@ object MangaXPreferencesConfig {
 
     var mFontScaleComic: Float = 1f
         private set
+
     fun saveFontScaleComic(value: Float) {
         baseMMKV.putFloat(APP_FONT_COMIC, value)
         mFontScaleComic = value
@@ -160,6 +183,7 @@ object MangaXPreferencesConfig {
 
     var mFontScaleDetail: Float = 1f
         private set
+
     fun saveFontScaleDetail(value: Float) {
         baseMMKV.putFloat(APP_FONT_DETAIL, value)
         mFontScaleDetail = value
@@ -173,6 +197,7 @@ object MangaXPreferencesConfig {
      */
     var mFontFamilyId: String = MangaXFontCatalog.SYSTEM_ID
         private set
+
     fun saveFontFamilyId(value: String) {
         baseMMKV.putString(APP_FONT_FAMILY, value)
         mFontFamilyId = value
@@ -186,6 +211,7 @@ object MangaXPreferencesConfig {
      */
     var mFontImports: String = ""
         private set
+
     fun saveFontImports(value: String) {
         baseMMKV.putString(APP_FONT_IMPORTS, value)
         mFontImports = value
@@ -200,6 +226,7 @@ object MangaXPreferencesConfig {
      */
     var mFontManifest: String = ""
         private set
+
     fun saveFontManifest(value: String) {
         baseMMKV.putString(APP_FONT_MANIFEST, value)
         mFontManifest = value
@@ -213,6 +240,7 @@ object MangaXPreferencesConfig {
      */
     var mFontLock: String = ""
         private set
+
     fun saveFontLock(value: String) {
         baseMMKV.putString(APP_FONT_LOCK, value)
         mFontLock = value
@@ -224,6 +252,7 @@ object MangaXPreferencesConfig {
      */
     var mGridColumns: Int by mutableIntStateOf(baseMMKV.getInt(APP_GRID_COLUMNS, 0))
         private set
+
     fun saveGridColumns(value: Int) {
         baseMMKV.putInt(APP_GRID_COLUMNS, value)
         mGridColumns = value
@@ -231,15 +260,22 @@ object MangaXPreferencesConfig {
 
     /** 书架更新前置 */
     val mUpdatePrefix: Boolean get() = baseMMKV.getBoolean(APP_UPDATE_PREFIX, true)
-    fun saveUpdatePrefix(value: Boolean) { baseMMKV.putBoolean(APP_UPDATE_PREFIX, value) }
+
+    fun saveUpdatePrefix(value: Boolean) {
+        baseMMKV.putBoolean(APP_UPDATE_PREFIX, value)
+    }
 
     /** 热度精准显示 */
     val mHotAccurateDisplay: Boolean get() = baseMMKV.getBoolean(APP_HOT_ACCURATE_DISPLAY, false)
-    fun saveHotAccurateDisplay(value: Boolean) { baseMMKV.putBoolean(APP_HOT_ACCURATE_DISPLAY, value) }
+
+    fun saveHotAccurateDisplay(value: Boolean) {
+        baseMMKV.putBoolean(APP_HOT_ACCURATE_DISPLAY, value)
+    }
 
     /** 漫画详情页章节列表是否默认倒序（最新章节排在最前） */
     var mComicChapterReverse: Boolean = false
         private set
+
     fun saveComicChapterReverse(value: Boolean) {
         baseMMKV.putBoolean(APP_COMIC_CHAPTER_REVERSE, value)
         mComicChapterReverse = value
@@ -247,36 +283,63 @@ object MangaXPreferencesConfig {
 
     /** API代理是否启用 */
     val mApiProxyEnable: Boolean get() = baseMMKV.getBoolean(APP_API_PROXY, false)
-    fun saveApiProxyEnable(value: Boolean) { baseMMKV.putBoolean(APP_API_PROXY, value) }
+
+    fun saveApiProxyEnable(value: Boolean) {
+        baseMMKV.putBoolean(APP_API_PROXY, value)
+    }
 
     /** 图床代理是否启用 */
     val mApiImageProxyEnable: Boolean get() = baseMMKV.getBoolean(APP_IMAGE_PROXY, false)
-    fun saveApiImageProxyEnable(value: Boolean) { baseMMKV.putBoolean(APP_IMAGE_PROXY, value) }
+
+    fun saveApiImageProxyEnable(value: Boolean) {
+        baseMMKV.putBoolean(APP_IMAGE_PROXY, value)
+    }
 
     /** 是否是第一次初始化 */
     val mAppFirstInit: Boolean get() = baseMMKV.getBoolean(APP_FIRST_INIT, true)
-    fun saveAppFirstInit(value: Boolean) { baseMMKV.putBoolean(APP_FIRST_INIT, value) }
+
+    fun saveAppFirstInit(value: Boolean) {
+        baseMMKV.putBoolean(APP_FIRST_INIT, value)
+    }
 
     /** 热辣站点 */
     val mHotMangaSite: String get() = baseMMKV.getString(APP_HOT_SITE, MangaXStrings.URL.HotManga) ?: MangaXStrings.URL.HotManga
-    fun saveHotMangaSite(value: String) { baseMMKV.putString(APP_HOT_SITE, value) }
+
+    fun saveHotMangaSite(value: String) {
+        baseMMKV.putString(APP_HOT_SITE, value)
+    }
 
     /** 复制漫画站点 */
     val mCopyMangaSite: String get() = baseMMKV.getString(APP_COPY_SITE, MangaXStrings.URL.CopyManga) ?: MangaXStrings.URL.CopyManga
-    fun saveCopyMangaSite(value: String) { baseMMKV.putString(APP_COPY_SITE, value) }
+
+    fun saveCopyMangaSite(value: String) {
+        baseMMKV.putString(APP_COPY_SITE, value)
+    }
 
     /** 详情组站点（`mapi.*`），与列表站点分开存，见 [MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS] */
-    val mCopyDetailSite: String get() = baseMMKV.getString(APP_COPY_DETAIL_SITE, MangaXStrings.URL.CopyMangaDetail) ?: MangaXStrings.URL.CopyMangaDetail
-    fun saveCopyDetailSite(value: String) { baseMMKV.putString(APP_COPY_DETAIL_SITE, value) }
+    val mCopyDetailSite: String get() =
+        baseMMKV.getString(APP_COPY_DETAIL_SITE, MangaXStrings.URL.CopyMangaDetail)
+            ?: MangaXStrings.URL.CopyMangaDetail
+
+    fun saveCopyDetailSite(value: String) {
+        baseMMKV.putString(APP_COPY_DETAIL_SITE, value)
+    }
 
     val mDynamicSite: Boolean get() = baseMMKV.getBoolean(APP_COPY_DYNAMIC_SITE, true)
-    fun saveDynamicSite(value: Boolean) { baseMMKV.putBoolean(APP_COPY_DYNAMIC_SITE, value) }
+
+    fun saveDynamicSite(value: Boolean) {
+        baseMMKV.putBoolean(APP_COPY_DYNAMIC_SITE, value)
+    }
 
     val mDynamicRoute: Boolean get() = baseMMKV.getBoolean(APP_COPY_DYNAMIC_ROUTE, true)
-    fun saveDynamicRoute(value: Boolean) { baseMMKV.putBoolean(APP_COPY_DYNAMIC_ROUTE, value) }
+
+    fun saveDynamicRoute(value: Boolean) {
+        baseMMKV.putBoolean(APP_COPY_DYNAMIC_ROUTE, value)
+    }
 
     /** 路线 "0", "1" */
     val mCopyRoute: String get() = baseMMKV.getString(APP_COPY_ROUTE, "1") ?: "1"
+
     @Synchronized
     fun saveCopyRoute(value: String) {
         baseMMKV.putString(APP_COPY_ROUTE, value)
@@ -284,6 +347,7 @@ object MangaXPreferencesConfig {
     }
 
     val mHotRoute: String get() = baseMMKV.getString(APP_HOT_ROUTE, "1") ?: "1"
+
     @Synchronized
     fun saveHotRoute(value: String) {
         baseMMKV.putString(APP_HOT_ROUTE, value)
@@ -293,6 +357,7 @@ object MangaXPreferencesConfig {
     /** 分辨率 800、1200、1500 */
     var mResolution = 1500
         private set
+
     fun saveResolution(value: Int) {
         baseMMKV.putInt(APP_RESOLUTION, value)
         mResolution = value
@@ -301,6 +366,7 @@ object MangaXPreferencesConfig {
     /** 简繁体转换 */
     var mChineseConvert: Boolean = true
         private set
+
     fun saveChineseConvert(value: Boolean) {
         baseMMKV.putBoolean(APP_CHINESE_CONVERT, value)
         mChineseConvert = value
@@ -309,6 +375,7 @@ object MangaXPreferencesConfig {
     /** 封面原图 */
     var mCoverOriginal: Boolean = false
         private set
+
     fun saveCoverOriginal(value: Boolean) {
         baseMMKV.putBoolean(APP_COVER_ORIGINAL, value)
         mCoverOriginal = value
@@ -317,6 +384,7 @@ object MangaXPreferencesConfig {
     /** API密钥 */
     @Volatile var mApiSecret: String? = null
         private set
+
     fun saveApiSecret(value: String?) {
         SecretStore.save(APP_API_PROXY_KEY, value)
         mApiSecret = value
@@ -324,21 +392,26 @@ object MangaXPreferencesConfig {
 
     /** 通知版本 */
     val mNoticeVersion: Long get() = baseMMKV.getLong(APP_NOTICE_VERSION, 0)
-    fun saveNoticeVersion(value: Long) { baseMMKV.putLong(APP_NOTICE_VERSION, value) }
+
+    fun saveNoticeVersion(value: Long) {
+        baseMMKV.putLong(APP_NOTICE_VERSION, value)
+    }
 
     /**
      * 用户点过"暂不更新"的版本号，0 表示没有跳过任何版本。
      *
      * 只记录版本号而不是"永久不再提示"：远端下发更大的 versionCode 时比较自然失效，
      * 新版本该弹还是要弹，否则用户一旦点过暂不更新就再也收不到任何升级提示。
-     */
-    /**
+
      * 自动检查更新：后台轮询到新版本时是否主动弹窗。
      *
      * 关掉只是不再"主动打扰"，设置页里的「检查更新」仍然可用。
      */
     val mAutoCheckUpdate: Boolean get() = baseMMKV.getBoolean(APP_AUTO_CHECK_UPDATE, true)
-    fun saveAutoCheckUpdate(value: Boolean) { baseMMKV.putBoolean(APP_AUTO_CHECK_UPDATE, value) }
+
+    fun saveAutoCheckUpdate(value: Boolean) {
+        baseMMKV.putBoolean(APP_AUTO_CHECK_UPDATE, value)
+    }
 
     /**
      * 应用内更新：允许在应用里直接下载并安装新版本。
@@ -348,17 +421,28 @@ object MangaXPreferencesConfig {
      * 关掉就只给浏览器跳转，不开应用内下载。
      */
     val mInAppUpdate: Boolean get() = baseMMKV.getBoolean(APP_IN_APP_UPDATE, true)
-    fun saveInAppUpdate(value: Boolean) { baseMMKV.putBoolean(APP_IN_APP_UPDATE, value) }
+
+    fun saveInAppUpdate(value: Boolean) {
+        baseMMKV.putBoolean(APP_IN_APP_UPDATE, value)
+    }
+
     val mSkipUpdateVersion: Int get() = baseMMKV.getInt(APP_SKIP_UPDATE_VERSION, 0)
-    fun saveSkipUpdateVersion(value: Int) { baseMMKV.putInt(APP_SKIP_UPDATE_VERSION, value) }
+
+    fun saveSkipUpdateVersion(value: Int) {
+        baseMMKV.putInt(APP_SKIP_UPDATE_VERSION, value)
+    }
 
     /** APP 模式 -> 热辣、拷贝 */
     val mAppMode: Int get() = baseMMKV.getInt(APP_MODE, MODE_COPY)
-    fun saveAppMode(value: Int) { baseMMKV.putInt(APP_MODE, value) }
+
+    fun saveAppMode(value: Int) {
+        baseMMKV.putInt(APP_MODE, value)
+    }
 
     /** CopyToken */
     @Volatile var mCopyToken: String = ""
         private set
+
     @Synchronized
     fun saveCopyToken(value: String) {
         if (value.isEmpty() || value != mCopyToken) SecretStore.save(APP_COPY_TOKEN, value)
@@ -369,16 +453,19 @@ object MangaXPreferencesConfig {
     /** CopyName */
     @Volatile var mCopyName: String = ""
         private set
+
     @Synchronized
     fun saveCopyName(value: String) {
         baseMMKV.putString(APP_COPY_NAME, value)
         mCopyName = value
-        com.crow.mangax.tools.download.DownloadQueue.switchAccount(value)
+        com.crow.mangax.tools.download.DownloadQueue
+            .switchAccount(value)
     }
 
     /** HotToken */
-    @Volatile var mHotToken: String =  ""
+    @Volatile var mHotToken: String = ""
         private set
+
     @Synchronized
     fun saveHotToken(value: String) {
         SecretStore.save(APP_HOT_TOKEN, value)
@@ -387,7 +474,7 @@ object MangaXPreferencesConfig {
     }
 
     @Volatile private var _mCopyHeader: Map<String, String> = defaultCopyHeader()
-    val mCopyHeader : Map<String, String> get() = _mCopyHeader
+    val mCopyHeader: Map<String, String> get() = _mCopyHeader
 
     /**
      * 拷贝站点的默认头表。
@@ -409,20 +496,21 @@ object MangaXPreferencesConfig {
      * 结论：不要为了"看起来更新"把 `platform` 调到 3——那会让首页整页空掉，
      * 而 `platform: 1` 在详情组上同样能拿到完整 `comic`/`chapters`/`chapter`。
      */
-    private fun defaultCopyHeader(): MutableMap<String, String> = mutableMapOf(
-        "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
-        "platform" to "1",
-        "region" to mCopyRoute,
-        "webp" to "1",
-        "referer" to "com.copymanga.app-3.1.1",
-        "version" to com.crow.mangax.tools.digest.CopyMangaSigner.CLIENT_VERSION,
-        "accept" to "*/*",
-        "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
-        "device" to Build.ID,
-        "umstring" to "b4c89ca4104ea9a97750314d791520ac",
-        "pseudoid" to "eQcnVQUDUW08t8iH",
-        MangaXStrings.PMXAPI to "1"
-    )
+    private fun defaultCopyHeader(): MutableMap<String, String> =
+        mutableMapOf(
+            "user-agent" to com.crow.mangax.tools.digest.CopyMangaSigner.SAFARI_UA,
+            "platform" to "1",
+            "region" to mCopyRoute,
+            "webp" to "1",
+            "referer" to "com.copymanga.app-3.1.1",
+            "version" to com.crow.mangax.tools.digest.CopyMangaSigner.CLIENT_VERSION,
+            "accept" to "*/*",
+            "deviceinfo" to "${Build.MODEL} ${Build.DEVICE}",
+            "device" to Build.ID,
+            "umstring" to "b4c89ca4104ea9a97750314d791520ac",
+            "pseudoid" to "eQcnVQUDUW08t8iH",
+            MangaXStrings.PMXAPI to "1",
+        )
 
     /**
      * 详情组请求头：同一份头表，只把 [MangaXStrings.PMXAPI] 换成 `4`。
@@ -447,22 +535,32 @@ object MangaXPreferencesConfig {
      * - `authorization` 由登录态决定，补丁只允许清空（登录失效时），不允许注入。
      */
     @Synchronized
-    fun applyCopyHeaderPatch(remove: Collection<String>, append: Map<String, String>) {
+    fun applyCopyHeaderPatch(
+        remove: Collection<String>,
+        append: Map<String, String>,
+    ) {
         // 从默认值重建：上一份补丁改过的键不会留在这里，所以"这次不再下发"等于撤销。
-        val rebuilt = LinkedHashMap(
-            HeaderPatchRules.apply(defaultCopyHeader(), remove, append)
-        )
+        val rebuilt =
+            LinkedHashMap(
+                HeaderPatchRules.apply(defaultCopyHeader(), remove, append),
+            )
         // 登录态与开发者模式是本地状态，最后重新落到头表上，保证补丁不会把它们覆盖掉
         applyAuthorizationHeader(rebuilt, mCopyToken)
         if (mDeveloperModeEnable) rebuilt["X-Forwarded-For"] = "127.0.0.1"
         _mCopyHeader = rebuilt
     }
 
-    fun saveCopyHeader(value: String) { baseMMKV.putString(APP_COPY_HEADER, value) }
-    fun readCopyHeader() : String { return baseMMKV.getString(APP_COPY_HEADER, "") ?: "" }
+    fun saveCopyHeader(value: String) {
+        baseMMKV.putString(APP_COPY_HEADER, value)
+    }
 
-    fun saveHotHeader(value: String) { baseMMKV.putString(APP_HOT_HEADER, value) }
-    fun readHotHeader() : String { return baseMMKV.getString(APP_HOT_HEADER, "") ?: "" }
+    fun readCopyHeader(): String = baseMMKV.getString(APP_COPY_HEADER, "") ?: ""
+
+    fun saveHotHeader(value: String) {
+        baseMMKV.putString(APP_HOT_HEADER, value)
+    }
+
+    fun readHotHeader(): String = baseMMKV.getString(APP_HOT_HEADER, "") ?: ""
 
     @Volatile private var _mHotHeader: Map<String, String> = defaultHotHeader()
     val mHotHeader: Map<String, String> get() = _mHotHeader
@@ -472,19 +570,21 @@ object MangaXPreferencesConfig {
      *
      * UA 用浏览器串而不是 App 串：番剧后端按 UA 分流，`Kotlin/...` 会被当成未知客户端。
      */
-    private fun defaultHotHeader(): MutableMap<String, String> = mutableMapOf(
-        "user-agent" to "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
-        // platform=3 会被番剧后端整体拒绝：/api/v3/cartoons 与 /api/v3/system/network2
-        // 一律返回裸 {"error"}，表现是番剧页永远显示加载失败。实测同一请求换成
-        // platform=1 或 2 均返回 code=200，与逆向包 02 文档「platform 是接口白名单，
-        // 3 只对部分接口放行」一致。这里取 1（全部接口放行）。
-        "platform" to "1",
-        "webp" to "0",
-        "version" to "2024.04.28",
-        "Accept-Language" to Locale.getDefault().toString(),
-        "region" to mHotRoute,
-        MangaXStrings.PMXAPI to "2"
-    )
+    private fun defaultHotHeader(): MutableMap<String, String> =
+        mutableMapOf(
+            "user-agent" to
+                "Mozilla/5.0 (Linux; Android ${Build.VERSION.RELEASE}; ${Build.MODEL} Build/${Build.ID}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/69.0.3497.100 Mobile Safari/537.36",
+            // platform=3 会被番剧后端整体拒绝：/api/v3/cartoons 与 /api/v3/system/network2
+            // 一律返回裸 {"error"}，表现是番剧页永远显示加载失败。实测同一请求换成
+            // platform=1 或 2 均返回 code=200，与逆向包 02 文档「platform 是接口白名单，
+            // 3 只对部分接口放行」一致。这里取 1（全部接口放行）。
+            "platform" to "1",
+            "webp" to "0",
+            "version" to "2024.04.28",
+            "Accept-Language" to Locale.getDefault().toString(),
+            "region" to mHotRoute,
+            MangaXStrings.PMXAPI to "2",
+        )
 
     /**
      * 把一份远程补丁应用到番剧头表。
@@ -493,10 +593,14 @@ object MangaXPreferencesConfig {
      * 番剧侧多一道限制——`authorization` 由登录态写入，`PmxApi` 决定主机改写，两者都不可被补丁改动。
      */
     @Synchronized
-    fun applyHotHeaderPatch(remove: Collection<String>, append: Map<String, String>) {
-        val rebuilt = LinkedHashMap(
-            HeaderPatchRules.apply(defaultHotHeader(), remove, append)
-        )
+    fun applyHotHeaderPatch(
+        remove: Collection<String>,
+        append: Map<String, String>,
+    ) {
+        val rebuilt =
+            LinkedHashMap(
+                HeaderPatchRules.apply(defaultHotHeader(), remove, append),
+            )
         applyAuthorizationHeader(rebuilt, mHotToken)
         _mHotHeader = rebuilt
     }
@@ -504,6 +608,7 @@ object MangaXPreferencesConfig {
     /** Developer mode */
     var mDeveloperModeEnable: Boolean = false
         private set
+
     fun saveDeveloperMode(value: Boolean) {
         baseMMKV.putBoolean(APP_DEVELOPER_MODE, value)
         mDeveloperModeEnable = value

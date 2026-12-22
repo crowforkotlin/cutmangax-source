@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.crow.base.R as UiR
 
 /**
  * 本地配置与阅读记录的备份与恢复页。
@@ -82,12 +83,13 @@ fun BackupSettingsScreen(
     var restorePrefs by remember { mutableStateOf(true) }
     var restoreHistory by remember { mutableStateOf(true) }
 
-    fun currentDavConfig(): WebDavConfig = WebDavConfig(
-        serverUrl = serverUrl,
-        username = username,
-        password = password,
-        remoteFileName = remoteFileName,
-    )
+    fun currentDavConfig(): WebDavConfig =
+        WebDavConfig(
+            serverUrl = serverUrl,
+            username = username,
+            password = password,
+            remoteFileName = remoteFileName,
+        )
 
     fun saveDavForm(): WebDavConfig {
         val cfg = currentDavConfig()
@@ -95,78 +97,86 @@ fun BackupSettingsScreen(
         return cfg
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            isBusy = true
-            statusMessage = "正在生成备份文件…"
-            val outcome = withContext(Dispatchers.IO) {
-                runCatching {
-                    val snapshot = BackupManager.captureSnapshot(appContext)
-                    val encoded = BackupCodec.encode(snapshot)
-                    val output = appContext.contentResolver.openOutputStream(uri)
-                        ?: error("无法写入所选文件")
-                    output.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
-                    snapshot
-                }
-            }
-            isBusy = false
-            outcome.onSuccess { snapshot ->
-                val msg = "已导出配置与 ${snapshot.chapters.size} 条阅读记录"
-                statusMessage = msg
-                toast(msg)
-            }.onFailure { err ->
-                val msg = "导出失败：${err.message ?: err.javaClass.simpleName}"
-                statusMessage = msg
-                toast(msg)
-            }
-        }
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            isBusy = true
-            statusMessage = "正在解析备份文件…"
-            val outcome = withContext(Dispatchers.IO) {
-                runCatching {
-                    val input = appContext.contentResolver.openInputStream(uri)
-                        ?: error("无法读取所选文件")
-                    val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                    BackupCodec.decode(text).getOrThrow()
-                }
-            }
-            isBusy = false
-            outcome.onSuccess { snapshot ->
-                statusMessage = null
-                restorePrefs = true
-                restoreHistory = true
-                pendingRestore = snapshot
-            }.onFailure { err ->
-                val msg = err.message ?: "备份文件无效"
-                statusMessage = msg
-                toast(msg)
+    val exportLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                isBusy = true
+                statusMessage = context.getString(UiR.string.base_ui_exporting)
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val snapshot = BackupManager.captureSnapshot(appContext)
+                            val encoded = BackupCodec.encode(snapshot)
+                            val output =
+                                appContext.contentResolver.openOutputStream(uri)
+                                    ?: error(context.getString(UiR.string.base_ui_write_error))
+                            output.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
+                            snapshot
+                        }
+                    }
+                isBusy = false
+                outcome
+                    .onSuccess { snapshot ->
+                        val msg = context.getString(UiR.string.base_ui_exported, snapshot.chapters.size)
+                        statusMessage = msg
+                        toast(msg)
+                    }.onFailure { err ->
+                        val msg = context.getString(UiR.string.base_ui_export_error, err.message ?: err.javaClass.simpleName)
+                        statusMessage = msg
+                        toast(msg)
+                    }
             }
         }
-    }
 
-    SettingPageScaffold(title = "备份与恢复", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("本地文件（JSON）")
+    val importLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument(),
+        ) { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                isBusy = true
+                statusMessage = context.getString(UiR.string.base_ui_parsing)
+                val outcome =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val input =
+                                appContext.contentResolver.openInputStream(uri)
+                                    ?: error(context.getString(UiR.string.base_ui_read_error))
+                            val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            BackupCodec.decode(text).getOrThrow()
+                        }
+                    }
+                isBusy = false
+                outcome
+                    .onSuccess { snapshot ->
+                        statusMessage = null
+                        restorePrefs = true
+                        restoreHistory = true
+                        pendingRestore = snapshot
+                    }.onFailure { err ->
+                        val msg = err.message ?: context.getString(UiR.string.base_ui_invalid)
+                        statusMessage = msg
+                        toast(msg)
+                    }
+            }
+        }
+
+    SettingPageScaffold(title = context.getString(UiR.string.base_ui_backup), onBack = onBack, embedded = embedded) {
+        SettingSectionTitle(context.getString(UiR.string.base_ui_local_json))
         SettingRow(
-            title = "导出备份到文件",
-            description = "保存界面、阅读设置、站点线路与本机阅读记录（不含登录密码或 Token）",
+            title = context.getString(UiR.string.base_ui_export),
+            description = context.getString(UiR.string.base_ui_export_hint),
             showArrow = false,
             onClick = {
                 if (!isBusy) exportLauncher.launch(BackupManager.defaultBackupFileName())
             },
         )
         SettingRow(
-            title = "从本地文件恢复",
-            description = "选择导出的 JSON 备份文件并按需恢复设置或合并记录",
+            title = context.getString(UiR.string.base_ui_restore),
+            description = context.getString(UiR.string.base_ui_restore_hint),
             showArrow = false,
             onClick = {
                 if (!isBusy) importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -174,11 +184,12 @@ fun BackupSettingsScreen(
         )
 
         SettingDivider()
-        SettingSectionTitle("WebDAV 云同步")
+        SettingSectionTitle(context.getString(UiR.string.base_ui_dav))
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OutlinedTextField(
@@ -186,7 +197,7 @@ fun BackupSettingsScreen(
                 onValueChange = { serverUrl = it },
                 enabled = !isBusy,
                 singleLine = true,
-                label = { Text("服务器目录地址") },
+                label = { Text(context.getString(UiR.string.base_ui_directory)) },
                 placeholder = { Text("https://dav.jianguoyun.com/dav/CutmangaX/") },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -195,7 +206,12 @@ fun BackupSettingsScreen(
                 onValueChange = { username = it },
                 enabled = !isBusy,
                 singleLine = true,
-                label = { Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_user)) },
+                label = {
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_user),
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
@@ -203,13 +219,16 @@ fun BackupSettingsScreen(
                 onValueChange = { password = it },
                 enabled = !isBusy,
                 singleLine = true,
-                label = { Text("密码 / 应用密码") },
+                label = { Text(context.getString(UiR.string.base_ui_password)) },
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = null,
+                            contentDescription =
+                                context.getString(
+                                    if (passwordVisible) UiR.string.base_action_hide_password else UiR.string.base_action_show_password,
+                                ),
                         )
                     }
                 },
@@ -220,7 +239,7 @@ fun BackupSettingsScreen(
                 onValueChange = { remoteFileName = it },
                 enabled = !isBusy,
                 singleLine = true,
-                label = { Text("云端文件名") },
+                label = { Text(context.getString(UiR.string.base_ui_filename)) },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -242,17 +261,20 @@ fun BackupSettingsScreen(
                         val cfg = saveDavForm()
                         scope.launch {
                             isBusy = true
-                            statusMessage = "正在测试 WebDAV 连接…"
+                            statusMessage = context.getString(UiR.string.base_ui_testing)
                             val res = WebDavClient.testConnection(cfg)
                             isBusy = false
-                            val msg = res.getOrElse { it.message ?: "连接失败" }
+                            val msg = res.getOrElse { it.message ?: context.getString(UiR.string.base_ui_connect_error) }
                             statusMessage = msg
                             toast(msg)
                         }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_test_connection))
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_test_connection),
+                    )
                 }
                 Button(
                     enabled = !isBusy,
@@ -260,23 +282,25 @@ fun BackupSettingsScreen(
                         val cfg = saveDavForm()
                         scope.launch {
                             isBusy = true
-                            statusMessage = "正在上传备份到 WebDAV…"
-                            val encoded = withContext(Dispatchers.IO) {
-                                runCatching { BackupCodec.encode(BackupManager.captureSnapshot(appContext)) }
-                            }
-                            val res = encoded.fold(
-                                onSuccess = { WebDavClient.upload(cfg, it) },
-                                onFailure = { Result.failure(it) },
-                            )
+                            statusMessage = context.getString(UiR.string.base_ui_uploading)
+                            val encoded =
+                                withContext(Dispatchers.IO) {
+                                    runCatching { BackupCodec.encode(BackupManager.captureSnapshot(appContext)) }
+                                }
+                            val res =
+                                encoded.fold(
+                                    onSuccess = { WebDavClient.upload(cfg, it) },
+                                    onFailure = { Result.failure(it) },
+                                )
                             isBusy = false
-                            val msg = res.getOrElse { it.message ?: "上传失败" }
+                            val msg = res.getOrElse { it.message ?: context.getString(UiR.string.base_ui_upload_error) }
                             statusMessage = msg
                             toast(msg)
                         }
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("备份到云端")
+                    Text(context.getString(UiR.string.base_ui_upload))
                 }
             }
 
@@ -286,54 +310,64 @@ fun BackupSettingsScreen(
                     val cfg = saveDavForm()
                     scope.launch {
                         isBusy = true
-                        statusMessage = "正在从 WebDAV 下载备份…"
+                        statusMessage = context.getString(UiR.string.base_ui_downloading)
                         val downloaded = WebDavClient.download(cfg)
-                        val decoded = downloaded.fold(
-                            onSuccess = { BackupCodec.decode(it) },
-                            onFailure = { Result.failure(it) },
-                        )
+                        val decoded =
+                            downloaded.fold(
+                                onSuccess = { BackupCodec.decode(it) },
+                                onFailure = { Result.failure(it) },
+                            )
                         isBusy = false
-                        decoded.onSuccess { snapshot ->
-                            statusMessage = null
-                            restorePrefs = true
-                            restoreHistory = true
-                            pendingRestore = snapshot
-                        }.onFailure { err ->
-                            val msg = err.message ?: "下载或解析失败"
-                            statusMessage = msg
-                            toast(msg)
-                        }
+                        decoded
+                            .onSuccess { snapshot ->
+                                statusMessage = null
+                                restorePrefs = true
+                                restoreHistory = true
+                                pendingRestore = snapshot
+                            }.onFailure { err ->
+                                val msg = err.message ?: context.getString(UiR.string.base_ui_parse_error)
+                                statusMessage = msg
+                                toast(msg)
+                            }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("从 WebDAV 拉取恢复")
+                Text(context.getString(UiR.string.base_ui_restore_dav))
             }
         }
     }
 
     val snapshot = pendingRestore
     if (snapshot != null) {
-        val exportTime = remember(snapshot.exportedAtMillis) {
-            SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.exportedAtMillis))
-        }
+        val exportTime =
+            remember(snapshot.exportedAtMillis) {
+                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.exportedAtMillis))
+            }
         AlertDialog(
             onDismissRequest = { if (!isBusy) pendingRestore = null },
-            title = { Text("确认恢复备份") },
+            title = { Text(context.getString(UiR.string.base_ui_confirm)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "备份时间：$exportTime\n阅读章表：${snapshot.chapters.size} 条 · 页级进度：${snapshot.comicPages.size} 条\n备份时已缓存书目：${snapshot.downloadedBooks.size} 本",
+                        text =
+                            context.getString(
+                                UiR.string.base_ui_backup_info,
+                                exportTime,
+                                snapshot.chapters.size,
+                                snapshot.comicPages.size,
+                                snapshot.downloadedBooks.size,
+                            ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(4.dp))
                     RestoreOptionRow(
-                        label = "恢复应用与阅读器设置",
+                        label = context.getString(UiR.string.base_ui_prefs),
                         checked = restorePrefs,
                         onCheckedChange = { restorePrefs = it },
                     )
                     RestoreOptionRow(
-                        label = "合并本机阅读记录（保留更新进度）",
+                        label = context.getString(UiR.string.base_ui_merge),
                         checked = restoreHistory,
                         onCheckedChange = { restoreHistory = it },
                     )
@@ -347,19 +381,25 @@ fun BackupSettingsScreen(
                         val applyHistory = restoreHistory
                         scope.launch {
                             isBusy = true
-                            val result = withContext(Dispatchers.IO) {
-                                BackupManager.restoreSnapshot(
-                                    snapshot = snapshot,
-                                    restorePrefs = applyPrefs,
-                                    restoreHistory = applyHistory,
-                                )
-                            }
+                            val result =
+                                withContext(Dispatchers.IO) {
+                                    BackupManager.restoreSnapshot(
+                                        snapshot = snapshot,
+                                        restorePrefs = applyPrefs,
+                                        restoreHistory = applyHistory,
+                                    )
+                                }
                             isBusy = false
                             pendingRestore = null
-                            val summary = "已恢复" +
-                                (if (result.appliedPrefs) "设置" else "") +
-                                (if (result.appliedPrefs && applyHistory) "，" else "") +
-                                (if (applyHistory) "合并 ${result.mergedChapters} 条章进度、${result.mergedComicPages} 条页进度" else "")
+                            val summary =
+                                buildList {
+                                    if (result.appliedPrefs) add(context.getString(UiR.string.base_ui_restored))
+                                    if (applyHistory) {
+                                        add(
+                                            context.getString(UiR.string.base_ui_merged, result.mergedChapters, result.mergedComicPages),
+                                        )
+                                    }
+                                }.joinToString(" ")
                             statusMessage = summary
                             toast(summary)
                             if (result.appliedPrefs) {
@@ -368,19 +408,22 @@ fun BackupSettingsScreen(
                                         MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
                                         MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
                                         else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                                    }
+                                    },
                                 )
                                 onRestartApp()
                             }
                         }
                     },
                 ) {
-                    Text("确认恢复")
+                    Text(context.getString(UiR.string.base_ui_restore_now))
                 }
             },
             dismissButton = {
                 TextButton(enabled = !isBusy, onClick = { pendingRestore = null }) {
-                    Text(androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_cancel))
+                    Text(
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_cancel),
+                    )
                 }
             },
         )
@@ -394,9 +437,10 @@ private fun RestoreOptionRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = onCheckedChange)

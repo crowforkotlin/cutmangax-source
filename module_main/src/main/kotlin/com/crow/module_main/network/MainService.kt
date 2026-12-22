@@ -15,7 +15,6 @@ import retrofit2.http.Part
 import retrofit2.http.Query
 
 interface MainService {
-
     /**
      * 获取漫画浏览历史记录
      *
@@ -26,8 +25,8 @@ interface MainService {
         @Query("offset") offset: Int,
         @Query("limit") limit: Int,
         @Query("ordering") order: String,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader
-    ) : Flow<MangaXResultResp<ComicHistoryResp>>
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<ComicHistoryResp>>
 
     /**
      * 获取漫画浏览历史记录
@@ -39,6 +38,6 @@ interface MainService {
         @Query("offset") offset: Int,
         @Query("limit") limit: Int,
         @Query("ordering") order: String,
-        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader
-    ) : Flow<MangaXResultResp<NovelHistoryResp>>
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<NovelHistoryResp>>
 }

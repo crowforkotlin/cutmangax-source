@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 代理设置（Compose 版）：线路选择 + 自定义 API 密钥。
@@ -43,51 +45,54 @@ fun ProxySettingsScreen(
     var proxyEnabled by remember { mutableStateOf(MangaXPreferencesConfig.mApiProxyEnable) }
     var secret by remember { mutableStateOf(MangaXPreferencesConfig.mApiSecret.orEmpty()) }
 
-    val options = listOf(
-        "自动分配（推荐）" to "dynamic",
-        "国内线路" to "0",
-        "海外线路" to "1",
-    )
+    val options =
+        listOf(
+            uiString(UiR.string.base_ui_auto) to "dynamic",
+            uiString(UiR.string.base_ui_domestic) to "0",
+            uiString(UiR.string.base_ui_overseas) to "1",
+        )
 
-    SettingPageScaffold(title = "代理设置", onBack = onBack, embedded = embedded) {
-        SettingSectionTitle("线路")
+    SettingPageScaffold(title = uiString(UiR.string.base_ui_proxy_title), onBack = onBack, embedded = embedded) {
+        SettingSectionTitle(uiString(UiR.string.base_ui_route))
         options.forEach { (label, key) ->
             val selected = if (key == "dynamic") dynamicRoute else !dynamicRoute && route == key
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectable(selected = selected, onClick = {
-                        if (key == "dynamic") {
-                            dynamicRoute = true
-                            MangaXPreferencesConfig.saveDynamicRoute(true)
-                            onDynamicRouteSelected()
-                        } else {
-                            dynamicRoute = false
-                            route = key
-                            MangaXPreferencesConfig.saveDynamicRoute(false)
-                            MangaXPreferencesConfig.saveCopyRoute(key)
-                        }
-                    })
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = selected, onClick = {
+                            if (key == "dynamic") {
+                                dynamicRoute = true
+                                MangaXPreferencesConfig.saveDynamicRoute(true)
+                                onDynamicRouteSelected()
+                            } else {
+                                dynamicRoute = false
+                                route = key
+                                MangaXPreferencesConfig.saveDynamicRoute(false)
+                                MangaXPreferencesConfig.saveCopyRoute(key)
+                            }
+                        })
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selected, onClick = null)
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    color =
+                        if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
-        SettingSectionTitle("自定义 API")
+        SettingSectionTitle(uiString(UiR.string.base_ui_custom_api))
         SettingSwitchRow(
-            title = "启用自定义 API 密钥",
-            description = "密钥长度至少 20 位",
+            title = uiString(UiR.string.base_ui_custom_key),
+            description = uiString(UiR.string.base_ui_key_length),
             checked = proxyEnabled,
             onCheckedChange = {
                 proxyEnabled = it
@@ -101,12 +106,12 @@ fun ProxySettingsScreen(
                     secret = it
                     if (it.length >= 20) MangaXPreferencesConfig.saveApiSecret(it)
                 },
-                label = { Text("API 密钥") },
+                label = { Text(uiString(UiR.string.base_ui_api_key)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        SettingSectionTitle("当前地址")
+        SettingSectionTitle(uiString(UiR.string.base_ui_address))
         Text(
             text = MangaXStrings.URL.CopyManga,
             style = MaterialTheme.typography.bodyMedium,

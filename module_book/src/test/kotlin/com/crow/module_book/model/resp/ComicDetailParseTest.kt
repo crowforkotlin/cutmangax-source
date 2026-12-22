@@ -27,7 +27,6 @@ import java.io.File
  *    缺字段会让整章一张图都拿不到。
  */
 class ComicDetailParseTest {
-
     private fun sample(name: String): String {
         val file = File("src/test/resources/$name")
         assertTrue("缺少样例响应 src/test/resources/$name", file.exists())
@@ -84,21 +83,26 @@ class ComicDetailParseTest {
     fun `缺少 words 时阅读器仍按 contents 自然顺序建页`() {
         // 复刻 ComicChapterLoader.createChapterPages 的排序语义：words 与 contents
         // 不等长时补 0..n-1，等价于"不重排"，页面数量必须与图片数量一致。
-        val chapterJson = sample("comic_chapter_page.json")
-            .toTypeEntity<MangaXResultResp<JsonElement>>()!!.mResults.jsonObject
-            .getValue("chapter").jsonObject
+        val chapterJson =
+            sample("comic_chapter_page.json")
+                .toTypeEntity<MangaXResultResp<JsonElement>>()!!
+                .mResults.jsonObject
+                .getValue("chapter")
+                .jsonObject
 
-        val contents = chapterJson.getValue("contents").let { element ->
-            assertTrue("contents 应是数组", element is kotlinx.serialization.json.JsonArray)
-            element as kotlinx.serialization.json.JsonArray
-        }
-        val urls = contents.map {
-            (it as JsonObject).getValue("url").jsonPrimitive.content
-        }
+        val contents =
+            chapterJson.getValue("contents").let { element ->
+                assertTrue("contents 应是数组", element is kotlinx.serialization.json.JsonArray)
+                element as kotlinx.serialization.json.JsonArray
+            }
+        val urls =
+            contents.map {
+                (it as JsonObject).getValue("url").jsonPrimitive.content
+            }
         assertTrue(urls.isNotEmpty())
         assertTrue(urls.all { it.startsWith("https://") && it.isNotBlank() })
         // 图片 URL 的尺寸档位必须能被分辨率设置改写（getImageUrlByResolution 的匹配式）
-        assertTrue("图片 URL 应带 h/c 尺寸档位", urls.all { Regex("""\.[hc]\d+x\.""" ).containsMatchIn(it) })
+        assertTrue("图片 URL 应带 h/c 尺寸档位", urls.all { Regex("""\.[hc]\d+x\.""").containsMatchIn(it) })
     }
 
     @Test
@@ -122,7 +126,7 @@ class ComicDetailParseTest {
         val tree = raw.toTypeEntity<MangaXResultResp<JsonElement>>()!!.mResults.jsonObject
         assertTrue(
             "query 回包缺少 browse 键：样例可能来自详情组主机（mapi.*），该主机不提供浏览记录",
-            tree.containsKey("browse")
+            tree.containsKey("browse"),
         )
 
         val parsed = raw.toTypeEntity<MangaXResultResp<ComicBrowserResp>>()

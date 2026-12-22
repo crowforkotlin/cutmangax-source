@@ -15,18 +15,18 @@ import org.junit.Test
  * 表现为"已登录却显示未登录"，且不抛异常。
  */
 class MangaXMineAccountEntitySerializationTest {
-
     @Test
     fun `账号实体往返后保留 token 与用户名`() {
-        val original = MangaXMineAccountEntity(
-            mUsername = "reader",
-            mPassword = null,
-            mNickname = "昵称",
-            mGender = null,
-            mToken = "token-abc",
-            mIcon = null,
-            mCreateDate = "2026-11-06"
-        )
+        val original =
+            MangaXMineAccountEntity(
+                mUsername = "reader",
+                mPassword = null,
+                mNickname = "昵称",
+                mGender = null,
+                mToken = "token-abc",
+                mIcon = null,
+                mCreateDate = "2026-11-06",
+            )
 
         val text = toJson(original)
         assertNotNull("toJson(MangaXMineAccountEntity) 返回了 null", text)

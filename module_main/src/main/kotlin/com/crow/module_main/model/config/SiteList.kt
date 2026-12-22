@@ -3,7 +3,6 @@ package com.crow.module_main.model.config
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-
 /**
  * `site.json` 的结构。
  *
@@ -17,7 +16,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class SiteList(
     @SerialName("sites") val sites: List<Site> = emptyList(),
-    @SerialName("detail_sites") val detailSites: List<Site> = emptyList()
+    @SerialName("detail_sites") val detailSites: List<Site> = emptyList(),
 )
 
 /**
@@ -35,5 +34,5 @@ data class Site(
     @SerialName("desc") val desc: String? = null,
     @SerialName("level") val level: Int = 0,
     @SerialName("magic") val magic: Boolean = false,
-    @SerialName("updated") val updated: String? = null
+    @SerialName("updated") val updated: String? = null,
 )

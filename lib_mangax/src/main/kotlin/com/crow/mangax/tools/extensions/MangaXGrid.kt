@@ -6,18 +6,19 @@ import androidx.compose.ui.unit.dp
 import androidx.recyclerview.widget.RecyclerView
 import com.crow.base.tools.extensions.windowSizeClass
 import com.crow.mangax.model.MangaXPreferencesConfig
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 漫画列表的列数。
  *
- * 用户可选"自适应"或固定 2~6 列。自适应按当前窗口宽度算：每列至少 [MIN_ITEM_WIDTH_DP]，
+ * 用户可选「自适应」或固定 2~6 列。自适应按当前窗口宽度算：每列至少 [MIN_ITEM_WIDTH_DP]，
  * 屏幕越宽列越多，避免平板上卡片被拉成巨幅、手机上又挤成一条缝。
  *
  * 上限跟着 [com.crow.base.tools.extensions.WindowSizeClass] 放宽：窗口到 expanded（840dp）
  * 允许 7 列、extraLarge（1600dp）允许 8 列，否则大平板上 6 列会把卡片拉得很宽。
  */
 object MangaXGrid {
-
     /** 单张卡片的最小可读宽度，低于这个值标题会被裁掉 */
     private const val MIN_ITEM_WIDTH_DP = 108f
 
@@ -27,11 +28,12 @@ object MangaXGrid {
 
         val sizeClass = context.windowSizeClass()
         val columns = (sizeClass.widthDp / MIN_ITEM_WIDTH_DP).toInt()
-        val maxColumns = when {
-            sizeClass.isWidthAtLeastExtraLarge -> 8
-            sizeClass.isWidthAtLeastExpanded -> 7
-            else -> 6
-        }
+        val maxColumns =
+            when {
+                sizeClass.isWidthAtLeastExtraLarge -> 8
+                sizeClass.isWidthAtLeastExpanded -> 7
+                else -> 6
+            }
         return columns.coerceIn(2, maxColumns)
     }
 
@@ -45,8 +47,7 @@ object MangaXGrid {
      * 最小宽度附近；并且**横屏（高度紧凑）压到 100dp**，一行放更多，避免巨卡。
      *
      * 用户显式设置的固定列数仍然优先。
-     */
-    /**
+
      * 按 [android.content.res.Configuration] 算列策略。
      *
      * 与 Context 版本的区别：Configuration 是 Compose 的状态（`LocalConfiguration`），
@@ -99,13 +100,18 @@ object MangaXGrid {
  * 根视图缩放管不到它们。这里挂子视图附着监听，每次条目进入窗口时套用一次，
  * [MangaXUiScale.apply] 内部用 tag 记录原始字号，重复调用不会越放越大。
  */
-fun MangaXUiScale.attachToRecyclerView(recyclerView: RecyclerView, scale: Float) {
+fun MangaXUiScale.attachToRecyclerView(
+    recyclerView: RecyclerView,
+    scale: Float,
+) {
     if (scale == 1f) return
-    recyclerView.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
-        override fun onChildViewAttachedToWindow(view: android.view.View) {
-            apply(view, scale)
-        }
+    recyclerView.addOnChildAttachStateChangeListener(
+        object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: android.view.View) {
+                apply(view, scale)
+            }
 
-        override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
-    })
+            override fun onChildViewDetachedFromWindow(view: android.view.View) = Unit
+        },
+    )
 }

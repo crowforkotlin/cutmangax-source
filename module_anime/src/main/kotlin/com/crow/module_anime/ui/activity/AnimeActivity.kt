@@ -36,7 +36,6 @@ import kotlin.math.max
 import com.crow.mangax.R as mangaR
 
 class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
-
     /**
      * Static Area
      *
@@ -121,8 +120,9 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
         mPathword = intent.getStringExtra(MangaXStrings.PATH_WORD).orEmpty()
         mName = intent.getStringExtra(MangaXStrings.NAME).orEmpty()
         mPos = intent.getIntExtra(ANIME_CHAPTER_UUID_POSITION, 0)
-        val valid = mChapterUUIDS.getOrNull(mPos)?.isNotBlank() == true &&
-            mPathword.isNotBlank() && mName.isNotBlank()
+        val valid =
+            mChapterUUIDS.getOrNull(mPos)?.isNotBlank() == true &&
+                mPathword.isNotBlank() && mName.isNotBlank()
         if (!valid) mChapterUUIDS = emptyList()
         super.onCreate(savedInstanceState)
         if (!valid) {
@@ -157,10 +157,11 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     }
 
     var mPosition = 0L
+
     override fun onPause() {
         super.onPause()
         mBinding.playerView.player?.apply {
-            mPosition = max(0L, contentPosition ?: 0L);
+            mPosition = max(0L, contentPosition ?: 0L)
         }
     }
 
@@ -180,7 +181,6 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
         } else {
             mBinding.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
         }
-
 
         // 初始化Playerview
         mBinding.playerView.player = mPlayer
@@ -215,14 +215,16 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
         mBinding.back.setClickListener { finish() }
 
         // PlayerView可见性监听
-        mBinding.playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { value ->
-            mBinding.back.isVisible = mBinding.playerView.isControllerFullyVisible
+        mBinding.playerView.setControllerVisibilityListener(
+            PlayerView.ControllerVisibilityListener { value ->
+                mBinding.back.isVisible = mBinding.playerView.isControllerFullyVisible
             /*if (mBinding.playerView.isControllerFullyVisible) {
                 transitionBar(false)
             } else {
                 transitionBar(true)
             }*/
-        })
+            },
+        )
 
         // 初始化GestureHelper
 //        mGestureHelper =  GestureHelper(this, this)
@@ -236,7 +238,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
                 return@setControllerOnFullScreenModeChangedListener
             }
 
-            requestedOrientation = if(isProtranit) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            requestedOrientation = if (isProtranit) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
 
 /*            when(resources.configuration.orientation) {
 
@@ -268,7 +270,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     override fun initObserver(savedInstanceState: Bundle?) {
         if (mChapterUUIDS.isEmpty()) return
         mVM.onOutput { intent ->
-            when(intent) {
+            when (intent) {
                 is AnimeIntent.AnimeVideoIntent -> {
                     intent.mViewState
                         .doOnSuccess {
@@ -278,49 +280,6 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
             }
         }
     }
-
-    /**
-     * Activity Event onTouch
-     *
-     * 2023-07-07 23:56:56 周五 下午
-     */
-/*    override fun onTouch(area: Int, ev: MotionEvent) {
-        transitionBar(mBinding.topbar.isVisible)
-    }*/
-
-    /**
-     * Activity Event dispatchTouchEvent
-     *
-     * 2023-07-07 23:57:39 周五 下午
-     */
-/*    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        val hasTopbar = hasGlobalPoint(mBinding.topbar, ev.rawX.toInt(), ev.rawY.toInt())
-        val hasControllerView = hasGlobalPoint(mBinding.playerView.findViewById<PlayerControlView>(androidx.media3.ui.R.id.exo_controller), ev.rawX.toInt(), ev.rawY.toInt())
-        mGestureHelper.dispatchTouchEvent(ev, hasTopbar && hasControllerView)
-        return super.dispatchTouchEvent(ev)
-    }*/
-
-    /**
-     * TransitionBar With Animation
-     *
-     * 2023-10-15 14:49:27 周日 下午
-     */
-/*    private fun transitionBar(isHide: Boolean) {
-        val transition = TransitionSet()
-            .setDuration(BASE_ANIM_300L)
-            .addTransition(Slide(Gravity.TOP))
-            .addTarget(mBinding.topbar)
-        TransitionManager.beginDelayedTransition(mBinding.root, transition)
-        mBinding.topbar.isGone = isHide
-        mWindowInsetsCompat.isAppearanceLightStatusBars = !mDarkMode
-        mWindowInsetsCompat.isAppearanceLightNavigationBars = !mDarkMode
-        if (isHide) {
-            immersionFullScreen(mWindowInsetsCompat)
-        } else {
-            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
-            mWindowInsetsCompat.show(WindowInsetsCompat.Type.systemBars())
-        }
-    }*/
 
     /**
      * 加载视频
@@ -333,26 +292,4 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
         mPlayer.prepare()
         mPlayer.play()
     }
-
-    /**
-     * 退出Activity
-     *
-     * 2023-10-15 14:49:44 周日 下午
-     */
-
-
-    /**
-     * 沉浸式工具栏、导航栏、状态栏样式
-     *
-     * 2023-10-15 15:00:57 周日 下午
-     */
-/*    private fun immersionBarStyle() {
-        (mBinding.topbar.background as MaterialShapeDrawable).apply {
-            elevation = resources.getDimension(baseR.dimen.base_dp3)
-            alpha = 242
-            val color = ColorUtils.setAlphaComponent(resolvedTintColor, alpha)
-            window.statusBarColor = color
-            window.navigationBarColor = color
-        }
-    }*/
 }

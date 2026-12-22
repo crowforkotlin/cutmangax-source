@@ -74,21 +74,29 @@ fun NovelDownloadScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription =
+                            androidx.compose.ui.res
+                                .stringResource(com.crow.base.R.string.base_action_back),
+                    )
                 }
             },
             actions = {
                 TextButton(onClick = onToggleSelectAll) {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(
-                            if (selectAll) R.string.book_download_unselect_all else R.string.book_download_select_all,
-                        ),
+                        text =
+                            androidx.compose.ui.res.stringResource(
+                                if (selectAll) R.string.book_download_unselect_all else R.string.book_download_select_all,
+                            ),
                         fontWeight = FontWeight.Bold,
                     )
                 }
                 TextButton(onClick = onDownload) {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.book_download_selected),
+                        text =
+                            androidx.compose.ui.res
+                                .stringResource(R.string.book_download_selected),
                         fontWeight = FontWeight.Bold,
                     )
                 }
@@ -134,18 +142,20 @@ fun NovelVolumeRow(
     onResume: () -> Unit = {},
     onRetry: () -> Unit = {},
 ) {
-    val state = resolveDownloadItemState(
-        queueItem = item.queueItem,
-        existing = item.existing,
-        selected = item.selected,
-    )
-    val subtitle = when (state) {
-        DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
-        DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
-        is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
-        is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
-        else -> item.count
-    }
+    val state =
+        resolveDownloadItemState(
+            queueItem = item.queueItem,
+            existing = item.existing,
+            selected = item.selected,
+        )
+    val subtitle =
+        when (state) {
+            DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
+            DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
+            is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
+            is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
+            else -> item.count
+        }
     DownloadItemRow(
         title = item.name,
         subtitle = subtitle,

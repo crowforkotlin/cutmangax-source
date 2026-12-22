@@ -21,7 +21,7 @@ fun shouldPromptUpdate(
     currentVersionCode: Long,
     latestVersionCode: Int,
     force: Boolean,
-    skippedVersionCode: Int
+    skippedVersionCode: Int,
 ): Boolean {
     if (currentVersionCode >= latestVersionCode) return false
     if (force) return true

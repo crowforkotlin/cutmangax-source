@@ -12,14 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.History
-import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
@@ -31,27 +30,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_bookshelf.R
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
 /** 书架排序字段：收藏时间 / 更新时间 / 阅读时间 */
-enum class BookshelfSort(val field: String) {
+enum class BookshelfSort(
+    val field: String,
+) {
     ADDED("datetime_modifier"),
     UPDATED("datetime_updated"),
-    READ("datetime_browse");
+    READ("datetime_browse"),
+    ;
 
     fun order(ascending: Boolean): String = if (ascending) field else "-$field"
 }
@@ -84,7 +89,7 @@ fun BookshelfScreen(
     /** 顶栏右侧与主页同款的头像按钮（未登录显示"登录"文字），暂时仍用来呼出侧滑栏 */
     avatar: android.graphics.drawable.Drawable? = null,
     onAvatarClick: () -> Unit = {},
-    /** 未登录时头像左边的"设置"入口，登录后不显示 */
+    /** 未登录时头像左边的uiString(UiR.string.base_action_settings)入口，登录后不显示 */
     onOpenSettings: () -> Unit = {},
     onOpenDownload: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
@@ -135,7 +140,9 @@ fun BookshelfScreen(
                     } else if (avatar == null) {
                         // 已登录但头像还没下载好：先用应用图标当默认头像（与关于页同一个图）
                         androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(com.crow.mangax.R.drawable.base_icon_app),
+                            painter =
+                                androidx.compose.ui.res
+                                    .painterResource(com.crow.mangax.R.drawable.base_icon_app),
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape),
                         )
@@ -146,9 +153,10 @@ fun BookshelfScreen(
                                 view.setImageDrawable(avatar)
                                 view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
                             },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(androidx.compose.foundation.shape.CircleShape),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .clip(androidx.compose.foundation.shape.CircleShape),
                         )
                     }
                 }
@@ -173,13 +181,14 @@ fun BookshelfScreen(
 
         // 排序行：与浏览页同一种排布（标题 + 三个字段 chip + 方向按钮）
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp10),
-                    top = dimensionResource(baseR.dimen.base_dp2_5),
-                    end = dimensionResource(baseR.dimen.base_dp10),
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = dimensionResource(baseR.dimen.base_dp10),
+                        top = dimensionResource(baseR.dimen.base_dp2_5),
+                        end = dimensionResource(baseR.dimen.base_dp10),
+                    ),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -193,9 +202,10 @@ fun BookshelfScreen(
             BookshelfSortField(sort, BookshelfSort.READ, R.string.bookshelf_sort_read, onSortSelect)
             TextButton(onClick = onToggleDirection) {
                 Text(
-                    text = stringResource(
-                        if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
-                    ),
+                    text =
+                        stringResource(
+                            if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
+                        ),
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -206,20 +216,26 @@ fun BookshelfScreen(
             animationSpec = tween(240),
             label = "shelfTab",
         )
-        val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
+        val widthPx =
+            with(LocalDensity.current) {
+                LocalConfiguration.current.screenWidthDp.dp
+                    .toPx()
+            }
 
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationX = -progress * widthPx },
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = -progress * widthPx },
             ) {
                 comicContent()
             }
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationX = (1f - progress) * widthPx },
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationX = (1f - progress) * widthPx },
             ) {
                 novelContent()
             }
@@ -232,9 +248,10 @@ fun BookshelfScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             } else if (isError) {
                 Text(
@@ -242,22 +259,25 @@ fun BookshelfScreen(
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .clickable { onRetry() }
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .clickable { onRetry() }
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             } else if (isEmpty) {
                 Text(
-                    text = stringResource(
-                        if (isComicTab) R.string.bookshelf_empty_comic else R.string.bookshelf_empty_novel,
-                    ),
+                    text =
+                        stringResource(
+                            if (isComicTab) R.string.bookshelf_empty_comic else R.string.bookshelf_empty_novel,
+                        ),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    modifier =
+                        Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }
         }

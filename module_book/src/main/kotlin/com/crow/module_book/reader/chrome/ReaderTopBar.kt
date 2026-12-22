@@ -26,10 +26,12 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
+import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 
 /**
@@ -57,30 +59,33 @@ fun ReaderTopBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
-                .onGloballyPositioned { onPositioned(it.boundsInWindow()) }
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp5),
-                    end = dimensionResource(baseR.dimen.base_dp5),
-                    top = dimensionResource(baseR.dimen.base_dp2_5),
-                    bottom = dimensionResource(baseR.dimen.base_dp2_5),
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                    .onGloballyPositioned { onPositioned(it.boundsInWindow()) }
+                    .padding(
+                        start = dimensionResource(baseR.dimen.base_dp5),
+                        end = dimensionResource(baseR.dimen.base_dp5),
+                        top = dimensionResource(baseR.dimen.base_dp2_5),
+                        bottom = dimensionResource(baseR.dimen.base_dp2_5),
+                    ),
         ) {
             IconButton(onClick = onBack) {
-                // 与旧 top_appbar 一致：导航图标不设 contentDescription（旧布局也没有）
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back),
+                    contentDescription =
+                        androidx.compose.ui.res
+                            .stringResource(com.crow.base.R.string.base_action_back),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
             Column(
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = dimensionResource(baseR.dimen.base_dp2_5)),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .padding(start = dimensionResource(baseR.dimen.base_dp2_5)),
             ) {
                 Text(
                     text = title,
@@ -101,10 +106,12 @@ fun ReaderTopBar(
             ReaderActionIcon(
                 painter = R.drawable.book_comment_24dp,
                 onClick = onComment,
+                label = stringResource(UiR.string.base_action_comments),
             )
             ReaderActionIcon(
                 imageVector = Icons.Filled.Settings,
                 onClick = onSettings,
+                label = stringResource(UiR.string.base_action_settings),
             )
         }
     }
@@ -120,6 +127,7 @@ fun ReaderTopBar(
 private fun ReaderActionIcon(
     @androidx.annotation.DrawableRes painter: Int = 0,
     imageVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    label: String,
     onClick: () -> Unit,
     tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
 ) {
@@ -131,14 +139,14 @@ private fun ReaderActionIcon(
         if (imageVector != null) {
             Icon(
                 imageVector = imageVector,
-                contentDescription = null,
+                contentDescription = label,
                 tint = tint,
                 modifier = iconModifier,
             )
         } else {
             Icon(
                 painter = painterResource(painter),
-                contentDescription = null,
+                contentDescription = label,
                 tint = tint,
                 modifier = iconModifier,
             )

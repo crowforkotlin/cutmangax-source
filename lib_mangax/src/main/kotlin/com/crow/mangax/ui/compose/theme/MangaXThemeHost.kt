@@ -17,7 +17,6 @@ import com.crow.mangax.tools.extensions.MangaXThemeExt
  * 未注册时 [applyTo] 只设基础主题，行为与注册前完全一致——这也是回退开关。
  */
 object MangaXThemeHost {
-
     private var mResolver: ((Context) -> Int)? = null
 
     /** 由 `:app` 在 Application 启动时注入；传 null 表示撤销注册。 */

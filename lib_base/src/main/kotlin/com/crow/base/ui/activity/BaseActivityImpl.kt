@@ -8,11 +8,11 @@ import android.os.Looper
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
-import com.crow.base.application.GlobalEvent
+import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.model.bean.BaseActivityContextBean
-import com.crow.base.ui.view.BaseViewTypefaceHook
 import com.crow.base.tools.coroutine.FlowBus
+import com.crow.base.ui.view.BaseViewTypefaceHook
 import org.koin.android.ext.android.get
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
@@ -25,14 +25,19 @@ import org.koin.core.qualifier.named
  * @Description: BaseViewBindingActivityImpl 实现
  * @formatter:on
  **************************/
-abstract class BaseActivityImpl : AppCompatActivity(), IBaseActivity {
-
+abstract class BaseActivityImpl :
+    AppCompatActivity(),
+    IBaseActivity {
     init {
-        FlowBus.withUnSafety<Any>(GlobalEvent).register(lifecycleScope) { event ->
+        FlowBus.withUnSafety<Any>(GLOBAL_EVENT).register(lifecycleScope) { event ->
             if (isDestroyed) return@register
             onGlobalEvent(event)
-            when(event) {
-                is BaseValue -> { get<Any>(named("FactoryImplementation")) { parametersOf(BaseValue(event.mName, BaseActivityContextBean(this, layoutInflater, lifecycleScope, event.mValue))) } }
+            when (event) {
+                is BaseValue -> {
+                    get<Any>(named("FactoryImplementation")) {
+                        parametersOf(BaseValue(event.mName, BaseActivityContextBean(this, layoutInflater, lifecycleScope, event.mValue)))
+                    }
+                }
             }
         }
     }
@@ -41,10 +46,13 @@ abstract class BaseActivityImpl : AppCompatActivity(), IBaseActivity {
     override var mHandler: Handler? = Handler(Looper.getMainLooper())
 
     override fun isNeedLazyData(): Boolean = false
+
     override fun doLazyDataDelayTime(): Long = 300L
+
     override fun doLazyData() {}
 
     open fun onGlobalEvent(event: Any) {}
+
     open fun initData(savedInstanceState: Bundle?) {}
 
     abstract fun initView(savedInstanceState: Bundle?)

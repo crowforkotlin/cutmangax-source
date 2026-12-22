@@ -1,16 +1,14 @@
 package com.crow.module_bookshelf.ui.compose
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -81,17 +81,19 @@ fun BookshelfCard(
     // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
     var name by remember(state.name) { mutableStateOf(state.name) }
     LaunchedEffect(state.name) {
-        name = if (MangaXPreferencesConfig.mChineseConvert) {
-            MangaXChineseConverter.convert(state.name)
-        } else {
-            state.name
-        }
+        name =
+            if (MangaXPreferencesConfig.mChineseConvert) {
+                MangaXChineseConverter.convert(state.name)
+            } else {
+                state.name
+            }
     }
 
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 5.dp, vertical = 7.5.dp),
     ) {
         // 用 BoxWithConstraints 拿到封面的实际宽度：NEW 角标的所有尺寸都按
         // scale = 封面宽 / 120dp 等比缩放，而不是固定 dp/sp（否则小卡片上会显得过大）
@@ -102,29 +104,32 @@ fun BookshelfCard(
                 modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                border = BorderStroke(
-                    width = dimensionResource(baseR.dimen.base_dp1),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                ),
+                border =
+                    BorderStroke(
+                        width = dimensionResource(baseR.dimen.base_dp1),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
                 CoverImage(
                     url = state.cover,
                     // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
                 )
             }
             if (state.showNew) {
                 NewBadge(
                     scale = badgeScale,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(
-                            top = BADGE_EDGE_OFFSET * badgeScale,
-                            end = BADGE_EDGE_OFFSET * badgeScale,
-                        ),
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(
+                                top = BADGE_EDGE_OFFSET * badgeScale,
+                                end = BADGE_EDGE_OFFSET * badgeScale,
+                            ),
                 )
             }
         }
@@ -159,27 +164,37 @@ fun BookshelfCard(
  * 卡片回收时必须注销，否则 URL 会一直留在全局表里。
  */
 @Composable
-private fun CoverImage(url: String, modifier: Modifier = Modifier) {
+private fun CoverImage(
+    url: String,
+    modifier: Modifier = Modifier,
+) {
     var loading by remember(url) { mutableStateOf(true) }
     var progress by remember(url) { mutableIntStateOf(0) }
-    val cover = remember(url) {
-        if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
-    }
+    val cover =
+        remember(url) {
+            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+        }
 
     DisposableEffect(cover) {
-        val factory = if (cover.isNotEmpty()) {
-            MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
-                progress = percentage
+        val factory =
+            if (cover.isNotEmpty()) {
+                MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
+                    progress = percentage
+                }
+            } else {
+                null
             }
-        } else {
-            null
-        }
         onDispose { factory?.removeProgressListener()?.remove() }
     }
 
     Box(modifier) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(cover).allowHardware(false).build(),
+            model =
+                ImageRequest
+                    .Builder(LocalContext.current)
+                    .data(cover)
+                    .allowHardware(false)
+                    .build(),
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -213,7 +228,9 @@ private fun CoverImage(url: String, modifier: Modifier = Modifier) {
  * 直接写死 sp 会和旁边仍是 XML 的控件差一截。
  */
 @Composable
-private fun screenMatchedSp(@androidx.annotation.DimenRes id: Int): TextUnit {
+private fun screenMatchedSp(
+    @androidx.annotation.DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }
@@ -229,17 +246,21 @@ private fun screenMatchedSp(@androidx.annotation.DimenRes id: Int): TextUnit {
  * 配色固定为品牌粉 + 白字白描边，深浅主题一致；不改动封面图片本身。
  */
 @Composable
-private fun NewBadge(scale: Float, modifier: Modifier = Modifier) {
+private fun NewBadge(
+    scale: Float,
+    modifier: Modifier = Modifier,
+) {
     val shape = RoundedCornerShape(percent = 50)
     Box(
-        modifier = modifier
-            .shadow(elevation = BADGE_SHADOW * scale, shape = shape, clip = false)
-            .background(color = BADGE_BACKGROUND, shape = shape)
-            .border(width = BADGE_BORDER * scale, color = Color.White, shape = shape)
-            .padding(
-                horizontal = BADGE_PADDING_H * scale,
-                vertical = BADGE_PADDING_V * scale,
-            ),
+        modifier =
+            modifier
+                .shadow(elevation = BADGE_SHADOW * scale, shape = shape, clip = false)
+                .background(color = BADGE_BACKGROUND, shape = shape)
+                .border(width = BADGE_BORDER * scale, color = Color.White, shape = shape)
+                .padding(
+                    horizontal = BADGE_PADDING_H * scale,
+                    vertical = BADGE_PADDING_V * scale,
+                ),
     ) {
         Text(
             text = "NEW",

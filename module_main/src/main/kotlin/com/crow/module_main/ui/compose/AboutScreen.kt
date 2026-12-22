@@ -91,19 +91,21 @@ fun AboutScreen(
     val bounce by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 100f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
         label = "about_bounce",
     )
     val rotation by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 359f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 10_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(durationMillis = 10_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
         label = "about_rotation",
     )
 
@@ -120,7 +122,12 @@ fun AboutScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = androidx.compose.ui.res.stringResource(com.crow.base.R.string.base_action_back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
                     }
                 },
                 colors = MangaXThemeDefaults.topAppBarColors(),
@@ -128,39 +135,43 @@ fun AboutScreen(
         },
     ) { padding ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             // 背景插画贴在底部、半透明，只当装饰，不参与无障碍朗读
             Image(
                 painter = painterResource(R.drawable.main_nina2_394x907),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(483.dp)
-                    .alpha(0.6f)
-                    .graphicsLayer { translationY = bounce },
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(483.dp)
+                        .alpha(0.6f)
+                        .graphicsLayer { translationY = bounce },
             )
 
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    // 底部留出版本号的高度，滚动到底时正文不会被它盖住
-                    .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        // 底部留出版本号的高度，滚动到底时正文不会被它盖住
+                        .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Image(
                     painter = painterResource(mangaR.drawable.base_icon_app),
                     contentDescription = null,
-                    modifier = Modifier
-                        .size(108.dp)
-                        .clip(CircleShape)
-                        .alpha(0.75f)
-                        .graphicsLayer { rotationZ = rotation },
+                    modifier =
+                        Modifier
+                            .size(108.dp)
+                            .clip(CircleShape)
+                            .alpha(0.75f)
+                            .graphicsLayer { rotationZ = rotation },
                 )
                 Spacer(Modifier.height(20.dp))
 
@@ -203,9 +214,10 @@ fun AboutScreen(
                 fontSize = screenMatchedSp(baseR.dimen.base_sp12),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 10.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp),
             )
         }
     }
@@ -225,10 +237,11 @@ private fun AboutLinkRow(
     onLongClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 10.dp, vertical = 14.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 10.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -260,7 +273,9 @@ private fun AboutLinkRow(
  * 宽高生成的，只能反算。
  */
 @Composable
-private fun screenMatchedSp(@DimenRes id: Int): TextUnit {
+private fun screenMatchedSp(
+    @DimenRes id: Int,
+): TextUnit {
     val px = LocalContext.current.resources.getDimension(id)
     val density = LocalDensity.current
     return with(density) { px.toSp() }

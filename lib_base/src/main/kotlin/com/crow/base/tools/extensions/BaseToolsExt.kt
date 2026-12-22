@@ -13,14 +13,18 @@ import com.crow.base.application.app
  * @formatter:on
  **************************/
 
-fun isLatestVersion(current: Long = getCurrentVersionCode(), latest: Long): Boolean = current >= latest
+fun isLatestVersion(
+    current: Long = getCurrentVersionCode(),
+    latest: Long,
+): Boolean = current >= latest
 
 fun getCurrentVersionCode(): Long {
-    val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0))
-    } else {
-        app.packageManager.getPackageInfo(app.packageName, 0)
-    }
+    val packageInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            app.packageManager.getPackageInfo(app.packageName, 0)
+        }
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         packageInfo.longVersionCode
     } else {
@@ -29,11 +33,12 @@ fun getCurrentVersionCode(): Long {
 }
 
 fun getCurrentVersionName(): String {
-    val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0))
-    } else {
-        app.packageManager.getPackageInfo(app.packageName, 0)
-    }
+    val packageInfo =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            app.packageManager.getPackageInfo(app.packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            app.packageManager.getPackageInfo(app.packageName, 0)
+        }
     // targetSdk 33 起 PackageInfo.versionName 被标注为可为空（可能返回 null），
     // 这里保留原有的非空约定，缺失时回退到空串。
     return packageInfo.versionName ?: ""

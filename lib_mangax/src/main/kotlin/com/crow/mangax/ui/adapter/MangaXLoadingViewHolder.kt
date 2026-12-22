@@ -12,11 +12,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * @author crowforkotlin
  * @formatter:on
  */
-open class MangaXLoadingViewHolder<VB: ViewBinding>(loadingVB: VB) : BaseViewHolder<VB>(loadingVB) {
-
+open class MangaXLoadingViewHolder<VB : ViewBinding>(
+    loadingVB: VB,
+) : BaseViewHolder<VB>(loadingVB) {
     var mLoadingFactory: MangaXProgressFactory? = null
 
-    inline fun loading(link: String, crossinline onProgress: Int.(String) -> Unit) {
+    inline fun loading(
+        link: String,
+        crossinline onProgress: Int.(String) -> Unit,
+    ) {
         loadingWithBytes(link) { percentage, _, _ ->
             percentage.onProgress(MangaXProgressFactory.formateProgress(percentage))
         }
@@ -40,8 +44,9 @@ open class MangaXLoadingViewHolder<VB: ViewBinding>(loadingVB: VB) : BaseViewHol
             ?.remove()
 
         val key = runCatching { link.toHttpUrl().toString() }.getOrDefault(link)
-        mLoadingFactory = MangaXProgressFactory.createProgressListener(key) { _, _, percentage, bytesRead, totalBytes ->
-            onProgress(percentage, bytesRead, totalBytes)
-        }
+        mLoadingFactory =
+            MangaXProgressFactory.createProgressListener(key) { _, _, percentage, bytesRead, totalBytes ->
+                onProgress(percentage, bytesRead, totalBytes)
+            }
     }
 }

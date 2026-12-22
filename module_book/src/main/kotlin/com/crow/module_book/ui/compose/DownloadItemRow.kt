@@ -49,13 +49,19 @@ sealed interface DownloadItemState {
     data object Queued : DownloadItemState
 
     /** 正在下载：0f..1f，null 表示进度未知（转圈），点击可暂停 */
-    data class Downloading(val fraction: Float?) : DownloadItemState
+    data class Downloading(
+        val fraction: Float?,
+    ) : DownloadItemState
 
     /** 已暂停：保留分片状态，右侧显示继续按钮 */
-    data class Paused(val fraction: Float?) : DownloadItemState
+    data class Paused(
+        val fraction: Float?,
+    ) : DownloadItemState
 
     /** 下载失败：展示简短失败原因，右侧显示重试按钮 */
-    data class Failed(val reason: String) : DownloadItemState
+    data class Failed(
+        val reason: String,
+    ) : DownloadItemState
 }
 
 /**
@@ -84,18 +90,18 @@ fun DownloadItemRow(
     val downloaded = state is DownloadItemState.Downloaded
     val isFailed = state is DownloadItemState.Failed
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                when (state) {
-                    DownloadItemState.Downloaded -> onOpen()
-                    DownloadItemState.Queued, is DownloadItemState.Downloading -> onPause()
-                    is DownloadItemState.Paused -> onResume()
-                    is DownloadItemState.Failed -> onRetry()
-                    DownloadItemState.Idle, DownloadItemState.Selected -> onToggle()
-                }
-            }
-            .padding(vertical = dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable {
+                    when (state) {
+                        DownloadItemState.Downloaded -> onOpen()
+                        DownloadItemState.Queued, is DownloadItemState.Downloading -> onPause()
+                        is DownloadItemState.Paused -> onResume()
+                        is DownloadItemState.Failed -> onRetry()
+                        DownloadItemState.Idle, DownloadItemState.Selected -> onToggle()
+                    }
+                }.padding(vertical = dimensionResource(baseR.dimen.base_dp10)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -124,9 +130,10 @@ fun DownloadItemRow(
                 state is DownloadItemState.Downloading -> {
                     val fraction = state.fraction
                     Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clickable(onClick = onPause),
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clickable(onClick = onPause),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (fraction == null) {
@@ -140,55 +147,60 @@ fun DownloadItemRow(
                     }
                 }
 
-                state is DownloadItemState.Queued -> TextButton(
-                    onClick = onPause,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.book_download_pause),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+                state is DownloadItemState.Queued ->
+                    TextButton(
+                        onClick = onPause,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.book_download_pause),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
 
-                state is DownloadItemState.Paused -> TextButton(
-                    onClick = onResume,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.book_download_resume),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+                state is DownloadItemState.Paused ->
+                    TextButton(
+                        onClick = onResume,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.book_download_resume),
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
 
-                state is DownloadItemState.Failed -> TextButton(
-                    onClick = onRetry,
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.book_download_retry),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                state is DownloadItemState.Failed ->
+                    TextButton(
+                        onClick = onRetry,
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.book_download_retry),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
 
-                downloaded && showDelete -> TextButton(
-                    onClick = onDelete,
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.book_download_delete),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                downloaded && showDelete ->
+                    TextButton(
+                        onClick = onDelete,
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.book_download_delete),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
 
                 downloaded -> Checkbox(checked = true, onCheckedChange = null, enabled = false)
 
-                else -> Checkbox(
-                    checked = state is DownloadItemState.Selected,
-                    onCheckedChange = { onToggle() },
-                )
+                else ->
+                    Checkbox(
+                        checked = state is DownloadItemState.Selected,
+                        onCheckedChange = { onToggle() },
+                    )
             }
         }
     }
@@ -202,15 +214,16 @@ fun resolveDownloadItemState(
     queueItem: DownloadQueueItem?,
     existing: Boolean,
     selected: Boolean,
-): DownloadItemState = when {
-    existing -> DownloadItemState.Downloaded
-    queueItem?.status == DownloadStatus.QUEUED -> DownloadItemState.Queued
-    queueItem?.status == DownloadStatus.RUNNING -> DownloadItemState.Downloading(queueItem.fraction)
-    queueItem?.status == DownloadStatus.PAUSED -> DownloadItemState.Paused(queueItem.fraction)
-    queueItem?.status == DownloadStatus.FAILED -> DownloadItemState.Failed(queueItem.error.orEmpty())
-    selected -> DownloadItemState.Selected
-    else -> DownloadItemState.Idle
-}
+): DownloadItemState =
+    when {
+        existing -> DownloadItemState.Downloaded
+        queueItem?.status == DownloadStatus.QUEUED -> DownloadItemState.Queued
+        queueItem?.status == DownloadStatus.RUNNING -> DownloadItemState.Downloading(queueItem.fraction)
+        queueItem?.status == DownloadStatus.PAUSED -> DownloadItemState.Paused(queueItem.fraction)
+        queueItem?.status == DownloadStatus.FAILED -> DownloadItemState.Failed(queueItem.error.orEmpty())
+        selected -> DownloadItemState.Selected
+        else -> DownloadItemState.Idle
+    }
 
 /** 选章/选卷页顶部单书队列控制条：仅当前作品存在活动/暂停/失败任务时显示。 */
 @Composable
@@ -229,12 +242,13 @@ fun BookQueueControlBar(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                    vertical = 4.dp,
-                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        horizontal = dimensionResource(baseR.dimen.base_dp10),
+                        vertical = 4.dp,
+                    ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

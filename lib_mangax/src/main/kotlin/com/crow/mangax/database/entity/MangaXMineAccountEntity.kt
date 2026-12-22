@@ -1,9 +1,9 @@
 package com.crow.mangax.database.entity
 
-import com.crow.base.tools.extensions.SecretStore
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.crow.base.tools.extensions.SecretStore
 import kotlinx.serialization.Serializable
 
 /**
@@ -26,11 +26,11 @@ data class MangaXMineAccountEntity(
     @ColumnInfo(name = "create_date") val mCreateDate: String,
 )
 
-
-fun MangaXMineAccountEntity.forStorage() = copy(
-    mPassword = null,
-    mToken = SecretStore.seal("account:$mUsername", mToken),
-)
+fun MangaXMineAccountEntity.forStorage() =
+    copy(
+        mPassword = null,
+        mToken = SecretStore.seal("account:$mUsername", mToken),
+    )
 
 fun MangaXMineAccountEntity.forSession(): MangaXMineAccountEntity? =
     SecretStore.open("account:$mUsername", mToken)?.let { copy(mPassword = null, mToken = it) }

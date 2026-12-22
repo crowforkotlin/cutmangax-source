@@ -24,6 +24,8 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.stringResource as uiString
+import com.crow.base.R as UiR
 
 /**
  * 阅读器信息栏。
@@ -52,12 +54,13 @@ fun ReaderInfoBar(
 ) {
     if (position < 0 || position > 3) return
 
-    val parts = buildList {
-        if (showPage && total > 0) add("$page/$total")
-        if (showTime) add(currentTimeText())
-        if (showProgress && percent in 0..100) add("$percent%")
-        if (showChapter && chapterCount > 0) add("${chapterIndex + 1}/$chapterCount 话")
-    }
+    val parts =
+        buildList {
+            if (showPage && total > 0) add("$page/$total")
+            if (showTime) add(currentTimeText())
+            if (showProgress && percent in 0..100) add("$percent%")
+            if (showChapter && chapterCount > 0) add(uiString(UiR.string.base_ui_chapter_count, chapterIndex + 1, chapterCount))
+        }
     if (parts.isEmpty()) return
 
     val atTop = position == 0 || position == 1
@@ -65,12 +68,13 @@ fun ReaderInfoBar(
 
     // 只圆"朝内容"的那个角，贴屏幕的那两个角保持直角：
     // 左上 → 圆右下；右上 → 圆左下；左下 → 圆右上；右下 → 圆左上
-    val shape = RoundedCornerShape(
-        topStart = if (!atTop && !atStart) 8.dp else 0.dp,
-        topEnd = if (!atTop && atStart) 8.dp else 0.dp,
-        bottomStart = if (atTop && !atStart) 8.dp else 0.dp,
-        bottomEnd = if (atTop && atStart) 8.dp else 0.dp,
-    )
+    val shape =
+        RoundedCornerShape(
+            topStart = if (!atTop && !atStart) 8.dp else 0.dp,
+            topEnd = if (!atTop && atStart) 8.dp else 0.dp,
+            bottomStart = if (atTop && !atStart) 8.dp else 0.dp,
+            bottomEnd = if (atTop && atStart) 8.dp else 0.dp,
+        )
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -80,18 +84,20 @@ fun ReaderInfoBar(
         // 只跟随系统栏的可见性：系统栏显示时让位，隐藏（沉浸）时 inset 归零，
         // 于是自动紧贴屏幕边。这里**不能再并上 displayCutout**——刘海 inset 在
         // 沉浸模式下依然存在，会让信息栏永远离屏幕顶边差一截。
-        modifier = modifier.windowInsetsPadding(
-            if (atTop) WindowInsets.statusBars else WindowInsets.navigationBars,
-        ),
+        modifier =
+            modifier.windowInsetsPadding(
+                if (atTop) WindowInsets.statusBars else WindowInsets.navigationBars,
+            ),
     ) {
         Row(
             // 32dp 是**内边距**，不是外边距：底衬贴边，文字才躲开曲面屏圆角
-            modifier = Modifier.padding(
-                start = if (atStart) 32.dp else 6.dp,
-                end = if (atStart) 6.dp else 32.dp,
-                top = if (atTop) 3.dp else 1.dp,
-                bottom = if (atTop) 1.dp else 3.dp,
-            ),
+            modifier =
+                Modifier.padding(
+                    start = if (atStart) 32.dp else 6.dp,
+                    end = if (atStart) 6.dp else 32.dp,
+                    top = if (atTop) 3.dp else 1.dp,
+                    bottom = if (atTop) 1.dp else 3.dp,
+                ),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             parts.forEach { text ->

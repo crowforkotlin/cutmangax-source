@@ -6,11 +6,10 @@ import androidx.compose.ui.unit.dp
 
 val topSmallPaddingValues = PaddingValues(top = MaterialTheme.padding.small)
 
-const val ReadItemAlpha = .38f
-const val SecondaryItemAlpha = .78f
+const val READ_ITEM_ALPHA = .38f
+const val SECONDARY_ITEM_ALPHA = .78f
 
 class Padding {
-
     val extraLarge = 32.dp
 
     val large = 24.dp

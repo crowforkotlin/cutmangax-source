@@ -15,7 +15,6 @@ import com.crow.base.tools.extensions.getColorStateListFromAttr
 import com.crow.base.tools.extensions.resolveDp
 
 class BaseLoadingFragmentFrameLayout : FrameLayout {
-
     constructor(context: Context) : super(context)
     constructor(context: Context, attrs: AttributeSet) : super(context, attrs)
     constructor(context: Context, attrs: AttributeSet, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
@@ -52,7 +51,6 @@ class BaseLoadingFragmentFrameLayout : FrameLayout {
             drawText(mText, x, y, mPaint)
         }
     }
-    fun getTextHeight(fontMetrics: FontMetrics) : Float {
-        return fontMetrics.descent -fontMetrics.ascent
-    }
+
+    fun getTextHeight(fontMetrics: FontMetrics): Float = fontMetrics.descent - fontMetrics.ascent
 }

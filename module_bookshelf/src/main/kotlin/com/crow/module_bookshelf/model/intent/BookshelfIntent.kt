@@ -5,8 +5,11 @@ import com.crow.module_bookshelf.model.resp.BookshelfComicResp
 import com.crow.module_bookshelf.model.resp.BookshelfNovelResp
 
 open class BookshelfIntent : BaseMviIntent() {
+    data class GetComic(
+        val bookshelfComicResp: BookshelfComicResp? = null,
+    ) : BookshelfIntent()
 
-    data class GetComic(val bookshelfComicResp: BookshelfComicResp? = null) : BookshelfIntent()
-
-    data class GetNovel(val bookshelfNovelResp: BookshelfNovelResp? = null) : BookshelfIntent()
+    data class GetNovel(
+        val bookshelfNovelResp: BookshelfNovelResp? = null,
+    ) : BookshelfIntent()
 }
