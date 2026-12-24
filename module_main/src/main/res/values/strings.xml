@@ -1,49 +1,49 @@
 <resources>
 
 	<string name="main_edit">编辑：%s</string>
-	<string name="main_user" translatable="false">用户</string>
-	<string name="main_update_go" translatable="false">前往更新</string>
-	<string name="main_update_time" translatable="false">更新日期：%s</string>
-	<string name="main_update_url_title" translatable="false">更新节点</string>
-	<string name="main_update_cancel" translatable="false">暂不更新</string>
+	<string name="main_user">用户</string>
+	<string name="main_update_go">前往更新</string>
+	<string name="main_update_time">更新日期：%s</string>
+	<string name="main_update_url_title">更新节点</string>
+	<string name="main_update_cancel">暂不更新</string>
 
-	<string name="main_app" translatable="false">应用</string>
+	<string name="main_app">应用</string>
 
-	<string name="main_about" translatable="false">关于</string>
-	<string name="main_join" translatable="false">加入群组</string>
-	<string name="main_join_tips" translatable="false">加入群组（获取中…）</string>
+	<string name="main_about">关于</string>
+	<string name="main_join">加入群组</string>
+	<string name="main_join_tips">加入群组（获取中…）</string>
 
-	<string name="main_settings_titile" translatable="false">设置</string>
-	<string name="main_settings_title_basic" translatable="false">基础配置</string>
-	<string name="main_settings_title_genric" translatable="false">通用配置</string>
-	<string name="main_settings_style" translatable="false">个性化</string>
-	<string name="main_settings_site" translatable="false">站点设置（节点）</string>
-	<string name="main_settings_proxy" translatable="false">代理设置（线路）</string>
-	<string name="main_settings_resolution" translatable="false">分辨率</string>
+	<string name="main_settings_titile">设置</string>
+	<string name="main_settings_title_basic">基础配置</string>
+	<string name="main_settings_title_genric">通用配置</string>
+	<string name="main_settings_style">个性化</string>
+	<string name="main_settings_site">站点设置（节点）</string>
+	<string name="main_settings_proxy">代理设置（线路）</string>
+	<string name="main_settings_resolution">分辨率</string>
 
-	<string name="main_resolution_tips" translatable="false">默认分辨率为1500！ 如果漫画加载较慢 可以选择分辨率为800！</string>
-	<string name="main_resolution_title" translatable="false">漫画分辨率</string>
+	<string name="main_resolution_tips">默认分辨率为1500！ 如果漫画加载较慢 可以选择分辨率为800！</string>
+	<string name="main_resolution_title">漫画分辨率</string>
 
-	<string name="main_proxy_tips" translatable="false">接口访问均是海外，图片CDN可能会变化，请谨慎使用</string>
-	<string name="main_proxy_domestic_route" translatable="false">国内路线（一般默认这个即可）</string>
-	<string name="main_proxy_overseas_route" translatable="false">港台、海外路线</string>
+	<string name="main_proxy_tips">接口访问均是海外，图片CDN可能会变化，请谨慎使用</string>
+	<string name="main_proxy_domestic_route">国内路线（一般默认这个即可）</string>
+	<string name="main_proxy_overseas_route">港台、海外路线</string>
 	<string name="main_check_update">检查更新</string>
 	<string name="main_check_updating">检查更新（检查中…）</string>
-	<string name="main_site_current" translatable="false">当前站点：%s</string>
-	<string name="main_site_one" translatable="false">[直连] 站点① </string>
-	<string name="main_site_two" translatable="false">[魔术] 站点② </string>
-	<string name="main_permission_tips" translatable="false">您需要同意写入权限才可保存图片到本地！</string>
+	<string name="main_site_current">当前站点：%s</string>
+	<string name="main_site_one">[直连] 站点① </string>
+	<string name="main_site_two">[魔术] 站点② </string>
+	<string name="main_permission_tips">您需要同意写入权限才可保存图片到本地！</string>
 	<string name="main_about_group" translatable="false">Group : 554131516</string>
 	<string name="main_about_group_url" translatable="false" formatted="false">https://qun.qq.com/universal-share/share?ac=1&amp;authKey=J%2FXqy%2BpQRJ53rofg7Bq4OZS0zsIgsjdwCiDY2CiF%2FfNZlpQ4SsR9rIv7SqTGhdRa&amp;busi_data=eyJncm91cENvZGUiOiI1NTQxMzE1MTYiLCJ0b2tlbiI6Ilo0Nk9ORkkxRjZoa2N0WFlhREpFSlNyNW1BUVpnVkdhQXJDVWIxNFF4Z2JTMmo2bFBuSzV4R2RhL0MrWWNkeUoiLCJ1aW4iOiIzMDQ4NTA1OTExIn0%3D&amp;data=nEffZdb70QToEyX_G2R2W1iKHjxvpiK_Rh7TF7Xi4OvLZRnHhgBzNtH_WCiW37DRXHW5nBrFPk-kAUrPueHAsw&amp;svctype=4&amp;tempid=h5_group_info</string>
-	<string name="main_about_crow_cmmunication" translatable="false">闲聊、技术都可加群交流、非常欢迎^_^</string>
-	<string name="main_about_app_version" translatable="false">当前版本：%s</string>
-	<string name="main_update_tips" translatable="false">版本已经是最新的了！</string>
-	<string name="main_update_error" translatable="false">检查版本更新错误！</string>
-    <string name="main_save_local" translatable="false">保存到本地</string>
-    <string name="main_dark_mode" translatable="false">黑夜模式</string>
-	<string name="main_theme" translatable="false">应用主题</string>
+	<string name="main_about_crow_cmmunication">闲聊、技术都可加群交流、非常欢迎^_^</string>
+	<string name="main_about_app_version">当前版本：%s</string>
+	<string name="main_update_tips">版本已经是最新的了！</string>
+	<string name="main_update_error">检查版本更新错误！</string>
+    <string name="main_save_local">保存到本地</string>
+    <string name="main_dark_mode">黑夜模式</string>
+	<string name="main_theme">应用主题</string>
 
-	<string name="main_history" translatable="false">历史记录</string>
+	<string name="main_history">历史记录</string>
 	<string name="main_custom_api">反向代理站点</string>
 	<string name="main_api">PMX专用代理密钥</string>
 	<string name="main_api_tips">当页面均无法访问时可通过此功能走代理站点进行访问，不一定有效。获取请在主页右上角-查看公告按钮</string>
@@ -62,66 +62,71 @@
 	<string name="main_settings_style_theme">主题设置</string>
 
 	<!-- 设置页分区标题：按"用户想改什么"分组，而不是按代码模块 -->
-	<string name="main_settings_title_appearance" translatable="false">外观</string>
-	<string name="main_settings_title_content" translatable="false">内容与阅读</string>
-	<string name="main_settings_group_app_ui" translatable="false">应用与界面</string>
-	<string name="main_settings_group_network" translatable="false">网络</string>
-	<string name="main_settings_interface" translatable="false">界面</string>
-	<string name="main_settings_theme_color_page" translatable="false">主题与色彩</string>
+	<string name="main_settings_title_appearance">外观</string>
+	<string name="main_settings_title_content">内容与阅读</string>
+	<string name="main_settings_group_app_ui">应用与界面</string>
+	<string name="main_settings_group_network">网络</string>
+	<string name="main_settings_interface">界面</string>
+	<string name="main_settings_theme_color_page">主题与色彩</string>
 
 	<!-- 主题与色彩（二级页） -->
-	<string name="main_settings_dark_mode" translatable="false">深色模式</string>
-	<string name="main_settings_dark_mode_system" translatable="false">跟随系统</string>
-	<string name="main_settings_dark_mode_light" translatable="false">浅色</string>
-	<string name="main_settings_dark_mode_dark" translatable="false">深色</string>
-	<string name="main_settings_dynamic_color" translatable="false">动态色彩</string>
-	<string name="main_settings_dynamic_color_tips" translatable="false">使用系统壁纸配色（Android 12 及以上）</string>
-	<string name="main_settings_high_contrast" translatable="false">高对比度</string>
-	<string name="main_settings_high_contrast_tips" translatable="false">深色模式下使用纯黑底，层次更分明</string>
-	<string name="main_settings_palette" translatable="false">调色板</string>
-	<string name="main_settings_palette_disabled_tips" translatable="false">已启用动态色彩，调色板暂不生效</string>
+	<string name="main_settings_dark_mode">深色模式</string>
+	<string name="main_settings_dark_mode_system">跟随系统</string>
+	<string name="main_settings_dark_mode_light">浅色</string>
+	<string name="main_settings_dark_mode_dark">深色</string>
+	<string name="main_settings_dynamic_color">动态色彩</string>
+	<string name="main_settings_dynamic_color_tips">使用系统壁纸配色（Android 12 及以上）</string>
+	<string name="main_settings_high_contrast">高对比度</string>
+	<string name="main_settings_high_contrast_tips">深色模式下使用纯黑底，层次更分明</string>
+	<string name="main_settings_palette">调色板</string>
+	<string name="main_settings_palette_disabled_tips">已启用动态色彩，调色板暂不生效</string>
 
 	<!-- 界面（二级页） -->
-	<string name="main_settings_chinese_convert" translatable="false">繁体转简体</string>
-	<string name="main_settings_chinese_convert_tips" translatable="false">把繁体章节标题与正文转成简体</string>
+	<string name="main_settings_chinese_convert">繁体转简体</string>
+	<string name="main_settings_chinese_convert_tips">把繁体章节标题与正文转成简体</string>
 
 	<!-- 初始页面 -->
-	<string name="main_settings_start_page" translatable="false">初始页面</string>
-	<string name="main_settings_start_page_tips" translatable="false">打开应用时默认显示的页面</string>
-	<string name="main_start_page_home" translatable="false">首页</string>
-	<string name="main_start_page_comic" translatable="false">漫画</string>
-	<string name="main_start_page_bookshelf" translatable="false">书架</string>
-	<string name="main_start_page_anime" translatable="false">番剧</string>
+	<string name="main_settings_start_page">初始页面</string>
+	<string name="main_settings_start_page_tips">打开应用时默认显示的页面</string>
+	<string name="main_start_page_home">首页</string>
+	<string name="main_start_page_comic">漫画</string>
+	<string name="main_start_page_bookshelf">书架</string>
+	<string name="main_start_page_anime">番剧</string>
 
 	<!-- 主题色 -->
-	<string name="main_settings_theme_color" translatable="false">主题色</string>
-	<string name="main_settings_theme_color_tips" translatable="false">影响按钮与选中态的强调色；部分页面仍使用固定配色</string>
-	<string name="main_theme_color_blue" translatable="false">海蓝</string>
-	<string name="main_theme_color_purple" translatable="false">黛紫</string>
-	<string name="main_theme_color_teal" translatable="false">青碧</string>
-	<string name="main_theme_color_green" translatable="false">松绿</string>
-	<string name="main_theme_color_rose" translatable="false">玫红</string>
+	<string name="main_settings_theme_color">主题色</string>
+	<string name="main_settings_theme_color_tips">影响按钮与选中态的强调色；部分页面仍使用固定配色</string>
+	<string name="main_theme_color_blue">海蓝</string>
+	<string name="main_theme_color_purple">黛紫</string>
+	<string name="main_theme_color_teal">青碧</string>
+	<string name="main_theme_color_green">松绿</string>
+	<string name="main_theme_color_rose">玫红</string>
 
 	<!-- 纯黑背景 -->
-	<string name="main_settings_black_background" translatable="false">纯黑背景（OLED）</string>
-	<string name="main_settings_black_background_tips" translatable="false">深色模式下使用纯黑底，仅 OLED 屏省电</string>
-	<string name="main_settings_font_scale_settings" translatable="false">设置页字体大小</string>
-	<string name="main_settings_font_scale_comic" translatable="false">漫画列表字体大小</string>
-	<string name="main_settings_font_scale_detail" translatable="false">漫画详情页字体大小</string>
-	<string name="main_settings_font_small" translatable="false">小</string>
-	<string name="main_settings_font_normal" translatable="false">标准</string>
-	<string name="main_settings_font_large" translatable="false">大</string>
-	<string name="main_settings_font_xlarge" translatable="false">特大</string>
-	<string name="main_settings_layout" translatable="false">布局</string>
-	<string name="main_settings_grid_columns" translatable="false">每行列数</string>
-	<string name="main_settings_grid_auto" translatable="false">自适应（按屏幕宽度）</string>
-	<string name="main_settings_grid_columns_value" translatable="false">%1$d 列</string>
-	<string name="main_settings_font_scale" translatable="false">字号</string>
-	<string name="main_settings_custom_color" translatable="false">自定义主题色</string>
-	<string name="main_settings_custom_color_tips" translatable="false">拖动色相与饱和度取色；配色会按同一比例自动派生</string>
-	<string name="main_settings_custom_hue" translatable="false">色相</string>
-	<string name="main_settings_custom_saturation" translatable="false">饱和度</string>
-	<string name="main_settings_confirm" translatable="false">确定</string>
-	<string name="main_settings_cancel" translatable="false">取消</string>
-	<string name="main_settings_apply" translatable="false">应用</string>
+	<string name="main_settings_black_background">纯黑背景（OLED）</string>
+	<string name="main_settings_black_background_tips">深色模式下使用纯黑底，仅 OLED 屏省电</string>
+	<string name="main_settings_font_scale_settings">设置页字体大小</string>
+	<string name="main_settings_font_scale_comic">漫画列表字体大小</string>
+	<string name="main_settings_font_scale_detail">漫画详情页字体大小</string>
+	<string name="main_settings_font_small">小</string>
+	<string name="main_settings_font_normal">标准</string>
+	<string name="main_settings_font_large">大</string>
+	<string name="main_settings_font_xlarge">特大</string>
+	<string name="main_settings_layout">布局</string>
+	<string name="main_settings_grid_columns">每行列数</string>
+	<string name="main_settings_grid_auto">自适应（按屏幕宽度）</string>
+	<string name="main_settings_grid_columns_value">%1$d 列</string>
+	<string name="main_settings_font_scale">字号</string>
+	<string name="main_settings_custom_color">自定义主题色</string>
+	<string name="main_settings_custom_color_tips">拖动色相与饱和度取色；配色会按同一比例自动派生</string>
+	<string name="main_settings_custom_hue">色相</string>
+	<string name="main_settings_custom_saturation">饱和度</string>
+	<string name="main_settings_confirm">确定</string>
+	<string name="main_settings_cancel">取消</string>
+	<string name="main_settings_apply">应用</string>
+    <string name="main_update_channel">CutmangaX 更新</string>
+    <string name="main_update_loading">正在准备更新…</string>
+    <string name="main_update_progress">正在更新 · %1$.2f MB / %2$.2f MB</string>
+    <string name="main_update_complete">下载完成 · %1$.2f MB</string>
+    <string name="main_update_install">点按即可安装</string>
 </resources>

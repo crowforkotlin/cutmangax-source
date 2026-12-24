@@ -23,7 +23,7 @@ import com.crow.module_main.model.config.GroupLink
 import com.crow.module_main.model.config.resolveAboutGroup
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.viewmodel.MainViewModel
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as UiR
 
 /**

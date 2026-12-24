@@ -23,7 +23,7 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.ui.viewmodel.HomeViewModel
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.mangax.R as mangaR
 
 /**

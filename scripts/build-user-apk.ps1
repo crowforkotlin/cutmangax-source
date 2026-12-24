@@ -27,7 +27,7 @@
   交付目录，默认 D:\1。
 
 .PARAMETER Abi
-  APK 的 ABI 目录名，默认 arm64-v8a（app/build.gradle.kts 的 splits 只打这个）。
+  APK 的 ABI 目录名，默认 arm64-v8a，也支持 x86_64 和 universal。
 
 .PARAMETER InPlace
   在仓库根目录直接构建（不做 w/ 镜像）。

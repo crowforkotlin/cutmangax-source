@@ -1,13 +1,13 @@
 [versions]
-accompanist = "0.35.1-alpha"
-androidx-activity = "1.9.2"
-androidx-material-icons-extended = "1.7.2"
-androidx-material = "1.7.2"
-androidx-material3 = "1.3.0"
-androidx-ui-util = "1.7.2"
-androidx-ui-tooling = "1.7.2"
-androidx-animation = "1.7.2"
-about-libraries = "10.9.2"
+accompanist = "0.36.0"
+androidx-activity = "1.13.1"
+androidx-material-icons-extended = "1.7.8"
+# Compose 1.13 和 Material 3 1.5 要求 API 24，保留 Android 6.0 支持。
+androidx-material = "1.12.1"
+androidx-material3 = "1.4.0"
+androidx-ui-util = "1.12.1"
+androidx-ui-tooling = "1.12.1"
+androidx-animation = "1.12.1"
 
 [libraries]
 androidx-activity = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
@@ -19,9 +19,4 @@ androidx-ui-util = { module = "androidx.compose.ui:ui-util", version.ref = "andr
 androidx-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "androidx-ui-tooling" }
 androidx-animation = { module = "androidx.compose.animation:animation", version.ref = "androidx-animation"}
 accompanist-pager = { module = "com.google.accompanist:accompanist-pager", version.ref = "accompanist"}
-about-libraries = { module = "com.mikepenz:aboutlibraries-compose", version.ref = "about-libraries" }
-about-libraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "about-libraries" }
-coil = { module = "io.coil-kt.coil3:coil-compose", version = "3.0.2"}
-
-[plugins]
-about-libraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "about-libraries" }
+coil = { module = "io.coil-kt.coil3:coil-compose", version = "3.6.0"}

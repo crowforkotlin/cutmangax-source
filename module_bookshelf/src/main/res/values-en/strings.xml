@@ -1,0 +1,39 @@
+<resources>
+    <string name="bookshelf_name">Bookshelf</string>
+    <string name="bookshelf_empty_comic">No comics on your shelf yet</string>
+    <string name="bookshelf_empty_novel">No light novels on your shelf yet</string>
+    <string name="bookshelf_comic_count">Comics (%d)</string>
+    <string name="bookshelf_identity_expired">Session expired. Sign in again.</string>
+    <string name="bookshelf_novel_count">Light novels (%d)</string>
+    <string name="bookshelf_comic">Comics</string>
+    <string name="bookshelf_novel">Light novels</string>
+    <string name="bookshelf_login">Sign in</string>
+    <string name="bookshelf_need_login">Sign in to view your shelf</string>
+    <string name="bookshelf_novel_bold">
+        <b>Light novels</b>
+    </string>
+    <string name="bookshelf_comic_bold">
+        <b>Comics</b>
+    </string>
+    <string name="bookshelf_filter">Filter</string>
+    <string name="bookshelf_sort">Sort</string>
+    <string name="bookshelf_sort_added">Date added</string>
+    <string name="bookshelf_sort_updated">Last updated</string>
+    <string name="bookshelf_sort_read">Last read</string>
+    <string name="bookshelf_order_asc">Ascending</string>
+    <string name="bookshelf_order_desc">Descending</string>
+    <string name="bookshelf_edit">Edit</string>
+    <string name="bookshelf_up">Up</string>
+    <string name="bookshelf_down">Down</string>
+    <string name="bookshelf_sort_add_time">
+        <b>Sort by date added</b>
+    </string>
+    <string name="bookshelf_sort_update_time">
+        <b>Sort by last update</b>
+    </string>
+    <string name="bookshelf_sort_readed_time">
+        <b>Sort by last read</b>
+    </string>
+    <string name="bookshelf_download">Download</string>
+    <string name="bookshelf_history">History</string>
+</resources>

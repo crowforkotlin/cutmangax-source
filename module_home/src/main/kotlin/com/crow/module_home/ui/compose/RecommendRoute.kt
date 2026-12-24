@@ -43,7 +43,7 @@ import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.ui.viewmodel.HomeViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
 
 /**

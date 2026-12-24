@@ -23,7 +23,7 @@ object MangaXThemeOverlay {
     fun resolveTheme(context: Context? = null): Int {
         // 自定义色在 XML 侧只能吸附到最近的一档（主题是编译期资源）
         val index =
-            if (isDynamicActive()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MangaXPreferencesConfig.mDynamicColor) {
                 dynamicPresetIndex(context)
             } else if (MangaXPreferencesConfig.mUsingCustomSeed) {
                 MangaXPalettePresets.nearestIndex(MangaXPreferencesConfig.mEffectiveSeed)
@@ -33,8 +33,6 @@ object MangaXThemeOverlay {
         return MangaXPresetStyles.THEMES[index]
     }
 
-    fun isDynamicActive(): Boolean = MangaXPreferencesConfig.mDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-
     /**
      * 系统壁纸强调色 → 最近的一档。
      *
@@ -43,6 +41,7 @@ object MangaXThemeOverlay {
      * 表现就是"开了动态色彩，除了 Compose 页面以外还是默认蓝"。
      * 改为直接读 android.R.color.system_accent1_500（API 31+ 公开资源）。
      */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
     private fun dynamicPresetIndex(context: Context?): Int {
         val ctx = context ?: return MangaXPalettePresets.BRAND_INDEX
         val accent =

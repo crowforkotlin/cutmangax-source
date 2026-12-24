@@ -46,14 +46,12 @@
 
         <activity
             android:theme="@style/MangaX.Theme.Material3"
-            android:name=".ui.activity.MainCrashActivity"
-            android:resizeableActivity="true" />
+            android:name=".ui.activity.MainCrashActivity" />
 
 
         <activity
             android:name="com.crow.module_book.ui.activity.ComicActivity"
             android:exported="false"
-            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustPan"
             android:theme="@style/Book.Theme.CutMangaX" />
 
@@ -64,7 +62,6 @@
         <activity
             android:name="com.crow.module_anime.ui.activity.AnimeActivity"
             android:exported="false"
-            android:resizeableActivity="true"
             android:theme="@style/Anime.Theme.HotManga" />
 
         <!--
@@ -100,7 +97,6 @@
             android:name=".ui.activity.MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:exported="true"
-            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

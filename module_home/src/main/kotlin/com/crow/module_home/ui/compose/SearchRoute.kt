@@ -87,7 +87,7 @@ import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 import com.crow.module_home.ui.viewmodel.HomeViewModel
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR

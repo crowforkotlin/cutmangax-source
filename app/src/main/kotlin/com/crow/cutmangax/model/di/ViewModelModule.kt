@@ -12,7 +12,7 @@ import com.crow.module_main.ui.viewmodel.HistoryViewModel
 import com.crow.module_main.ui.viewmodel.ImageViewModel
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import com.crow.module_mine.ui.viewmodel.MineViewModel
-import org.koin.androidx.viewmodel.dsl.viewModel
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 /*************************

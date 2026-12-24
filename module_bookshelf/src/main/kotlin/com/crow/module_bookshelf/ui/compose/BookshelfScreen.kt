@@ -6,7 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -179,8 +179,8 @@ fun BookshelfScreen(
             )
         }
 
-        // 排序行：与浏览页同一种排布（标题 + 三个字段 chip + 方向按钮）
-        Row(
+        // 长翻译或大字号时让按钮整体换行，避免方向文字被挤成竖排。
+        FlowRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -190,7 +190,7 @@ fun BookshelfScreen(
                         end = dimensionResource(baseR.dimen.base_dp10),
                     ),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(R.string.bookshelf_sort),

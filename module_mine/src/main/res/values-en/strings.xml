@@ -1,0 +1,47 @@
+<resources>
+    <string name="mine_account">Account</string>
+    <string name="mine_login">Sign in</string>
+    <string name="mine_login_ok">Signed in</string>
+    <string name="mine_reg">Register</string>
+    <string name="mine_reg_ok">Registration successful</string>
+    <string name="mine_check_update">Check for updates</string>
+    <string name="mine_about">About</string>
+    <string name="mine_info">Personal information</string>
+    <string name="mine_gender">Gender: %s</string>
+    <string name="mine_nickname">Nickname: %s</string>
+    <string name="mine_username">Account: %s</string>
+    <string name="mine_datetime_created">Registered: %s</string>
+    <string name="mine_download_count">Comics downloaded: %s</string>
+    <string name="mine_email">Email: %s</string>
+    <string name="mine_blank_white_tips">“You stand in a blank space, all of it left for you…”</string>
+    <string name="mine_blank_black_tips">“crowforkotlin will develop more features…”</string>
+    <string name="mine_upload_icon_tips">You can change your avatar once every 30 days. Uploading explicit images will permanently mute your account.</string>
+    <string name="mine_upload_icon_tips_title">Notice</string>
+    <string name="mine_tips_title">Notice</string>
+    <string name="mine_upload_icon_tips_agreen">Agree</string>
+    <string name="mine_download">Download</string>
+    <string name="mine_usr_invalid">Enter at least 6 characters for your account name.</string>
+    <string name="mine_pwd_invalid">Enter at least 6 characters for your password.</string>
+    <string name="mine_pwd_not_match">Passwords do not match.</string>
+    <string name="mine_please_login">Sign in for more features.</string>
+    <string name="mine_exit">Sign out</string>
+    <string name="mine_exit_bold">
+        <b>Sign out</b>
+    </string>
+    <string name="mine_exit_success">Signed out</string>
+    <string name="mine_change_icon">Change avatar</string>
+    <string name="mine_usr">Account</string>
+    <string name="mine_pwd">Password</string>
+    <string name="mine_re_pwd">Confirm password</string>
+    <string name="mine_auto_login">Sign in automatically</string>
+    <string name="mine_info_invalid">Session expired. Sign in again.</string>
+    <string name="mine_browsing_history">Browse</string>
+    <string name="mine_login_tips">Sign-in and registration are limited to about 5–10 requests per minute. If you reach the limit, wait about 5 minutes.</string>
+    <string name="mine_reg_tips">Registration is limited to about 5 requests per minute. If you reach the limit, wait about 10 minutes.</string>
+    <string name="mine_info_blank_tips">“As time passes… what do you remember?”</string>
+    <string name="mine_update_history_title">Version history</string>
+    <string name="mine_upload_icon_failure">Could not upload avatar. Try again.</string>
+    <string name="mine_update_icon_failure">Could not update avatar. Upload it again.</string>
+    <string name="mine_reg_login_failure_string_null">Registration succeeded, but automatic sign-in failed. Sign in manually.</string>
+    <string name="mine_reg_login_auto">Registration successful. Signing in…</string>
+</resources>

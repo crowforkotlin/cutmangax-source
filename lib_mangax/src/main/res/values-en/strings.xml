@@ -1,0 +1,38 @@
+<resources>
+    <string name="mangax_refresh_success">Refreshed</string>
+    <string name="mangax_unknow_error">Could not load. Try again.</string>
+    <string name="mangax_error">Error: %s</string>
+    <string name="mangax_loading">Loading…</string>
+    <string name="mangax_loading_error">Could not load. Try again.</string>
+    <string name="mangax_loading_error_need_refresh">Could not load. Refresh to try again.</string>
+    <string name="mangax_retry">Reload</string>
+    <string name="mangax_unknow">Unknown</string>
+    <string name="mangax_cancel">
+        <b>Cancel</b>
+    </string>
+    <string name="mangax_confirm">
+        <b>Confirm</b>
+    </string>
+    <string name="mangax_dev_future">In development…</string>
+    <string name="mangax_tips">Notice</string>
+    <string name="mangax_loading_now">Loading. Please wait…</string>
+    <string name="mangax_in_development">This feature is still in development.</string>
+    <string name="mangax_token_error">Your session expired.\nYou can keep browsing as a guest.\nSign in again?</string>
+    <string name="mangax_token_error_relogin">Session expired. Please sign in again.</string>
+    <string name="mangax_zero">0%</string>
+    <string name="mangax_update_time">
+        <b>Last updated</b>
+    </string>
+    <string name="mangax_hot">
+        <b>Popularity</b>
+    </string>
+    <string name="mangax_site_tips">If loading fails, switch servers and try again.</string>
+    <string name="mangax_site_static">Static server</string>
+    <string name="mangax_site_dynamic">Dynamic server</string>
+    <string name="mangax_all">All</string>
+    <string name="mangax_no_result">No results match these filters</string>
+    <string name="mangax_restart_effect">Restart the app to apply changes.</string>
+    <string name="mangax_theme_system">System default</string>
+    <string name="mangax_theme_light">Light</string>
+    <string name="mangax_theme_dark">Dark</string>
+</resources>

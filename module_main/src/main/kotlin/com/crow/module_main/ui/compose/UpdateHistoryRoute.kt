@@ -17,7 +17,7 @@ import com.crow.module_main.ui.compose.update.UpdateHistoryScreen
 import com.crow.module_main.ui.compose.update.UpdateHistoryUiState
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.delay
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 
 /**
  * 版本历史页的路由标识。

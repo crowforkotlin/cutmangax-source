@@ -44,9 +44,9 @@ public class BlurLayout extends FrameLayout {
     // Calculated class dependencies
 
     private Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private String mText = "正在加载中...";
+    private final String mText = getContext().getString(R.string.base_loading);
     private ColorStateList mFill = getColorStateListFromAttr(getContext(), com.google.android.material.R.attr.colorPrimaryContainer).withAlpha(140);
-    private ColorStateList mStroke = getColorStateListFromAttr(getContext(), com.google.android.material.R.attr.colorPrimary).withAlpha(140);
+    private ColorStateList mStroke = getColorStateListFromAttr(getContext(), androidx.appcompat.R.attr.colorPrimary).withAlpha(140);
 
     public static ColorStateList getColorStateListFromAttr(Context context, int attribute) {
         TypedValue typedValue = new TypedValue();

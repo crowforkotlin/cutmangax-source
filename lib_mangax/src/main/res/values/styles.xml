@@ -27,7 +27,7 @@
     </style>
 
     <style name="MangaX.TextAppearance.Material3.ActionBar.Title.Bold" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:textColor">@macro/m3_comp_top_app_bar_small_headline_color</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
         <item name="android:textStyle">bold</item>
     </style>
 

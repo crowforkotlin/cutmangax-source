@@ -63,6 +63,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,6 +83,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -141,7 +144,7 @@ import com.crow.module_mine.ui.compose.RegisterRoute
 import com.crow.module_mine.ui.compose.RegisterRouteSpec
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -270,7 +273,7 @@ fun AppRoot() {
     val defaultTab = remember { startRoute() }
     var selectedTopTab by rememberSaveable { mutableStateOf(defaultTab) }
     // 一级页面切换方向：往右切（索引增大）新页从右侧来，反向反之
-    var tabDirection by remember { mutableStateOf(1) }
+    var tabDirection by remember { mutableIntStateOf(1) }
     // 上一页要留到动画结束：出去的那一页要往切换的反方向滑走
     var previousTopTab by remember { mutableStateOf(defaultTab) }
     val selectTopTab: (String) -> Unit = { route ->
@@ -1051,15 +1054,15 @@ private fun NavHostController.navigateImagePreview(
  */
 @Composable
 private fun rememberAvatar(icon: String?): Drawable? {
-    val context = LocalContext.current
+    val avatarSize = LocalResources.current.getDimension(baseR.dimen.base_dp76)
     var avatar by remember { mutableStateOf<Drawable?>(null) }
-    LaunchedEffect(icon) {
+    LaunchedEffect(icon, avatarSize) {
         // 退出登录后 icon 为空：必须清掉旧头像，否则顶栏还显示上一个账号的头像
         if (icon.isNullOrBlank()) {
             avatar = null
             return@LaunchedEffect
         }
-        loadIcon(icon, context.resources.getDimension(baseR.dimen.base_dp76)) { drawable -> avatar = drawable }
+        loadIcon(icon, avatarSize) { drawable -> avatar = drawable }
     }
     return avatar
 }
@@ -1090,6 +1093,7 @@ private fun ImagePreviewHost(
 ) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
+    val resources = LocalResources.current
     val imageVm: ImageViewModel = koinViewModel()
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -1115,10 +1119,10 @@ private fun ImagePreviewHost(
                     .doOnLoading { isSaving = true }
                     .doOnSuccess {
                         isSaving = false
-                        toast(context.getString(UiR.string.base_ui_saved, state.first), false)
+                        toast(resources.getString(UiR.string.base_ui_saved, state.first), false)
                     }.doOnError { _, _ ->
                         isSaving = false
-                        toast(context.getString(mainR.string.main_save_failure))
+                        toast(resources.getString(mainR.string.main_save_failure))
                     }
             }
         }
@@ -1130,14 +1134,14 @@ private fun ImagePreviewHost(
             if (permissions.all { it.value }) {
                 saveCover()
             } else {
-                toast(context.getString(mainR.string.main_permission_tips))
+                toast(resources.getString(mainR.string.main_permission_tips))
                 // 勾了"不再询问"之后系统不会再弹框，只能引导去应用详情页手动开
                 if (activity?.shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE) == false ||
                     activity?.shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE) == false
                 ) {
                     context.startActivity(
                         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).also {
-                            it.data = Uri.parse("package:${context.packageName}")
+                            it.data = "package:${context.packageName}".toUri()
                         },
                     )
                 }

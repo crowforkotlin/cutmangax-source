@@ -20,9 +20,9 @@ class BaseLoadingFragmentFrameLayout : FrameLayout {
     constructor(context: Context, attrs: AttributeSet, defStyleAttr: Int) : super(context, attrs, defStyleAttr)
 
     private val mPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var mText: String = "正在加载中..."
+    private val mText = context.getString(R.string.base_loading)
     private val mFill = context.getColorStateListFromAttr(com.google.android.material.R.attr.colorPrimaryContainer)!!.withAlpha(140)
-    private val mStroke = context.getColorStateListFromAttr(com.google.android.material.R.attr.colorPrimary)!!.withAlpha(140)
+    private val mStroke = context.getColorStateListFromAttr(androidx.appcompat.R.attr.colorPrimary)!!.withAlpha(140)
 
     init {
         mPaint.textSize = resources.getDimension(R.dimen.base_sp12)

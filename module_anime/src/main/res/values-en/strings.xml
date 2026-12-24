@@ -1,0 +1,38 @@
+<resources>
+    <string name="anime_token_close">Off</string>
+    <string name="anime_token_ok">Anime account ready</string>
+    <string name="anime_token_retry_tips">Setup failed. Check your internet connection.</string>
+    <string name="anime_token_retrying">Setting up your anime account…</string>
+    <string name="anime_name">Anime</string>
+    <string name="anime_search">Search anime</string>
+    <string name="anime_site_setting">
+        <b>Server settings</b>
+    </string>
+    <string name="anime_year">
+        <b>Year</b>
+    </string>
+    <string name="anime_sort">Sort</string>
+    <string name="anime_ascending">Ascending</string>
+    <string name="anime_descending">Descending</string>
+    <string name="anime_category">
+        <b>Category</b>
+    </string>
+    <string name="anime_hot">Popularity: %s</string>
+    <string name="anime_show_time">Released: %s</string>
+    <string name="anime_update_time">Updated: %s</string>
+    <string name="anime_company">Studio: %s</string>
+    <string name="anime_new_chapter">Latest episode: %s</string>
+    <string name="anime_start_watch">Watch now</string>
+    <string name="anime_play_no_line">No servers available</string>
+    <string name="anime_token_error">Sign in to your anime account to watch a preview.</string>
+    <string name="anime_token_tips">The app will set up an anime account automatically the first time you watch. This usually takes a few seconds.\n\n• Setup runs again if you change devices or clear app data.\n• If setup stalls, select Server settings and try another server.\n• You can close this window during setup. Your browsing history is safe.</string>
+    <string name="anime_search_tips">Enter a keyword to find anime.</string>
+    <string name="anime_site_main">Preferred server</string>
+    <string name="anime_site_one">Server 1</string>
+    <string name="anime_site_two">Server 2</string>
+    <string name="anime_site_three">Server 3</string>
+    <string name="anime_site_four">Server 4</string>
+    <string name="anime_site_five">Server 5</string>
+    <string name="anime_site_six">Server 6</string>
+    <string name="anime_site_position">Server %d</string>
+</resources>

@@ -62,8 +62,8 @@ object AppConfigs {
     // 应用ID
     const val application_id = "com.crow.cutmangax"
 
-    // 编译SDK版本 Android 16 (API 36)，AGP 9.3 要求编译SDK不低于 36
-    const val compile_sdk_version = 36
+    // 编译SDK版本 Android 17 (API 37)，满足 Compose 与 Lifecycle 的最低编译要求
+    const val compile_sdk_version = 37
 
     // 构建工具版本，AGP 9.3 的最低 build-tools 为 36.0.0
     const val build_tools_version = "36.0.0"

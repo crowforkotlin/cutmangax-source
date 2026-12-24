@@ -1,10 +1,9 @@
 plugins {
-    alias(compose.plugins.about.libraries) apply false
     alias(app.plugins.kotlin.compose.compiler) apply false
     alias(app.plugins.kotlin.serialization) apply false
 }
 
-val ktlintCli by configurations.creating {
+val ktlintCli = configurations.create("ktlintCli") {
     attributes.attribute(Bundling.BUNDLING_ATTRIBUTE, objects.named(Bundling.SHADOWED))
 }
 

@@ -50,7 +50,7 @@ import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.module_anime.R
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 

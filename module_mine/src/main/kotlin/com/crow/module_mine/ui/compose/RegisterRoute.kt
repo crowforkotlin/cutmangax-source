@@ -18,7 +18,7 @@ import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_mine.R
 import com.crow.module_mine.model.MineIntent
 import com.crow.module_mine.ui.viewmodel.MineViewModel
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.mangax.R as mangaR
 
 /**

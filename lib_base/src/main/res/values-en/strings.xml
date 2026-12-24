@@ -1,0 +1,12 @@
+<resources>
+    <string name="base_app_name">CutmangaX</string>
+    <string name="base_app_name_ch">CopyManga</string>
+    <string name="base_retry">Reload</string>
+    <string name="base_crash_screen_title">Oops!</string>
+    <string name="base_crash_screen_description">%s encountered an unexpected error. Please share the crash log with the developer at crowforkotlin@gmail.com.</string>
+    <string name="base_crash_screen_restart_application">Restart app</string>
+    <string name="base_crash_screen_shared">Share crash log</string>
+    <string name="base_action_share">Share</string>
+    <string name="base_exit_app">Press Back again to exit</string>
+    <string name="base_loading">Loading…</string>
+</resources>

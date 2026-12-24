@@ -62,7 +62,7 @@ import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.roundToInt
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR

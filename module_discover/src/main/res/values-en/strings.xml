@@ -1,0 +1,31 @@
+<resources>
+    <string name="discover_novel">Light novels</string>
+    <string name="discover_anime">Anime</string>
+    <string name="discover_comic">Comics</string>
+    <string name="discover_comic_count">%1$d / %2$d</string>
+    <string name="discover_update_time">
+        <b>Last updated</b>
+    </string>
+    <string name="discover_hot">
+        <b>Popularity</b>
+    </string>
+    <string name="discover_tag">
+        <b>Category</b>
+    </string>
+    <string name="discover_location">
+        <b>Region</b>
+    </string>
+    <string name="discover_browse">Browse</string>
+    <string name="discover_recommend">Recommended comics</string>
+    <string name="discover_tag_failed">Could not load categories. Pull down to retry.</string>
+    <string name="category_sort_update">Last updated</string>
+    <string name="category_sort_hot">Popularity</string>
+    <string name="category_sort_direction">Toggle sort direction</string>
+    <string name="category_retry">Could not load. Tap to retry.</string>
+    <string name="discover_sort">Sort</string>
+    <string name="discover_order_asc">Ascending</string>
+    <string name="discover_order_desc">Descending</string>
+    <string name="discover_subtitle">
+        <b>%1$s / %2$s</b>
+    </string>
+</resources>

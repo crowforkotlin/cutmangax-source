@@ -1,6 +1,5 @@
 plugins {
     id("cutmangax.library")
-    alias(compose.plugins.about.libraries)
     alias(app.plugins.kotlin.compose.compiler)
     alias(app.plugins.kotlin.serialization)
 }
@@ -19,8 +18,6 @@ dependencies {
     // 引入lib_mangax库
     implementation(project(":lib_mangax"))
 
-    implementation(compose.about.libraries)
-    implementation(compose.about.libraries.core)
 
     // 历史页卡片用 Compose 版 Coil 加载封面
     implementation(compose.coil)

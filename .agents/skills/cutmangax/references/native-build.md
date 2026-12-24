@@ -241,7 +241,7 @@ Gradle 只走 `externalNativeBuild { cmake }`，这两个文件不参与构建�
 
 ### 本机环境前提
 
-`AppConfigs` 现为 `compileSdk 36`、`buildToolsVersion 36.0.0`、`ndk 30.0.16248370`，
+`AppConfigs` 现为 `compileSdk 37`、`buildToolsVersion 36.0.0`、`ndk 30.0.16248370`，
 与 AGP 9.3 的要求一致（最低 build-tools 36.0.0、编译SDK 36）。本机已安装
 NDK `28.2.13676358`、`30.0.15729638`、`30.0.16248370`，SDK Platform `android-35/36/36.1/37.0`，
 build-tools `35.0.0/36.0.0/36.1.0/37.0.0`。

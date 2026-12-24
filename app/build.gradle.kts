@@ -133,9 +133,9 @@ android {
             // 启用
             isEnable = true
 
-            // 不集成 到单独一个APK，由于架构有4个，会增加APK体积
+            // 保留通用包，并为手机和 x86_64 设备提供体积更小的独立包。
             isUniversalApk = true
-            include("arm64-v8a")
+            include("arm64-v8a", "x86_64")
         }
     }
 
@@ -218,7 +218,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    // Compose 与 Kotlin 编译器选项：Compose 编译器随 Kotlin 2.4.0 的
+    // Compose 与 Kotlin 编译器选项：Compose 编译器随 Kotlin 2.4.21 的
     // org.jetbrains.kotlin.plugin.compose 提供，不再需要 composeOptions 的扩展版本；
     // jvmTarget 由 AGP 内置 Kotlin 从 compileOptions.targetCompatibility 推导（11）。
 }

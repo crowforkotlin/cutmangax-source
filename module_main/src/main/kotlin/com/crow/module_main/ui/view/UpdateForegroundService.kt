@@ -15,8 +15,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import co.touchlab.stately.concurrency.AtomicBoolean
-import co.touchlab.stately.concurrency.AtomicInt
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.ensureDir
 import com.crow.base.tools.extensions.getCurrentVersionCode
@@ -25,6 +23,7 @@ import com.crow.base.tools.extensions.log
 import com.crow.base.tools.extensions.startActivity
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.module_main.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,6 +36,8 @@ import org.koin.android.ext.android.get
 import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 class UpdateForegroundService : LifecycleService() {
     class NotificationReceiver : BroadcastReceiver() {
@@ -52,7 +53,6 @@ class UpdateForegroundService : LifecycleService() {
 
     companion object {
         private const val START_ID = 1
-        private const val CHANNEL_NAME = "CutMangaX Update"
     }
 
     private val mForegroundNF: ForegroundNF by lazy { ForegroundNF() }
@@ -68,7 +68,7 @@ class UpdateForegroundService : LifecycleService() {
                 .Builder(app, app.packageName)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setSmallIcon(com.crow.mangax.R.mipmap.app_ic_launcher_new)
-                .setContentTitle("CutMangaX 更新服务 - Loading...")
+                .setContentTitle(app.getString(R.string.main_update_loading))
                 .build(),
         )
 
@@ -117,21 +117,19 @@ class UpdateForegroundService : LifecycleService() {
                                 .addHeader("RANGE", "bytes=${if (apkFile.exists()) apkFileLength else 0L}-")
                                 .addHeader(MangaXStrings.PMXAPI, "3")
                                 .build()
-                        val currentProgress = AtomicInt(0)
+                        val currentProgress = AtomicInteger(0)
                         val isComplete = AtomicBoolean(false)
                         val call = app.get<OkHttpClient>().newCall(request).also { mCall = it }
                         MangaXProgressFactory.createProgressListener(link) { _, _, percentage, bytesRead, totalBytes ->
                             if (currentProgress.get() < percentage) {
                                 currentProgress.set(percentage + 5)
-                                if (!isComplete.value) {
+                                if (!isComplete.get()) {
                                     mNotificationManager?.notify(
                                         1,
                                         NotificationCompat
                                             .Builder(app, app.packageName)
                                             .setContentTitle(
-                                                "正在更新 - ${"%.2f".format(
-                                                    bytesRead / 1048576.0,
-                                                )}MB / ${"%.2f".format(totalBytes / 1048576.0)}MB",
+                                                app.getString(R.string.main_update_progress, bytesRead / 1048576.0, totalBytes / 1048576.0),
                                             ).setSmallIcon(com.crow.mangax.R.mipmap.app_ic_launcher_new)
                                             .setPriority(NotificationCompat.PRIORITY_HIGH)
                                             .setProgress(100, percentage, false)
@@ -159,7 +157,7 @@ class UpdateForegroundService : LifecycleService() {
                             )
                         response.body.byteStream().apply { outputStream.use { output -> this.copyTo(output) } }
                         localFileLength = apkFile.length()
-                        isComplete.value = true
+                        isComplete.set(true)
                         mCall = null
                         withContext(Dispatchers.Main) {
                             delay(1250)
@@ -169,8 +167,8 @@ class UpdateForegroundService : LifecycleService() {
                                     .Builder(app, app.packageName)
                                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                                     .setSmallIcon(com.crow.mangax.R.mipmap.app_ic_launcher_new)
-                                    .setContentTitle("已完成 - ${"%.2f".format(localFileLength / 1048576.0)}Mb")
-                                    .setContentText("点击立即安装！")
+                                    .setContentTitle(app.getString(R.string.main_update_complete, localFileLength / 1048576.0))
+                                    .setContentText(app.getString(R.string.main_update_install))
                                     .setAutoCancel(true)
                                     .setContentIntent(
                                         PendingIntent.getActivity(
@@ -196,7 +194,8 @@ class UpdateForegroundService : LifecycleService() {
         private fun createNotificationChannel() {
             mNotificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(app.packageName, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW)
+                val channel =
+                    NotificationChannel(app.packageName, app.getString(R.string.main_update_channel), NotificationManager.IMPORTANCE_LOW)
                 channel.lockscreenVisibility = VISIBILITY_PUBLIC
                 channel.setShowBadge(false)
                 mNotificationManager?.createNotificationChannel(channel)

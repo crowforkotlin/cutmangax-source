@@ -27,7 +27,7 @@ import com.crow.module_anime.model.resp.info.AnimeInfoResp
 import com.crow.module_anime.ui.activity.AnimeActivity
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
 import kotlinx.coroutines.launch
-import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import com.crow.mangax.R as mangaR
 
 /**
