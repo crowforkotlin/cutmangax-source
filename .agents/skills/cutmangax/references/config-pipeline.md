@@ -33,47 +33,38 @@
 
 | 文件 | 内容 | 入库 |
 | --- | --- | --- |
-| `<name>.json` | ChaCha20-Poly1305 密文（`ciphertext \|\| tag[16]`） | ✅ |
+| `<name>.json` | CMX2 封装的 ChaCha20-Poly1305 密文（4 字节标识、12 字节随机 nonce、密文、16 字节标签） | ✅ |
 | `<name>.json.sig` | 对密文的 Ed25519 签名，128 位十六进制 | ✅ |
 | `<name>.json.plain` | 明文，供阅读与 review | ❌ `.gitignore` |
 
 ```
-签名域 = "cutmangax.config.v1" || 0x00 || fileId || 0x00 || 密文字节
-key    = HMAC-SHA256(MASTER, "cutmangax.config.v1" || 0x00 || fileId || 0x00 || "k")
-nonce  = HMAC-SHA256(MASTER, "cutmangax.config.v1" || 0x00 || fileId || 0x00 || "n")[0..12]
-AAD    = fileId
+签名输入 = "cutmangax.config.v1" || 0x00 || fileId || 0x00 || 完整封装文件
+key 输入 = "cutmangax.config.v1" || 0x00 || fileId || "k"
+AAD = fileId
 ```
 
-客户端顺序固定：**先验签，再解密**。签名挡"换成别人写的内容"，Poly1305 标签挡
-"密文被改或文件名被换"，两道都在 native，Kotlin 侧没有跳过开关。
+客户端先验证完整文件的 Ed25519 签名，再解密。签名输入在文件名两端各有一个零字节。派生密钥时文件名与标签直接相连。文件名包含扩展名，使用 UTF-8 编码。
 
-局限要说清楚：密钥编译在 so 里，能反编译的人可以解密。这挡的是"直接浏览仓库或克隆"，
-不挡专门逆向本 app 的人。要挡后者必须服务端下发密钥，那会推翻"离线可用、无后端"。
+本仓库的 tools/config-signer/config-crypt.mjs 在每次封装时生成 12 字节随机 nonce。旧格式只有密文与标签，客户端为读取旧文件保留原有逻辑。重新封装会改变文件字节，即使明文一致也必须重新签名。
 
-**C 与 JS 的长度语义陷阱**：C 的 `sizeof("...")` 含结尾 NUL，JS 字符串不含。
-`DERIVE_CONTEXT_SIZE` 与签名域长度必须按 `strlen` 语义计算，否则两端派生出不同密钥——
-症状是所有配置解密失败，但签名却是对的。
+客户端内置对称密钥，加密仅用于混淆。配置里不得存放密码、访问令牌或私钥。签名私钥留在发布端。
 
-三个必须同步的实现：
+### 发布兼容性
 
-| 位置 | 函数 |
+先分发能读取两种格式的客户端，再核实外部配置仓库和机器人是否支持 CMX2。旧客户端仍在使用时，应保留旧配置地址或暂缓切换。源码更新不能证明线上工具已切换或密钥已轮换。
+
+| 核对位置 | 对应实现 |
 | --- | --- |
-| native 核心 | `lib_mangax/src/main/jni/signature/config_signature_core.c` → `config_signature_build_message` |
-| 签名 CLI | `cut-remote/tools/config-signer/sign.mjs` → `signingMessage` |
-| QQ 机器人 | `../qq-trigger/src/config-sign.js` |
-
-`domain` 常量自带结尾 NUL，长度即分隔符。**不要**在 `domain` 与 `fileId` 之间再补一个 0x00——
-这会多算一个字节，签名全部失效，而且失败信息只会是"验签失败"，极难定位。
-
-`fileId` 参与签名，所以改文件名等于换密钥：一份 `site.json` 的签名贴到 `notice.json` 上必然失败。
-这是刻意的，用来防止拿低价值文件的签名冒充高价值文件。
+| 本仓库签名工具 | tools/config-signer/config-crypt.mjs 中的 signingMessage、seal 和 unseal |
+| 客户端 | lib_mangax/src/main/jni/signature 下的 config_signature_core.c 和 config_cipher.c |
+| 外部发布端 | 分别核对配置仓库的签名工具和 qq-trigger/src/config-sign.js |
 
 ## 密钥
 
 | 项 | 位置 |
 | --- | --- |
 | 签名私钥 | 仓库外 `../.cutmangax-secrets/wuya-2.seed`（base64url，32 字节） |
-| 对称主密钥 | 仓库外 `../.cutmangax-secrets/config-master.key`（64 位十六进制）；**不入库**，CLI 用 `CUTMANG_MASTER_KEY_FILE` / `CUTMANG_MASTER_KEY` 读 |
+| 对称主密钥 | 仓库外 `../.cutmangax-secrets/config-master.key`（64 位十六进制）；该密钥文件不提交，客户端内置对应密钥，CLI 用 `CUTMANG_MASTER_KEY_FILE` / `CUTMANG_MASTER_KEY` 读 |
 | 签名公钥 | 编译进 `libSignature.so`，见 `config_signature_core.c` 的 `PUBLIC_KEY` |
 | 对称密钥（客户端） | 编译进 `libSignature.so`，见 `config_cipher.c` 的 `MASTER_KEY` |
 | CI / 机器人 | Worker secret `CONFIG_SIGN_SEED`（签名私钥）、`CONFIG_MASTER_KEY`（对称主密钥） |

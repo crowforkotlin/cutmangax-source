@@ -30,3 +30,12 @@ class UiStringsTest(unittest.TestCase):
         for key, args in default.items():
             with self.subTest(resource=key):
                 self.assertEqual(args, english[key])
+
+    def test_error_translations_are_present_and_localized(self):
+        for folder in ("values", "values-en"):
+            path = ROOT / "lib_base/src/main/res" / folder / "base_messages.xml"
+            for item in ET.parse(path).getroot().findall("string"):
+                with self.subTest(folder=folder, resource=item.attrib["name"]):
+                    text = "".join(item.itertext()).strip()
+                    self.assertTrue(text)
+                    self.assertEqual(bool(re.search("[一-龥]", text)), folder == "values")

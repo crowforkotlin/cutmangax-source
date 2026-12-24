@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.crow.base.application.networkHint
 import com.crow.base.tools.extensions.toast
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
@@ -264,7 +265,12 @@ fun BackupSettingsScreen(
                             statusMessage = context.getString(UiR.string.base_ui_testing)
                             val res = WebDavClient.testConnection(cfg)
                             isBusy = false
-                            val msg = res.getOrElse { it.message ?: context.getString(UiR.string.base_ui_connect_error) }
+                            val msg =
+                                res.getOrElse {
+                                    it.networkHint() ?: it.message ?: context.getString(
+                                        UiR.string.base_ui_connect_error,
+                                    )
+                                }
                             statusMessage = msg
                             toast(msg)
                         }
@@ -293,7 +299,7 @@ fun BackupSettingsScreen(
                                     onFailure = { Result.failure(it) },
                                 )
                             isBusy = false
-                            val msg = res.getOrElse { it.message ?: context.getString(UiR.string.base_ui_upload_error) }
+                            val msg = res.getOrElse { it.networkHint() ?: it.message ?: context.getString(UiR.string.base_ui_upload_error) }
                             statusMessage = msg
                             toast(msg)
                         }
@@ -325,7 +331,7 @@ fun BackupSettingsScreen(
                                 restoreHistory = true
                                 pendingRestore = snapshot
                             }.onFailure { err ->
-                                val msg = err.message ?: context.getString(UiR.string.base_ui_parse_error)
+                                val msg = err.networkHint() ?: err.message ?: context.getString(UiR.string.base_ui_parse_error)
                                 statusMessage = msg
                                 toast(msg)
                             }

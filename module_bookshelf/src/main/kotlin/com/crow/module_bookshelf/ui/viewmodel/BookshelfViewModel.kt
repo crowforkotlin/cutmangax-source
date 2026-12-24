@@ -8,6 +8,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
@@ -74,10 +75,10 @@ class BookshelfViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<MangaAdapterBean>("漫画书架") { position, pagesize ->
+                    OffsetPagingSource<MangaAdapterBean>(AppMessage.COMIC_SHELF()) { position, pagesize ->
                         val result =
                             flowResult(repository.getBookshelfComic(position, pagesize, mOrder), intent) { value ->
-                                requireEnvelopeOk(value, "漫画书架")
+                                requireEnvelopeOk(value, AppMessage.COMIC_SHELF())
                                 mComicTotal = value.mResults.mTotal.orZero()
                                 intent.copy(bookshelfComicResp = value.mResults)
                             }
@@ -113,10 +114,10 @@ class BookshelfViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<MangaAdapterBean>("轻小说书架") { position, pagesize ->
+                    OffsetPagingSource<MangaAdapterBean>(AppMessage.NOVEL_SHELF()) { position, pagesize ->
                         val result =
                             flowResult(repository.getBookshelfNovel(position, pagesize, mOrder), intent) { value ->
-                                requireEnvelopeOk(value, "轻小说书架")
+                                requireEnvelopeOk(value, AppMessage.NOVEL_SHELF())
                                 mNovelTotal = value.mResults.mTotal.orZero()
                                 intent.copy(bookshelfNovelResp = value.mResults)
                             }
@@ -193,7 +194,7 @@ class BookshelfViewModel(
         source: String,
     ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
-            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+            throw IllegalStateException(value?.errorText() ?: AppMessage.PAGE_EMPTY(source))
         }
     }
 

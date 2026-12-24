@@ -81,7 +81,6 @@ public class FullDraggableContainer extends FrameLayout implements FullDraggable
   @Override
   public boolean onInterceptTouchEvent(MotionEvent event) {
 //    super.onInterceptTouchEvent(event);
-//    Log.i("PasteMangaX", "FullDraggableContainer onInterceptTouchEvent : " +  getLayoutDirection());
     switch (event.getAction()) {
       case MotionEvent.ACTION_DOWN:
         lastX = event.getX();
@@ -117,7 +116,6 @@ public class FullDraggableContainer extends FrameLayout implements FullDraggable
   @Override
   @SuppressLint("ClickableViewAccessibility")
   public boolean onTouchEvent(MotionEvent event) {
-//    Log.i("PasteMangaX", "FullDraggableContainer onTouchEvent");
 //    mListener.onTouch(event);
     return helper.onTouchEvent(event);
   }

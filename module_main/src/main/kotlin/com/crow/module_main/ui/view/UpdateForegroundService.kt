@@ -52,6 +52,8 @@ class UpdateForegroundService : LifecycleService() {
     }
 
     companion object {
+        internal const val UPDATE_APK_NAME = "cutmangax.apk"
+
         private const val START_ID = 1
     }
 
@@ -106,7 +108,7 @@ class UpdateForegroundService : LifecycleService() {
                 lifecycleScope.launch(Dispatchers.IO) {
                     runCatching {
                         val apkDir = File("${app.externalCacheDir}/apks").ensureDir()
-                        val apkFile = File(apkDir, "pastemanga.apk")
+                        val apkFile = File(apkDir, UPDATE_APK_NAME)
                         val apkFileSize = File(apkDir, "info.txt")
                         val apkFileLength = apkFile.length()
                         val request =

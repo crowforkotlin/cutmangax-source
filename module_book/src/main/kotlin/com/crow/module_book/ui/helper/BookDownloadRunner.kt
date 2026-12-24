@@ -1,6 +1,7 @@
 package com.crow.module_book.ui.helper
 
 import android.content.Context
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.mangax.network.okhttp.ModelTreeCoercer
@@ -111,7 +112,7 @@ object BookDownloadRunner {
                         val tree = ModelTreeCoercer.complete(resp.mResults)
                         val page = toTypeEntity<ComicPageResp>(tree) ?: toTypeEntity<ComicPageResp>(resp.mResults)
                         if (page == null) {
-                            "本章解析失败"
+                            AppMessage.PARSE()
                         } else {
                             val urls =
                                 page.mChapter.mContents
@@ -160,7 +161,7 @@ object BookDownloadRunner {
                     report(30, 100, 0.3f)
                     val (text, reason) = client.fetchTextResult(address)
                     if (text.isNullOrEmpty()) {
-                        reason.takeIf { it.isNotBlank() }?.take(60) ?: loadErrorText
+                        reason.ifBlank { loadErrorText }
                     } else {
                         report(90, 100, 0.9f)
                         val meta = json.encodeToString(Volume.serializer(), catalogueVolume)

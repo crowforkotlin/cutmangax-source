@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import com.crow.base.application.networkHint
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.base.ui.viewmodel.doOnError
@@ -754,7 +755,7 @@ private fun <T : Any> SearchPagingList(
     // NON_LOCAL_RETURN 合成类，R8 转 dex 失败（onFirstLoadError 是普通函数类型，
     // 这里只是沿用同样的写法习惯）
     LaunchedEffect(refreshState, lazyItems.itemCount) {
-        val message = if (firstLoadFailed) (refreshState as LoadState.Error).error.message else null
+        val message = if (firstLoadFailed) (refreshState as LoadState.Error).error.let { it.networkHint() ?: it.message } else null
         onFirstLoadError(message)
     }
 

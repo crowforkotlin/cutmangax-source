@@ -9,6 +9,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.extensions.DataStoreAgent
 import com.crow.base.tools.extensions.asyncDecode
 import com.crow.base.tools.extensions.error
@@ -154,7 +155,7 @@ class AnimeViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<SearchResult>("番剧搜索") { position, pageSize ->
+                    OffsetPagingSource<SearchResult>(AppMessage.ANIME_SEARCH()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getSearchPage(
@@ -164,7 +165,7 @@ class AnimeViewModel(
                                 ),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "番剧搜索")
+                                requireEnvelopeOk(value, AppMessage.ANIME_SEARCH())
                                 intent.copy(searchResp = value.mResults)
                             }
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
@@ -179,7 +180,7 @@ class AnimeViewModel(
         source: String,
     ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
-            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+            throw IllegalStateException(value?.errorText() ?: AppMessage.PAGE_EMPTY(source))
         }
     }
 
@@ -267,7 +268,7 @@ class AnimeViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<DiscoverPageResult>("番剧浏览") { position, pageSize ->
+                    OffsetPagingSource<DiscoverPageResult>(AppMessage.ANIME_BROWSE()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getAnimeDiscoverPage(
@@ -279,7 +280,7 @@ class AnimeViewModel(
                                 ),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "番剧浏览")
+                                requireEnvelopeOk(value, AppMessage.ANIME_BROWSE())
                                 mAnimeTotalCount = value.mResults.mTotal
                                 intent.copy(pages = value.mResults)
                             }

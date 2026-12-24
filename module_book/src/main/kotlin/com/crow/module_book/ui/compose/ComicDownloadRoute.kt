@@ -178,7 +178,7 @@ fun ComicDownloadRoute(
                 )
             }
         }.onFailure {
-            toast(context.getString(UiR.string.base_ui_open_error, it.javaClass.simpleName, it.message?.take(40).orEmpty()))
+            toast(context.getString(UiR.string.base_ui_open_error))
         }
     }
 

@@ -71,7 +71,7 @@ object AppConfigs {
     // 最小支持版本 Android 6
     const val min_sdk_version = 23
 
-    // 目标支持版本 Android 13 T（保持既有运行时行为，不随编译SDK升级）
+    // 目标支持版本 Android 15（API 35），不随编译 SDK 自动升级
     const val target_sdk_version = 35
 
     val version_code get() = version_code_release

@@ -8,6 +8,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
@@ -61,7 +62,7 @@ class TopicViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<TopicResult>("专题列表") { position, pagesize ->
+                    OffsetPagingSource<TopicResult>(AppMessage.TOPICS()) { position, pagesize ->
                         val result =
                             flowResult(
                                 repository.getTopic(intent.pathword.orEmpty(), position, pagesize),
@@ -84,7 +85,7 @@ class TopicViewModel(
 
     private fun requireEnvelopeOk(value: MangaXResultResp<*>?) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
-            throw IllegalStateException(value?.errorText() ?: "专题列表响应为空")
+            throw IllegalStateException(value?.errorText() ?: AppMessage.PAGE_EMPTY(AppMessage.TOPICS()))
         }
     }
 }

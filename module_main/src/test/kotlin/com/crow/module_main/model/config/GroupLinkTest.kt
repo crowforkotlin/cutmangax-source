@@ -19,10 +19,10 @@ class GroupLinkTest {
 
     @Test
     fun `旧版仅含 url 与 name 的配置可正常反序列化且不覆盖本地新群号`() {
-        val raw = """{"url":"https://pd.qq.com/s/4wvmiofi1?b=5","name":"PasteMangaX 交流群"}"""
+        val raw = """{"url":"https://pd.qq.com/s/4wvmiofi1?b=5","name":"旧版交流群"}"""
         val parsed = baseJson.decodeFromString(GroupLink.serializer(), raw)
         assertEquals("https://pd.qq.com/s/4wvmiofi1?b=5", parsed.url)
-        assertEquals("PasteMangaX 交流群", parsed.name)
+        assertEquals("旧版交流群", parsed.name)
         assertNull(parsed.qq)
 
         val resolved =

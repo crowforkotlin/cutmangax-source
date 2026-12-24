@@ -4,6 +4,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import com.crow.base.BuildConfig
+import com.crow.base.application.AppMessage
 import com.crow.base.ui.viewmodel.ViewStateException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
@@ -42,7 +43,7 @@ internal fun <R> ProducerScope<R>.callEnqueueFlow(call: Call<R>) {
             ) {
                 if (BuildConfig.DEBUG) t.stackTraceToString().error()
                 if (t is UnknownHostException) {
-                    close(ViewStateException("解析地址错误！请检查您的网络！", t))
+                    close(ViewStateException(AppMessage.DNS(), t))
                 }
                 close(t)
             }
@@ -75,7 +76,7 @@ internal fun <R> ProducerScope<R>.processing(response: Response<R>) {
         }
     } else {
         if (response.code() == 403) {
-            cancel(CancellationException("请求次数过多，服务器拒绝访问，请等待一段时间再来吧！"))
+            cancel(CancellationException(AppMessage.RATE_LIMIT()))
         } else {
             val msg = response.errorBody()?.string()
             cancel(CancellationException((msg ?: response.message())))

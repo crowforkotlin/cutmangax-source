@@ -10,6 +10,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
@@ -199,7 +200,7 @@ class HomeViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<SearchComicResult>("漫画搜索") { position, pagesize ->
+                    OffsetPagingSource<SearchComicResult>(AppMessage.COMIC_SEARCH()) { position, pagesize ->
                         // 限流走 HTTP 200 + code 210 信封，results 为空，不在这里拦下来
                         // UI 就会把「服务器拒绝」当成「查无结果」。其他非 200 同理：
                         // 把服务器的原话抛出去，分页源落到 LoadResult.Error 走重试。
@@ -212,7 +213,7 @@ class HomeViewModel(
                                 envelope = value
                                 intent.copy(searchComicResp = value.mResults)
                             }
-                        requireEnvelopeOk(envelope) { "漫画搜索" }
+                        requireEnvelopeOk(envelope) { AppMessage.COMIC_SEARCH() }
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
                 },
@@ -229,7 +230,7 @@ class HomeViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<SearchNovelResult>("轻小说搜索") { position, pagesize ->
+                    OffsetPagingSource<SearchNovelResult>(AppMessage.NOVEL_SEARCH()) { position, pagesize ->
                         // 同漫画搜索：非 200 信封抛服务器原话，避免错误被当成空结果
                         var envelope: MangaXResultResp<*>? = null
                         val result =
@@ -240,7 +241,7 @@ class HomeViewModel(
                                 envelope = value
                                 intent.copy(searchNovelResp = value.mResults)
                             }
-                        requireEnvelopeOk(envelope) { "轻小说搜索" }
+                        requireEnvelopeOk(envelope) { AppMessage.NOVEL_SEARCH() }
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
                 },
@@ -256,7 +257,7 @@ class HomeViewModel(
         source: () -> String,
     ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
-            throw IllegalStateException(value?.errorText() ?: "${source()}响应为空")
+            throw IllegalStateException(value?.errorText() ?: AppMessage.PAGE_EMPTY(source()))
         }
     }
 

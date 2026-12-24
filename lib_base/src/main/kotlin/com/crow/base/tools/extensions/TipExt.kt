@@ -20,7 +20,7 @@ import com.orhanobut.logger.Logger
  * @formatter:off
  *************************/
 
-const val TIPS_TAG = "pastemangax"
+const val TIPS_TAG = "cutmangax"
 
 // Original PRETTY LOGGER日志输出
 fun Any?.error() = Logger.t(TIPS_TAG).e(this.toString())

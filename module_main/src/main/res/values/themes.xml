@@ -1,6 +1,6 @@
 <resources>
 	<!-- Base application theme. -->
-	<style name="Main.Theme.PasteManga" parent="MangaX.Theme.Material3">
+	<style name="Main.Theme.CutmangaX" parent="MangaX.Theme.Material3">
 	</style>
 
 	<style name="Main.Theme.CardView" parent="Widget.Material3.CardView.Elevated">

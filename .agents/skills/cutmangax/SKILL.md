@@ -75,7 +75,9 @@ metadata:
 
 本仓库**不要**添加指向 gitee/gitlab 的 remote：那会把整份源码历史推到公开配置仓。
 
-改配置的完整流程（都在配置仓库里）：
+配置加密只用于混淆。新版封装使用 CMX2 和随机 nonce，旧客户端无法读取。先确认目标客户端已兼容，再切换发布工具；需支持旧客户端时保留旧配置地址。不要在配置中保存密码、访问令牌或私钥。
+
+配置仓库的操作流程如下。
 
 ```bash
 ./scripts/remote.sh unseal    # 密文 → *.json.plain
@@ -91,7 +93,7 @@ metadata:
 | 位置 | 文件 |
 | --- | --- |
 | native | `lib_mangax/src/main/jni/signature/config_signature_core.c` 的 `config_signature_build_message` |
-| 签名 CLI | `cut-remote/tools/config-signer/sign.mjs` 的 `signingMessage` |
+| 签名 CLI | `tools/config-signer/config-crypt.mjs` 的 `signingMessage` |
 | 机器人 | `qq-trigger/src/config-sign.js` |
 
 ## 项目速览
@@ -100,11 +102,11 @@ metadata:
 | --- | --- | --- |
 | applicationId / namespace | `com.crow.cutmangax` | `buildSrc/src/main/kotlin/AppConfigs.kt` |
 | versionName / versionCode | `1.0.3` / `4` | 同上。版本号从 1 起算，每次发版 +1 |
-| minSdk / targetSdk / compileSdk | 23 / 35 / 36 | 同上 |
+| minSdk / targetSdk / compileSdk | 23 / 35 / 37 | 同上 |
 | NDK / buildTools | `30.0.16248370` / `36.0.0` | 同上 |
-| AGP / Kotlin / Gradle | 9.3.0 / 2.4.0（内置）/ 9.5.0 | `gradle/app.versions.toml`、`gradle/wrapper/gradle-wrapper.properties` |
-| ABI | 仅 `arm64-v8a`（`splits.abi.include`） | `app/build.gradle.kts` |
-| buildType | `debug`、`release`（无 product flavor） | `app/build.gradle.kts` |
+| AGP / Kotlin / Gradle | 9.3.0 / 2.4.21 / 9.9.4 | `buildSrc/build.gradle.kts`、`gradle/app.versions.toml`、`gradle/wrapper/gradle-wrapper.properties` |
+| ABI | arm64-v8a、x86_64 独立包及 universal 通用包 | `app/build.gradle.kts` |
+| buildType | `debug`（独立签名，包名后缀 .phase1）、`release`（无 product flavor） | `app/build.gradle.kts` |
 
 任务名：`:app:assembleDebug` / `:app:assembleRelease`。
 

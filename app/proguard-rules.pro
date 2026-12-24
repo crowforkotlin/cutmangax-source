@@ -5,7 +5,7 @@
 # 包名混淆指定配置
 -packageobfuscationdictionary ../proguard-dict1.txt
 -keep class okio.** { *; }
-# PasteMangaX
+# CutmangaX
 -keepclassmembers  class com.crow.mangax.model.resp.** { *; }
 -keepclassmembers  class com.crow.module_anime.model.resp.** { *; }
 -keepclassmembers  class com.crow.module_book.model.resp.** { *; }

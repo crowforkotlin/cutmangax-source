@@ -319,7 +319,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     private fun downloadApk() {
         if (mLink.isNullOrEmpty()) return
         val apkDir = "${app.externalCacheDir}/apks"
-        val apkFile = File(apkDir, "pastemanga.apk")
+        val apkFile = File(apkDir, UpdateForegroundService.UPDATE_APK_NAME)
         val apkFileInfo = File(apkDir, "info.txt")
         var apkFileLength = 0L
         var apkFileTotalLength = 0L

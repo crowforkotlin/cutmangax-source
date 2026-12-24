@@ -2,6 +2,7 @@ package com.crow.base.tools.paging
 
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
+import com.crow.base.application.AppMessage
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -19,7 +20,7 @@ data class OffsetPage<T : Any>(
 
 /** 漫画、轻小说、番剧与历史记录共用的偏移量分页源。 */
 class OffsetPagingSource<T : Any>(
-    private val label: String = "分页",
+    private val label: String = AppMessage.PAGE(),
     private val fetch: suspend (offset: Int, limit: Int) -> OffsetPage<T>?,
 ) : PagingSource<Int, T>() {
     override fun getRefreshKey(state: PagingState<Int, T>): Int? {
@@ -53,11 +54,11 @@ class OffsetPagingSource<T : Any>(
             if (prepend) {
                 while (consumed < limit) {
                     if (consumed == 0 || page.rawCount == 0) {
-                        throw IllegalStateException("${label}已变化，请刷新")
+                        throw IllegalStateException(AppMessage.PAGE_CHANGE(label))
                     }
                     val more = read(offset + consumed, limit - consumed)
                     if (more.rawCount == 0) {
-                        throw IllegalStateException("${label}已变化，请刷新")
+                        throw IllegalStateException(AppMessage.PAGE_CHANGE(label))
                     }
                     data.addAll(more.items)
                     consumed += more.rawCount
@@ -83,9 +84,9 @@ class OffsetPagingSource<T : Any>(
         offset: Int,
         limit: Int,
     ): OffsetPage<T> {
-        val page = checkNotNull(fetch(offset, limit)) { "${label}响应缺少数据" }
-        check(page.rawCount >= page.items.size) { "${label}原始条数小于结果条数" }
-        check(page.rawCount <= limit) { "${label}条数超出请求范围" }
+        val page = checkNotNull(fetch(offset, limit)) { AppMessage.PAGE_MISSING(label) }
+        check(page.rawCount >= page.items.size) { AppMessage.PAGE_COUNT(label) }
+        check(page.rawCount <= limit) { AppMessage.PAGE_LIMIT(label) }
         return page
     }
 }

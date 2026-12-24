@@ -1,5 +1,6 @@
 package com.crow.mangax.model.resp
 
+import com.crow.base.application.AppMessage
 import com.crow.base.application.app
 
 /**
@@ -22,7 +23,7 @@ import com.crow.base.application.app
 fun MangaXResultResp<*>.errorText(): String {
     val server = mMessage.trim()
     if (server.isNotEmpty()) {
-        return if (isGoneWorkMessage(server)) "該作品已下架或已合并，请用作品名搜索同类作品。" else server
+        return if (isGoneWorkMessage(server)) AppMessage.WORK_GONE() else server
     }
     return app.getString(com.crow.mangax.R.string.mangax_unknow_error)
 }

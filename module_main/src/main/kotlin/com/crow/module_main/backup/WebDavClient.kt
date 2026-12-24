@@ -1,5 +1,6 @@
 package com.crow.module_main.backup
 
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.extensions.SecretStore
 import com.crow.base.tools.extensions.baseMMKV
 import kotlinx.coroutines.Dispatchers
@@ -78,12 +79,12 @@ object WebDavClient {
     fun normalizeDirectoryUrl(rawUrl: String): Result<String> =
         runCatching {
             val trimmed = rawUrl.trim()
-            require(trimmed.isNotEmpty()) { "请先填写 WebDAV 目录地址" }
+            require(trimmed.isNotEmpty()) { AppMessage.DAV_REQUIRED() }
             val parsed = trimmed.toHttpUrlOrNull()
             require(
                 parsed != null && parsed.isHttps && parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.host.isNotBlank(),
             ) {
-                "WebDAV 地址格式无效（请使用 HTTPS 地址并单独填写账号密码）"
+                AppMessage.DAV_URL()
             }
             if (trimmed.endsWith("/")) trimmed else "$trimmed/"
         }
@@ -97,7 +98,7 @@ object WebDavClient {
             val dirUrl = normalizeDirectoryUrl(rawUrl).getOrThrow()
             val fileName = remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE }
             require('/' !in fileName && '\\' !in fileName && !fileName.contains("..")) {
-                "备份文件名只能是单级文件名，不能包含路径分隔符"
+                AppMessage.DAV_NAME()
             }
             "$dirUrl$fileName"
         }
@@ -121,7 +122,7 @@ object WebDavClient {
                         client.newCall(options).execute().use { it.code }
                     }
                 ensureHttpOk(code, allowMultiStatus = true)
-                "连接成功（HTTP $code）"
+                AppMessage.DAV_CONNECTED(code)
             }
         }
 
@@ -144,7 +145,7 @@ object WebDavClient {
                         .build()
                 val code = client.newCall(put).execute().use { it.code }
                 ensureHttpOk(code, allowMultiStatus = false)
-                "已备份到 WebDAV（HTTP $code）"
+                AppMessage.DAV_SAVED(code)
             }
         }
 
@@ -154,9 +155,9 @@ object WebDavClient {
                 val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
                 val get = requestBuilder(fileUrl, config).get().build()
                 client.newCall(get).execute().use { resp ->
-                    if (resp.code == 404) error("云端未找到备份文件（HTTP 404）")
+                    if (resp.code == 404) error(AppMessage.DAV_MISSING())
                     ensureHttpOk(resp.code, allowMultiStatus = false)
-                    resp.body?.string()?.takeIf { it.isNotBlank() } ?: error("云端备份文件为空")
+                    resp.body?.string()?.takeIf { it.isNotBlank() } ?: error(AppMessage.DAV_EMPTY())
                 }
             }
         }
@@ -179,10 +180,10 @@ object WebDavClient {
         val ok = (code in 200..299) || (allowMultiStatus && code == 207)
         if (ok) return
         when (code) {
-            401, 403 -> error("认证失败（HTTP $code），请检查用户名或应用密码")
-            404 -> error("目标目录不存在（HTTP 404），请先在网盘确认目录路径")
-            409 -> error("父目录不存在（HTTP 409），请先在网盘创建对应上级目录")
-            else -> error("WebDAV 请求失败（HTTP $code）")
+            401, 403 -> error(AppMessage.DAV_AUTH(code))
+            404 -> error(AppMessage.DAV_FOLDER())
+            409 -> error(AppMessage.DAV_PARENT())
+            else -> error(AppMessage.DAV_FAILED(code))
         }
     }
 }

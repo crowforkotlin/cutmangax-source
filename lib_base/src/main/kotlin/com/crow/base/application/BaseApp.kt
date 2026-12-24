@@ -12,6 +12,8 @@ const val GLOBAL_EVENT = "I1liIlLiONXUWBO"
 open class BaseApp : Application() {
     companion object {
         lateinit var context: Application
+
+        internal val initialized: Boolean get() = ::context.isInitialized
     }
 
     @SuppressLint("RestrictedApi")

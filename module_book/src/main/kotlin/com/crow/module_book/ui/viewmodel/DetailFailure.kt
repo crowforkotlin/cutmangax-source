@@ -1,15 +1,19 @@
 package com.crow.module_book.ui.viewmodel
 
+import com.crow.base.application.AppMessage
+
 /** 详情失败只向界面传递可展示的提示，避免暴露原始响应或异常中的地址。 */
 internal enum class DetailFailure(
-    val hint: String,
+    private val message: AppMessage,
 ) {
-    OFFICIAL_APP("服务端要求使用官方应用，暂时无法获取详情。"),
-    LIMITED("请求过于频繁，请稍后重试。"),
-    INCOMPLETE("服务端返回的作品信息不完整，请稍后重试。"),
-    REJECTED("服务端未能提供作品详情，请稍后重试。"),
-    UNAVAILABLE("详情加载失败，请检查网络后重试。"),
+    OFFICIAL_APP(AppMessage.OFFICIAL),
+    LIMITED(AppMessage.LIMITED),
+    INCOMPLETE(AppMessage.INCOMPLETE),
+    REJECTED(AppMessage.REJECTED),
+    UNAVAILABLE(AppMessage.UNAVAILABLE),
     ;
+
+    val hint: String get() = message()
 
     companion object {
         fun fromResponse(

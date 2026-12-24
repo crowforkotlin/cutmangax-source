@@ -5,6 +5,8 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
+import com.crow.base.application.AppMessage
+import com.crow.base.application.networkHint
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.signature.ConfigSignature
 import kotlinx.coroutines.Dispatchers
@@ -159,16 +161,16 @@ object MangaXFontRepository {
                         .build(),
                 ).execute()
                 .use { response ->
-                    if (!response.isSuccessful) throw IOException(url + " 返回 HTTP " + response.code)
+                    if (!response.isSuccessful) throw IOException(AppMessage.FONT_HTTP(response.code))
                     val body = response.body
-                    if (body.contentLength() > limit) throw IOException(url + " 超过 " + limit + " 字节")
+                    if (body.contentLength() > limit) throw IOException(AppMessage.FONT_LIMIT(limit))
                     val output = ByteArrayOutputStream()
                     body.byteStream().use { input ->
                         val buffer = ByteArray(16 * 1024)
                         while (true) {
                             val count = input.read(buffer)
                             if (count < 0) break
-                            if (output.size() + count > limit) throw IOException(url + " 超过 " + limit + " 字节")
+                            if (output.size() + count > limit) throw IOException(AppMessage.FONT_LIMIT(limit))
                             output.write(buffer, 0, count)
                         }
                     }
@@ -218,7 +220,7 @@ object MangaXFontRepository {
             val app = context.applicationContext
             val dir = MangaXFontStore.dirOf(app, font.id)
             if (!dir.exists() && !dir.mkdirs()) {
-                return@withContext fail(font.id, "无法创建字体目录：" + dir.absolutePath)
+                return@withContext fail(font.id, AppMessage.FONT_DIR())
             }
             mState.value =
                 mState.value.copy(
@@ -237,7 +239,7 @@ object MangaXFontRepository {
                         val actual = sha256(part)
                         if (!actual.equals(entry.sha256, ignoreCase = true)) {
                             part.delete()
-                            throw IOException(entry.fileName + " 校验失败：期望 " + entry.sha256 + "，实际 " + actual)
+                            throw IOException(AppMessage.FONT_HASH())
                         }
                     } else {
                         Log.w(TAG, "清单未填 " + entry.fileName + " 的 sha256，跳过完整性校验")
@@ -245,10 +247,10 @@ object MangaXFontRepository {
                     if (entry.size > 0L && part.length() != entry.size) {
                         val actual = part.length()
                         part.delete()
-                        throw IOException(entry.fileName + " 长度不符：期望 " + entry.size + "，实际 " + actual)
+                        throw IOException(AppMessage.FONT_SIZE())
                     }
                     if (target.exists()) target.delete()
-                    if (!part.renameTo(target)) throw IOException("无法重命名 " + part.absolutePath)
+                    if (!part.renameTo(target)) throw IOException(AppMessage.FONT_WRITE())
                     finished += target.length()
                 }
             } catch (t: Throwable) {
@@ -307,15 +309,15 @@ object MangaXFontRepository {
             val dir = MangaXFontStore.dirOf(app, id)
             val target = MangaXFontStore.fileOf(app, id, fileName)
             try {
-                if (!dir.exists() && !dir.mkdirs()) throw IOException("无法创建字体目录：" + dir.absolutePath)
+                if (!dir.exists() && !dir.mkdirs()) throw IOException(AppMessage.FONT_DIR())
                 val copied =
                     app.contentResolver.openInputStream(uri)?.use { input ->
                         target.outputStream().use { output -> input.copyTo(output) }
-                    } ?: throw IOException("无法读取所选文件")
-                if (copied <= 0L) throw IOException("所选文件是空文件")
-                if (!looksLikeFont(target)) throw IOException("不是字体文件，只认 ttf / otf / ttc")
+                    } ?: throw IOException(AppMessage.FONT_READ())
+                if (copied <= 0L) throw IOException(AppMessage.FONT_EMPTY())
+                if (!looksLikeFont(target)) throw IOException(AppMessage.FONT_TYPE())
                 if (runCatching { Typeface.createFromFile(target) }.getOrNull() == null) {
-                    throw IOException("字体文件无法解析")
+                    throw IOException(AppMessage.FONT_PARSE())
                 }
                 MangaXFontImports.add(
                     MangaXFontImport(
@@ -332,7 +334,7 @@ object MangaXFontRepository {
                 target.delete()
                 dir.delete()
                 Log.w(TAG, "导入字体失败：" + (t.message ?: t.javaClass.simpleName))
-                Result.failure(IOException(t.message ?: "导入失败"))
+                Result.failure(IOException(t.message ?: AppMessage.FONT_IMPORT()))
             }
         }
 
@@ -408,11 +410,11 @@ object MangaXFontRepository {
         finished: Long,
         declared: Long,
     ) {
-        if (entry.urls.isEmpty()) throw IOException("字体没有下载地址")
+        if (entry.urls.isEmpty()) throw IOException(AppMessage.FONT_URL())
         var last: Throwable? = null
         for (url in entry.urls) {
             if (!url.startsWith("https://")) {
-                last = IOException("字体地址必须是 HTTPS：" + url)
+                last = IOException(AppMessage.FONT_HTTPS())
                 continue
             }
             val call =
@@ -427,7 +429,7 @@ object MangaXFontRepository {
             try {
                 if (part.exists()) part.delete()
                 call.execute().use { response ->
-                    if (!response.isSuccessful) throw IOException(url + " 返回 HTTP " + response.code)
+                    if (!response.isSuccessful) throw IOException(AppMessage.FONT_HTTP(response.code))
                     val body = response.body
                     val grandTotal = if (declared > 0L) declared else finished + body.contentLength()
                     var written = 0L
@@ -443,18 +445,18 @@ object MangaXFontRepository {
                             }
                         }
                     }
-                    if (written <= 0L) throw IOException(url + " 下到 0 字节")
+                    if (written <= 0L) throw IOException(AppMessage.FONT_EMPTY())
                 }
                 return
             } catch (t: Throwable) {
                 // 半截 .part 不会让 isReady 误判，但留着会占用几十 MB，失败即清掉。
                 part.delete()
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                last = t
+                last = t.networkHint()?.let { IOException(it, t) } ?: t
                 Log.w(TAG, "镜像失败 " + url + "：" + (t.message ?: t.javaClass.simpleName))
             }
         }
-        throw IOException(last?.message ?: "全部镜像都下载失败")
+        throw IOException(last?.message ?: AppMessage.FONT_MIRRORS())
     }
 
     private fun report(

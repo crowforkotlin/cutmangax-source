@@ -27,7 +27,7 @@ local.properties
 
 # 安装器临时文件。根目录的 update.json 是远程配置（已纳入版本管理），
 # 不要再把它加回来忽略，否则客户端读到的 update.json 会缺签名。
-/pastemangax_info.txt
+/*mangax_info.txt
 
 
 # Node tooling for the config signer.
@@ -39,4 +39,4 @@ local.properties
 w/
 
 # 实机验证时的崩溃日志（本地诊断用，不入库）
-/PasteMangaX_Crash_Logs*.txt
+/*[Mm]angaX_Crash_Logs*.txt

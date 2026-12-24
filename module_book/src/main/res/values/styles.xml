@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Book.PasteMangaX.ToggleButton.Vertical" parent="Widget.Material3.Button.OutlinedButton">
+    <style name="Book.CutmangaX.ToggleButton.Vertical" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:textAlignment">center</item>
         <item name="iconPadding">2dp</item>
         <item name="android:singleLine">false</item>

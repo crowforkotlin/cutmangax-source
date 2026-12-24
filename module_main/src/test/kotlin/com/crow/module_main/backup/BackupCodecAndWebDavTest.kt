@@ -6,6 +6,14 @@ import org.junit.Test
 
 class BackupCodecAndWebDavTest {
     @Test
+    fun malformedBackupDoesNotExposeSourceText() {
+        val failure = checkNotNull(BackupCodec.decode("invalid-private-content").exceptionOrNull())
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure.message.orEmpty().isNotBlank())
+        assertTrue("private-content" !in failure.message.orEmpty())
+    }
+
+    @Test
     fun `encode and decode preserves snapshot fields`() {
         val original =
             BackupSnapshot(

@@ -4,6 +4,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingSource.LoadParams
 import androidx.paging.PagingSource.LoadResult
 import androidx.paging.PagingState
+import com.crow.base.application.AppMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -89,11 +90,7 @@ class OffsetPagingSourceTest {
         runBlocking {
             val source = OffsetPagingSource<Int>("测试") { _, _ -> null }
             val error = source.load(LoadParams.Refresh(null, 30, false)) as LoadResult.Error
-            assertTrue(
-                error.throwable.message
-                    .orEmpty()
-                    .contains("测试响应缺少数据"),
-            )
+            assertEquals(AppMessage.PAGE_MISSING("测试"), error.throwable.message)
         }
 
     @Test(expected = CancellationException::class)
@@ -129,11 +126,7 @@ class OffsetPagingSourceTest {
             val source = source(20)
             val result = source.load(LoadParams.Prepend(42, 30, false)) as LoadResult.Error
             assertTrue(result.throwable is IllegalStateException)
-            assertTrue(
-                result.throwable.message
-                    .orEmpty()
-                    .contains("测试已变化，请刷新"),
-            )
+            assertEquals(AppMessage.PAGE_CHANGE("测试"), result.throwable.message)
         }
 
     private fun filteredSource(

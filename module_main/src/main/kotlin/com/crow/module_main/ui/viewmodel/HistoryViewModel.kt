@@ -5,6 +5,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
@@ -43,7 +44,7 @@ class HistoryViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<ComicHistoryResult>("历史记录") { position, pageSize ->
+                    OffsetPagingSource<ComicHistoryResult>(AppMessage.HISTORY()) { position, pageSize ->
                         flowResult(
                             repository.getComicHistory(
                                 offset = position,
@@ -70,7 +71,7 @@ class HistoryViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<NovelHistoryResult>("历史记录") { position, pageSize ->
+                    OffsetPagingSource<NovelHistoryResult>(AppMessage.HISTORY()) { position, pageSize ->
                         flowResult(
                             repository.getNovelHistory(
                                 offset = position,

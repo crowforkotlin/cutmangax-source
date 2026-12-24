@@ -95,7 +95,7 @@ class CrashLogUtil(
         """.trimIndent()
 
     private companion object {
-        const val LOG_FILE_NAME = "PasteMangaX_Crash_Logs.txt"
+        const val LOG_FILE_NAME = "CutmangaX_Crash_Logs.txt"
 
         /** 崩溃前后足够覆盖一次复现的日志行数。 */
         const val LOGCAT_TAIL_LINES = "3000"

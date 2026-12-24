@@ -1,5 +1,6 @@
 package com.crow.mangax.config
 
+import com.crow.base.application.AppMessage
 import com.crow.mangax.tools.signature.ConfigSignature
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
@@ -74,7 +75,7 @@ class ConfigRepository(
                 lastError = error
             }
         }
-        return Result.failure(lastError ?: IOException("没有可用的配置镜像"))
+        return Result.failure(lastError ?: IOException(AppMessage.CONFIG_MIRRORS()))
     }
 
     private data class Resource(
@@ -105,9 +106,9 @@ class ConfigRepository(
         // 顺序不能颠倒：先验签再解密。
         // 验签确认"这份密文是持私钥者发布的"，解密确认"密文没被篡改、文件名没被改过"。
         if (!verifier.verify(file, sealed, signature)) {
-            throw IOException("$file 验签失败")
+            throw IOException(AppMessage.CONFIG_SIGN(file))
         }
-        val plain = opener.open(file, sealed) ?: throw IOException("$file 解密失败")
+        val plain = opener.open(file, sealed) ?: throw IOException(AppMessage.CONFIG_OPEN(file))
         val result = json.decodeFromString(serializer, plain.decodeToString())
         synchronized(snapshots) {
             // 并发轮询时，较晚结束的旧请求不能覆盖另一轮已经更新的快照。
@@ -141,15 +142,15 @@ class ConfigRepository(
             // 通配符会匹配任意版本，不能当作当前文件的版本标记。
             val etag = response.header("ETag")?.takeIf { it.length <= 512 && ENTITY_TAG.matches(it) }
             if (response.code == 304) {
-                if (cached == null) throw IOException("配置无缓存却返回 304")
+                if (cached == null) throw IOException(AppMessage.CONFIG_CACHE())
                 if (etag != null && etag.removePrefix("W/") != cached.etag?.removePrefix("W/")) {
-                    throw IOException("配置 304 响应的版本标记不一致")
+                    throw IOException(AppMessage.CONFIG_ETAG())
                 }
                 return if (response.cacheControl.noStore) cached.copy(etag = null) else cached
             }
             if (!response.isSuccessful) throw IOException("$url -> HTTP ${response.code}")
             val body = response.body
-            if (body.contentLength() > maxBytes) throw IOException("配置响应超过 $maxBytes 字节")
+            if (body.contentLength() > maxBytes) throw IOException(AppMessage.CONFIG_LIMIT(maxBytes))
             // 同时限制流式读取，覆盖 chunked 响应和不可信的 Content-Length。
             val bytes =
                 body.byteStream().use { input ->
@@ -158,7 +159,7 @@ class ConfigRepository(
                     while (true) {
                         val count = input.read(buffer, 0, minOf(buffer.size, maxBytes - output.size() + 1))
                         if (count == -1) break
-                        if (output.size() + count > maxBytes) throw IOException("配置响应超过 $maxBytes 字节")
+                        if (output.size() + count > maxBytes) throw IOException(AppMessage.CONFIG_LIMIT(maxBytes))
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
@@ -174,13 +175,13 @@ class ConfigRepository(
     private fun decodeSignature(bytes: ByteArray): ByteArray {
         val text = bytes.decodeToString().trim()
         if (text.length != SIGNATURE_HEX_LENGTH) {
-            throw IOException("签名长度应为 $SIGNATURE_HEX_LENGTH，实际 ${text.length}")
+            throw IOException(AppMessage.CONFIG_LENGTH(SIGNATURE_HEX_LENGTH, text.length))
         }
         val result = ByteArray(SIGNATURE_BYTES)
         for (index in result.indices) {
             val high = Character.digit(text[index * 2], 16)
             val low = Character.digit(text[index * 2 + 1], 16)
-            if (high < 0 || low < 0) throw IOException("签名不是十六进制")
+            if (high < 0 || low < 0) throw IOException(AppMessage.CONFIG_HEX())
             result[index] = ((high shl 4) or low).toByte()
         }
         return result

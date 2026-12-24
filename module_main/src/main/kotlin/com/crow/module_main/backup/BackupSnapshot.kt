@@ -1,5 +1,6 @@
 package com.crow.module_main.backup
 
+import com.crow.base.application.AppMessage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -151,12 +152,18 @@ object BackupCodec {
 
     fun decode(raw: String): Result<BackupSnapshot> =
         runCatching {
-            val parsed = json.decodeFromString(BackupSnapshot.serializer(), raw)
+            val parsed =
+                try {
+                    json.decodeFromString(BackupSnapshot.serializer(), raw)
+                } catch (e: kotlinx.serialization.SerializationException) {
+                    // 解析异常可能附带原始备份片段，不能直接显示在界面上。
+                    throw IllegalArgumentException(AppMessage.BACKUP_INVALID(), e)
+                }
             require(parsed.format == BackupSnapshot.FORMAT) {
-                "不是 CutmangaX 备份文件（format=${parsed.format}）"
+                AppMessage.BACKUP_FORMAT(parsed.format)
             }
             require(parsed.version in 1..BackupSnapshot.CURRENT_VERSION) {
-                "备份版本过新（version=${parsed.version}），请升级应用后再恢复"
+                AppMessage.BACKUP_VERSION(parsed.version)
             }
             parsed
         }

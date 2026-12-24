@@ -1,6 +1,8 @@
 package com.crow.mangax.tools.download
 
 import android.content.Context
+import com.crow.base.application.AppMessage
+import com.crow.base.application.networkHint
 import com.crow.mangax.model.MangaXPreferencesConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -766,7 +768,7 @@ object DownloadQueue {
                                 key to
                                     current.copy(
                                         status = DownloadStatus.FAILED,
-                                        error = throwable.message?.take(60) ?: throwable.javaClass.simpleName,
+                                        error = throwable.networkHint() ?: AppMessage.DOWNLOAD_FAILED(),
                                     )
                             )
                             persistLocked()

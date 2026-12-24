@@ -169,7 +169,7 @@
     <string name="base_ui_read_to">Progress: %1$s</string>
     <string name="base_ui_read_time">Last read: %1$s</string>
     <string name="base_ui_saved">Image saved to %1$s</string>
-    <string name="base_ui_open_error">Could not open: %1$s %2$s</string>
+    <string name="base_ui_open_error">Could not open the file. Try again.</string>
     <string name="base_ui_fallback">%1$s Showing the cached copy.</string>
     <string name="base_ui_copied">Copied: %1$s</string>
     <string name="base_ui_no_link">No link for “%1$s”. Search for the title to continue reading.</string>

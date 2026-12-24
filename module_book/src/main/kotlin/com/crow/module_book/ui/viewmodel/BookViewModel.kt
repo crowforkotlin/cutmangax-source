@@ -5,6 +5,7 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
 import com.crow.base.application.app
 import com.crow.base.tools.coroutine.baseCoroutineException
 import com.crow.base.tools.extensions.toDataNullable
@@ -147,13 +148,13 @@ class BookViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<ComicTotalCommentResult>("作品评论") { position, pagesize ->
+                    OffsetPagingSource<ComicTotalCommentResult>(AppMessage.BOOK_COMMENTS()) { position, pagesize ->
                         val result =
                             flowResult(
                                 repository.getComicTotalComment(intent.comicId, position, pagesize),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "作品评论")
+                                requireEnvelopeOk(value, AppMessage.BOOK_COMMENTS())
                                 intent.copy(resp = value.mResults)
                             }
                         val page = result.mResults
@@ -168,7 +169,7 @@ class BookViewModel(
         source: String,
     ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
-            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+            throw IllegalStateException(value?.errorText() ?: AppMessage.PAGE_EMPTY(source))
         }
     }
 

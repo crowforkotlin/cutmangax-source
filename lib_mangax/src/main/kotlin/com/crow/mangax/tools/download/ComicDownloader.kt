@@ -1,6 +1,8 @@
 package com.crow.mangax.tools.download
 
 import android.content.Context
+import com.crow.base.application.AppMessage
+import com.crow.base.application.networkHint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +93,7 @@ class ComicDownloader(
                     task.mChapterName,
                     0,
                     0,
-                    "本章没有图片",
+                    AppMessage.NO_IMAGES(),
                 )
             }
 
@@ -117,7 +119,7 @@ class ComicDownloader(
                 task.mChapterName,
                 0,
                 total,
-                "无法创建下载目录",
+                AppMessage.DOWNLOAD_DIR(),
             )
         }
 
@@ -158,7 +160,7 @@ class ComicDownloader(
                     task.mChapterName,
                     saved,
                     total,
-                    "清单写入失败",
+                    AppMessage.MANIFEST(),
                 )
             onProgress(state)
             return state
@@ -183,7 +185,7 @@ class ComicDownloader(
             requestResult(request) { response ->
                 try {
                     if (!response.isSuccessful) return@requestResult "HTTP ${response.code}"
-                    val body = response.body ?: return@requestResult "响应为空"
+                    val body = response.body ?: return@requestResult AppMessage.EMPTY_RESPONSE()
                     body.byteStream().use { input ->
                         temp.outputStream().use { output ->
                             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -196,8 +198,8 @@ class ComicDownloader(
                         }
                     }
                     context.ensureActive()
-                    if (temp.length() == 0L) return@requestResult "图片为空"
-                    if (!temp.renameTo(target)) return@requestResult "写入失败"
+                    if (temp.length() == 0L) return@requestResult AppMessage.EMPTY_IMAGE()
+                    if (!temp.renameTo(target)) return@requestResult AppMessage.WRITE()
                     null
                 } finally {
                     temp.delete()
@@ -206,7 +208,7 @@ class ComicDownloader(
         } catch (failure: Exception) {
             if (failure is CancellationException) throw failure
             context.ensureActive()
-            failure.javaClass.simpleName
+            failure.networkHint() ?: AppMessage.DOWNLOAD_FAILED()
         }
     }
 
@@ -357,12 +359,12 @@ class ComicDownloader(
                 val context = currentCoroutineContext()
                 requestResult(request) { response ->
                     if (!response.isSuccessful) return@requestResult null to "HTTP ${response.code}"
-                    val bytes = response.body?.bytes() ?: return@requestResult null to "empty body"
+                    val bytes = response.body?.bytes() ?: return@requestResult null to AppMessage.EMPTY_RESPONSE()
                     context.ensureActive()
-                    if (bytes.isEmpty()) return@requestResult null to "zero bytes"
+                    if (bytes.isEmpty()) return@requestResult null to AppMessage.EMPTY_RESPONSE()
                     val decoded = decode(bytes)
                     if (decoded == null) {
-                        null to "decode failed (${bytes.size} bytes)"
+                        null to AppMessage.DECODE()
                     } else {
                         decoded to "ok ${bytes.size} bytes"
                     }
@@ -370,7 +372,7 @@ class ComicDownloader(
             } catch (failure: Exception) {
                 if (failure is CancellationException) throw failure
                 currentCoroutineContext().ensureActive()
-                null to "${failure.javaClass.simpleName}: ${failure.message?.take(80)}"
+                null to (failure.networkHint() ?: AppMessage.DOWNLOAD_FAILED())
             }
         }
 

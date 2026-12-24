@@ -8,6 +8,8 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import com.crow.base.application.AppMessage
+import com.crow.base.application.networkHint
 import com.crow.base.tools.extensions.log
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
@@ -101,7 +103,7 @@ class DiscoverViewModel(
                 .onSuccess { value ->
                     mNovelTagError = null
                     mNovelTagResp = value.mResults
-                }.onFailure { error -> mNovelTagError = error.message?.take(80) }
+                }.onFailure { error -> mNovelTagError = error.networkHint() ?: AppMessage.LOAD_FAILED() }
         }
     }
 
@@ -115,7 +117,7 @@ class DiscoverViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<DiscoverComicHomeResult>("漫画浏览") { position, pageSize ->
+                    OffsetPagingSource<DiscoverComicHomeResult>(AppMessage.COMIC_LIST()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getComicHome(
@@ -127,7 +129,7 @@ class DiscoverViewModel(
                                 ),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "漫画浏览")
+                                requireEnvelopeOk(value, AppMessage.COMIC_LIST())
                                 mTotals = value.mResults.mTotal.orZero()
                                 intent.copy(comicHomeResp = value.mResults)
                             }
@@ -150,13 +152,13 @@ class DiscoverViewModel(
             Pager(
                 config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
                 pagingSourceFactory = {
-                    OffsetPagingSource<DiscoverComicHomeResult>("漫画分类") { position, pageSize ->
+                    OffsetPagingSource<DiscoverComicHomeResult>(AppMessage.COMIC_CATEGORIES()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getComicHome(position, pageSize, intent.ordering, intent.theme, intent.region),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "漫画分类")
+                                requireEnvelopeOk(value, AppMessage.COMIC_CATEGORIES())
                                 mTotals = value.mResults.mTotal.orZero()
                                 intent.copy(pageResp = value.mResults)
                             }
@@ -176,13 +178,13 @@ class DiscoverViewModel(
             Pager(
                 config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
                 pagingSourceFactory = {
-                    OffsetPagingSource<DiscoverNovelHomeResult>("轻小说分类") { position, pageSize ->
+                    OffsetPagingSource<DiscoverNovelHomeResult>(AppMessage.NOVEL_CATEGORIES()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getNovelHome(position, pageSize, intent.ordering, intent.theme),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "轻小说分类")
+                                requireEnvelopeOk(value, AppMessage.NOVEL_CATEGORIES())
                                 mTotals = value.mResults.mTotal.orZero()
                                 intent.copy(pageResp = value.mResults)
                             }
@@ -203,13 +205,13 @@ class DiscoverViewModel(
                         enablePlaceholders = true,
                     ),
                 pagingSourceFactory = {
-                    OffsetPagingSource<DiscoverNovelHomeResult>("轻小说浏览") { position, pageSize ->
+                    OffsetPagingSource<DiscoverNovelHomeResult>(AppMessage.NOVEL_LIST()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getNovelHome(position, pageSize, mNovelOrder, mNovelTheme),
                                 intent,
                             ) { value ->
-                                requireEnvelopeOk(value, "轻小说浏览")
+                                requireEnvelopeOk(value, AppMessage.NOVEL_LIST())
                                 mTotals = value.mResults.mTotal.orZero()
                                 mNovelHomeData = value.mResults
                                 intent.copy(novelHomeResp = value.mResults)
@@ -226,7 +228,7 @@ class DiscoverViewModel(
         source: String,
     ) {
         if (value == null || value.mCode != HttpURLConnection.HTTP_OK) {
-            throw IllegalStateException(value?.errorText() ?: "${source}响应为空")
+            throw IllegalStateException(value?.errorText() ?: AppMessage.PAGE_EMPTY(source))
         }
     }
 

@@ -25,7 +25,7 @@ import java.io.FileOutputStream
  **************************/
 class ImageViewModel : BaseMviViewModel<BaseMviIntent>() {
     companion object {
-        private const val DCIM_NAME = "PasteMangaX"
+        private const val DCIM_NAME = "CutmangaX"
     }
 
     fun saveBitmapToDCIM(
