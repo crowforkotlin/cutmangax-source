@@ -58,6 +58,7 @@ import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
 import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
+import com.crow.module_book.model.resp.comic_info.ComicInfoResult
 import com.crow.module_book.model.resp.comic_info.Group
 import com.crow.module_book.model.resp.comic_info.Status
 import com.crow.module_book.ui.activity.ComicActivity
@@ -522,11 +523,7 @@ fun ComicInfoRoute(
             val cached =
                 withContext(Dispatchers.IO) {
                     val uuid = ComicDownloadStore.bookUuidByPathWord(context, pathword) ?: return@withContext null
-                    val json = ComicDownloadStore.readInfo(context, uuid) ?: return@withContext null
-                    val info =
-                        runCatching { bookInfoJson.decodeFromString(ComicInfoResp.serializer(), json) }
-                            .getOrNull() ?: return@withContext null
-                    val chapters =
+                    val downloaded =
                         ComicDownloadStore
                             .localCatalog(context, uuid, offlineOnly = true)
                             .mapIndexed { position, chapter ->
@@ -542,7 +539,19 @@ fun ComicInfoRoute(
                                     next = chapter.next,
                                 )
                             }
-                    info to chapters
+                    // comic.json 缺失、损坏、缺少 comic 或身份不符时回退到本地可确认的身份，不阻断已下载章节
+                    val cachedInfo =
+                        ComicDownloadStore.readInfo(context, uuid)?.let { json ->
+                            runCatching { bookInfoJson.decodeFromString(ComicInfoResp.serializer(), json) }.getOrNull()
+                        }
+                    val info =
+                        resolveOfflineComicInfo(
+                            cached = cachedInfo,
+                            bookUuid = uuid,
+                            pathWord = pathword,
+                            bookName = ComicDownloadStore.readBookName(context, uuid),
+                        )
+                    info to downloaded
                 }
             isRefreshing = false
             if (cached == null) {
@@ -868,4 +877,30 @@ fun ComicInfoRoute(
             }
         }
     }
+}
+
+/**
+ * 解析离线详情元数据。
+ *
+ * 仅当缓存中的漫画 uuid 与 pathword 都和本地作品一致时保留原详情；
+ * 否则用本地目录确认的 uuid、pathword 与书名重建最小详情，供详情页与阅读器继续使用。
+ */
+internal fun resolveOfflineComicInfo(
+    cached: ComicInfoResp?,
+    bookUuid: String,
+    pathWord: String,
+    bookName: String?,
+): ComicInfoResp {
+    val comic = cached?.mComic
+    if (comic != null && comic.mUuid == bookUuid && comic.mPathWord == pathWord) {
+        return cached
+    }
+    return ComicInfoResp(
+        mComic =
+            ComicInfoResult(
+                mName = bookName?.takeIf { it.isNotBlank() } ?: pathWord,
+                mPathWord = pathWord,
+                mUuid = bookUuid,
+            ),
+    )
 }

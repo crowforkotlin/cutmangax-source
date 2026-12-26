@@ -3,24 +3,22 @@
 package com.crow.module_book.ui.compose
 
 import android.net.Uri
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -31,8 +29,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.tools.extensions.startActivity
@@ -59,6 +55,7 @@ import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import com.crow.module_book.ui.activity.ComicActivity
 import com.crow.module_book.ui.helper.BookDownloadRunner
 import com.crow.module_book.ui.viewmodel.BookViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,7 +63,6 @@ import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.roundToInt
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
-import com.crow.mangax.R as mangaR
 
 /**
  * 下载选章页的路由串与拼装工具。
@@ -130,13 +126,47 @@ fun ComicDownloadRoute(
     // （旧链接、手改的 route、序列化不兼容），退回上一页比留一个空白页面更接近事实。
     val download = remember(downloadJson) { downloadJson.toTypeEntity<Download>() }
 
-    var groups by remember { mutableStateOf<List<ComicGroupTab>>(emptyList()) }
-    var groupIndex by remember { mutableStateOf(0) }
-    // 页码范围：0 表示第一段（每段 100 话），切分组时回到第一段
-    var pageIndex by remember(groupIndex) { mutableIntStateOf(0) }
-    var chapterTabs by remember { mutableStateOf<List<String>>(emptyList()) }
-    var selectedAll by remember { mutableStateOf(false) }
-    var chapterItems by remember { mutableStateOf<List<ChapterItem>>(emptyList()) }
+    if (download == null) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val groups =
+        remember(download) {
+            download.mGroups.map { (key, group) -> ComicGroupTab(group.mPathWord.ifBlank { key }, group.mName) }
+        }
+    var groupIndex by remember(groups) { mutableIntStateOf(groups.indexOfFirst { it.pathWord == "default" }.coerceAtLeast(0)) }
+    val group = groups.getOrNull(groupIndex)?.pathWord.orEmpty().ifBlank { "default" }
+    val catalogs = remember(pathword, vm) { mutableMapOf<String, DownloadChapterCatalog>() }
+    val catalog =
+        catalogs.getOrPut(group) {
+            DownloadChapterCatalog { offset, limit ->
+                withContext(Dispatchers.IO) {
+                    val resp = vm.getChapterOnce(pathword, group, offset, limit).toDataNullable()
+                    check(resp != null && resp.mCode == 200)
+                    val tree = ModelTreeCoercer.complete(resp.mResults)
+                    checkNotNull(toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults))
+                }
+            }
+        }
+    val selections = remember(bookUuid) { mutableStateMapOf<String, ChapterSelection>() }
+    val selection = selections[group] ?: ChapterSelection()
+    var downloaded by remember(bookUuid) { mutableStateOf<Set<String>?>(null) }
+    var pageIndex by remember(catalog) { mutableIntStateOf(0) }
+    var total by remember(catalog) { mutableIntStateOf(catalog.total) }
+    val cachedLabel = stringResource(R.string.book_download_cached)
+    val chapterTabs =
+        remember(catalog, total, cachedLabel) {
+            if (total == 0) return@remember emptyList()
+            val size = DownloadChapterCatalog.PAGE_SIZE
+            List(catalog.pageCount) { index ->
+                "${index * size + 1}-${minOf((index + 1) * size, total)}"
+            } + cachedLabel
+        }
+    val cachedView = total > 0 && pageIndex == chapterTabs.lastIndex
+    var selectAllRequest by remember(catalog, pageIndex) { mutableIntStateOf(0) }
+    var retry by remember(catalog) { mutableIntStateOf(0) }
+    var visible by remember(catalog, pageIndex, selectAllRequest, retry) { mutableStateOf<List<ComicChapterResult>?>(null) }
+    var failed by remember(catalog, pageIndex, selectAllRequest, retry) { mutableStateOf(false) }
 
     val queueItems by DownloadQueue.items.collectAsStateWithLifecycle()
     val bookQueue =
@@ -151,9 +181,39 @@ fun ComicDownloadRoute(
     val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
     val failedQueueCount = bookQueue.count { it.status == DownloadStatus.FAILED }
 
-    fun selectAllInList(selected: Boolean) {
-        // 已下载的条目保持不可选，否则"全选"会把磁盘上已有的话再拉一遍
-        chapterItems = chapterItems.map { item -> if (item.existing) item else item.copy(selected = selected) }
+    val existing = remember(downloaded, completedIds) { downloaded.orEmpty() + completedIds }
+    val selectedAll =
+        catalog.complete && selection.ids.isNotEmpty() &&
+            catalog.loadedChapters().all { it.uuid in existing || it.uuid in selection.ids }
+
+    LaunchedEffect(completedIds) {
+        if (completedIds.isNotEmpty()) {
+            downloaded = downloaded?.plus(completedIds)
+            selections.keys.toList().forEach { key -> selections[key] = selections.getValue(key).excluding(completedIds) }
+        }
+    }
+
+    // 切换分组或分段时取消旧请求，全选须等目录完整后再替换原有勾选。
+    LaunchedEffect(catalog, pageIndex, selectAllRequest, retry) {
+        try {
+            if (downloaded == null) {
+                downloaded =
+                    withContext(Dispatchers.IO) {
+                        ComicDownloadStore.downloadedChapters(appContext, bookUuid).toSet()
+                    }
+            }
+            val all = if (cachedView || selectAllRequest > 0) catalog.all() else emptyList()
+            val rows = if (cachedView) all else catalog.page(pageIndex)
+            total = catalog.total
+            if (selectAllRequest > 0) {
+                selections[group] = ChapterSelection.all(catalog, downloaded.orEmpty() + completedIds)
+            }
+            visible = rows
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
     }
 
     /** 打开已缓存的一话：漫画阅读器支持 offline，直接从本地缓存读 */
@@ -187,10 +247,7 @@ fun ComicDownloadRoute(
         val uuid = item.chapter.uuid.orEmpty()
         if (uuid.isEmpty()) return
         DownloadQueue.cancel(DownloadQueue.comicKey(bookUuid, uuid))
-        chapterItems =
-            chapterItems.map {
-                if (it == item) it.copy(existing = false, selected = false) else it
-            }
+        downloaded = downloaded.orEmpty() - uuid
         scope.launch {
             withContext(Dispatchers.IO) {
                 ComicDownloadStore.delete(appContext, bookUuid, uuid)
@@ -199,13 +256,8 @@ fun ComicDownloadRoute(
         }
     }
 
-    fun toggleItem(item: ChapterItem) {
-        if (item.existing) return
-        chapterItems = chapterItems.map { if (it == item) it.copy(selected = !it.selected) else it }
-    }
-
     fun startDownload() {
-        val chosen = chapterItems.filter { it.selected && !it.existing }
+        val chosen = selection.excluding(existing).inOrder(catalog)
         if (chosen.isEmpty()) {
             toast(context.getString(R.string.book_download_none_selected))
             return
@@ -216,8 +268,7 @@ fun ComicDownloadRoute(
 
         BookDownloadRunner.ensureComicBookInfo(appContext, repo, bookUuid, pathword)
 
-        chosen.forEach { item ->
-            val chapter = item.chapter
+        chosen.forEach { chapter ->
             val uuid = chapter.uuid.orEmpty()
             if (uuid.isEmpty()) return@forEach
             val key = DownloadQueue.comicKey(bookUuid, uuid)
@@ -232,7 +283,7 @@ fun ComicDownloadRoute(
                     status = DownloadStatus.QUEUED,
                     total = chapter.size,
                     pathword = pathword,
-                    group = chapter.groupPathWord,
+                    group = chapter.groupPathWord.ifBlank { group },
                     chapterIndex = chapter.index,
                     previous = chapter.prev,
                     next = chapter.next,
@@ -242,87 +293,7 @@ fun ComicDownloadRoute(
                 BookDownloadRunner.createExecutor(appContext, repo, queueItem),
             )
         }
-        selectAllInList(false)
-        selectedAll = false
-    }
-
-    // 已取回的分组章节与页码范围：切回已看过的分组直接复用，不再请求。
-    // 页码范围必须跟着分组一起缓存 —— 每个分组的章节总数不同，
-    // 只缓存条目会让「默认（2 段）→ 单行本（1 段）→ 回到默认」显示成 1 段
-    val groupCache = remember { mutableMapOf<String, List<ChapterItem>>() }
-    val groupTabsCache = remember { mutableMapOf<String, List<String>>() }
-
-    fun loadGroup(groupPathWord: String) {
-        // 切分组要把全选状态一起复位，否则新分组会被当成已全选
-        selectedAll = false
-        groupCache[groupPathWord]?.let { cached ->
-            chapterItems = cached
-            chapterTabs = groupTabsCache[groupPathWord].orEmpty()
-            return
-        }
-
-        scope.launch {
-            val chapters =
-                runCatching {
-                    val resp = vm.getChapterOnce(pathword, groupPathWord).toDataNullable()
-                    if (resp == null || resp.mCode != 200) {
-                        toast(
-                            resp?.mMessage?.takeIf { it.isNotBlank() }
-                                ?: context.getString(mangaR.string.mangax_loading_error),
-                        )
-                        return@launch
-                    }
-                    val tree = ModelTreeCoercer.complete(resp.mResults)
-                    toTypeEntity<ComicChapterResp>(tree) ?: toTypeEntity<ComicChapterResp>(resp.mResults)
-                }.getOrNull() ?: return@launch
-
-            val downloadedSet =
-                withContext(Dispatchers.IO) {
-                    ComicDownloadStore.downloadedChapters(appContext, bookUuid).toHashSet()
-                }
-            val mapped =
-                chapters.mList.map { chapter ->
-                    val uuid = chapter.uuid.orEmpty()
-                    ChapterItem(
-                        chapter = chapter.copy(groupPathWord = chapter.groupPathWord.ifBlank { groupPathWord }),
-                        selected = false,
-                        existing = uuid in downloadedSet,
-                    )
-                }
-
-            chapterItems = mapped
-            groupCache[groupPathWord] = mapped
-
-            // 每个分组的章节总数不同：按本次回包的总数重建页码范围，并按分组缓存。
-            // 不足 100 话时生成的列表为空，界面上就不会出现没有内容的分段
-            // 末尾追加「已缓存」：与小说下载页一样，只有这个视图里才给删除按钮
-            val tabs =
-                List((chapters.mTotal + 99) / 100) { index ->
-                    if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
-                } + context.getString(R.string.book_download_cached)
-            chapterTabs = tabs
-            groupTabsCache[groupPathWord] = tabs
-        }
-    }
-
-    LaunchedEffect(completedIds) {
-        if (completedIds.isEmpty()) return@LaunchedEffect
-        chapterItems =
-            chapterItems.map { item ->
-                val id = item.chapter.uuid.orEmpty()
-                if (id in completedIds && !item.existing) item.copy(existing = true, selected = false) else item
-            }
-    }
-
-    // 参数只解一次：download 为空时直接退回，不显示空白页面
-    LaunchedEffect(download) {
-        val info = download
-        if (info == null) {
-            onBack()
-            return@LaunchedEffect
-        }
-        groups = info.mGroups.values.map { group -> ComicGroupTab(pathWord = group.mPathWord, name = group.mName) }
-        loadGroup("default")
+        selections.remove(group)
     }
 
     MangaXTheme {
@@ -333,30 +304,17 @@ fun ComicDownloadRoute(
             pageIndex = pageIndex,
             onPageSelect = { pageIndex = it },
             selectAll = selectedAll,
+            actionsEnabled = visible != null,
             onBack = onBack,
-            onGroupSelect = { index ->
-                groups.getOrNull(index)?.let { group ->
-                    groupIndex = index
-                    loadGroup(group.pathWord.ifEmpty { "default" })
-                }
-            },
+            onGroupSelect = { groupIndex = it },
             onToggleSelectAll = {
-                selectedAll = !selectedAll
-                selectAllInList(selectedAll)
+                if (selectedAll) selections.remove(group) else selectAllRequest++
             },
             onDownload = { startDownload() },
             list = {
                 // 分组 / 分段切换时整块章节滑入淡入：动画值由外层持有、所有行共用，
                 // 列表本身不重建，所以既有动画又不会丢状态
                 val transition = rememberTabTransition(groupIndex * 100 + pageIndex)
-                // 最后一个标签是「已缓存」：显示本组已下载的章节（跨分段），此时才给删除按钮
-                val cachedView = pageIndex >= chapterTabs.size - 1
-                val visibleItems =
-                    if (cachedView) {
-                        chapterItems.filter { it.existing }
-                    } else {
-                        chapterItems.drop(pageIndex * PAGE_SIZE).take(PAGE_SIZE)
-                    }
                 Column(modifier = Modifier.fillMaxSize()) {
                     BookQueueControlBar(
                         activeCount = activeQueueCount,
@@ -366,6 +324,18 @@ fun ComicDownloadRoute(
                         onResumeAll = { DownloadQueue.resumeByBook(DownloadKind.COMIC, bookUuid) },
                         onRetryFailed = { DownloadQueue.retryFailedByBook(DownloadKind.COMIC, bookUuid) },
                     )
+                    val rows = visible
+                    if (rows == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            if (failed) {
+                                TextButton(onClick = { retry++ }) { Text(stringResource(UiR.string.base_ui_retry)) }
+                            } else {
+                                CircularProgressIndicator()
+                            }
+                        }
+                        return@ComicDownloadScreen
+                    }
+                    val visibleItems = if (cachedView) rows.filter { it.uuid in existing } else rows
                     LazyColumn(
                         modifier =
                             Modifier
@@ -373,8 +343,9 @@ fun ComicDownloadRoute(
                                 .fillMaxWidth()
                                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
-                        items(visibleItems) { item ->
-                            val uuid = item.chapter.uuid.orEmpty()
+                        items(visibleItems, key = { it.uuid.orEmpty() }) { chapter ->
+                            val uuid = chapter.uuid.orEmpty()
+                            val item = ChapterItem(chapter, uuid in selection.ids, uuid in existing)
                             val queueKey = DownloadQueue.comicKey(bookUuid, uuid)
                             val queueItem = queueItems[queueKey]
                             Box(
@@ -387,7 +358,7 @@ fun ComicDownloadRoute(
                                     item = item,
                                     queueItem = queueItem,
                                     showDelete = cachedView,
-                                    onToggle = { toggleItem(item) },
+                                    onToggle = { selections[group] = selection.toggle(uuid) },
                                     onDelete = { deleteChapter(item) },
                                     onOpen = { openChapter(item) },
                                     onPause = { DownloadQueue.pause(queueKey) },
@@ -466,6 +437,3 @@ private data class ChapterItem(
     val selected: Boolean,
     val existing: Boolean = false,
 )
-
-/** 每个页码范围包含的章节数（与详情页分段一致） */
-private const val PAGE_SIZE = 100

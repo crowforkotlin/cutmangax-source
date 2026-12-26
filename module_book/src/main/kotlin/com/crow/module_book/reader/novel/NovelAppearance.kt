@@ -31,17 +31,6 @@ data class NovelTypography(
 }
 
 /**
- * 待恢复的章内位置。
- *
- * 只在换章时消费一次；放在这里而不是直接用 `NovelProgressStore.Progress`，
- * 是为了让 reader.novel 这层不依赖 ui.helper。
- */
-data class NovelRestore(
-    val paragraphIndex: Int,
-    val offset: Int,
-)
-
-/**
  * 小说阅读器的配色与背景图。
  */
 data class NovelPalette(

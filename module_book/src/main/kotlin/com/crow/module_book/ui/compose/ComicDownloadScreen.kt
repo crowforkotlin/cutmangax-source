@@ -64,6 +64,7 @@ fun ComicDownloadScreen(
     onPageSelect: (Int) -> Unit = {},
     /** 是否已全选，决定工具栏那项显示"全选"还是"取消全选" */
     selectAll: Boolean,
+    actionsEnabled: Boolean,
     onBack: () -> Unit,
     onGroupSelect: (Int) -> Unit,
     onToggleSelectAll: () -> Unit,
@@ -91,7 +92,7 @@ fun ComicDownloadScreen(
                 }
             },
             actions = {
-                TextButton(onClick = onToggleSelectAll) {
+                TextButton(onClick = onToggleSelectAll, enabled = actionsEnabled) {
                     Text(
                         text =
                             stringResource(
@@ -100,7 +101,7 @@ fun ComicDownloadScreen(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                TextButton(onClick = onDownload) {
+                TextButton(onClick = onDownload, enabled = actionsEnabled) {
                     Text(
                         text = stringResource(R.string.book_download_selected),
                         fontWeight = FontWeight.Bold,

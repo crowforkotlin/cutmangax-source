@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,8 +44,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +58,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,40 +96,48 @@ fun NovelReaderScreen(
     onBack: () -> Unit,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
+    onPrevChapterButton: () -> Unit,
+    onNextChapterButton: () -> Unit,
+    hasPrevVolume: Boolean,
+    hasNextVolume: Boolean,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleNight: () -> Unit,
     onViewportHeightChanged: (Int) -> Unit,
     /** 把实际使用的翻页像素距离交给 Activity（音量键要用同一份） */
     onScrollDistanceChanged: (Float) -> Unit,
-    onScrollSettled: (itemIndex: Int, offset: Int) -> Unit,
+    /** 统一落位回调：章 + 段 + 字符偏移，以及兼容旧进度的条目/页号字段 */
+    onPositionSettled: (NovelSettledPosition) -> Unit,
     /** 待恢复的章内位置；非空时由本组件消费并回调整清 */
     restore: NovelRestore? = null,
     onRestoreConsumed: () -> Unit = {},
     /** 逐页模式：正文走 HorizontalPager，滚动模式走 LazyColumn */
     paged: Boolean = false,
-    /** 逐页模式下进入本章要落到的页 */
+    /** 兼容旧调用的初始页号；统一位置存在时优先使用 restore */
     initialPage: Int = 0,
     /** 逐页模式下是否允许分两栏（宽屏才真正生效） */
     dualColumn: Boolean = true,
-    /** 相邻章正文：逐页模式用它空闲预分页，并把换章页画成相邻章的真实页面 */
-    prevParagraphs: List<String> = emptyList(),
-    nextParagraphs: List<String> = emptyList(),
-    onPageChanged: (page: Int, total: Int) -> Unit = { _, _ -> },
+    /** 按章节下标取正文列表引用：逐页模式用它后台预分页与跨章滚动窗口，越界返回空列表 */
+    paragraphsFor: (Int) -> List<String> = { index ->
+        if (index == chapterIndex) paragraphs else emptyList()
+    },
+    /** 逐页模式相邻章标题查询：由 Activity 按章节下标读取，避免复制章节列表 */
+    chapterTitleFor: (Int) -> String = { chapterTitle },
     /** 逐页模式把「翻一页」注册回 Activity（音量键复用同一条路径） */
     onRegisterKeyHandler: ((Int) -> Unit) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
     var toolbarVisible by remember { mutableStateOf(true) }
-    // 逐页模式的页码：副标题要显示「第 n / m 页」，与滚动模式的百分比区分
-    var pagedPage by remember { mutableIntStateOf(0) }
-    var pagedTotal by remember { mutableIntStateOf(0) }
+    // 逐页显示状态由正文组件写入，顶栏只读取自己关心的那一小块
+    val pagedDisplayState = remember(paged) { NovelPagedDisplayState() }
     var viewportHeight by remember { mutableIntStateOf(0) }
     var viewportWidth by remember { mutableIntStateOf(0) }
     // 翻页要滚动动画，而 detectTapGestures 的 onTap 不是挂起函数，所以借一个作用域
     val scope = rememberCoroutineScope()
     // 翻页距离：0 走整屏（留 10% 重叠，读起来有连续性），否则按「行 × 行高」
     val density = LocalDensity.current
+    val baseStyle = LocalTextStyle.current
+    val scrollMeasurer = rememberTextMeasurer()
     val scrollDistance =
         remember(viewportHeight, pageLines, typography.lineHeightSp, density) {
             if (pageLines <= 0) {
@@ -136,35 +148,197 @@ fun NovelReaderScreen(
         }
     LaunchedEffect(scrollDistance) { onScrollDistanceChanged(scrollDistance) }
 
-    // 换章时定位：有章内进度就恢复到那一段，否则回到段首。
-    //
-    // 这两件事必须在**同一个** effect 里做。之前 Activity 侧另有一个「恢复位置」的
-    // effect，而本组件这里无条件 scrollToItem(0)：两个 effect 在同一次重组里跑，
-    // 后者把前者刚恢复的位置又推回段首，表现就是"只记住了章、没记住位置"。
-    LaunchedEffect(chapterIndex, chapterTitle) {
-        val pending = restore
-        if (pending != null) {
-            // 负索引表示「本章末尾」：往回翻章时落在上一章结尾，而不是它的开头
-            if (pending.paragraphIndex < 0) {
-                listState.scrollToItem(paragraphs.lastIndex.coerceAtLeast(0))
-            } else {
-                listState.scrollToItem(pending.paragraphIndex, pending.offset)
-            }
-            onRestoreConsumed()
-        } else {
-            listState.scrollToItem(0, 0)
+    // 滚动模式的统一位置：章 + 段 + 原始段落字符偏移。
+    // 行布局结果从实际渲染的 Text 回调收集，长段落也能按真实行顶换算字符位置。
+    val sidePaddingPx = with(density) { typography.sidePadding.dp.toPx() }
+    val scrollContentWidthPx = (viewportWidth - sidePaddingPx * 2f).toInt().coerceAtLeast(1)
+    val scrollContentKey = remember(paragraphs) { novelContentKey(paragraphs) }
+    val scrollFontFamilyId = typography.fontFamily?.hashCode() ?: 0
+    val scrollLayoutKey =
+        remember(
+            typography,
+            viewportWidth,
+            viewportHeight,
+            density.density,
+            density.fontScale,
+            scrollContentWidthPx,
+        ) {
+            novelLayoutKey(
+                columnWidthPx = scrollContentWidthPx,
+                columnHeightPx = viewportHeight,
+                columns = 1,
+                fontSize = typography.fontSize,
+                lineHeightPercent = typography.lineHeightPercent,
+                paragraphSpacing = typography.paragraphSpacing,
+                sidePadding = typography.sidePadding,
+                firstLineIndent = typography.firstLineIndent,
+                justify = typography.justify,
+                fontFamilyId = scrollFontFamilyId,
+                density = density.density,
+                fontScale = density.fontScale,
+            )
+        }
+    val indentPrefix = if (typography.firstLineIndent) "\u3000\u3000" else ""
+    val indentLength = indentPrefix.length
+    val mergedScrollStyle =
+        remember(typography, baseStyle, palette.text) {
+            baseStyle.merge(
+                TextStyle(
+                    fontFamily = typography.fontFamily,
+                    fontSize = typography.fontSize.sp,
+                    lineHeight = typography.lineHeightSp.sp,
+                    color = palette.text,
+                    textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
+                ),
+            )
+        }
+    val paragraphLayouts =
+        remember(chapterIndex, scrollContentKey, scrollLayoutKey) {
+            mutableMapOf<Int, NovelParagraphMetrics>()
+        }
+
+    fun metricsForParagraph(index: Int): NovelParagraphMetrics {
+        val raw = paragraphs.getOrNull(index) ?: ""
+        paragraphLayouts[index]?.let { return it }
+        return NovelPaginator.measureParagraphMetrics(
+            measurer = scrollMeasurer,
+            displayText = indentPrefix + raw,
+            style = mergedScrollStyle,
+            maxWidthPx = scrollContentWidthPx,
+            indentPrefixLength = indentLength,
+            rawLength = raw.length,
+        )
+    }
+
+    var scrollBinding by remember { mutableStateOf<NovelScrollBinding?>(null) }
+    var scrollAnchor by remember { mutableStateOf<NovelLocation?>(null) }
+    var scrollRestoring by remember { mutableStateOf(true) }
+    val scrollSettleGate = remember { NovelSettleGate() }
+    val latestOnPositionSettled by rememberUpdatedState(onPositionSettled)
+    val latestOnRestoreConsumed by rememberUpdatedState(onRestoreConsumed)
+
+    // 滚动模式定位/恢复/重排：统一在同一个 effect 里完成，先定位、等一帧、再消费恢复并上报，
+    // 避免首帧把位置写成 0，也避免恢复 pending 被提前清掉后旧位置又被覆盖。
+    LaunchedEffect(
+        paged,
+        chapterIndex,
+        scrollContentKey,
+        scrollLayoutKey,
+        restore,
+        viewportWidth,
+        paragraphs.isEmpty(),
+    ) {
+        if (paged) return@LaunchedEffect
+        if (paragraphs.isEmpty() || viewportWidth <= 0) return@LaunchedEffect
+        val pending = restore?.takeIf { it.chapterIndex == chapterIndex }
+        val currentBinding = scrollBinding
+        val bindingMatches =
+            currentBinding != null &&
+                currentBinding.chapterIndex == chapterIndex &&
+                currentBinding.layoutKey == scrollLayoutKey &&
+                currentBinding.contentKey == scrollContentKey
+        if (pending == null && bindingMatches) return@LaunchedEffect
+        scrollRestoring = true
+        val sameChapterReflow =
+            currentBinding != null &&
+                currentBinding.chapterIndex == chapterIndex &&
+                (currentBinding.layoutKey != scrollLayoutKey ||
+                    currentBinding.contentKey != scrollContentKey)
+        val target =
+            NovelScrollResolver.resolveTarget(
+                paragraphs = paragraphs,
+                restore = pending,
+                chapterIndex = chapterIndex,
+                anchorLocation = scrollAnchor,
+                sameChapterReflow = sameChapterReflow,
+                metricsOf = { index -> metricsForParagraph(index) },
+            )
+        listState.scrollToItem(target.itemIndex, target.offsetPx)
+        // 等一帧，让 LazyColumn 真正应用新的滚动位置后再放开落盘
+        withFrameNanos { }
+        val pendingLocation = pending?.location?.takeIf { it.chapterIndex == chapterIndex }
+        val anchor = pendingLocation ?: target.location
+        scrollBinding =
+            NovelScrollBinding(
+                chapterIndex = chapterIndex,
+                layoutKey = scrollLayoutKey,
+                contentKey = scrollContentKey,
+                paragraphIndex = target.location.paragraphIndex,
+                charOffset = target.location.charOffset,
+            )
+        scrollAnchor = anchor
+        val sig =
+            "$scrollLayoutKey|$scrollContentKey|$chapterIndex|${target.location.paragraphIndex}|" +
+                "${target.location.charOffset}|${target.itemIndex}|${target.offsetPx}"
+        scrollSettleGate.reset()
+        if (pending != null) latestOnRestoreConsumed()
+        scrollRestoring = false
+        if (scrollSettleGate.shouldEmit(sig)) {
+            latestOnPositionSettled(
+                NovelSettledPosition(
+                    location = target.location,
+                    pageIndex = 0,
+                    pageTotal = 0,
+                    legacyIndex = target.itemIndex,
+                    legacyOffset = target.offsetPx,
+                ),
+            )
         }
     }
 
-    // 滚动停下时把位置交给上层落盘（章内进度记忆）
-    // 逐页模式下 listState 永远不动，但首帧仍会发出一次"未在滚动"，
-    // 那会把滚动模式的进度写成 0 并覆盖掉逐页进度，所以这里要按模式隔开
-    LaunchedEffect(listState, paged) {
+    // 用户滚动停下后把统一位置交给上层落盘；恢复/重排期间抑制中间状态。
+    LaunchedEffect(listState, paged, chapterIndex, scrollContentKey, scrollLayoutKey, paragraphs) {
         if (paged) return@LaunchedEffect
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling) {
-                onScrollSettled(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            if (scrolling) return@collect
+            if (paged || scrollRestoring) return@collect
+            if (paragraphs.isEmpty()) return@collect
+            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@collect
+            val itemIndex = first.index
+            val pixelOffset = listState.firstVisibleItemScrollOffset.coerceAtLeast(0)
+            val location: NovelLocation
+            val legacyItem: Int
+            val legacyOffset: Int
+            if (itemIndex <= 0) {
+                location = NovelLocation(chapterIndex, 0, 0)
+                legacyItem = 0
+                legacyOffset = 0
+            } else {
+                val paragraphIndex = (itemIndex - 1).coerceIn(0, paragraphs.lastIndex)
+                val raw = paragraphs[paragraphIndex]
+                val metrics = paragraphLayouts[paragraphIndex] ?: metricsForParagraph(paragraphIndex)
+                val charOffset =
+                    NovelLocationMapper.charOffsetAtY(
+                        metrics = metrics,
+                        yPx = pixelOffset.toFloat(),
+                        rawLength = raw.length,
+                    )
+                location = NovelLocation(chapterIndex, paragraphIndex, charOffset)
+                legacyItem = itemIndex
+                legacyOffset = pixelOffset
             }
+            val sig =
+                "$scrollLayoutKey|$scrollContentKey|$chapterIndex|${location.paragraphIndex}|" +
+                    "${location.charOffset}|$legacyItem|$legacyOffset"
+            if (!scrollSettleGate.shouldEmit(sig)) return@collect
+            scrollBinding =
+                NovelScrollBinding(
+                    chapterIndex = chapterIndex,
+                    layoutKey = scrollLayoutKey,
+                    contentKey = scrollContentKey,
+                    paragraphIndex = location.paragraphIndex,
+                    charOffset = location.charOffset,
+                )
+            scrollAnchor = location
+            latestOnPositionSettled(
+                NovelSettledPosition(
+                    location = location,
+                    pageIndex = 0,
+                    pageTotal = 0,
+                    legacyIndex = legacyItem,
+                    legacyOffset = legacyOffset,
+                ),
+            )
         }
     }
 
@@ -224,13 +398,11 @@ fun NovelReaderScreen(
                 palette = palette,
                 initialPage = initialPage,
                 dualColumn = dualColumn,
-                prevParagraphs = prevParagraphs,
-                nextParagraphs = nextParagraphs,
-                onPageChanged = { page, total ->
-                    pagedPage = page
-                    pagedTotal = total
-                    onPageChanged(page, total)
-                },
+                restore = restore,
+                onRestoreConsumed = onRestoreConsumed,
+                paragraphsFor = paragraphsFor,
+                displayState = pagedDisplayState,
+                onPositionSettled = onPositionSettled,
                 onRegisterKeyHandler = onRegisterKeyHandler,
                 onPrevChapter = onPrevChapter,
                 onNextChapter = onNextChapter,
@@ -315,6 +487,14 @@ fun NovelReaderScreen(
                                 textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
                             ),
                         modifier = Modifier.padding(bottom = typography.paragraphSpacing.dp),
+                        onTextLayout = { layout ->
+                            paragraphLayouts[index] =
+                                NovelPaginator.metricsFromLayout(
+                                    layout = layout,
+                                    indentPrefixLength = indentLength,
+                                    rawLength = paragraph.length,
+                                )
+                        },
                     )
                 }
             }
@@ -361,13 +541,11 @@ fun NovelReaderScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = chapterTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        NovelTopBarTitle(
+                            chapterTitle = chapterTitle,
+                            paged = paged,
+                            pagedDisplay = pagedDisplayState,
+                            chapterTitleFor = chapterTitleFor,
                         )
                         // 「已读」单独占一格且不允许省略：书名很长时被截掉的应该是书名，
                         // 而不是进度——进度是这行里唯一随时在变的信息。
@@ -387,28 +565,16 @@ fun NovelReaderScreen(
                                 // fill = true：把右侧两段推到最右边，而不是紧跟在书名后面
                                 modifier = Modifier.weight(1f),
                             )
-                            if (chapterCount > 0) {
-                                Text(
-                                    text = uiString(UiR.string.base_ui_reading_chapter, chapterIndex + 1, chapterCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                            Text(
-                                text =
-                                    if (paged && pagedTotal > 0) {
-                                        uiString(UiR.string.base_ui_reading_page, pagedPage + 1, pagedTotal)
-                                    } else {
-                                        uiString(UiR.string.base_ui_percentage, percent)
-                                    },
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false,
+                            NovelTopBarChapter(
+                                chapterIndex = chapterIndex,
+                                chapterCount = chapterCount,
+                                paged = paged,
+                                pagedDisplay = pagedDisplayState,
+                            )
+                            NovelTopBarPage(
+                                paged = paged,
+                                pagedDisplay = pagedDisplayState,
+                                percent = percent,
                             )
                         }
                     }
@@ -444,23 +610,37 @@ fun NovelReaderScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
-                        TextButton(onClick = onPrevChapter, enabled = chapterIndex > 0) {
+                        // 首章且存在上一卷时切卷，末章且存在下一卷时切卷；卷边界禁用，卷内保持章节行为。
+                        TextButton(onClick = onPrevChapterButton, enabled = chapterIndex > 0 || hasPrevVolume) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                                 contentDescription = null,
                             )
                             Text(
                                 text =
-                                    androidx.compose.ui.res
-                                        .stringResource(com.crow.base.R.string.base_action_previous_chapter),
+                                    if (chapterIndex == 0 && hasPrevVolume) {
+                                        androidx.compose.ui.res
+                                            .stringResource(com.crow.module_book.R.string.book_previous_volume)
+                                    } else {
+                                        androidx.compose.ui.res
+                                            .stringResource(com.crow.base.R.string.base_action_previous_chapter)
+                                    },
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        TextButton(onClick = onNextChapter, enabled = chapterIndex < chapterCount - 1) {
+                        TextButton(
+                            onClick = onNextChapterButton,
+                            enabled = chapterIndex < chapterCount - 1 || hasNextVolume,
+                        ) {
                             Text(
                                 text =
-                                    androidx.compose.ui.res
-                                        .stringResource(com.crow.base.R.string.base_action_next_chapter),
+                                    if (chapterIndex == chapterCount - 1 && hasNextVolume) {
+                                        androidx.compose.ui.res
+                                            .stringResource(com.crow.module_book.R.string.book_next_volume)
+                                    } else {
+                                        androidx.compose.ui.res
+                                            .stringResource(com.crow.base.R.string.base_action_next_chapter)
+                                    },
                                 fontWeight = FontWeight.Bold,
                             )
                             Icon(
@@ -503,6 +683,75 @@ fun NovelReaderScreen(
             }
         }
     }
+}
+
+/** 顶栏标题：逐页滑动中按最近页所在章节向 Activity 查询标题，仅此小区域随显示状态重组。 */
+@Composable
+private fun NovelTopBarTitle(
+    chapterTitle: String,
+    paged: Boolean,
+    pagedDisplay: NovelPagedDisplayState,
+    chapterTitleFor: (Int) -> String,
+) {
+    val title =
+        if (paged) {
+            val entry = pagedDisplay.entry
+            if (entry != null) chapterTitleFor(entry.chapterIndex) else chapterTitle
+        } else {
+            chapterTitle
+        }
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 顶栏章节号：逐页滑动中跟随最近页的章节下标，滚动模式仍显示当前章。 */
+@Composable
+private fun NovelTopBarChapter(
+    chapterIndex: Int,
+    chapterCount: Int,
+    paged: Boolean,
+    pagedDisplay: NovelPagedDisplayState,
+) {
+    if (chapterCount <= 0) return
+    val displayChapter =
+        if (paged) pagedDisplay.entry?.chapterIndex ?: chapterIndex else chapterIndex
+    Text(
+        text = uiString(UiR.string.base_ui_reading_chapter, displayChapter + 1, chapterCount),
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
+
+/** 顶栏页码：与底部胶囊共用显示状态，逐页模式显示最近页的章内页号与总页数。 */
+@Composable
+private fun NovelTopBarPage(
+    paged: Boolean,
+    pagedDisplay: NovelPagedDisplayState,
+    percent: Int,
+) {
+    val entry = if (paged) pagedDisplay.entry else null
+    Text(
+        text =
+            if (entry != null) {
+                uiString(UiR.string.base_ui_reading_page, entry.pageIndex + 1, entry.pageCount)
+            } else {
+                uiString(UiR.string.base_ui_percentage, percent)
+            },
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 1,
+        softWrap = false,
+    )
 }
 
 /** 底部工具栏的一个动作：图标在上、文字在下，三个入口等宽排布。 */

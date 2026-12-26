@@ -199,7 +199,9 @@ class BookViewModel(
     fun getChapterOnce(
         pathword: String,
         group: String,
-    ): Flow<MangaXResultResp<JsonElement>> = repository.getComicChapter(pathword, group, 0, 500)
+        offset: Int,
+        limit: Int,
+    ): Flow<MangaXResultResp<JsonElement>> = repository.getComicChapter(pathword, group, offset, limit)
 
     /** One-shot page read, same contract as [getChapterOnce]. */
     fun getPageOnce(

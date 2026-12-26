@@ -1,12 +1,10 @@
 import android.app.Activity
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
 import android.provider.Settings
 import android.view.LayoutInflater
 import androidx.activity.result.ActivityResultLauncher
@@ -19,8 +17,6 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
 import com.crow.base.application.app
-import com.crow.base.tools.extensions.getCurrentVersionCode
-import com.crow.base.tools.extensions.getInstallIntent
 import com.crow.base.tools.extensions.isLatestVersion
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toJson
@@ -35,7 +31,6 @@ import com.crow.module_main.model.config.UpdateInfo
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import java.io.File
 
 class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
     companion object {
@@ -139,7 +134,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     private var mLink: String? = null
     private var mResponse: UpdateInfo? = null
     private var mScreenHeight: Int? = null
-    private val mPowerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
 
     override fun isApplyDefaultStyle(): Boolean = false
 
@@ -317,40 +311,17 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     }
 
     private fun downloadApk() {
-        if (mLink.isNullOrEmpty()) return
-        val apkDir = "${app.externalCacheDir}/apks"
-        val apkFile = File(apkDir, UpdateForegroundService.UPDATE_APK_NAME)
-        val apkFileInfo = File(apkDir, "info.txt")
-        var apkFileLength = 0L
-        var apkFileTotalLength = 0L
-        val currentVersionCode = getCurrentVersionCode()
-        var apkFileVersionCode = 0L
-        if (apkFile.exists()) {
-            apkFileLength = apkFile.length()
-        }
-        if (apkFileInfo.exists()) {
-            apkFileInfo.bufferedReader().use {
-                val line = it.readLine().split("_")
-                apkFileTotalLength = line.first().toLong()
-                if (line.size == 2) {
-                    apkFileVersionCode = line.last().toLong()
-                }
-            }
-        }
-        if (apkFileVersionCode in 1..<currentVersionCode || apkFileTotalLength <= 0) {
-            apkFile.delete()
-        } else if (apkFileTotalLength != 0L) {
-            if (apkFileLength == apkFileTotalLength) {
-                app.startActivity(app.getInstallIntent(apkFile))
-                return
-            } else if (apkFileLength > apkFileTotalLength) {
-                apkFile.delete()
-            }
-        }
+        val link = mLink?.takeIf { it.isNotBlank() } ?: return
+        val version = mResponse?.latest?.versionCode ?: return
+        // 缓存和新下载都由服务在后台校验，避免弹窗按文件大小直接发起安装。
+        val intent =
+            Intent(app, UpdateForegroundService::class.java)
+                .putExtra(UpdateForegroundService.LINK, link)
+                .putExtra(UpdateForegroundService.VERSION, version)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            app.startForegroundService(Intent(app, UpdateForegroundService::class.java).also { it.putExtra("link", mLink) })
+            app.startForegroundService(intent)
         } else {
-            app.startService(Intent(app, UpdateForegroundService::class.java).also { it.putExtra("link", mLink) })
+            app.startService(intent)
         }
     }
 }

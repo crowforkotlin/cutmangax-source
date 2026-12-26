@@ -1,8 +1,11 @@
 package com.crow.module_book.reader.novel
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -25,34 +29,99 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
+
+/** 逐页阅读实时显示状态：顶栏与底部胶囊共享同一份窗口映射结果，只在翻到最近页时更新。 */
+@Stable
+internal class NovelPagedDisplayState {
+    var entry: NovelWindowEntry? by mutableStateOf<NovelWindowEntry?>(null)
+}
+
+/** Pager 观察值：窗口按引用比较，避免每帧对整窗页面列表做深度相等判断。 */
+private class NovelPagerObservation(
+    val raw: Int,
+    val scrolling: Boolean,
+    val target: NovelPageKey?,
+    val window: NovelPagingWindow,
+    val desiredRaw: Int,
+    val preferTarget: Boolean,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is NovelPagerObservation) return false
+        return raw == other.raw &&
+            scrolling == other.scrolling &&
+            target == other.target &&
+            window === other.window &&
+            desiredRaw == other.desiredRaw &&
+            preferTarget == other.preferTarget
+    }
+
+    override fun hashCode(): Int {
+        var result = raw
+        result = 31 * result + scrolling.hashCode()
+        result = 31 * result + (target?.hashCode() ?: 0)
+        result = 31 * result + System.identityHashCode(window)
+        result = 31 * result + desiredRaw
+        result = 31 * result + preferTarget.hashCode()
+        return result
+    }
+}
+
+/** 后台预分页触发条件：窗口中心、三章内容键与正文可用性任一变化时重新检查。 */
+private data class NovelPrefetchTrigger(
+    val centerChapter: Int,
+    val centerKey: String,
+    val prevKey: String,
+    val nextKey: String,
+    val centerReady: Boolean,
+    val prevReady: Boolean,
+    val nextReady: Boolean,
+)
+
+/** 列表引用键：避免窗口重组的 remember 对整章页面列表做深度相等比较。 */
+private class NovelPageListRef(
+    val pages: List<NovelPage>,
+) {
+    override fun equals(other: Any?): Boolean = other is NovelPageListRef && pages === other.pages
+
+    override fun hashCode(): Int = System.identityHashCode(pages)
+}
 
 /**
  * 逐页模式的正文区。
@@ -60,15 +129,19 @@ import com.crow.base.R as UiR
  * 排版与切分交给 [NovelPaginator]，本组件负责把某一页的栏摆出来、裁掉溢出并处理手势：
  * 点中间切工具栏，点左/右三分之一上一页/下一页，到头了换章；音量键同理。
  *
- * 四个关键点：
+ * 五个关键点：
  * 1. **可用区域从渲染正文的那个 Column 上量**，不要用外层尺寸再自己扣状态栏/内边距。
- *    外层尺寸和真实正文区之间隔着内边距与系统栏，估错一点就会少装好几行。
  * 2. **一栏摆的是完整段落，不是切开的片段**，靠裁剪露出该栏的部分。段落只排版一次，
  *    行距与段间距不会因为切片而重复计算，栏底既不会空一大块，也不会切到半个字。
  * 3. **栏宽先定下来再测量**：分两栏时正文宽度是「(可用宽 − 栏间距) / 2」，
  *    测量和渲染必须用同一个宽度，否则换行位置不同，高度全错。
- * 4. **相邻章节在空闲时预分页**：换章页直接画相邻章的真实页面，
- *    翻过章界看到的就是下一章的第一页，而不是一个"上一章 / 下一章"的过渡页。
+ * 4. **真实连续相邻章翻页**：窗口是「上一章全部页 + 当前章全部页 + 下一章全部页」，
+ *    相邻章不再按固定页数截断，直接复用已分页列表引用与 O(1) 下标映射。连续滑动跨入
+ *    相邻章时，在停稳前按可见章滚动这个有界三章窗口，Pager 依靠稳定 Long key 保持当前页
+ *    与拖动偏移，不强制滚动或回中。
+ * 5. **相邻章在后台预分页**：窗口中心章与前后相邻章都由 Activity 的章节正文回调按需取
+ *    已有列表引用，后台任务各自创建独立的 [TextMeasurer]，不共享主线程测量器或 Compose
+ *    缓存；结果回到主线程后才写入有界 LRU 缓存。版式/正文变化会让旧任务取消、旧缓存失效。
  */
 @Composable
 internal fun NovelPagedContent(
@@ -78,22 +151,26 @@ internal fun NovelPagedContent(
     palette: NovelPalette,
     /** 是否允许分两栏；真正分不分还要看屏幕尺寸 */
     dualColumn: Boolean,
-    /** 进入本章时要落到的页（章内进度恢复） */
+    /** 兼容旧调用的初始页号；统一位置存在时优先使用 restore */
     initialPage: Int,
-    onPageChanged: (page: Int, total: Int) -> Unit,
+    restore: NovelRestore? = null,
+    onRestoreConsumed: () -> Unit = {},
+    onPositionSettled: (NovelSettledPosition) -> Unit,
     onRegisterKeyHandler: ((Int) -> Unit) -> Unit,
     onPrevChapter: () -> Unit,
     onNextChapter: () -> Unit,
     onToggleToolbar: () -> Unit,
-    /** 上一章正文：空闲时预分页，并把换章页画成它的最后一页 */
-    prevParagraphs: List<String> = emptyList(),
-    /** 下一章正文：空闲时预分页，并把换章页画成它的第一页 */
-    nextParagraphs: List<String> = emptyList(),
+    /** 按章节下标取正文列表引用：用于后台预分页与跨章滚动窗口，越界返回空列表 */
+    paragraphsFor: (Int) -> List<String> = { index ->
+        if (index == chapterIndex) paragraphs else emptyList()
+    },
+    /** 顶栏与底部胶囊共享的实时显示状态 */
+    displayState: NovelPagedDisplayState = remember { NovelPagedDisplayState() },
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val scope = rememberCoroutineScope()
+    val fontResolver = LocalFontFamilyResolver.current
+    val layoutDirection = LocalLayoutDirection.current
 
     // 必须和 Text 实际使用的样式完全一致。
     //
@@ -134,249 +211,1060 @@ internal fun NovelPagedContent(
         } else {
             areaWidth
         }
+    // 比渲染宽度窄 1~2px：让测量结果只会「偏高」不会「偏矮」。
+    // 偏高的代价是栏底偶尔空一行，偏矮的代价是最后一行被切掉——后者不能接受。
+    val measureWidthPx = (columnWidthPx - 2).coerceAtLeast(1)
 
-    // 分页结果按「章 + 版式」缓存。
-    //
-    // 一章要逐段测量几百次，在两章之间来回切时每次都重测，切一次就卡一下。
-    // 版式（宽高、栏数、字体、字号、行高、段距、缩进、对齐）不变时结果可以复用，
-    // 所以第二次起直接命中缓存；改了版式则键不同，自然重排。
-    val pageCache = remember { mutableMapOf<String, List<NovelPage>>() }
-
-    fun layoutKeyOf(index: Int): String =
-        buildString {
-            append(index).append('|')
-            append(columnWidthPx).append('|')
-            append(areaHeight).append('|')
-            append(columns).append('|')
-            append(typography.fontSize).append('|')
-            append(typography.lineHeightPercent).append('|')
-            append(typography.paragraphSpacing).append('|')
-            append(typography.sidePadding).append('|')
-            append(typography.firstLineIndent).append('|')
-            append(typography.justify).append('|')
-            append(typography.fontFamily?.hashCode() ?: 0)
-        }
-
-    fun paginateCached(
-        index: Int,
-        source: List<String>,
-    ): List<NovelPage> {
-        if (columnWidthPx <= 0 || areaHeight <= 0 || source.isEmpty()) return emptyList()
-        return pageCache.getOrPut(layoutKeyOf(index)) {
-            NovelPaginator
-                .paginate(
-                    measurer = measurer,
-                    paragraphs = source,
-                    style = textStyle,
-                    // 比渲染宽度窄 1~2px：让测量结果只会「偏高」不会「偏矮」。
-                    // 偏高的代价是栏底偶尔空一行，偏矮的代价是最后一行被切掉——后者不能接受。
-                    columnWidthPx = (columnWidthPx - 2).coerceAtLeast(1),
-                    columnHeightPx = areaHeight,
-                    columns = columns,
-                    paragraphSpacingPx = paragraphSpacingPx,
-                    indent = typography.firstLineIndent,
-                ).also {
-                    // 只留最近几章：换版式后旧键失效，不清会一直涨
-                    if (pageCache.size > PAGE_CACHE_LIMIT) {
-                        pageCache.keys.take(pageCache.size - PAGE_CACHE_LIMIT).forEach(pageCache::remove)
-                    }
-                }
-        }
-    }
-
-    val currentLayoutKey = layoutKeyOf(chapterIndex)
-    val pages = remember(currentLayoutKey) { paginateCached(chapterIndex, paragraphs) }
-
-    if (pages.isEmpty()) {
-        // 探针：用与正文完全相同的内边距量出可用区，量到就重新分页
-        Box(modifier = modifier.fillMaxSize().background(palette.background)) {
-            PageContentArea(
+    val fontFamilyId = typography.fontFamily?.hashCode() ?: 0
+    val layoutKey =
+        remember(
+            columnWidthPx,
+            areaHeight,
+            columns,
+            typography,
+            fontFamilyId,
+            density.density,
+            density.fontScale,
+        ) {
+            novelLayoutKey(
+                columnWidthPx = columnWidthPx,
+                columnHeightPx = areaHeight,
+                columns = columns,
+                fontSize = typography.fontSize,
+                lineHeightPercent = typography.lineHeightPercent,
+                paragraphSpacing = typography.paragraphSpacing,
                 sidePadding = typography.sidePadding,
-                onSizeChanged = { width, height ->
-                    areaWidth = width
-                    areaHeight = height
-                },
-            ) { }
+                firstLineIndent = typography.firstLineIndent,
+                justify = typography.justify,
+                fontFamilyId = fontFamilyId,
+                density = density.density,
+                fontScale = density.fontScale,
+            )
         }
-        return
+    // 分页结果按「章 + 正文内容 + 版式」缓存。只在主线程读写；后台任务只返回不可变结果。
+    val pageCache = remember { NovelPageCache(PAGE_CACHE_LIMIT) }
+    LaunchedEffect(layoutKey, columnWidthPx, areaHeight) {
+        if (columnWidthPx > 0 && areaHeight > 0) pageCache.retainLayout(layoutKey)
     }
 
-    // 相邻章节的预分页结果。
-    //
-    // 放在当前章画出来之后再做：一开始就排三章会让首屏明显变慢。
-    // 排好之后换章页直接画相邻章的真实页面，翻过章界看到的就是正文，不再有过渡页。
-    var prevPages by remember(currentLayoutKey) { mutableStateOf(emptyList<NovelPage>()) }
-    var nextPages by remember(currentLayoutKey) { mutableStateOf(emptyList<NovelPage>()) }
-    LaunchedEffect(currentLayoutKey, prevParagraphs, nextParagraphs) {
-        delay(PREWARM_DELAY_MS)
-        if (prevParagraphs.isNotEmpty() && prevPages.isEmpty()) {
-            prevPages = paginateCached(chapterIndex - 1, prevParagraphs)
-        }
-        if (nextParagraphs.isNotEmpty() && nextPages.isEmpty()) {
-            nextPages = paginateCached(chapterIndex + 1, nextParagraphs)
-        }
-    }
+    // 后台结果回到主线程后立即递增版本号，让滚动中的窗口能及时纳入下一章。
+    var cacheRevision by remember { mutableIntStateOf(0) }
+    var pagerScrolling by remember { mutableStateOf(false) }
+    // 用户拖动/惯性滑动期间不接收点击翻页，避免把停止滑动的触摸误当成翻页。
+    var userGestureActive by remember { mutableStateOf(false) }
+    // 连续翻页累计目标：以稳定页标识记录，动画期间再次点击/音量键只改目标，不叠加动画。
+    var turnTargetKey by remember { mutableStateOf<NovelPageKey?>(null) }
+    var turnOverflow by remember { mutableIntStateOf(0) }
+    // 换章重定位/恢复尚未就绪时先暂存净翻页方向，就绪后再按顺序套用，避免请求丢失。
+    var queuedTurnNet by remember { mutableIntStateOf(0) }
 
-    // initialPage 为负表示「本章最后一页」：往回翻章时落在上一章末尾
-    val startPage = if (initialPage < 0) pages.lastIndex else initialPage.coerceIn(0, pages.lastIndex)
+    // 三章滚动窗口的中心章节：连续滑动跨入相邻章时在停稳前滚动窗口；
+    // Activity 的 chapterIndex 仍是已提交章节，只在停稳回调后更新。
+    var windowChapter by remember { mutableIntStateOf(chapterIndex) }
+    var lastPropChapter by remember { mutableIntStateOf(chapterIndex) }
+    val externalRestore = restore?.chapterIndex == chapterIndex
 
-    // 前后各挂一个"换章页"，滑动才能跨章。
-    //
-    // 只靠点击/音量键换章的话，滑到本章最后一页再往左滑是没有目标的——Pager 到边界就停住，
-    // 手感上像"滑不动"。这里把第 0 页和最后一页留给相邻章节的页面，
-    // 真正的内容页是 1..pages.size，页码对外仍然从 1 开始。
-    val pageCount = pages.size + 2
-    val pagerState: PagerState =
-        rememberPagerState(
-            initialPage = startPage + 1,
-        ) { pageCount }
-
-    // 换章后立刻把位置挪到内容页。
-    //
-    // 用 requestScrollToPage 而不是 scrollToPage：后者要等一次挂起调度，
-    // 中间会先画出一帧换章页，来回切章时就是那一下闪烁。
-    SideEffect {
-        val target = startPage + 1
-        if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
-            pagerState.requestScrollToPage(target)
+    // 外部换章（目录、上下章按钮、恢复）时同步窗口中心；自己滑停提交的新章与窗口一致，不打断滚动。
+    LaunchedEffect(chapterIndex, externalRestore) {
+        val previous = lastPropChapter
+        lastPropChapter = chapterIndex
+        if (windowChapter == previous || windowChapter == chapterIndex || externalRestore) {
+            if (windowChapter != chapterIndex) {
+                turnTargetKey = null
+                turnOverflow = 0
+                queuedTurnNet = 0
+                windowChapter = chapterIndex
+            }
         }
     }
 
-    // 重新分页后页数可能变少，把当前页夹回合法范围
-    LaunchedEffect(pages.size) {
-        if (pagerState.currentPage > pageCount - 1) {
-            pagerState.scrollToPage(pageCount - 1)
-        }
+    // 外部换章时立即以新提交章为中心（不必等 effect 运行一帧），自己滑停提交时保持已滚动窗口。
+    val centerChapter =
+        if (windowChapter == lastPropChapter || externalRestore) chapterIndex else windowChapter
+
+    // 窗口三章正文直接向 Activity 按章节下标取已有列表引用，不复制章节或整本书。
+    val centerParagraphs =
+        if (centerChapter == chapterIndex) paragraphs else paragraphsFor(centerChapter)
+    val prevParagraphs = paragraphsFor(centerChapter - 1)
+    val nextParagraphs = paragraphsFor(centerChapter + 1)
+    val centerContentKey = remember(centerParagraphs) { novelContentKey(centerParagraphs) }
+    val prevContentKey = remember(prevParagraphs) { novelContentKey(prevParagraphs) }
+    val nextContentKey = remember(nextParagraphs) { novelContentKey(nextParagraphs) }
+    val hasPrevChapter = prevParagraphs.isNotEmpty()
+    val hasNextChapter = nextParagraphs.isNotEmpty()
+
+    LaunchedEffect(centerChapter, centerContentKey, centerParagraphs.isEmpty()) {
+        if (centerParagraphs.isNotEmpty()) pageCache.invalidateChapter(centerChapter, centerContentKey)
     }
 
-    LaunchedEffect(pagerState, pages.size) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
-            // 只有落在内容页时才回报页码（换章页不参与进度）
-            if (page in 1..pages.size) onPageChanged(page - 1, pages.size)
+    // 中心章与相邻章都只读缓存；所有分页（含首屏与跨章）都在后台完成，主线程不在这里分页。
+    val pages =
+        remember(layoutKey, centerContentKey, centerParagraphs.isEmpty(), centerChapter, cacheRevision) {
+            if (columnWidthPx <= 0 || areaHeight <= 0 || centerParagraphs.isEmpty()) {
+                emptyList()
+            } else {
+                pageCache.get(centerChapter, centerContentKey, layoutKey) ?: emptyList()
+            }
         }
-    }
+    val prevPages =
+        remember(layoutKey, prevContentKey, prevParagraphs.isEmpty(), centerChapter, cacheRevision) {
+            if (columnWidthPx <= 0 || areaHeight <= 0 || prevParagraphs.isEmpty()) {
+                emptyList()
+            } else {
+                pageCache.get(centerChapter - 1, prevContentKey, layoutKey) ?: emptyList()
+            }
+        }
+    val nextPages =
+        remember(layoutKey, nextContentKey, nextParagraphs.isEmpty(), centerChapter, cacheRevision) {
+            if (columnWidthPx <= 0 || areaHeight <= 0 || nextParagraphs.isEmpty()) {
+                emptyList()
+            } else {
+                pageCache.get(centerChapter + 1, nextContentKey, layoutKey) ?: emptyList()
+            }
+        }
 
-    // 滑到换章页并停稳 → 换章。
-    // 用"停稳"而不是"当前页等于换章页"：翻页动画经过它时不能立刻换章。
-    LaunchedEffect(pagerState, pageCount) {
-        snapshotFlow { pagerState.currentPage to pagerState.isScrollInProgress }
-            .collect { (page, scrolling) ->
-                if (scrolling) return@collect
-                when (page) {
-                    0 -> onPrevChapter()
-                    pageCount - 1 -> onNextChapter()
+    // 逻辑位置绑定：记录当前实际停留的章/页以及已生效的版式/正文键。
+    // 外部换章、版式变化、内容变化时据此区分「继续当前页」还是「恢复/重排」。
+    var binding by remember { mutableStateOf<NovelPageBinding?>(null) }
+    var anchorLocation by remember { mutableStateOf<NovelLocation?>(null) }
+    var restoring by remember { mutableStateOf(true) }
+    // 正在抑制落位上报的程序化目标原始下标；-1 表示当前没有待落位的程序化定位。
+    var programmaticRaw by remember { mutableIntStateOf(-1) }
+    // 每个 syncSignature 只执行一次程序化定位，避免手势结束后被旧绑定拉回。
+    var appliedSyncSignature by remember { mutableStateOf<String?>(null) }
+    // 落位被收集处理后递增，用于取消等待中的延迟定位。
+    var userSettleEpoch by remember { mutableIntStateOf(0) }
+    var pendingSyncReport by remember { mutableStateOf(false) }
+    val settleGate = remember { NovelSettleGate() }
+
+    val window =
+        remember(
+            centerChapter,
+            NovelPageListRef(pages),
+            NovelPageListRef(prevPages),
+            NovelPageListRef(nextPages),
+        ) {
+            buildNovelPagingWindow(
+                chapterIndex = centerChapter,
+                currentPages = pages,
+                prevPages = prevPages,
+                nextPages = nextPages,
+            )
+        }
+
+    val restoreForCurrent = restore?.takeIf { it.chapterIndex == chapterIndex }
+    val restoreForWindow = restoreForCurrent?.takeIf { it.chapterIndex == centerChapter }
+    val bindingMatches =
+        binding != null &&
+            binding?.chapterIndex == centerChapter &&
+            binding?.layoutKey == layoutKey &&
+            binding?.contentKey == centerContentKey
+
+    val targetPage: Int =
+        when {
+            pages.isEmpty() -> 0
+            restoreForWindow != null ->
+                NovelRestoreResolver.resolvePagedPage(
+                    pages = pages,
+                    restore = restoreForWindow,
+                    chapterIndex = centerChapter,
+                    initialPage = initialPage,
+                )
+            bindingMatches -> binding?.pageIndex?.coerceIn(0, pages.lastIndex) ?: 0
+            binding != null && binding?.chapterIndex == centerChapter -> {
+                // 同一章换字号/行高/栏宽/双栏或正文变化：按统一位置锚点重新找页
+                val anchor = anchorLocation
+                if (anchor != null && anchor.chapterIndex == centerChapter) {
+                    NovelPaginationCore.pageIndexForLocation(
+                        pages = pages,
+                        paragraphIndex = anchor.paragraphIndex,
+                        charOffset = anchor.charOffset,
+                    )
+                } else {
+                    0
                 }
             }
-    }
+            else ->
+                NovelRestoreResolver.resolvePagedPage(
+                    pages = pages,
+                    restore = null,
+                    chapterIndex = centerChapter,
+                    initialPage = initialPage,
+                )
+        }
 
-    // 音量键：在**组合作用域**里驱动动画。
-    //
-    // 不能让 Activity 用自己的 lifecycleScope 调用：那里没有 MonotonicFrameClock，
-    // animateScrollToPage 会抛 "A MonotonicFrameClock is not available in this
-    // CoroutineContext"（实测音量键翻页必崩）。
-    LaunchedEffect(pagerState, pageCount) {
-        onRegisterKeyHandler { direction ->
-            // 边界内就滑到换章页，换章交给"停稳"那个监听：
-            // 这样音量键、点击、滑动三条路径的换章行为完全一致
-            val target = (pagerState.currentPage + direction).coerceIn(0, pageCount - 1)
-            if (target != pagerState.currentPage) {
-                scope.launch { pagerState.animateScrollToPage(target) }
+    val desiredRaw =
+        if (pages.isNotEmpty() && window.pageCount > 0) {
+            window.rawIndexForCurrentPage(targetPage)
+        } else {
+            -1
+        }
+    val syncSignature =
+        "$layoutKey|$centerContentKey|$centerChapter|$targetPage|${window.pageCount}|" +
+            "${window.currentStartIndex}|${window.prevRunwayCount}|${window.nextRunwayCount}|" +
+            "${window.hasNextSlot}|${pages.size}"
+
+    // 每次版式变化/换章都重新读取窗口大小；HorizontalPager 会通过 pageCount lambda 拿到最新值。
+    val pagerState = rememberPagerState(initialPage = 0) { window.pageCount.coerceAtLeast(1) }
+    // 手指拖动优先级高于程序化动画：一旦用户接管，立即放弃累计目标与暂存翻页。
+    val pagerDragged by pagerState.interactionSource.collectIsDraggedAsState()
+
+    val latestWindow by rememberUpdatedState(window)
+    val latestLayoutKey by rememberUpdatedState(layoutKey)
+    val latestCenterContentKey by rememberUpdatedState(centerContentKey)
+    val latestPrevContentKey by rememberUpdatedState(prevContentKey)
+    val latestNextContentKey by rememberUpdatedState(nextContentKey)
+    val latestParagraphsFor by rememberUpdatedState(paragraphsFor)
+    val latestPrefetchTrigger by rememberUpdatedState(
+        NovelPrefetchTrigger(
+            centerChapter = centerChapter,
+            centerKey = centerContentKey,
+            prevKey = prevContentKey,
+            nextKey = nextContentKey,
+            centerReady = centerParagraphs.isNotEmpty(),
+            prevReady = prevParagraphs.isNotEmpty(),
+            nextReady = nextParagraphs.isNotEmpty(),
+        ),
+    )
+    val latestDesiredRaw by rememberUpdatedState(desiredRaw)
+    val latestSyncSignature by rememberUpdatedState(syncSignature)
+    val latestRestoreForCurrent by rememberUpdatedState(restoreForCurrent)
+    val latestOnPositionSettled by rememberUpdatedState(onPositionSettled)
+    val latestOnRestoreConsumed by rememberUpdatedState(onRestoreConsumed)
+    val latestOnToggleToolbar by rememberUpdatedState(onToggleToolbar)
+    val latestOnRegisterKeyHandler by rememberUpdatedState(onRegisterKeyHandler)
+    val latestOnPrevChapter by rememberUpdatedState(onPrevChapter)
+    val latestOnNextChapter by rememberUpdatedState(onNextChapter)
+
+    // 三章窗口的后台预分页：经 Activity 正文回调按章节下标取列表引用，每个任务独立创建
+    // TextMeasurer，不碰主线程测量器或 Compose 缓存。窗口滚动时保留仍在窗口内的在途任务，
+    // 取消离开窗口的任务；结果回主线程后写入有界缓存并立即驱动窗口读取，不在跨章处同步分页。
+    LaunchedEffect(layoutKey) {
+        val jobs = mutableMapOf<Int, Job>()
+        val jobContentKeys = mutableMapOf<Int, String>()
+        snapshotFlow { latestPrefetchTrigger }.collect { trigger ->
+            val center = trigger.centerChapter
+            if (columnWidthPx <= 0 || areaHeight <= 0) return@collect
+            val keep = (center - 1)..(center + 1)
+            val staleChapters = jobs.keys.filter { it !in keep }
+            for (chapter in staleChapters) {
+                jobs.remove(chapter)?.cancel()
+                jobContentKeys.remove(chapter)
+            }
+            for (chapter in intArrayOf(center - 1, center, center + 1)) {
+                if (chapter < 0) continue
+                val chapterParagraphs = latestParagraphsFor(chapter)
+                if (chapterParagraphs.isEmpty()) continue
+                val chapterContentKey =
+                    when (chapter) {
+                        center -> trigger.centerKey
+                        center - 1 -> trigger.prevKey
+                        center + 1 -> trigger.nextKey
+                        else -> novelContentKey(chapterParagraphs)
+                    }
+                val activeJob = jobs[chapter]
+                if (activeJob != null && activeJob.isActive && jobContentKeys[chapter] == chapterContentKey) {
+                    continue
+                }
+                if (activeJob != null) {
+                    activeJob.cancel()
+                    jobs.remove(chapter)
+                    jobContentKeys.remove(chapter)
+                }
+                if (pageCache.get(chapter, chapterContentKey, layoutKey) != null) continue
+                jobContentKeys[chapter] = chapterContentKey
+                jobs[chapter] =
+                    launch {
+                        try {
+                            val result =
+                                paginateOffMain(
+                                    paragraphs = chapterParagraphs,
+                                    fontResolver = fontResolver,
+                                    density = density,
+                                    layoutDirection = layoutDirection,
+                                    style = textStyle,
+                                    columnWidthPx = measureWidthPx,
+                                    columnHeightPx = areaHeight,
+                                    columns = columns,
+                                    paragraphSpacingPx = paragraphSpacingPx,
+                                    indent = typography.firstLineIndent,
+                                )
+                            if (latestLayoutKey != layoutKey) return@launch
+                            if (pageCache.get(chapter, chapterContentKey, layoutKey) == null) {
+                                pageCache.put(chapter, chapterContentKey, layoutKey, result)
+                                cacheRevision++
+                            }
+                        } finally {
+                            if (jobContentKeys[chapter] == chapterContentKey) {
+                                jobs.remove(chapter)
+                                jobContentKeys.remove(chapter)
+                            }
+                        }
+                    }
             }
         }
+    }
+
+    // 把逻辑目标固化成 binding/anchor：外部换章、版式重排、内容变化与恢复都走这里。
+    LaunchedEffect(centerChapter, layoutKey, centerContentKey, pages.isEmpty(), targetPage, restoreForWindow) {
+        if (pages.isEmpty()) return@LaunchedEffect
+        val page = targetPage.coerceIn(0, pages.lastIndex)
+        val current = binding
+        val restoreLoc = restoreForWindow?.location?.takeIf { it.chapterIndex == centerChapter }
+        val same =
+            current != null &&
+                current.chapterIndex == centerChapter &&
+                current.layoutKey == layoutKey &&
+                current.contentKey == centerContentKey &&
+                current.pageIndex == page
+        if (same) {
+            if (restoreLoc != null) {
+                if (anchorLocation != restoreLoc) anchorLocation = restoreLoc
+                settleGate.reset()
+                turnTargetKey = null
+                turnOverflow = 0
+                queuedTurnNet = 0
+                restoring = true
+                pendingSyncReport = true
+            }
+            return@LaunchedEffect
+        }
+        // 外部换章、重排或恢复：旧窗口里的翻页目标和暂存方向已失效，直接清空。
+        turnTargetKey = null
+        turnOverflow = 0
+        queuedTurnNet = 0
+        val previous = current
+        val externalChapter = previous == null || previous.chapterIndex != centerChapter
+        val sameChapterReflow =
+            previous != null &&
+                previous.chapterIndex == centerChapter &&
+                (previous.layoutKey != layoutKey || previous.contentKey != centerContentKey)
+        val pageStart = NovelPaginationCore.pageStartLocation(centerChapter, pages[page])
+        when {
+            restoreLoc != null -> anchorLocation = restoreLoc
+            externalChapter -> anchorLocation = pageStart
+            sameChapterReflow -> {
+                if (anchorLocation?.chapterIndex != centerChapter) anchorLocation = pageStart
+            }
+            else -> anchorLocation = pageStart
+        }
+        if (restoreLoc != null) settleGate.reset()
+        binding = NovelPageBinding(centerChapter, layoutKey, centerContentKey, page)
+        restoring = true
+        pendingSyncReport = true
+    }
+
+    // 程序化定位：每个 syncSignature 只在空闲时执行一次；手势或落位处理期间不消费签名。
+    // 窗口平移时仍在布局前立即把 Pager 原始下标校正到新窗口。
+    SideEffect {
+        if (desiredRaw < 0 || window.pageCount <= 0) {
+            programmaticRaw = -1
+            appliedSyncSignature = null
+            return@SideEffect
+        }
+        if (syncSignature == appliedSyncSignature) return@SideEffect
+        if (pagerState.isScrollInProgress || pagerScrolling || pagerDragged || turnTargetKey != null) {
+            return@SideEffect
+        }
+        appliedSyncSignature = syncSignature
+        if (pagerState.currentPage == desiredRaw) {
+            programmaticRaw = -1
+        } else {
+            programmaticRaw = desiredRaw
+            pagerState.requestScrollToPage(desiredRaw)
+        }
+    }
+
+    val settleEpoch = userSettleEpoch
+    LaunchedEffect(pagerState, desiredRaw, syncSignature, settleEpoch, turnTargetKey) {
+        if (desiredRaw < 0 || pages.isEmpty() || window.pageCount <= 0) return@LaunchedEffect
+        if (turnTargetKey != null) return@LaunchedEffect
+        if (syncSignature == appliedSyncSignature) return@LaunchedEffect
+        if (!pagerState.isScrollInProgress && !pagerScrolling && pagerState.currentPage == desiredRaw) {
+            appliedSyncSignature = syncSignature
+            programmaticRaw = -1
+            return@LaunchedEffect
+        }
+        if (pagerState.isScrollInProgress || pagerScrolling || turnTargetKey != null) {
+            snapshotFlow {
+                pagerState.isScrollInProgress || pagerScrolling || turnTargetKey != null
+            }.first { !it }
+        }
+        // 等待期间若已有真实手势落位，旧目标已失效，交给新绑定后的重组处理。
+        if (userSettleEpoch != settleEpoch) return@LaunchedEffect
+        if (latestDesiredRaw != desiredRaw || latestSyncSignature != syncSignature) return@LaunchedEffect
+        if (syncSignature == appliedSyncSignature) return@LaunchedEffect
+        if (pagerState.isScrollInProgress || pagerScrolling || turnTargetKey != null) return@LaunchedEffect
+        appliedSyncSignature = syncSignature
+        if (pagerState.currentPage == desiredRaw) {
+            programmaticRaw = -1
+            return@LaunchedEffect
+        }
+        programmaticRaw = desiredRaw
+        pagerState.requestScrollToPage(desiredRaw)
+    }
+
+    // 用户滑停后的落位处理：连续滑动跨入相邻章时在停稳前滚动三章窗口，停稳后才提交进度；
+    // 程序化定位期间（restoring / pendingSyncReport / programmaticRaw）与连续翻页动画期间
+    // 不把中间页当用户落位，避免在快速连翻时于章界中途重置 Pager。
+    // 同一收集器同步刷新顶栏/胶囊的最近页显示；窗口或目标变化只更新显示，不触发落位提交。
+    LaunchedEffect(pagerState) {
+        var lastSettleInput: Triple<Int, Boolean, NovelPageKey?>? = null
+        var lastObservedWindow: NovelPagingWindow? = null
+        var lastWindow: NovelPagingWindow? = null
+        var lastRaw = -1
+        var lastKey: NovelPageKey? = null
+        // 窗口滚动或预取增页后，Pager 可能尚未按稳定 key 重映射 raw 下标；短暂按 key 解析。
+        var staleKey: NovelPageKey? = null
+        var staleRaw = -1
+
+        fun rollWindowIfNeeded(
+            win: NovelPagingWindow,
+            entry: NovelWindowEntry,
+        ) {
+            if (entry.chapterIndex == win.chapterIndex) return
+            val targetContentKey =
+                when (entry.chapterIndex) {
+                    win.chapterIndex - 1 -> latestPrevContentKey
+                    win.chapterIndex + 1 -> latestNextContentKey
+                    else -> return
+                }
+            windowChapter = entry.chapterIndex
+            binding =
+                NovelPageBinding(
+                    chapterIndex = entry.chapterIndex,
+                    layoutKey = latestLayoutKey,
+                    contentKey = targetContentKey,
+                    pageIndex = entry.pageIndex,
+                )
+            anchorLocation = NovelPaginationCore.pageStartLocation(entry.chapterIndex, entry.page)
+        }
+
+        snapshotFlow {
+            NovelPagerObservation(
+                raw = pagerState.currentPage,
+                scrolling = pagerState.isScrollInProgress,
+                target = turnTargetKey,
+                window = latestWindow,
+                desiredRaw = latestDesiredRaw,
+                preferTarget = restoring || pendingSyncReport || programmaticRaw >= 0,
+            )
+        }.collect { observation ->
+            val win = observation.window
+            val raw = observation.raw
+            val scrolling = observation.scrolling
+            val target = observation.target
+            var entry = win.entryAt(raw)
+            val stale = staleKey
+            val previous = lastKey
+            if (stale != null) {
+                if (raw == staleRaw) {
+                    val mappedRaw = win.rawIndexFor(stale)
+                    if (mappedRaw != null && win.keyAt(raw) != stale) {
+                        entry = win.entryAt(mappedRaw)
+                    } else {
+                        staleKey = null
+                        staleRaw = -1
+                    }
+                } else {
+                    staleKey = null
+                    staleRaw = -1
+                }
+            } else if (win !== lastWindow && raw == lastRaw && previous != null && entry?.key != previous) {
+                val mappedRaw = win.rawIndexFor(previous)
+                if (mappedRaw != null && mappedRaw != raw) {
+                    entry = win.entryAt(mappedRaw)
+                    staleKey = previous
+                    staleRaw = raw
+                }
+            }
+            lastWindow = win
+            lastRaw = raw
+            lastKey = entry?.key
+
+            // 与底部胶囊共用同一显示真源：滑动/动画与普通落位取最近页，程序化定位尚未完成时显示目标页。
+            val displayRaw =
+                if (scrolling || !observation.preferTarget) raw else observation.desiredRaw
+            displayState.entry =
+                if (displayRaw == raw) entry else win.entryAt(displayRaw)
+
+            val settleInput = Triple(raw, scrolling, target)
+            val windowChanged = win !== lastObservedWindow
+            lastObservedWindow = win
+            if (!windowChanged && settleInput == lastSettleInput) return@collect
+            lastSettleInput = settleInput
+            pagerScrolling = scrolling
+            if (scrolling) {
+                // 手势开始：取消尚未落位的程序化同步，停稳后重新校正或交给用户落位。
+                programmaticRaw = -1
+                appliedSyncSignature = null
+                if (entry != null && !restoring && !pendingSyncReport) {
+                    rollWindowIfNeeded(win, entry)
+                }
+                return@collect
+            }
+            if (entry != null && !restoring && !pendingSyncReport && programmaticRaw < 0) {
+                rollWindowIfNeeded(win, entry)
+            }
+            if (target != null) {
+                // 还有累计目标未落位：这次空闲只是动画切换的间隙，不提前换章/上报。
+                // 已到达目标时在这里同步清空并继续落位，避免绑定与窗口重定位之间出现空档。
+                if (entry?.key != target) return@collect
+                turnTargetKey = null
+            }
+            if (restoring || pendingSyncReport) return@collect
+            if (programmaticRaw >= 0) {
+                if (raw == programmaticRaw) programmaticRaw = -1
+                return@collect
+            }
+            if (win.pageCount <= 0 || entry == null) return@collect
+            userSettleEpoch++
+            val layout = latestLayoutKey
+            val targetContentKey =
+                when (entry.chapterIndex) {
+                    win.chapterIndex -> latestCenterContentKey
+                    win.chapterIndex - 1 -> latestPrevContentKey
+                    win.chapterIndex + 1 -> latestNextContentKey
+                    else -> latestCenterContentKey
+                }
+            val location = NovelPaginationCore.pageStartLocation(entry.chapterIndex, entry.page)
+            binding = NovelPageBinding(entry.chapterIndex, layout, targetContentKey, entry.pageIndex)
+            anchorLocation = location
+            val sig =
+                "$layout|$targetContentKey|${entry.chapterIndex}|${entry.pageIndex}|" +
+                    "${entry.pageIndex}|0"
+            if (settleGate.shouldEmit(sig)) {
+                latestOnPositionSettled(
+                    NovelSettledPosition(
+                        location = location,
+                        pageIndex = entry.pageIndex,
+                        pageTotal = entry.pageCount,
+                        legacyIndex = entry.pageIndex,
+                        legacyOffset = 0,
+                    ),
+                )
+            }
+        }
+    }
+
+    // 程序化定位完成后的上报：换章、重排、首次进入都等 Pager 真正落到目标页再报告，
+    // 恢复请求则由恢复 effect 在消费 pending 后上报，避免恢复期间写入被忽略或覆盖旧进度。
+    LaunchedEffect(
+        pagerState,
+        pendingSyncReport,
+        desiredRaw,
+        syncSignature,
+        restoreForCurrent,
+        pages.isEmpty(),
+        turnTargetKey,
+    ) {
+        if (!pendingSyncReport) return@LaunchedEffect
+        if (pages.isEmpty() || desiredRaw < 0) return@LaunchedEffect
+        snapshotFlow {
+            Triple(pagerState.currentPage, pagerState.isScrollInProgress, turnTargetKey)
+        }.first { (raw, scrolling, target) -> !scrolling && target == null && raw == desiredRaw }
+        if (latestDesiredRaw != desiredRaw || latestSyncSignature != syncSignature) return@LaunchedEffect
+        val pendingRestore = latestRestoreForCurrent
+        programmaticRaw = -1
+        pendingSyncReport = false
+        if (pendingRestore != null) return@LaunchedEffect
+        val win = latestWindow
+        val chapter = win.chapterIndex
+        val entry = win.entryAt(desiredRaw)
+        if (entry == null) {
+            restoring = false
+            return@LaunchedEffect
+        }
+        val layout = latestLayoutKey
+        val content = latestCenterContentKey
+        if (entry.chapterIndex == chapter) {
+            val anchor = anchorLocation
+            val location =
+                if (anchor != null && anchor.chapterIndex == chapter) {
+                    anchor
+                } else {
+                    NovelPaginationCore.pageStartLocation(chapter, entry.page)
+                }
+            val sig = "$layout|$content|$chapter|${entry.pageIndex}|${entry.pageIndex}|0"
+            if (settleGate.shouldEmit(sig)) {
+                latestOnPositionSettled(
+                    NovelSettledPosition(
+                        location = location,
+                        pageIndex = entry.pageIndex,
+                        pageTotal = entry.pageCount,
+                        legacyIndex = entry.pageIndex,
+                        legacyOffset = 0,
+                    ),
+                )
+            }
+        }
+        restoring = false
+    }
+
+    // 恢复位置真正落位后再消费 pending，并在消费后上报一次目标位置，
+    // 这样换章/切模式恢复后进度立刻落到新章节，而不是停留在旧章节或把位置写回 0。
+    LaunchedEffect(
+        pagerState,
+        restoreForCurrent,
+        desiredRaw,
+        syncSignature,
+        pages.isEmpty(),
+        binding,
+        programmaticRaw,
+        pendingSyncReport,
+        restoring,
+        pagerScrolling,
+        turnTargetKey,
+    ) {
+        val pending = restoreForCurrent ?: return@LaunchedEffect
+        if (pages.isEmpty() || desiredRaw < 0) return@LaunchedEffect
+        if (
+            pendingSyncReport ||
+            programmaticRaw >= 0 ||
+            pagerState.isScrollInProgress ||
+            pagerScrolling ||
+            turnTargetKey != null
+        ) {
+            return@LaunchedEffect
+        }
+        if (pagerState.currentPage != desiredRaw) return@LaunchedEffect
+        val currentBinding = binding
+        val expectedPage = targetPage.coerceIn(0, pages.lastIndex)
+        if (
+            currentBinding == null ||
+            currentBinding.chapterIndex != centerChapter ||
+            currentBinding.layoutKey != layoutKey ||
+            currentBinding.contentKey != centerContentKey ||
+            currentBinding.pageIndex != expectedPage
+        ) {
+            return@LaunchedEffect
+        }
+        if (latestRestoreForCurrent != pending) return@LaunchedEffect
+        val win = latestWindow
+        val chapter = win.chapterIndex
+        val entry = win.entryAt(desiredRaw) ?: return@LaunchedEffect
+        val layout = latestLayoutKey
+        val content = latestCenterContentKey
+        val anchor = anchorLocation
+        val location =
+            if (anchor != null && anchor.chapterIndex == chapter) {
+                anchor
+            } else {
+                NovelPaginationCore.pageStartLocation(chapter, entry.page)
+            }
+        settleGate.reset()
+        restoring = false
+        latestOnRestoreConsumed()
+        val sig = "$layout|$content|$chapter|${entry.pageIndex}|${entry.pageIndex}|0"
+        if (settleGate.shouldEmit(sig)) {
+            latestOnPositionSettled(
+                NovelSettledPosition(
+                    location = location,
+                    pageIndex = entry.pageIndex,
+                    pageTotal = entry.pageCount,
+                    legacyIndex = entry.pageIndex,
+                    legacyOffset = 0,
+                ),
+            )
+        }
+    }
+
+    fun currentLogicalPageKey(): NovelPageKey? {
+        val current = binding
+        if (
+            current != null &&
+            current.chapterIndex == centerChapter &&
+            current.layoutKey == layoutKey &&
+            current.contentKey == centerContentKey
+        ) {
+            return NovelPageKey(current.chapterIndex, current.pageIndex)
+        }
+        return window.entryAt(pagerState.currentPage)?.key
+    }
+
+    fun canTurnNow(): Boolean =
+        pages.isNotEmpty() &&
+            window.pageCount > 0 &&
+            !restoring &&
+            !pendingSyncReport &&
+            programmaticRaw < 0 &&
+            !pagerDragged &&
+            !userGestureActive &&
+            (!pagerScrolling || turnTargetKey != null) &&
+            binding != null &&
+            binding?.chapterIndex == centerChapter &&
+            binding?.layoutKey == layoutKey &&
+            binding?.contentKey == centerContentKey
+
+    fun applyTurnRequest(direction: Int) {
+        if (pages.isEmpty() || window.pageCount <= 0) return
+        // 首次恢复尚未建立绑定时忽略点击，避免把加载中的点击误当成翻页。
+        if (restoring && binding == null) return
+        // 用户正在拖动或惯性滑动时忽略点击/音量键，避免与手势竞争或产生幻影翻页。
+        if (userGestureActive) return
+        if (!canTurnNow()) {
+            queuedTurnNet += direction
+            return
+        }
+        val settledKey = currentLogicalPageKey() ?: return
+        val decision =
+            NovelPagingTurnPlanner.request(
+                window = window,
+                settled = settledKey,
+                currentTarget = turnTargetKey,
+                currentOverflow = turnOverflow,
+                direction = direction,
+                hasPrevChapter = hasPrevChapter,
+                hasNextChapter = hasNextChapter,
+            )
+        if (turnTargetKey != decision.target) turnTargetKey = decision.target
+        if (turnOverflow != decision.overflow) turnOverflow = decision.overflow
+        if (decision.chapterDelta != 0) {
+            if (decision.chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
+        }
+    }
+
+    // 点击、音量键共用的翻页动作：累计到同一个目标页，由下面的单个动画 effect 驱动。
+    val turnPage: (Int) -> Unit = { direction -> applyTurnRequest(direction) }
+    val latestTurnPage = rememberUpdatedState(turnPage)
+
+    // 用户手指接管时取消累计目标与暂存翻页，避免程序化动画与手势互相拉扯。
+    LaunchedEffect(pagerDragged) {
+        if (pagerDragged) {
+            turnTargetKey = null
+            turnOverflow = 0
+            queuedTurnNet = 0
+        }
+    }
+
+    LaunchedEffect(pagerDragged, pagerScrolling) {
+        if (pagerDragged) {
+            userGestureActive = true
+        } else if (!pagerScrolling) {
+            userGestureActive = false
+        }
+    }
+
+    // 换章重定位/恢复完成后，按净方向消费等待中的点击/音量键请求。
+    LaunchedEffect(
+        queuedTurnNet,
+        window,
+        centerChapter,
+        layoutKey,
+        centerContentKey,
+        hasPrevChapter,
+        hasNextChapter,
+        pages.isEmpty(),
+        binding,
+        restoring,
+        pendingSyncReport,
+        programmaticRaw,
+        pagerScrolling,
+        pagerDragged,
+        userGestureActive,
+        turnTargetKey,
+        turnOverflow,
+    ) {
+        if (queuedTurnNet == 0) return@LaunchedEffect
+        if (!canTurnNow()) return@LaunchedEffect
+        val pending = queuedTurnNet
+        val settledKey = currentLogicalPageKey() ?: return@LaunchedEffect
+        queuedTurnNet = 0
+        var target = turnTargetKey
+        var overflow = turnOverflow
+        var chapterDelta = 0
+        val step = if (pending > 0) 1 else -1
+        repeat(abs(pending)) {
+            val decision =
+                NovelPagingTurnPlanner.request(
+                    window = window,
+                    settled = settledKey,
+                    currentTarget = target,
+                    currentOverflow = overflow,
+                    direction = step,
+                    hasPrevChapter = hasPrevChapter,
+                    hasNextChapter = hasNextChapter,
+                )
+            target = decision.target
+            overflow = decision.overflow
+            if (decision.chapterDelta != 0) chapterDelta = decision.chapterDelta
+        }
+        if (turnTargetKey != target) turnTargetKey = target
+        if (turnOverflow != overflow) turnOverflow = overflow
+        if (chapterDelta != 0) {
+            if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
+        }
+    }
+
+    // 单一翻页动画：目标变化会取消旧 effect 并从当前位置转向新目标，不叠加多个动画。
+    // 正常到达目标后由落位收集器同步清空目标并上报/换章，避免中途被旧绑定拉回。
+    LaunchedEffect(
+        turnTargetKey,
+        window,
+        centerChapter,
+        layoutKey,
+        centerContentKey,
+        restoring,
+        pendingSyncReport,
+        programmaticRaw,
+        pagerDragged,
+        userGestureActive,
+    ) {
+        val targetKey = turnTargetKey ?: return@LaunchedEffect
+        if (restoring || pendingSyncReport || pagerDragged || userGestureActive) return@LaunchedEffect
+        val targetRaw = window.rawIndexFor(targetKey) ?: return@LaunchedEffect
+        val alreadyThere =
+            pagerState.currentPage == targetRaw && pagerState.currentPageOffsetFraction == 0f
+        if (alreadyThere) return@LaunchedEffect
+        if (programmaticRaw >= 0) return@LaunchedEffect
+        var completed = false
+        try {
+            pagerState.animateScrollToPage(
+                page = targetRaw,
+                animationSpec =
+                    tween(
+                        durationMillis = PAGE_TURN_ANIMATION_MS,
+                        easing = FastOutSlowInEasing,
+                    ),
+            )
+            completed = true
+        } finally {
+            // 目标被新点击替换时保留新目标；窗口滚动导致 effect 重启且目标仍在新窗口时也保留，
+            // 让新 effect 继续动画；被触摸/手势打断或目标已离开窗口时清空以免卡死。
+            if (!completed && turnTargetKey == targetKey) {
+                val keepTarget =
+                    !pagerDragged &&
+                        !userGestureActive &&
+                        !restoring &&
+                        !pendingSyncReport &&
+                        latestWindow.rawIndexFor(targetKey) != null
+                if (!keepTarget) turnTargetKey = null
+            }
+        }
+    }
+
+    // 跑道用尽或换章重定位后，继续消费 overflow 中暂存的翻页方向；
+    // 相邻章尚未预分页完成时保持等待，等窗口跑道补齐后自动继续。
+    LaunchedEffect(
+        turnOverflow,
+        turnTargetKey,
+        window,
+        centerChapter,
+        layoutKey,
+        centerContentKey,
+        hasPrevChapter,
+        hasNextChapter,
+        binding,
+        restoring,
+        pendingSyncReport,
+        programmaticRaw,
+        pagerScrolling,
+        queuedTurnNet,
+        pagerDragged,
+        userGestureActive,
+    ) {
+        if (turnOverflow == 0 || turnTargetKey != null || queuedTurnNet != 0) return@LaunchedEffect
+        if (pages.isEmpty() || window.pageCount <= 0) return@LaunchedEffect
+        if (
+            restoring ||
+            pendingSyncReport ||
+            programmaticRaw >= 0 ||
+            pagerScrolling ||
+            pagerDragged ||
+            userGestureActive
+        ) {
+            return@LaunchedEffect
+        }
+        val currentBinding = binding ?: return@LaunchedEffect
+        if (
+            currentBinding.chapterIndex != centerChapter ||
+            currentBinding.layoutKey != layoutKey ||
+            currentBinding.contentKey != centerContentKey
+        ) {
+            return@LaunchedEffect
+        }
+        val desired = desiredRaw
+        if (desired < 0 || pagerState.currentPage != desired) return@LaunchedEffect
+        val settledKey =
+            window.entryAt(desired)?.key
+                ?: NovelPageKey(currentBinding.chapterIndex, currentBinding.pageIndex)
+        val decision =
+            NovelPagingTurnPlanner.resume(
+                window = window,
+                settled = settledKey,
+                currentOverflow = turnOverflow,
+                hasPrevChapter = hasPrevChapter,
+                hasNextChapter = hasNextChapter,
+            )
+        if (turnOverflow != decision.overflow) turnOverflow = decision.overflow
+        if (decision.target != null) {
+            turnTargetKey = decision.target
+        } else if (decision.chapterDelta != 0) {
+            if (decision.chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
+        }
+    }
+
+    // 音量键：在组合作用域里驱动动画，避免 Activity 侧没有 MonotonicFrameClock。
+    LaunchedEffect(pagerState) {
+        latestOnRegisterKeyHandler.invoke { direction -> latestTurnPage.value.invoke(direction) }
     }
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(palette.background)
-                .pointerInput(pagerState, pageCount) {
+                .pointerInput(pagerState) {
                     detectTapGestures { offset ->
                         val width = size.width.toFloat()
                         val height = size.height.toFloat()
                         val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
                         val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
                         if (inCenterColumn && inCenterRow) {
-                            onToggleToolbar()
+                            latestOnToggleToolbar()
                             return@detectTapGestures
                         }
                         // 上下点按也翻页：竖屏单手时更容易够到
                         val dx = offset.x - width / 2f
                         val dy = offset.y - height / 2f
                         val forward = if (abs(dx) >= abs(dy)) dx > 0 else dy > 0
-                        val target =
-                            (pagerState.currentPage + if (forward) 1 else -1)
-                                .coerceIn(0, pageCount - 1)
-                        if (target != pagerState.currentPage) {
-                            scope.launch { pagerState.animateScrollToPage(target) }
-                        }
+                        latestTurnPage.value.invoke(if (forward) 1 else -1)
                     }
                 },
     ) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            beyondViewportPageCount = 1,
-        ) { index ->
-            when {
-                // 第 0 页：上一章的最后一页（还没预分页好时给一句提示）
-                index == 0 -> {
-                    val page = prevPages.lastOrNull()
-                    if (page != null) {
-                        NovelPageView(page, typography, palette, textStyle, density)
-                    } else {
-                        ChapterTurnHint(uiString(UiR.string.base_action_previous_chapter), palette.text.copy(alpha = 0.4f))
-                    }
-                }
-                // 最后一页：下一章的第一页
-                index == pageCount - 1 -> {
-                    val page = nextPages.firstOrNull()
-                    if (page != null) {
-                        NovelPageView(page, typography, palette, textStyle, density)
-                    } else {
-                        ChapterTurnHint(uiString(UiR.string.base_action_next_chapter), palette.text.copy(alpha = 0.4f))
-                    }
-                }
-                else ->
+        if (pages.isNotEmpty() && window.pageCount > 0) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+                beyondViewportPageCount = 1,
+                // Pager key 必须是 Android 可保存的稳定 Long（章节与页号打包），不能用自定义数据类
+                key = { index -> window.stableKeyAt(index) ?: (Long.MIN_VALUE + index.toLong()) },
+                flingBehavior =
+                    PagerDefaults.flingBehavior(
+                        state = pagerState,
+                        pagerSnapDistance = PagerSnapDistance.atMost(1),
+                        snapAnimationSpec =
+                            tween(
+                                durationMillis = PAGER_SNAP_ANIMATION_MS,
+                                easing = FastOutSlowInEasing,
+                            ),
+                    ),
+            ) { index ->
+                val entry = window.entryAt(index)
+                if (entry != null) {
                     NovelPageView(
-                        page = pages[index - 1],
+                        page = entry.page,
                         typography = typography,
                         palette = palette,
                         textStyle = textStyle,
                         density = density,
                         // 转屏/分屏后可用区会变，这里跟着更新才能重新分页
                         onAreaChanged = { width, height ->
-                            areaWidth = width
-                            areaHeight = height
+                            if (width > 0 && height > 0) {
+                                areaWidth = width
+                                areaHeight = height
+                            }
                         },
                     )
+                }
+            }
+
+            // 页码胶囊：逐页模式下比「已读百分比」更有用，压在右下角不挡正文
+            NovelPagedCapsule(
+                displayState = displayState,
+                palette = palette,
+                density = density,
+            )
+        } else {
+            // 探针：用与正文完全相同的内边距量出可用区，量到就重新分页
+            // 背景色与遮罩由外层阅读界面统一绘制，这里保持透明以免遮住背景图
+            Box(modifier = Modifier.fillMaxSize()) {
+                PageContentArea(
+                    sidePadding = typography.sidePadding,
+                    onSizeChanged = { width, height ->
+                        areaWidth = width
+                        areaHeight = height
+                    },
+                ) { }
             }
         }
-
-        // 页码胶囊：逐页模式下比「已读百分比」更有用，压在右下角不挡正文
-        Text(
-            text =
-                if (pagerState.currentPage in 1..pages.size) {
-                    "${pagerState.currentPage} / ${pages.size}"
-                } else {
-                    ""
-                },
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = palette.text.copy(alpha = 0.5f),
-            modifier =
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = 12.dp,
-                        bottom =
-                            with(density) {
-                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-                            } + 6.dp,
-                    ),
-        )
     }
 }
+
+/** 页码胶囊：只读取共享显示状态，把翻页重组限制在这一小块区域。 */
+@Composable
+private fun BoxScope.NovelPagedCapsule(
+    displayState: NovelPagedDisplayState,
+    palette: NovelPalette,
+    density: Density,
+) {
+    val currentEntry = displayState.entry
+    Text(
+        text =
+            if (currentEntry != null) {
+                "${currentEntry.pageIndex + 1} / ${currentEntry.pageCount}"
+            } else {
+                ""
+            },
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = palette.text.copy(alpha = 0.5f),
+        modifier =
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = 12.dp,
+                    bottom =
+                        with(density) {
+                            WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        } + 6.dp,
+                ),
+    )
+}
+
+/**
+ * 后台预分页入口：在 Default 调度器内创建独立的 TextMeasurer。
+ *
+ * 每个任务只使用自己的测量器与内部缓存，绝不把主线程测量器或页面缓存带进后台线程；
+ * 段落间检查任务存活，取消后尽快退出。
+ */
+private suspend fun paginateOffMain(
+    paragraphs: List<String>,
+    fontResolver: FontFamily.Resolver,
+    density: Density,
+    layoutDirection: LayoutDirection,
+    style: TextStyle,
+    columnWidthPx: Int,
+    columnHeightPx: Int,
+    columns: Int,
+    paragraphSpacingPx: Float,
+    indent: Boolean,
+): List<NovelPage> =
+    withContext(Dispatchers.Default) {
+        val job = coroutineContext[Job]
+        val measurer = TextMeasurer(fontResolver, density, layoutDirection)
+        val adapter =
+            NovelParagraphMeasurer { displayText, maxWidthPx ->
+                if (job != null && !job.isActive) {
+                    throw CancellationException("小说相邻章预分页已取消")
+                }
+                val layout =
+                    measurer.measure(
+                        text = AnnotatedString(displayText),
+                        style = style,
+                        constraints = Constraints(maxWidth = maxWidthPx),
+                    )
+                NovelPaginator.measuredParagraphFromLayout(layout)
+            }
+        NovelPaginationCore.paginate(
+            paragraphs = paragraphs,
+            measurer = adapter,
+            columnWidthPx = columnWidthPx,
+            columnHeightPx = columnHeightPx,
+            columns = columns,
+            paragraphSpacingPx = paragraphSpacingPx,
+            indent = indent,
+        )
+    }
 
 /** 渲染一页：若干栏并排，每栏按自己的真实高度裁剪。 */
 @Composable
@@ -457,63 +1345,17 @@ private fun PageContentArea(
     }
 }
 
-/**
- * 相邻章还没预分页好时的占位提示。
- *
- * 正常情况下看不到：当前章画完后就会在空闲时把相邻章排好，换章页直接显示正文。
- */
-@Composable
-private fun ChapterTurnHint(
-    text: String,
-    color: Color,
-) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = color,
-        )
-    }
-}
+/** 分页结果缓存保留的章数：够覆盖当前章与相邻章，又不会无限增长 */
+private const val PAGE_CACHE_LIMIT = 8
 
-/** 分页结果缓存保留的章数：够覆盖"在两章之间来回切"，又不会无限增长 */
-private const val PAGE_CACHE_LIMIT = 6
+/** 点击/音量键翻页动画时长：短促跟手，快速连翻时由新目标直接改向 */
+private const val PAGE_TURN_ANIMATION_MS = 180
 
-/** 预分页延迟：让当前章先画出来，避免首屏和预分页抢主线程 */
-private const val PREWARM_DELAY_MS = 300L
+/** 手指滑动松手后的吸附动画时长：快速归位到目标页，不拖泥带水 */
+private const val PAGER_SNAP_ANIMATION_MS = 220
 
-/** 换章页上的兜底提示文字 栏间距：两栏之间要留够空白，否则会读成一段 */
+/** 两栏之间要留够空白，否则会读成一段 */
 private val COLUMN_GUTTER = 32.dp
 
 /** 正文与状态栏/导航栏之间再留一点呼吸，避免第一行贴着系统栏 */
 private val PAGE_EDGE_PADDING = 8.dp
-
-/** 一栏至少要放得下这么多个汉字，否则分两栏只会让人读得更累 */
-private const val MIN_COLUMN_CHARS = 25
-
-/** 一栏太矮时不分栏：一屏只剩十来行，翻页比读还勤 */
-private const val MIN_COLUMN_HEIGHT_DP = 480f
-
-/** 宽高比不到这个值（竖屏、接近方形）不分栏 */
-private const val MIN_SPREAD_ASPECT = 1.2f
-
-/**
- * 逐页模式下每页分几栏。
- *
- * 三个条件同时满足才分两栏：屏幕够宽（宽高比 ≥ 1.2）、够高（单栏 ≥ 480dp）、
- * 且每栏还能放下 25 个汉字。否则一律单栏——分栏是为了减少翻页次数，
- * 不是为了把字挤成一条窄缝。
- */
-internal fun novelColumnCount(
-    dualColumn: Boolean,
-    widthDp: Float,
-    heightDp: Float,
-    fontSize: Int,
-): Int {
-    if (!dualColumn) return 1
-    if (heightDp < MIN_COLUMN_HEIGHT_DP) return 1
-    if (widthDp < heightDp * MIN_SPREAD_ASPECT) return 1
-    val minColumnWidth = fontSize * MIN_COLUMN_CHARS
-    return if (widthDp >= minColumnWidth * 2 + COLUMN_GUTTER.value) 2 else 1
-}

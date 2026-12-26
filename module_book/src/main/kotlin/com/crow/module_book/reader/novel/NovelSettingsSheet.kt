@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,13 @@ import com.crow.module_book.reader.chrome.ReaderSectionTitle
 import com.crow.module_book.reader.chrome.ReaderSliderRow
 import com.crow.module_book.reader.chrome.ReaderSwitchRow
 import com.crow.module_book.ui.helper.NovelBackgroundStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
@@ -120,6 +128,11 @@ fun NovelSettingsSheet(
     onBackgroundCustomChange: (Int) -> Unit,
     onTextColorChange: (Int) -> Unit,
 ) {
+    // 作用域与任务必须放在 visible 判断之前：关闭设置页时提前返回，
+    // 放在后面会让它们离开组合而被取消，正在拷贝的背景图会半途中断。
+    val scope = rememberCoroutineScope()
+    var importJob by remember { mutableStateOf<Job?>(null) }
+
     if (!visible) return
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -135,8 +148,35 @@ fun NovelSettingsSheet(
     // 所以选完统一拷进应用私有目录再存路径，见 NovelBackgroundStore。
     val importPicked: (android.net.Uri?) -> Unit = { uri ->
         if (uri != null) {
-            val path = NovelBackgroundStore.import(context, uri)
-            if (path != null) onBackgroundUriChange(path)
+            val previousJob = importJob
+            val oldPath = backgroundUri
+            importJob =
+                scope.launch {
+                    previousJob?.cancelAndJoin()
+                    var pendingPath: String? = null
+                    try {
+                        val path =
+                            withContext(Dispatchers.IO) {
+                                NovelBackgroundStore.import(context, uri).also { pendingPath = it }
+                            }
+                        if (path != null) {
+                            // 先在主线程发布新路径，再在 IO 线程清理旧文件
+                            onBackgroundUriChange(path)
+                            pendingPath = null
+                            withContext(Dispatchers.IO) {
+                                NovelBackgroundStore.clear(context, oldPath)
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        // 被新的选择或清除取消时，只清理尚未发布的新副本
+                        pendingPath?.let { orphan ->
+                            withContext(NonCancellable + Dispatchers.IO) {
+                                NovelBackgroundStore.clear(context, orphan)
+                            }
+                        }
+                        throw e
+                    }
+                }
         }
     }
     val pickFromGallery =
@@ -279,8 +319,18 @@ fun NovelSettingsSheet(
                 if (backgroundUri.isNotEmpty()) {
                     TextButton(
                         onClick = {
-                            NovelBackgroundStore.clear(context)
+                            // 立即发布空路径且只发布一次，再取消旧任务并在 IO 线程清理文件
                             onBackgroundUriChange("")
+                            val previousJob = importJob
+                            val oldPath = backgroundUri
+                            previousJob?.cancel()
+                            importJob =
+                                scope.launch {
+                                    previousJob?.join()
+                                    withContext(Dispatchers.IO) {
+                                        NovelBackgroundStore.clear(context, oldPath)
+                                    }
+                                }
                         },
                     ) {
                         Text(

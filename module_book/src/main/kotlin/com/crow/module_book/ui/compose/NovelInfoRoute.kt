@@ -2,7 +2,10 @@
 
 package com.crow.module_book.ui.compose
 
+import android.app.Activity
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -99,6 +102,8 @@ fun NovelInfoRoute(
     // 从详情页返回/tab 切换都会重建本页：选中项必须可保存，否则总跳回第一卷
     var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
     var cachedVolumeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 本次页面会话内最近一次从阅读器返回的卷 id：仅存内存，供「继续阅读」优先按 id 续读
+    var sessionVolumeId by remember { mutableStateOf<String?>(null) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState =
@@ -408,6 +413,28 @@ fun NovelInfoRoute(
         )
     }
 
+    // 阅读器以 RESULT_OK 返回当前卷 id 时，同步本页高亮与续读目标；切卷写库仍由阅读器负责
+    val readerLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK) {
+                val volumeId =
+                    result.data
+                        ?.getStringExtra(NovelReaderActivity.EXTRA_VOLUME_ID)
+                        ?.takeIf { it.isNotBlank() }
+                if (volumeId != null) {
+                    sessionVolumeId = volumeId
+                    val volume = volumes.firstOrNull { it.id == volumeId }
+                    if (volume != null) {
+                        val chapterName = fixEncodingIfNeeded(volume.name)
+                        readChapter = chapterName
+                        actionState = actionState.copy(readChapter = chapterName)
+                    }
+                }
+            }
+        }
+
     /**
      * 打开阅读器。
      *
@@ -419,7 +446,17 @@ fun NovelInfoRoute(
         chapterIndex: Int,
     ) {
         recordReadingProgress(chapter)
-        context.startActivity(
+        val volumeIds = ArrayList<String>()
+        val volumeNames = ArrayList<String>()
+        // 按目录顺序传递卷 id 与卷名：过滤空 id 并按 id 去重，只带轻量元数据，不带任何正文
+        volumes
+            .filter { !it.id.isNullOrBlank() }
+            .distinctBy { it.id }
+            .forEach { volume ->
+                volumeIds.add(volume.id.orEmpty())
+                volumeNames.add(volume.name)
+            }
+        val intent =
             Intent(context, NovelReaderActivity::class.java).apply {
                 putExtra(NovelReaderActivity.EXTRA_PATH_WORD, pathword)
                 putExtra(
@@ -433,15 +470,21 @@ fun NovelInfoRoute(
                 )
                 putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, chapter.id.orEmpty())
                 putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
+                putStringArrayListExtra("novel_volume_ids", volumeIds)
+                putStringArrayListExtra("novel_volume_names", volumeNames)
+                putExtra("novel_offline_only", offlineOnly)
+                putExtra("novel_book_uuid", novelInfoPage?.mNovel?.mUuid.orEmpty())
+                // 通过 ActivityResult 启动，不能加 NEW_TASK，否则返回结果无法回传到本页
+            }
+        readerLauncher.launch(intent)
     }
 
-    /** 接着上次读到的那一卷开始：先按名字在卷列表里找，找不到才回到第一卷。 */
+    /** 接着上次读到的那一卷开始：优先按本次会话卷 id，其次按卷名，找不到才回到第一卷。 */
     fun startReading() {
-        val resume = readChapter?.let { name -> volumes.firstOrNull { it.name == name } }
-        val volume = resume ?: volumes.firstOrNull()
+        // 本次会话已有阅读器返回的卷 id 时优先按 id 续读，否则再按卷名匹配，最后回到第一卷
+        val resumeById = sessionVolumeId?.let { id -> volumes.firstOrNull { it.id == id } }
+        val resumeByName = readChapter?.let { name -> volumes.firstOrNull { it.name == name } }
+        val volume = resumeById ?: resumeByName ?: volumes.firstOrNull()
         if (volume == null || volume.id.isNullOrBlank()) {
             toast(context.getString(mangaR.string.mangax_loading_error_need_refresh))
             return
