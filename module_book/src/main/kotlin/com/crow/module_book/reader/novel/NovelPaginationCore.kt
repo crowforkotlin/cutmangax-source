@@ -16,7 +16,10 @@ data class NovelMeasuredParagraph(
 
 /** 测量适配接口：生产环境由 Compose 文本测量实现，测试可注入纯 Kotlin 假实现。 */
 fun interface NovelParagraphMeasurer {
-    fun measure(displayText: String, maxWidthPx: Int): NovelMeasuredParagraph
+    fun measure(
+        displayText: String,
+        maxWidthPx: Int,
+    ): NovelMeasuredParagraph
 }
 
 /** 换算到原始段落坐标后的行信息。 */
@@ -43,12 +46,13 @@ fun NovelMeasuredParagraph.toOriginalMetrics(
     for (line in lines) {
         val start = (line.start - indentPrefixLength).coerceIn(0, safeRawLength)
         val end = (line.end - indentPrefixLength).coerceIn(start, safeRawLength)
-        converted += NovelLineMetrics(
-            top = line.top,
-            height = line.height,
-            start = start,
-            end = end,
-        )
+        converted +=
+            NovelLineMetrics(
+                top = line.top,
+                height = line.height,
+                start = start,
+                end = end,
+            )
     }
     if (converted.isEmpty()) {
         converted += NovelLineMetrics(0f, height, 0, safeRawLength)
@@ -73,12 +77,13 @@ fun buildNovelParagraphMetrics(
         val displayEnd = lineEnds.getOrElse(i) { displayStart }
         val start = (displayStart - indentPrefixLength).coerceIn(0, rawLength.coerceAtLeast(0))
         val end = (displayEnd - indentPrefixLength).coerceIn(start, rawLength.coerceAtLeast(0))
-        lines += NovelLineMetrics(
-            top = lineTops[i],
-            height = lineHeights.getOrElse(i) { 0f },
-            start = start,
-            end = end,
-        )
+        lines +=
+            NovelLineMetrics(
+                top = lineTops[i],
+                height = lineHeights.getOrElse(i) { 0f },
+                start = start,
+                end = end,
+            )
     }
     if (lines.isEmpty()) {
         lines += NovelLineMetrics(0f, height, 0, rawLength.coerceAtLeast(0))
@@ -173,13 +178,14 @@ object NovelPaginationCore {
                         endOffset = line.end,
                     )
                 }
-            blocks += NovelBlock(
-                text = displayText,
-                top = cursor,
-                height = height,
-                paragraphIndex = index,
-                lines = lines,
-            )
+            blocks +=
+                NovelBlock(
+                    text = displayText,
+                    top = cursor,
+                    height = height,
+                    paragraphIndex = index,
+                    lines = lines,
+                )
             breaks += cursor
             breaks += cursor + height
             // 除首行外的行顶都可以切分（首行行顶就是块顶，已经加过）

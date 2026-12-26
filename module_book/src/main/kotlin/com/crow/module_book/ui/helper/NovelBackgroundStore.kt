@@ -66,7 +66,10 @@ object NovelBackgroundStore {
      * 只允许删除私有 novel_bg 目录下本类生成的 UUID 文件名或旧版 background.img，
      * 持久化设置里的任意路径一律忽略。
      */
-    fun clear(context: Context, path: String?) {
+    fun clear(
+        context: Context,
+        path: String?,
+    ) {
         if (path.isNullOrBlank()) return
         runCatching {
             val file = File(path)

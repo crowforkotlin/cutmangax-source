@@ -48,7 +48,12 @@ class DownloadChapterCatalogTest {
                 }
             catalog.page(0)
             assertEquals("1201", catalog.page(12).first().uuid)
-            val selection = ChapterSelection().toggle("1207").toggle("500").toggle("1").toggle("1")
+            val selection =
+                ChapterSelection()
+                    .toggle("1207")
+                    .toggle("500")
+                    .toggle("1")
+                    .toggle("1")
             assertEquals(listOf("500", "1207"), selection.inOrder(catalog).map { it.uuid })
             assertEquals(listOf(0, 1000), requests)
             assertFalse(catalog.complete)

@@ -74,8 +74,7 @@ internal data class ChapterSelection(
 
     fun excluding(downloaded: Set<String>): ChapterSelection = ChapterSelection(ids - downloaded)
 
-    fun inOrder(catalog: DownloadChapterCatalog): List<ComicChapterResult> =
-        catalog.loadedChapters().filter { it.uuid in ids }
+    fun inOrder(catalog: DownloadChapterCatalog): List<ComicChapterResult> = catalog.loadedChapters().filter { it.uuid in ids }
 
     companion object {
         fun all(

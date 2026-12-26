@@ -473,11 +473,12 @@ class NovelReaderActivity : BaseActivityImpl() {
                                             chapterIndex = mCurrentIndex,
                                             index = 0,
                                             offset = 0,
-                                            mode = if (value) {
-                                                NovelProgressStore.MODE_PAGED
-                                            } else {
-                                                NovelProgressStore.MODE_SCROLL
-                                            },
+                                            mode =
+                                                if (value) {
+                                                    NovelProgressStore.MODE_PAGED
+                                                } else {
+                                                    NovelProgressStore.MODE_SCROLL
+                                                },
                                             location = location,
                                         )
                                 }
@@ -514,8 +515,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 .listBookVolumeMetas(this@NovelReaderActivity, mPathWord, includeReadCache = true)
                                 .mapNotNull { meta ->
                                     runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull()
-                                }
-                                .sortedBy { it.index }
+                                }.sortedBy { it.index }
                                 .mapNotNull { volume ->
                                     val id = volume.id.orEmpty()
                                     if (id.isBlank()) {
@@ -755,9 +755,9 @@ class NovelReaderActivity : BaseActivityImpl() {
             val i = mVolumeIds.indexOf(targetId)
             if (
                 readerAccount == MangaXPreferencesConfig.mCopyName &&
-                    uuid != null &&
-                    uuid.isNotBlank() &&
-                    i >= 0
+                uuid != null &&
+                uuid.isNotBlank() &&
+                i >= 0
             ) {
                 mVm.updateBookChapterOnDB(
                     com.crow.mangax.database.entity.MangaXChapterEntity(
@@ -817,8 +817,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             }
     }
 
-    private fun currentMode(): Int =
-        if (mPaged) NovelProgressStore.MODE_PAGED else NovelProgressStore.MODE_SCROLL
+    private fun currentMode(): Int = if (mPaged) NovelProgressStore.MODE_PAGED else NovelProgressStore.MODE_SCROLL
 
     private fun startProgress(target: Int): NovelProgressStore.Progress =
         NovelProgressStore.Progress(

@@ -32,8 +32,7 @@ object NovelProgressCodec {
     /** 「该章末尾」哨兵。 */
     const val AT_END = -1
 
-    fun prefix(account: String): String =
-        if (account.isEmpty()) "N-PROGRESS-" else "N2:" + account.length + ":" + account + ":"
+    fun prefix(account: String): String = if (account.isEmpty()) "N-PROGRESS-" else "N2:" + account.length + ":" + account + ":"
 
     fun key(
         account: String,

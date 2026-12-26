@@ -91,7 +91,13 @@ class NovelPagingWindowTest {
         assertFalse(window.isBoundaryIndex(-1))
         assertFalse(window.isBoundaryIndex(31))
 
-        assertEquals(window.pageCount, window.entries.map { it.key }.toSet().size)
+        assertEquals(
+            window.pageCount,
+            window.entries
+                .map { it.key }
+                .toSet()
+                .size,
+        )
         window.entries.forEachIndexed { raw, entry ->
             assertEquals(raw, window.rawIndexFor(entry.key))
             assertEquals(entry, window.entryAt(raw))
@@ -108,15 +114,16 @@ class NovelPagingWindowTest {
         val provider = providerOf(1 to ch1, 2 to ch2, 3 to ch3, 4 to ch4)
         val w3 = buildNovelPagingWindow(3, ch3, ch2, ch4)
 
-        val keys = (0 until w3.pageCount).map { raw ->
-            val key = w3.stableKeyAt(raw)
-            assertTrue(key != null)
-            val nonNullKey = key!!
-            val entry = w3.entryAt(raw)!!
-            assertEquals(entry.stableKey, nonNullKey)
-            assertEquals(packNovelPageKey(entry.chapterIndex, entry.pageIndex), nonNullKey)
-            nonNullKey
-        }
+        val keys =
+            (0 until w3.pageCount).map { raw ->
+                val key = w3.stableKeyAt(raw)
+                assertTrue(key != null)
+                val nonNullKey = key!!
+                val entry = w3.entryAt(raw)!!
+                assertEquals(entry.stableKey, nonNullKey)
+                assertEquals(packNovelPageKey(entry.chapterIndex, entry.pageIndex), nonNullKey)
+                nonNullKey
+            }
         assertEquals(w3.pageCount, keys.toSet().size)
         assertEquals(packNovelPageKey(2, 0), w3.stableKeyAt(0))
         assertEquals(packNovelPageKey(4, 7), w3.stableKeyAt(30))

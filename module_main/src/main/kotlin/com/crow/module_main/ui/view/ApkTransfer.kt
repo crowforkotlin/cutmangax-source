@@ -40,17 +40,18 @@ internal class ApkTransfer(
         etag: String?,
         input: InputStream,
         progress: (Long, Long) -> Unit,
-    ): File = synchronized(lock) {
-        when (code) {
-            200 -> receiveFull(length, etag, input, progress)
-            206 -> receiveRange(length, range, etag, input, progress)
-            416 -> {
-                cleanupPartialLocked()
-                throw IOException("HTTP 416")
+    ): File =
+        synchronized(lock) {
+            when (code) {
+                200 -> receiveFull(length, etag, input, progress)
+                206 -> receiveRange(length, range, etag, input, progress)
+                416 -> {
+                    cleanupPartialLocked()
+                    throw IOException("HTTP 416")
+                }
+                else -> throw IOException("unexpected HTTP status $code")
             }
-            else -> throw IOException("unexpected HTTP status $code")
         }
-    }
 
     private fun receiveFull(
         length: Long,
@@ -264,17 +265,31 @@ internal class ApkTransfer(
         return value
     }
 
-    private fun deleteQuietly(file: File): Boolean = try {
-        !file.exists() || file.delete()
-    } catch (_: SecurityException) {
-        false
-    }
+    private fun deleteQuietly(file: File): Boolean =
+        try {
+            !file.exists() || file.delete()
+        } catch (_: SecurityException) {
+            false
+        }
 
-    private data class Meta(val version: Int, val url: String, val etag: String?, val total: Long)
+    private data class Meta(
+        val version: Int,
+        val url: String,
+        val etag: String?,
+        val total: Long,
+    )
 
-    private data class State(val offset: Long, val validator: String?, val total: Long)
+    private data class State(
+        val offset: Long,
+        val validator: String?,
+        val total: Long,
+    )
 
-    private data class ContentRange(val start: Long, val end: Long, val total: Long)
+    private data class ContentRange(
+        val start: Long,
+        val end: Long,
+        val total: Long,
+    )
 
     private companion object {
         private const val BUFFER_SIZE = 64 * 1024

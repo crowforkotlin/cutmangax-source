@@ -1,9 +1,5 @@
 package com.crow.module_main.ui.view
 
-import java.io.ByteArrayInputStream
-import java.io.File
-import java.io.IOException
-import java.io.InputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,6 +9,10 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 class ApkTransferTest {
     @field:Rule
@@ -32,7 +32,7 @@ class ApkTransferTest {
                 null,
                 ETAG,
                 FailingInputStream(full, EIGHT_MB),
-                { done, total -> progress.add(done to total) }
+                { done, total -> progress.add(done to total) },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
@@ -41,14 +41,15 @@ class ApkTransferTest {
         assertEquals(EIGHT_MB.toLong() to TWELVE_MB.toLong(), progress.last())
 
         progress.clear()
-        val file = transfer.receive(
-            206,
-            FOUR_MB.toLong(),
-            "bytes 8388608-12582911/12582912",
-            ETAG,
-            ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-            { done, total -> progress.add(done to total) }
-        )
+        val file =
+            transfer.receive(
+                206,
+                FOUR_MB.toLong(),
+                "bytes 8388608-12582911/12582912",
+                ETAG,
+                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
+                { done, total -> progress.add(done to total) },
+            )
         assertArrayEquals(full, file.readBytes())
         assertEquals(TWELVE_MB.toLong(), file.length())
         assertEquals(0L, transfer.offset)
@@ -64,14 +65,15 @@ class ApkTransferTest {
         val full = synthetic(TWELVE_MB, 2)
         val transfer = seedPartial(dir, 3, URL, ETAG, full)
         val progress = mutableListOf<Long>()
-        val file = transfer.receive(
-            200,
-            TWELVE_MB.toLong(),
-            null,
-            "\"v2\"",
-            ByteArrayInputStream(full),
-            { done, _ -> progress.add(done) }
-        )
+        val file =
+            transfer.receive(
+                200,
+                TWELVE_MB.toLong(),
+                null,
+                "\"v2\"",
+                ByteArrayInputStream(full),
+                { done, _ -> progress.add(done) },
+            )
         assertArrayEquals(full, file.readBytes())
         assertEquals(TWELVE_MB.toLong(), file.length())
         assertTrue(progress.isNotEmpty())
@@ -94,7 +96,7 @@ class ApkTransferTest {
                 null,
                 ETAG,
                 ByteArrayInputStream(ByteArray(0)),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(0L, transfer.offset)
@@ -115,7 +117,7 @@ class ApkTransferTest {
                     null,
                     ETAG,
                     ByteArrayInputStream(ByteArray(0)),
-                    { _, _ -> }
+                    { _, _ -> },
                 )
             }
             assertEquals(0L, transfer.offset)
@@ -137,21 +139,22 @@ class ApkTransferTest {
                 null,
                 ETAG,
                 ByteArrayInputStream(full, 0, EIGHT_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
         assertEquals(ETAG, transfer.validator)
         assertFalse(File(dir, "update.apk").exists())
 
-        val file = transfer.receive(
-            206,
-            FOUR_MB.toLong(),
-            "bytes 8388608-12582911/12582912",
-            ETAG,
-            ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-            { _, _ -> }
-        )
+        val file =
+            transfer.receive(
+                206,
+                FOUR_MB.toLong(),
+                "bytes 8388608-12582911/12582912",
+                ETAG,
+                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
+                { _, _ -> },
+            )
         assertArrayEquals(full, file.readBytes())
     }
 
@@ -173,19 +176,20 @@ class ApkTransferTest {
                 "bytes 8388608-12582911/12582912",
                 "\"old\"",
                 ByteArrayInputStream(old, EIGHT_MB, FOUR_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
 
         val fresh = synthetic(TWELVE_MB, 6)
-        val file = next.receive(
-            200,
-            TWELVE_MB.toLong(),
-            null,
-            "\"new\"",
-            ByteArrayInputStream(fresh),
-            { _, _ -> }
-        )
+        val file =
+            next.receive(
+                200,
+                TWELVE_MB.toLong(),
+                null,
+                "\"new\"",
+                ByteArrayInputStream(fresh),
+                { _, _ -> },
+            )
         assertArrayEquals(fresh, file.readBytes())
         assertEquals(TWELVE_MB.toLong(), file.length())
         assertNoPartialFiles("new version should not reuse old cache", dir)
@@ -205,26 +209,28 @@ class ApkTransferTest {
     @Test
     fun invalidRangeAnd416ClearPartial() {
         val full = synthetic(TWELVE_MB, 8)
-        val cases = listOf(
-            BadResponse("missing range", 206, FOUR_MB.toLong(), null, ETAG),
-            BadResponse("wrong start", 206, FOUR_MB.toLong(), "bytes 8388607-12582911/12582912", ETAG),
-            BadResponse("range length mismatch", 206, FOUR_MB.toLong(), "bytes 8388608-12582910/12582912", ETAG),
-            BadResponse("total mismatch", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582913", ETAG),
-            BadResponse("unknown total", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/*", ETAG),
-            BadResponse("unknown length", 206, -1L, "bytes 8388608-12582911/12582912", ETAG),
-            BadResponse("etag mismatch", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582912", "\"other\""),
-            BadResponse("missing etag", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582912", null),
-            BadResponse("weak etag", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582912", "W/\"v1\""),
-            BadResponse("http 416", 416, 0L, null, null)
-        )
+        val cases =
+            listOf(
+                BadResponse("missing range", 206, FOUR_MB.toLong(), null, ETAG),
+                BadResponse("wrong start", 206, FOUR_MB.toLong(), "bytes 8388607-12582911/12582912", ETAG),
+                BadResponse("range length mismatch", 206, FOUR_MB.toLong(), "bytes 8388608-12582910/12582912", ETAG),
+                BadResponse("total mismatch", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582913", ETAG),
+                BadResponse("unknown total", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/*", ETAG),
+                BadResponse("unknown length", 206, -1L, "bytes 8388608-12582911/12582912", ETAG),
+                BadResponse("etag mismatch", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582912", "\"other\""),
+                BadResponse("missing etag", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582912", null),
+                BadResponse("weak etag", 206, FOUR_MB.toLong(), "bytes 8388608-12582911/12582912", "W/\"v1\""),
+                BadResponse("http 416", 416, 0L, null, null),
+            )
         for ((index, case) in cases.withIndex()) {
             val dir = temp.newFolder("bad-$index")
             val transfer = seedPartial(dir, 1, URL, ETAG, full)
-            val body = if (case.code == 416) {
-                ByteArrayInputStream(ByteArray(0))
-            } else {
-                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB)
-            }
+            val body =
+                if (case.code == 416) {
+                    ByteArrayInputStream(ByteArray(0))
+                } else {
+                    ByteArrayInputStream(full, EIGHT_MB, FOUR_MB)
+                }
             expectIo(case.name) {
                 transfer.receive(case.code, case.length, case.range, case.etag, body, { _, _ -> })
             }
@@ -247,21 +253,22 @@ class ApkTransferTest {
                 "bytes 8388608-10485759/12582912",
                 ETAG,
                 ByteArrayInputStream(full, EIGHT_MB, 2 * MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals((10 * MB).toLong(), transfer.offset)
         assertEquals(ETAG, transfer.validator)
         assertFalse(File(dir, "update.apk").exists())
 
-        val file = transfer.receive(
-            206,
-            (2 * MB).toLong(),
-            "bytes 10485760-12582911/12582912",
-            ETAG,
-            ByteArrayInputStream(full, 10 * MB, 2 * MB),
-            { _, _ -> }
-        )
+        val file =
+            transfer.receive(
+                206,
+                (2 * MB).toLong(),
+                "bytes 10485760-12582911/12582912",
+                ETAG,
+                ByteArrayInputStream(full, 10 * MB, 2 * MB),
+                { _, _ -> },
+            )
         assertArrayEquals(full, file.readBytes())
         assertNoPartialFiles("completed chunked transfer should clear cache", dir)
     }
@@ -273,17 +280,18 @@ class ApkTransferTest {
         val transfer = ApkTransfer(dir, 1, URL)
         val totals = mutableSetOf<Long>()
         var lastDone = 0L
-        val file = transfer.receive(
-            200,
-            -1L,
-            null,
-            ETAG,
-            ByteArrayInputStream(full),
-            { done, total ->
-                lastDone = done
-                totals.add(total)
-            }
-        )
+        val file =
+            transfer.receive(
+                200,
+                -1L,
+                null,
+                ETAG,
+                ByteArrayInputStream(full),
+                { done, total ->
+                    lastDone = done
+                    totals.add(total)
+                },
+            )
         assertArrayEquals(full, file.readBytes())
         assertEquals(TWELVE_MB.toLong(), lastDone)
         assertEquals(setOf(-1L), totals)
@@ -305,20 +313,21 @@ class ApkTransferTest {
                 null,
                 weak,
                 ByteArrayInputStream(full, 0, EIGHT_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
         assertNull(transfer.validator)
 
-        val file = transfer.receive(
-            206,
-            FOUR_MB.toLong(),
-            "bytes 8388608-12582911/12582912",
-            weak,
-            ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-            { _, _ -> }
-        )
+        val file =
+            transfer.receive(
+                206,
+                FOUR_MB.toLong(),
+                "bytes 8388608-12582911/12582912",
+                weak,
+                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
+                { _, _ -> },
+            )
         assertArrayEquals(full, file.readBytes())
         assertNull(transfer.validator)
     }
@@ -335,21 +344,22 @@ class ApkTransferTest {
                 "bytes 8388608-12582911/12582912",
                 ETAG,
                 ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
         assertEquals(ETAG, transfer.validator)
         assertFalse(File(dir, "update.apk").exists())
 
-        val file = transfer.receive(
-            206,
-            FOUR_MB.toLong(),
-            "bytes 8388608-12582911/12582912",
-            ETAG,
-            ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-            { _, _ -> }
-        )
+        val file =
+            transfer.receive(
+                206,
+                FOUR_MB.toLong(),
+                "bytes 8388608-12582911/12582912",
+                ETAG,
+                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
+                { _, _ -> },
+            )
         assertArrayEquals(full, file.readBytes())
     }
 
@@ -365,20 +375,21 @@ class ApkTransferTest {
                 "bytes 8388608-12582911/12582912",
                 ETAG,
                 ByteArrayInputStream(ByteArray(0)),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
         assertEquals(ETAG, transfer.validator)
 
-        val file = transfer.receive(
-            206,
-            FOUR_MB.toLong(),
-            "bytes 8388608-12582911/12582912",
-            ETAG,
-            ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-            { _, _ -> }
-        )
+        val file =
+            transfer.receive(
+                206,
+                FOUR_MB.toLong(),
+                "bytes 8388608-12582911/12582912",
+                ETAG,
+                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
+                { _, _ -> },
+            )
         assertArrayEquals(full, file.readBytes())
     }
 
@@ -398,7 +409,7 @@ class ApkTransferTest {
                 "bytes 8388608-12582911/12582912",
                 ETAG,
                 ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
     }
@@ -415,20 +426,21 @@ class ApkTransferTest {
                 null,
                 ETAG,
                 FailingInputStream(full, EIGHT_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
         assertEquals(ETAG, transfer.validator)
 
-        val file = transfer.receive(
-            206,
-            FOUR_MB.toLong(),
-            "bytes 8388608-12582911/12582912",
-            ETAG,
-            ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
-            { _, _ -> }
-        )
+        val file =
+            transfer.receive(
+                206,
+                FOUR_MB.toLong(),
+                "bytes 8388608-12582911/12582912",
+                ETAG,
+                ByteArrayInputStream(full, EIGHT_MB, FOUR_MB),
+                { _, _ -> },
+            )
         assertArrayEquals(full, file.readBytes())
         assertNoPartialFiles("resumed unknown-length transfer should clear cache", dir)
     }
@@ -438,7 +450,7 @@ class ApkTransferTest {
         version: Int,
         url: String,
         etag: String,
-        full: ByteArray
+        full: ByteArray,
     ): ApkTransfer {
         val transfer = ApkTransfer(dir, version, url)
         expectIo("truncated seed response") {
@@ -448,14 +460,17 @@ class ApkTransferTest {
                 null,
                 etag,
                 ByteArrayInputStream(full, 0, EIGHT_MB),
-                { _, _ -> }
+                { _, _ -> },
             )
         }
         assertEquals(EIGHT_MB.toLong(), transfer.offset)
         return transfer
     }
 
-    private fun expectIo(message: String, block: () -> Unit) {
+    private fun expectIo(
+        message: String,
+        block: () -> Unit,
+    ) {
         try {
             block()
         } catch (_: IOException) {
@@ -464,14 +479,21 @@ class ApkTransferTest {
         fail(message)
     }
 
-    private fun assertNoPartialFiles(message: String, dir: File) {
-        val leftovers = dir.listFiles()?.filter {
-            it.name.endsWith(".part") || it.name.endsWith(".meta") || it.name.endsWith(".tmp")
-        } ?: emptyList()
+    private fun assertNoPartialFiles(
+        message: String,
+        dir: File,
+    ) {
+        val leftovers =
+            dir.listFiles()?.filter {
+                it.name.endsWith(".part") || it.name.endsWith(".meta") || it.name.endsWith(".tmp")
+            } ?: emptyList()
         assertTrue("$message: $leftovers", leftovers.isEmpty())
     }
 
-    private fun synthetic(size: Int, seed: Int): ByteArray {
+    private fun synthetic(
+        size: Int,
+        seed: Int,
+    ): ByteArray {
         val bytes = ByteArray(size)
         for (i in bytes.indices) {
             bytes[i] = ((i * 31 + seed * 17) and 0xFF).toByte()
@@ -484,13 +506,13 @@ class ApkTransferTest {
         val code: Int,
         val length: Long,
         val range: String?,
-        val etag: String?
+        val etag: String?,
     )
 
     // 模拟网络中断抛异常而不是 EOF，用于验证已收字节保留。
     private class FailingInputStream(
         private val data: ByteArray,
-        private val failAfter: Int
+        private val failAfter: Int,
     ) : InputStream() {
         private var position = 0
 
@@ -499,7 +521,11 @@ class ApkTransferTest {
             return data[position++].toInt() and 0xFF
         }
 
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int {
             if (len == 0) return 0
             if (position >= failAfter) throw IOException("simulated network drop")
             val count = minOf(len, failAfter - position)

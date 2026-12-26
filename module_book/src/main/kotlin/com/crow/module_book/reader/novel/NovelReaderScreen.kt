@@ -242,8 +242,10 @@ fun NovelReaderScreen(
         val sameChapterReflow =
             currentBinding != null &&
                 currentBinding.chapterIndex == chapterIndex &&
-                (currentBinding.layoutKey != scrollLayoutKey ||
-                    currentBinding.contentKey != scrollContentKey)
+                (
+                    currentBinding.layoutKey != scrollLayoutKey ||
+                        currentBinding.contentKey != scrollContentKey
+                )
         val target =
             NovelScrollResolver.resolveTarget(
                 paragraphs = paragraphs,

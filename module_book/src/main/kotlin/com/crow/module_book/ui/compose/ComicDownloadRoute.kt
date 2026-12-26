@@ -135,7 +135,12 @@ fun ComicDownloadRoute(
             download.mGroups.map { (key, group) -> ComicGroupTab(group.mPathWord.ifBlank { key }, group.mName) }
         }
     var groupIndex by remember(groups) { mutableIntStateOf(groups.indexOfFirst { it.pathWord == "default" }.coerceAtLeast(0)) }
-    val group = groups.getOrNull(groupIndex)?.pathWord.orEmpty().ifBlank { "default" }
+    val group =
+        groups
+            .getOrNull(groupIndex)
+            ?.pathWord
+            .orEmpty()
+            .ifBlank { "default" }
     val catalogs = remember(pathword, vm) { mutableMapOf<String, DownloadChapterCatalog>() }
     val catalog =
         catalogs.getOrPut(group) {

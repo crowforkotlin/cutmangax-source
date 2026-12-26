@@ -50,6 +50,7 @@ class NovelLocationTest {
                 NovelPageStart(1, 0),
                 NovelPageStart(2, 5),
             )
+
         fun resolve(
             restore: NovelRestore?,
             chapterIndex: Int = 1,
@@ -202,12 +203,13 @@ class NovelLocationTest {
         val legacy =
             NovelScrollResolver.resolveTarget(
                 paragraphs = paragraphs,
-                restore = NovelRestore(
-                    chapterIndex = 1,
-                    location = null,
-                    legacyScrollItemIndex = 2,
-                    legacyScrollOffset = 65,
-                ),
+                restore =
+                    NovelRestore(
+                        chapterIndex = 1,
+                        location = null,
+                        legacyScrollItemIndex = 2,
+                        legacyScrollOffset = 65,
+                    ),
                 chapterIndex = 1,
                 anchorLocation = null,
                 sameChapterReflow = false,
@@ -221,12 +223,13 @@ class NovelLocationTest {
         val legacyTitle =
             NovelScrollResolver.resolveTarget(
                 paragraphs = paragraphs,
-                restore = NovelRestore(
-                    chapterIndex = 1,
-                    location = null,
-                    legacyScrollItemIndex = 0,
-                    legacyScrollOffset = 0,
-                ),
+                restore =
+                    NovelRestore(
+                        chapterIndex = 1,
+                        location = null,
+                        legacyScrollItemIndex = 0,
+                        legacyScrollOffset = 0,
+                    ),
                 chapterIndex = 1,
                 anchorLocation = null,
                 sameChapterReflow = false,

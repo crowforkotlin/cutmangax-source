@@ -78,8 +78,7 @@ object NovelPaginator {
         layout: TextLayoutResult,
         indentPrefixLength: Int,
         rawLength: Int,
-    ): NovelParagraphMetrics =
-        measuredParagraphFromLayout(layout).toOriginalMetrics(indentPrefixLength, rawLength)
+    ): NovelParagraphMetrics = measuredParagraphFromLayout(layout).toOriginalMetrics(indentPrefixLength, rawLength)
 
     /** 按当前样式与宽度测量单个段落，用于滚动恢复时计算目标行顶像素。 */
     fun measureParagraphMetrics(

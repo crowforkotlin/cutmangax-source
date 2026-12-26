@@ -10,7 +10,10 @@ class NovelPaginationCoreTest {
         private val charsPerLine: Int,
         private val lineHeight: Float,
     ) : NovelParagraphMeasurer {
-        override fun measure(displayText: String, maxWidthPx: Int): NovelMeasuredParagraph {
+        override fun measure(
+            displayText: String,
+            maxWidthPx: Int,
+        ): NovelMeasuredParagraph {
             val length = displayText.length
             val lineCount = maxOf(1, (length + charsPerLine - 1) / charsPerLine)
             val lines = ArrayList<NovelMeasuredLine>(lineCount)
@@ -122,7 +125,14 @@ class NovelPaginationCoreTest {
         assertEquals(NovelPageStart(1, 0), pages[1].start)
         assertEquals(1, pages[0].columns[0].blocks.size)
         assertEquals(1, pages[1].columns[0].blocks.size)
-        assertEquals("bbb", pages[1].columns[0].blocks.single().text)
+        assertEquals(
+            "bbb",
+            pages[1]
+                .columns[0]
+                .blocks
+                .single()
+                .text,
+        )
     }
 
     @Test
@@ -150,26 +160,28 @@ class NovelPaginationCoreTest {
     fun emptyOrInvalidInputsReturnEmptyPages() {
         val measurer = FixedLineMeasurer(charsPerLine = 10, lineHeight = 20f)
         assertTrue(
-            NovelPaginationCore.paginate(
-                paragraphs = emptyList(),
-                measurer = measurer,
-                columnWidthPx = 100,
-                columnHeightPx = 100,
-                columns = 1,
-                paragraphSpacingPx = 0f,
-                indent = false,
-            ).isEmpty(),
+            NovelPaginationCore
+                .paginate(
+                    paragraphs = emptyList(),
+                    measurer = measurer,
+                    columnWidthPx = 100,
+                    columnHeightPx = 100,
+                    columns = 1,
+                    paragraphSpacingPx = 0f,
+                    indent = false,
+                ).isEmpty(),
         )
         assertTrue(
-            NovelPaginationCore.paginate(
-                paragraphs = listOf("abc"),
-                measurer = measurer,
-                columnWidthPx = 0,
-                columnHeightPx = 100,
-                columns = 1,
-                paragraphSpacingPx = 0f,
-                indent = false,
-            ).isEmpty(),
+            NovelPaginationCore
+                .paginate(
+                    paragraphs = listOf("abc"),
+                    measurer = measurer,
+                    columnWidthPx = 0,
+                    columnHeightPx = 100,
+                    columns = 1,
+                    paragraphSpacingPx = 0f,
+                    indent = false,
+                ).isEmpty(),
         )
     }
 
