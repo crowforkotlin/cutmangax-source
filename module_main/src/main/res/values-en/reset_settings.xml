@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reset_settings_entry">Restore page defaults</string>
+    <string name="reset_settings_dialog_title">Restore page defaults?</string>
+    <!-- 英文文案避免使用撇号，防止资源合并与转义处理不一致导致构建失败。 -->
+    <string name="reset_settings_dialog_message">Settings on this page will be restored. The keep-screen-on switch shared by manga and novels will be reset only when the reading page is reset. Accounts, history, downloads, and imported resources will be kept.</string>
+    <string name="reset_settings_confirm">Restore</string>
+    <string name="reset_settings_cancel">Cancel</string>
+</resources>

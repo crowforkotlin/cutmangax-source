@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.base.R as UiR
 import com.crow.mangax.R as mangaR
 
@@ -47,6 +48,17 @@ interface SettingsDetailActions {
 
     /** 清空本机小说阅读缓存（小说类型章表） */
     fun clearNovelCache() {}
+}
+
+/** 把深浅模式同步到 AppCompat，保证 XML 页面与 Compose 页面一致。 */
+private fun applyNightMode(mode: Int) {
+    AppCompatDelegate.setDefaultNightMode(
+        when (mode) {
+            MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+            MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+        },
+    )
 }
 
 /**
@@ -118,6 +130,21 @@ fun SettingsDetailContent(
                 // XML 页面里已建好的 TextView 只有重建才会换字
                 onFontSelected = { actions.restartApp() },
                 onFontNotify = { actions.notify(it) },
+                onResetDefaults = {
+                    // 仅重置界面页明确列出的偏好，不清理字体/图片资源与其它页数据
+                    MangaXPreferencesConfig.saveChineseConvert(true)
+                    MangaXPreferencesConfig.saveStartPage(0)
+                    MangaXPreferencesConfig.saveUpdatePrefix(true)
+                    MangaXPreferencesConfig.saveCoverOriginal(false)
+                    MangaXPreferencesConfig.saveHotAccurateDisplay(false)
+                    MangaXPreferencesConfig.saveGridColumns(0)
+                    MangaXPreferencesConfig.saveFontScaleSettings(1.15f)
+                    MangaXPreferencesConfig.saveFontScaleComic(1f)
+                    MangaXPreferencesConfig.saveFontScaleDetail(1f)
+                    MangaXPreferencesConfig.saveFontFamilyId("system")
+                    // 字体族回到系统字体，需要重建一次让 XML 页面同步换字
+                    actions.restartApp()
+                },
             )
 
         SettingsTab.THEME ->
@@ -128,13 +155,7 @@ fun SettingsDetailContent(
                     MangaXPreferencesConfig.saveTheme(mode)
                     // 深色模式走 AppCompat 的全局开关：只改 Compose 配色的话，
                     // 退出设置页看到的 XML 页面还是旧模式
-                    AppCompatDelegate.setDefaultNightMode(
-                        when (mode) {
-                            MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
-                            MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
-                            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                        },
-                    )
+                    applyNightMode(mode)
                 },
                 onDynamicColorChange = { enabled ->
                     MangaXPreferencesConfig.saveDynamicColor(enabled)
@@ -154,10 +175,37 @@ fun SettingsDetailContent(
                     MangaXPreferencesConfig.saveCustomSeed(argb)
                     actions.restartApp()
                 },
+                onResetDefaults = {
+                    // 仅重置主题页偏好：跟随系统并同步 AppCompat，重建一次刷新 XML 页面
+                    MangaXPreferencesConfig.saveTheme(0)
+                    applyNightMode(0)
+                    MangaXPreferencesConfig.saveThemeSeed(MangaXPreferencesConfig.DEFAULT_THEME_SEED)
+                    MangaXPreferencesConfig.saveBlackBackground(false)
+                    MangaXPreferencesConfig.saveDynamicColor(false)
+                    actions.restartApp()
+                },
             )
 
-        SettingsTab.COMIC -> ComicSettingsScreen(embedded = embedded, onBack = onBack)
-        SettingsTab.NOVEL -> NovelSettingsScreen(embedded = embedded, onBack = onBack)
+        SettingsTab.COMIC ->
+            ComicSettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                onResetDefaults = {
+                    // 仅重置漫画页偏好与阅读设置，保留小说页专属键和背景图等数据
+                    MangaXPreferencesConfig.saveResolution(1500)
+                    MangaXPreferencesConfig.saveComicChapterReverse(false)
+                    ReaderSetting.resetComicSettings()
+                },
+            )
+        SettingsTab.NOVEL ->
+            NovelSettingsScreen(
+                embedded = embedded,
+                onBack = onBack,
+                onResetDefaults = {
+                    // 仅重置小说页展示的阅读设置，保留背景图路径与字体资源
+                    ReaderSetting.resetNovelSettings()
+                },
+            )
         SettingsTab.SITE ->
             SiteSettingsScreen(
                 embedded = embedded,

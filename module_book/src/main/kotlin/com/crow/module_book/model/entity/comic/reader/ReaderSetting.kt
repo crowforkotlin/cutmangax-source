@@ -494,6 +494,59 @@ object ReaderSetting {
         mReaderTheme = value
     }
 
+    /**
+     * 恢复漫画设置页的默认值。
+     *
+     * 只移除漫画页明确展示的键，不触碰小说专属键以及账号、历史、下载、背景图等其它数据；
+     * 移除后调用 [sync] 重新读取默认值，保证内存字段与 MMKV 一致。
+     */
+    fun resetComicSettings() {
+        baseMMKV.removeValueForKey(READER_MODE)
+        baseMMKV.removeValueForKey(READER_FIRST_PAGE_ALONE)
+        baseMMKV.removeValueForKey(READER_PREFETCH_COUNT)
+        baseMMKV.removeValueForKey(READER_VOLUME_KEY_PAGE)
+        // 与小说页共用屏幕常亮键，属于本页展示项，重置后两页都会回到默认常亮
+        baseMMKV.removeValueForKey(READER_KEEP_SCREEN_ON)
+        baseMMKV.removeValueForKey(READER_AREA)
+        baseMMKV.removeValueForKey(READER_AREA_RATIO)
+        baseMMKV.removeValueForKey(READER_AREA_ANIMATION)
+        baseMMKV.removeValueForKey(READER_SCROLL_MODE)
+        baseMMKV.removeValueForKey(READER_SCROLL_VALUE)
+        baseMMKV.removeValueForKey(READER_LIGHT)
+        baseMMKV.removeValueForKey(READER_THEME)
+        baseMMKV.removeValueForKey(READER_DEVICE_DIRECTION)
+        baseMMKV.removeValueForKey(READER_INFO_POSITION)
+        baseMMKV.removeValueForKey(READER_INFO_PAGE)
+        baseMMKV.removeValueForKey(READER_INFO_TIME)
+        baseMMKV.removeValueForKey(READER_INFO_PROGRESS)
+        baseMMKV.removeValueForKey(READER_INFO_CHAPTER)
+        sync()
+    }
+
+    /**
+     * 恢复小说设置页的默认值。
+     *
+     * 只移除小说页明确展示的键，保留背景图路径、小说字体与图片资源等其它数据；
+     * 移除后调用 [sync] 重新读取默认值，保证内存字段与 MMKV 一致。
+     */
+    fun resetNovelSettings() {
+        baseMMKV.removeValueForKey(NOVEL_PAGED)
+        baseMMKV.removeValueForKey(NOVEL_DUAL_COLUMN)
+        baseMMKV.removeValueForKey(NOVEL_TAP_PAGE)
+        baseMMKV.removeValueForKey(NOVEL_VOLUME_KEY_PAGE)
+        // 与漫画页共用屏幕常亮键，属于本页展示项，重置后两页都会回到默认常亮
+        baseMMKV.removeValueForKey(READER_KEEP_SCREEN_ON)
+        baseMMKV.removeValueForKey(NOVEL_PAGE_LINES)
+        baseMMKV.removeValueForKey(NOVEL_FONT_SIZE)
+        baseMMKV.removeValueForKey(NOVEL_LINE_HEIGHT)
+        baseMMKV.removeValueForKey(NOVEL_PARAGRAPH_SPACING)
+        baseMMKV.removeValueForKey(NOVEL_SIDE_PADDING)
+        baseMMKV.removeValueForKey(NOVEL_FIRST_LINE_INDENT)
+        baseMMKV.removeValueForKey(NOVEL_JUSTIFY)
+        baseMMKV.removeValueForKey(NOVEL_THEME)
+        sync()
+    }
+
     fun sync() {
         mLight = baseMMKV.getInt(READER_LIGHT, DEFAULT_LIGHT)
         mReaderMode = baseMMKV.getInt(READER_MODE, 0)

@@ -65,6 +65,8 @@ fun ThemeSettingsScreen(
     onCustomPick: (Int) -> Unit,
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
+    /** 恢复本页默认值；默认空实现兼容其它调用方 */
+    onResetDefaults: () -> Unit = {},
 ) {
     var darkMode by remember { mutableStateOf(MangaXPreferencesConfig.mTheme) }
     var dynamicColor by remember { mutableStateOf(MangaXPreferencesConfig.mDynamicColor) }
@@ -126,6 +128,18 @@ fun ThemeSettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
+        ResetSettingsRow(
+            onReset = {
+                onResetDefaults()
+                // 回调已写入默认值，重新读取偏好，保证本页控件状态与持久化一致
+                darkMode = MangaXPreferencesConfig.mTheme
+                dynamicColor = MangaXPreferencesConfig.mDynamicColor
+                highContrast = MangaXPreferencesConfig.mBlackBackground
+                presetSeed = MangaXPreferencesConfig.mThemeSeed
+                customSeed = MangaXPreferencesConfig.mCustomSeed
+                showWheel = false
+            },
+        )
     }
 
     if (showWheel) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reset_settings_entry">恢复本页默认设置</string>
+    <string name="reset_settings_dialog_title">恢复本页默认设置？</string>
+    <string name="reset_settings_dialog_message">将恢复本页设置。漫画和小说共用的常亮开关仅在重置阅读页时同步重置。账号、历史、下载和导入的资源会保留。</string>
+    <string name="reset_settings_confirm">恢复默认</string>
+    <string name="reset_settings_cancel">取消</string>
+</resources>

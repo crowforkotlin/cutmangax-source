@@ -43,6 +43,8 @@ fun ComicSettingsScreen(
     onBack: () -> Unit,
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
+    /** 恢复本页默认值；默认空实现兼容其它调用方 */
+    onResetDefaults: () -> Unit = {},
 ) {
     var resolution by remember { mutableIntStateOf(MangaXPreferencesConfig.mResolution) }
     val resolutionOptions = listOf("800", "1200", "1500")
@@ -286,6 +288,32 @@ fun ComicSettingsScreen(
                 }
             }
         }
+        ResetSettingsRow(
+            onReset = {
+                onResetDefaults()
+                // 回调已写入默认值并 sync，重新读取偏好，保证本页控件状态一致
+                resolution = MangaXPreferencesConfig.mResolution
+                chapterReverse = MangaXPreferencesConfig.mComicChapterReverse
+                readingMode = ReaderSetting.mReaderMode
+                firstPageAlone = ReaderSetting.mDisplayFirstPageAlone
+                prefetchCount = ReaderSetting.mReaderPrefetchCount
+                volumeKeyPage = ReaderSetting.mVolumeKeyPage
+                keepScreenOn = ReaderSetting.mKeepScreenOn
+                area = ReaderSetting.mReaderArea
+                areaRatio = ReaderSetting.mAreaRatio
+                areaAnimation = ReaderSetting.mReaderAreaAnimation
+                scrollMode = ReaderSetting.mReaderScrollMode
+                scrollValue = ReaderSetting.mReaderScrollValue
+                light = ReaderSetting.mLight
+                readerTheme = ReaderSetting.mReaderTheme
+                deviceDirection = ReaderSetting.mDeviceDirection
+                infoPosition = ReaderSetting.mInfoPosition
+                infoShowPage = ReaderSetting.mInfoShowPage
+                infoShowTime = ReaderSetting.mInfoShowTime
+                infoShowProgress = ReaderSetting.mInfoShowProgress
+                infoShowChapter = ReaderSetting.mInfoShowChapter
+            },
+        )
     }
 }
 
@@ -362,6 +390,8 @@ fun NovelSettingsScreen(
     onBack: () -> Unit,
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
+    /** 恢复本页默认值；默认空实现兼容其它调用方 */
+    onResetDefaults: () -> Unit = {},
 ) {
     var paged by remember { mutableStateOf(ReaderSetting.mNovelPaged) }
     var dualColumn by remember { mutableStateOf(ReaderSetting.mNovelDualColumn) }
@@ -506,6 +536,25 @@ fun NovelSettingsScreen(
             onSelect = { index ->
                 novelTheme = themes.keys.elementAt(index)
                 ReaderSetting.saveNovelTheme(novelTheme)
+            },
+        )
+        ResetSettingsRow(
+            onReset = {
+                onResetDefaults()
+                // 回调已写入默认值并 sync，重新读取偏好，保证本页控件状态一致
+                paged = ReaderSetting.mNovelPaged
+                dualColumn = ReaderSetting.mNovelDualColumn
+                tapPage = ReaderSetting.mNovelTapPage
+                volumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
+                keepScreenOn = ReaderSetting.mKeepScreenOn
+                pageLines = ReaderSetting.mNovelPageLines
+                fontSize = ReaderSetting.mNovelFontSize
+                lineHeight = ReaderSetting.mNovelLineHeight
+                paragraphSpacing = ReaderSetting.mNovelParagraphSpacing
+                sidePadding = ReaderSetting.mNovelSidePadding
+                firstLineIndent = ReaderSetting.mNovelFirstLineIndent
+                justify = ReaderSetting.mNovelJustify
+                novelTheme = ReaderSetting.mNovelTheme
             },
         )
     }

@@ -11,6 +11,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,8 @@ fun InterfaceSettingsScreen(
     onFontNotify: (String) -> Unit = {},
     /** 宽屏双栏时内嵌到右栏：不画自己的顶栏，见 [SettingPageScaffold] */
     embedded: Boolean = false,
+    /** 恢复本页默认值；默认空实现兼容其它调用方 */
+    onResetDefaults: () -> Unit = {},
 ) {
     var chineseConvert by remember { mutableStateOf(MangaXPreferencesConfig.mChineseConvert) }
     var startPage by remember { mutableIntStateOf(MangaXPreferencesConfig.mStartPage.coerceIn(0, 2)) }
@@ -79,6 +82,7 @@ fun InterfaceSettingsScreen(
     var updatePrefix by remember { mutableStateOf(MangaXPreferencesConfig.mUpdatePrefix) }
     var coverOriginal by remember { mutableStateOf(MangaXPreferencesConfig.mCoverOriginal) }
     var hotAccurate by remember { mutableStateOf(MangaXPreferencesConfig.mHotAccurateDisplay) }
+    var resetGeneration by remember { mutableIntStateOf(0) }
     SettingPageScaffold(title = uiString(UiR.string.base_ui_interface), onBack = onBack, embedded = embedded) {
         SettingSwitchRow(
             title = uiString(UiR.string.base_ui_simplify),
@@ -173,7 +177,26 @@ fun InterfaceSettingsScreen(
         // 字体设置排在原有设置项之后：之前是设置首页里的独立入口，
         // 内容与「界面」高度相关，合到这一页可以减少一层跳转
         SettingSectionTitle(uiString(UiR.string.base_ui_font))
-        FontSettingsSection(onFontSelected = onFontSelected, onNotify = onFontNotify)
+        // 重置后换 key 重建字体区，避免其内部 remember 仍停留在旧字体
+        key(resetGeneration) {
+            FontSettingsSection(onFontSelected = onFontSelected, onNotify = onFontNotify)
+        }
+        ResetSettingsRow(
+            onReset = {
+                onResetDefaults()
+                // 回调已写入默认值，重新读取偏好，保证本页控件状态与持久化一致
+                chineseConvert = MangaXPreferencesConfig.mChineseConvert
+                startPage = MangaXPreferencesConfig.mStartPage.coerceIn(0, 2)
+                fontSettings = MangaXPreferencesConfig.mFontScaleSettings
+                fontComic = MangaXPreferencesConfig.mFontScaleComic
+                fontDetail = MangaXPreferencesConfig.mFontScaleDetail
+                columns = MangaXPreferencesConfig.mGridColumns
+                updatePrefix = MangaXPreferencesConfig.mUpdatePrefix
+                coverOriginal = MangaXPreferencesConfig.mCoverOriginal
+                hotAccurate = MangaXPreferencesConfig.mHotAccurateDisplay
+                resetGeneration++
+            },
+        )
     }
 }
 
