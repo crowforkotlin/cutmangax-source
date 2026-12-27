@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -401,10 +402,10 @@ fun AnimeBrowsePane(
 
                 items(
                     count = items.itemCount,
-                    key = { index ->
-                        val pw = items.peek(index)?.mPathWord
-                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
-                    },
+                    key =
+                        items.itemKey { item ->
+                            "anime-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
+                        },
                 ) { index ->
                     val item = items[index]
                     if (item != null) {

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
 import coil3.compose.AsyncImage
 import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
@@ -154,10 +155,11 @@ fun ComicChapterCommentSheet(
                             LazyColumn(modifier = Modifier.fillMaxSize()) {
                                 items(
                                     count = comments.itemCount,
-                                    key = { index ->
-                                        val item = comments.peek(index)
-                                        if (item != null) "c_${item.mId}_$index" else "ph_$index"
-                                    },
+                                    key =
+                                        comments.itemKey { item ->
+                                            item.mId.takeIf { it != 0 }?.let { "chapter-comment-$it" }
+                                                ?: "chapter-comment-${item.hashCode()}"
+                                        },
                                 ) { index ->
                                     val item = comments[index]
                                     if (item != null) {

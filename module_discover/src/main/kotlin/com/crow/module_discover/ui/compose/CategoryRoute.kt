@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
@@ -204,6 +205,7 @@ fun CategoryRoute(
                         onNovelInfo(item?.mName.orEmpty(), item?.mPathWord.orEmpty())
                     }
                 },
+                keyOf = { item -> "category-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
             )
         } else {
             val items = vm.mCategoryFlowPager?.collectAsLazyPagingItems()
@@ -224,6 +226,7 @@ fun CategoryRoute(
                         onComicInfo(item?.mName.orEmpty(), item?.mPathWord.orEmpty())
                     }
                 },
+                keyOf = { item -> "category-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
             )
         }
     }
@@ -236,6 +239,7 @@ private fun <T : Any> CategoryGrid(
     gridState: LazyGridState,
     toCard: (T) -> ComicCardUiState,
     onItemClick: (Int, ComicCardUiState?) -> Unit,
+    keyOf: (T) -> Any,
 ) {
     if (items == null) {
         Box(modifier = Modifier.fillMaxSize())
@@ -255,10 +259,7 @@ private fun <T : Any> CategoryGrid(
     ) {
         items(
             count = items.itemCount,
-            key = { index ->
-                val peeked = items.peek(index)
-                if (peeked != null) "$index-${peeked.hashCode()}" else "placeholder-$index"
-            },
+            key = items.itemKey { item -> keyOf(item) },
         ) { index ->
             val raw = items[index]
             val card = raw?.let(toCard)

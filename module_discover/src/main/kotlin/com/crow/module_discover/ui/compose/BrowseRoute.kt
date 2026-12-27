@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
@@ -304,6 +305,7 @@ private fun ComicPane(
                 modifier = Modifier.fillMaxWidth(),
             )
         },
+        keyOf = { item -> "browse-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
     )
 }
 
@@ -389,6 +391,7 @@ private fun NovelPane(
                 modifier = Modifier.fillMaxWidth(),
             )
         },
+        keyOf = { item -> "browse-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
     )
 }
 
@@ -407,6 +410,7 @@ private fun <T : Any> PaneGrid(
     onRefresh: () -> Unit,
     filters: @Composable () -> Unit,
     itemContent: @Composable (T) -> Unit,
+    keyOf: (T) -> Any,
 ) {
     if (items == null) {
         // 分页流还没建立时下拉只能重新发意图兜底；流建立后必须走 items.refresh() 保留锚点
@@ -522,13 +526,10 @@ private fun <T : Any> PaneGrid(
             }
             // 分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
             // 这样内容宽度变化（例如宽屏侧栏出现）导致重新分行时，列表会以条目为锚点而不是下标。
-            // PaneGrid 对条目类型是泛型，用数据类的 hashCode 当 key（同一条数据 hash 稳定）
+            // key 里不含下标：前插或刷新后同一条目仍沿用原来的 key；占位槽由 itemKey 返回 null 走默认键。
             items(
                 count = items.itemCount,
-                key = { index ->
-                    val peeked = items.peek(index)
-                    if (peeked != null) "$index-${peeked.hashCode()}" else "placeholder-$index"
-                },
+                key = items.itemKey { item -> keyOf(item) },
             ) { index ->
                 val item = items[index]
                 if (item != null) {

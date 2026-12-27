@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -314,10 +315,14 @@ private fun BookshelfList(
             ) {
                 items(
                     count = items.itemCount,
-                    key = { index ->
-                        val pw = items.peek(index)?.mPathword
-                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
-                    },
+                    key =
+                        items.itemKey { item ->
+                            val id =
+                                item.mUuid?.takeIf { it.isNotBlank() }
+                                    ?: item.mPathword?.takeIf { it.isNotBlank() }
+                                    ?: item.hashCode().toString()
+                            "bookshelf-$id"
+                        },
                 ) { index ->
                     val item = items[index]
                     if (item != null) {
@@ -358,10 +363,14 @@ private fun BookshelfList(
             ) {
                 items(
                     count = items.itemCount,
-                    key = { index ->
-                        val pw = items.peek(index)?.mPathword
-                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
-                    },
+                    key =
+                        items.itemKey { item ->
+                            val id =
+                                item.mUuid?.takeIf { it.isNotBlank() }
+                                    ?: item.mPathword?.takeIf { it.isNotBlank() }
+                                    ?: item.hashCode().toString()
+                            "bookshelf-$id"
+                        },
                 ) { index ->
                     val item = items[index]
                     if (item != null) {

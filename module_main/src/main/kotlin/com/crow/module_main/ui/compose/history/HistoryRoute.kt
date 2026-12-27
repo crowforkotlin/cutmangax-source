@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -625,7 +626,15 @@ private fun ComicHistoryList(
             )
         }
         if (paging != null) {
-            items(count = paging.itemCount) { index ->
+            items(
+                count = paging.itemCount,
+                key =
+                    paging.itemKey { item ->
+                        val comic = item.mComic
+                        val id = comic.mPathWord.ifBlank { comic.mUUID.orEmpty() }
+                        "comic-${id.ifBlank { comic.hashCode().toString() }}"
+                    },
+            ) { index ->
                 val item = paging[index]
                 if (item != null) {
                     val comic = item.mComic
@@ -694,7 +703,15 @@ private fun NovelHistoryList(
             )
         }
         if (paging != null) {
-            items(count = paging.itemCount) { index ->
+            items(
+                count = paging.itemCount,
+                key =
+                    paging.itemKey { item ->
+                        val book = item.mBook
+                        val id = book.mPathWord.ifBlank { book.mUUID.orEmpty() }
+                        "novel-${id.ifBlank { book.hashCode().toString() }}"
+                    },
+            ) { index ->
                 val item = paging[index]
                 if (item != null) {
                     val novel = item.mBook

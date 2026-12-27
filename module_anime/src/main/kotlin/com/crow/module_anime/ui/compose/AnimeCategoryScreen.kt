@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.card.ComicCardUiState
@@ -164,10 +165,10 @@ fun AnimeCategoryRoute(
             ) {
                 items(
                     count = items.itemCount,
-                    key = { index ->
-                        val pw = items.peek(index)?.mPathWord
-                        if (!pw.isNullOrEmpty()) "$index-$pw" else "placeholder-$index"
-                    },
+                    key =
+                        items.itemKey { item ->
+                            "anime-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
+                        },
                 ) { index ->
                     val item = items[index]
                     if (item != null) {

@@ -51,6 +51,7 @@ import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.tools.extensions.toast
@@ -337,7 +338,13 @@ private fun TopicList(
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            items(count = lazyItems.itemCount) { index ->
+            items(
+                count = lazyItems.itemCount,
+                key =
+                    lazyItems.itemKey { item ->
+                        "topic-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
+                    },
+            ) { index ->
                 val item = lazyItems[index]
                 if (item != null) {
                     TopicListItem(
