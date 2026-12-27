@@ -347,23 +347,27 @@ fun NovelReaderScreen(
 
     // 已读百分比。
     //
-    // 不能用「第一段可见」算：一屏能放下好几段，滑到底时第一段可见的仍然离末尾很远，
-    // 于是永远到不了 100%。这里改成两段判断：
-    //  - 还能往下滑 → 用「最后一段可见」的序号估算；
-    //  - 已经滑不动（canScrollForward 为 false）→ 直接 100%。
-    val percent by remember(paragraphs.size) {
+    // LazyColumn 第 0 项是章节标题，不能算正文，正文条目下标为 1..paragraphs.size。
+    // 百分比由同文件纯函数按「最后可见正文」折算：长段落用视口底部相对段首的比例计算，
+    // 只有末尾完整到达且 !canScrollForward 时才给 100%，仍可继续滚动时最多 99%。
+    // remember 同时以 listState 和 paragraphs 为键，避免切章或列表状态替换后复用旧闭包；
+    // derivedStateOf 只在结果变化时通知，配合调用处延迟读取，避免滚动逐帧重组整个界面。
+    val percent by remember(listState, paragraphs) {
         derivedStateOf {
-            when {
-                paragraphs.isEmpty() -> 0
-                !listState.canScrollForward -> 100
-                else -> {
-                    val lastVisible =
-                        listState.layoutInfo.visibleItemsInfo
-                            .lastOrNull()
-                            ?.index ?: 0
-                    ((lastVisible + 1) * 100 / paragraphs.size).coerceIn(0, 100)
-                }
-            }
+            val layoutInfo = listState.layoutInfo
+            novelScrollReadPercent(
+                bodyCount = paragraphs.size,
+                viewportEndOffset = layoutInfo.viewportEndOffset,
+                canScrollForward = listState.canScrollForward,
+                visibleItems =
+                    layoutInfo.visibleItemsInfo.map {
+                        NovelScrollItemInfo(
+                            index = it.index,
+                            offset = it.offset,
+                            size = it.size,
+                        )
+                    },
+            )
         }
     }
 
@@ -571,7 +575,7 @@ fun NovelReaderScreen(
                             NovelTopBarPage(
                                 paged = paged,
                                 pagedDisplay = pagedDisplayState,
-                                percent = percent,
+                                percent = { percent },
                             )
                         }
                     }
@@ -733,7 +737,7 @@ private fun NovelTopBarChapter(
 private fun NovelTopBarPage(
     paged: Boolean,
     pagedDisplay: NovelPagedDisplayState,
-    percent: Int,
+    percent: () -> Int,
 ) {
     val entry = if (paged) pagedDisplay.entry else null
     Text(
@@ -741,7 +745,7 @@ private fun NovelTopBarPage(
             if (entry != null) {
                 uiString(UiR.string.base_ui_reading_page, entry.pageIndex + 1, entry.pageCount)
             } else {
-                uiString(UiR.string.base_ui_percentage, percent)
+                uiString(UiR.string.base_ui_percentage, percent())
             },
         style = MaterialTheme.typography.bodySmall,
         fontWeight = FontWeight.Bold,
@@ -784,4 +788,46 @@ suspend fun scrollByDistance(
 ) {
     if (distance <= 0f) return
     state.animateScrollBy(direction * distance)
+}
+
+/** 滚动模式百分比计算所需的可见条目快照，只保留布局坐标与尺寸。 */
+internal data class NovelScrollItemInfo(
+    val index: Int,
+    val offset: Int,
+    val size: Int,
+)
+
+/**
+ * 计算滚动模式的阅读百分比。
+ *
+ * 第 0 项是标题，正文条目为 1..[bodyCount]。未布局（视口未测量或没有可见条目）、
+ * 空正文、只露出标题时返回 0；只有末尾正文完整可见且 [canScrollForward] 为 false 时
+ * 才返回 100；其余情况最多 99。长段落按最后可见正文从段首到视口底部的可见比例折算，
+ * 全程使用 Long/Double，避免章节很大时下标乘 100 发生 Int 溢出。
+ */
+internal fun novelScrollReadPercent(
+    bodyCount: Int,
+    viewportEndOffset: Int,
+    canScrollForward: Boolean,
+    visibleItems: List<NovelScrollItemInfo>,
+): Int {
+    if (bodyCount <= 0 || viewportEndOffset <= 0 || visibleItems.isEmpty()) return 0
+    val lastBody =
+        visibleItems
+            .filter { it.index in 1..bodyCount }
+            .maxByOrNull { it.index }
+            ?: return 0
+    if (lastBody.size <= 0) return 0
+    val itemStart = lastBody.offset.toLong()
+    val itemEnd = itemStart + lastBody.size.toLong()
+    val viewportEnd = viewportEndOffset.toLong()
+    val visiblePx =
+        (minOf(itemEnd, viewportEnd) - itemStart)
+            .coerceIn(0L, lastBody.size.toLong())
+    val fraction = visiblePx.toDouble() / lastBody.size.toDouble()
+    val endFullyReached = lastBody.index == bodyCount && itemEnd <= viewportEnd
+    if (!canScrollForward && endFullyReached) return 100
+    val completed = lastBody.index - 1
+    val raw = (completed.toDouble() + fraction) * 100.0 / bodyCount.toDouble()
+    return raw.toInt().coerceIn(0, 99)
 }
