@@ -193,6 +193,7 @@ fun BackupSettingsScreen(
             },
         )
 
+        AutoBackupSettings()
         SettingDivider()
         SettingSectionTitle(context.getString(UiR.string.base_ui_dav))
         Column(

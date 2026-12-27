@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_backup_title">Automatic backup</string>
+    <string name="auto_backup_storage_note">Backups are stored in the app-private noBackupFilesDir directory, are excluded from system backup, and are deleted when the app is uninstalled. Export a copy to another location if needed.</string>
+    <string name="auto_backup_enable">Enable automatic backup</string>
+    <string name="auto_backup_enable_summary">Runs periodically in the background; off by default</string>
+    <string name="auto_backup_intro_title">Turn on automatic backup</string>
+    <string name="auto_backup_intro_message">Automatic backups include reading records and preferences. They are stored in the app-private noBackupFilesDir directory, are excluded from system backup, and are deleted when the app is uninstalled. Exported copies stay in the location you choose and are not affected by uninstalling.</string>
+    <string name="auto_backup_intro_confirm">Turn on</string>
+    <string name="auto_backup_intro_cancel">Cancel</string>
+    <string name="auto_backup_loading">Loading…</string>
+    <string name="auto_backup_last_none">No backup attempts yet</string>
+    <string name="auto_backup_last_success">Last backup succeeded · %1$s</string>
+    <string name="auto_backup_last_failed">Last backup failed · %1$s</string>
+    <string name="auto_backup_last_failed_reason">Last backup failed · %1$s: %2$s</string>
+    <string name="auto_backup_omitted_complete">Content complete</string>
+    <string name="auto_backup_omitted_fonts">Omitted: %1$d font items</string>
+    <string name="auto_backup_omitted_background">Omitted: background not included</string>
+    <string name="auto_backup_omitted_both">Omitted: %1$d font items and background</string>
+    <string name="auto_backup_interval_title">Backup interval</string>
+    <plurals name="auto_backup_interval_option">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <string name="auto_backup_retention_title">Copies to keep</string>
+    <string name="auto_backup_backup_now">Back up now</string>
+    <string name="auto_backup_backing_up">Backing up…</string>
+    <string name="auto_backup_recent_title">Recent backups</string>
+    <string name="auto_backup_recent_empty">No local backups yet</string>
+    <string name="auto_backup_recent_hint">Select a backup, then export it to a chosen location</string>
+    <string name="auto_backup_export_selected">Export selected backup</string>
+    <string name="auto_backup_exporting">Exporting…</string>
+    <string name="auto_backup_export_success">Exported to the chosen location</string>
+    <string name="auto_backup_export_failed">Export failed. Please try again.</string>
+    <string name="auto_backup_schedule_failed">Could not update the automatic backup job. Please try again.</string>
+    <string name="auto_backup_action_failed">Action failed. Please try again.</string>
+</resources>
