@@ -29,6 +29,48 @@ import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
+// 异步 show 已提交但 Fragment 尚未 attach 时 findFragmentByTag 仍为空，
+// 用弱键记录待显示标签防止重复提交，同时避免静态引用持有宿主导致泄露。
+private object PendingDialogGuard {
+    private val pending = java.util.WeakHashMap<FragmentManager, MutableSet<String>>()
+
+    @Synchronized
+    fun tryAcquireUpdate(fragmentManager: FragmentManager): Boolean {
+        if (fragmentManager.isDestroyed) {
+            pending.remove(fragmentManager)
+            return false
+        }
+        if (fragmentManager.isStateSaved) return false
+        val tags = pending[fragmentManager]
+        if (!tags.isNullOrEmpty()) return false
+        pending.getOrPut(fragmentManager) { mutableSetOf() }.add("UpdateDialog")
+        return true
+    }
+
+    @Synchronized
+    fun tryAcquireUpdateGo(fragmentManager: FragmentManager): Boolean {
+        if (fragmentManager.isDestroyed) {
+            pending.remove(fragmentManager)
+            return false
+        }
+        if (fragmentManager.isStateSaved) return false
+        val tags = pending[fragmentManager]
+        if (!tags.isNullOrEmpty()) return false
+        pending.getOrPut(fragmentManager) { mutableSetOf() }.add("UpdateGoDialog")
+        return true
+    }
+
+    @Synchronized
+    fun release(
+        fragmentManager: FragmentManager,
+        tag: String,
+    ) {
+        val tags = pending[fragmentManager] ?: return
+        tags.remove(tag)
+        if (tags.isEmpty()) pending.remove(fragmentManager)
+    }
+}
+
 class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
     companion object {
         fun show(
@@ -38,19 +80,37 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
             if (isLatestVersion(latest = mResponse.latest.versionCode.toLong())) {
                 toast(app.getString(R.string.main_update_tips))
             } else {
-                if (fragmentManager.findFragmentByTag("UpdateDialog") == null &&
-                    fragmentManager.findFragmentByTag("UpdateGoDialog") == null
-                ) {
+                // 宿主已销毁或状态已保存时不提交事务，也不占用待显示标记，便于后续恢复重试。
+                if (fragmentManager.isDestroyed) {
+                    PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                    PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+                    return
+                }
+                if (fragmentManager.isStateSaved) return
+                val updateShowing = fragmentManager.findFragmentByTag("UpdateDialog") != null
+                val goShowing = fragmentManager.findFragmentByTag("UpdateGoDialog") != null
+                if (updateShowing) PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                if (goShowing) PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+                if (updateShowing || goShowing) return
+                if (!PendingDialogGuard.tryAcquireUpdate(fragmentManager)) return
+                try {
                     UpdateDialog()
                         .also {
                             it.arguments = Bundle().apply { putString("Response", toJson(mResponse)) }
                         }.show(fragmentManager, "UpdateDialog")
+                } catch (_: IllegalStateException) {
+                    // 提交失败时释放占位，避免后续更新检查被永久拦截。
+                    PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                } catch (error: RuntimeException) {
+                    PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                    throw error
                 }
             }
         }
     }
 
     private var mResponse: UpdateInfo? = null
+    private var goDialogRequested = false
 
     override fun isApplyDefaultStyle(): Boolean = false
 
@@ -58,7 +118,13 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
 
     override fun onStart() {
         super.onStart()
+        PendingDialogGuard.release(parentFragmentManager, "UpdateDialog")
         dialog?.setCancelable(false)
+    }
+
+    override fun onDestroy() {
+        PendingDialogGuard.release(parentFragmentManager, "UpdateDialog")
+        super.onDestroy()
     }
 
     override fun MaterialAlertDialogBuilder.initDialog() {
@@ -75,16 +141,19 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
                 dismiss()
             },
             onGoUpdateClick = { screenHeight ->
-                val response = mResponse ?: return@initUpdateDialog
-                dismiss()
-                UpdateGoDialog()
-                    .also {
-                        it.arguments =
-                            Bundle().apply {
-                                putString("Response", toJson(response))
-                                putInt("ScreenHeight", screenHeight)
-                            }
-                    }.show(parentFragmentManager, "UpdateGoDialog")
+                val response = mResponse
+                if (response == null) {
+                    goDialogRequested = false
+                    mBinding.mainUpdateGo.isEnabled = true
+                    return@initUpdateDialog
+                }
+                if (UpdateGoDialog.show(parentFragmentManager, response, screenHeight)) {
+                    dismiss()
+                } else {
+                    // 节点弹窗未提交成功时保留当前弹窗，强制更新可继续重试。
+                    goDialogRequested = false
+                    mBinding.mainUpdateGo.isEnabled = true
+                }
             },
         )
     }
@@ -121,12 +190,52 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
                 mainUpdateCancel.isInvisible = true
                 close.isInvisible = true
             }
-            mainUpdateGo.setClickListener { onGoUpdateClick(dialogHeight) }
+            mainUpdateGo.setClickListener {
+                if (!goDialogRequested) {
+                    // 立即占位并禁用按钮，避免异步 dismiss/show 完成前重复进入节点选择。
+                    goDialogRequested = true
+                    mainUpdateGo.isEnabled = false
+                    onGoUpdateClick(dialogHeight)
+                }
+            }
         }
     }
 }
 
 class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
+    companion object {
+        fun show(
+            fragmentManager: FragmentManager,
+            mResponse: UpdateInfo,
+            screenHeight: Int,
+        ): Boolean {
+            if (fragmentManager.isDestroyed || fragmentManager.isStateSaved) return false
+            if (fragmentManager.findFragmentByTag("UpdateGoDialog") != null) {
+                PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+                return false
+            }
+            if (!PendingDialogGuard.tryAcquireUpdateGo(fragmentManager)) return false
+            try {
+                UpdateGoDialog()
+                    .also {
+                        it.arguments =
+                            Bundle().apply {
+                                putString("Response", toJson(mResponse))
+                                putInt("ScreenHeight", screenHeight)
+                            }
+                    }.show(fragmentManager, "UpdateGoDialog")
+                return true
+            } catch (_: IllegalStateException) {
+                // 提交失败时释放占位并返回 false，让上层保留原弹窗并允许重试。
+                PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+                return false
+            } catch (error: RuntimeException) {
+                PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+                throw error
+            }
+        }
+    }
+
     private var mResponse: UpdateInfo? = null
     private var mScreenHeight: Int? = null
     private var pendingNode = -1
@@ -162,7 +271,13 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
 
     override fun onStart() {
         super.onStart()
+        PendingDialogGuard.release(parentFragmentManager, "UpdateGoDialog")
         dialog?.setCancelable(false)
+    }
+
+    override fun onDestroy() {
+        PendingDialogGuard.release(parentFragmentManager, "UpdateGoDialog")
+        super.onDestroy()
     }
 
     override fun MaterialAlertDialogBuilder.initDialog() {

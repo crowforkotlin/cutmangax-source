@@ -90,16 +90,41 @@ fun Any?.log(
 private var mToast: Toast? = null
 private var mToastHide: Boolean = false
 
+// 所有 Toast 展示统一投递到主线程串行执行，避免主线程直调绕过队列导致旧消息覆盖新消息。
+private val mToastMainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+// 同一内容 1.5 秒固定窗口去重，重复调用不刷新窗口起点，状态只保留最近一条。
+private val mToastDedupPolicy =
+    com.crow.base.tools.extensions
+        .ToastDedupPolicy()
+
+private fun postToastOnMainThread(
+    appContext: Context,
+    text: CharSequence,
+    isShort: Boolean,
+) {
+    mToastMainHandler.post {
+        if (!mToastHide) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (mToastDedupPolicy.shouldShow(text, now)) {
+                mToast?.cancel()
+                mToast = Toast.makeText(appContext, text, if (isShort) Toast.LENGTH_SHORT else Toast.LENGTH_LONG)
+                mToast?.show()
+            }
+        }
+    }
+}
+
 // String Toast
 fun toast(
     msg: String,
     isShort: Boolean = true,
     context: Context = app.applicationContext,
 ) {
-    if (mToastHide) return
-    mToast?.cancel()
-    mToast = Toast.makeText(context, msg, if (isShort) Toast.LENGTH_SHORT else Toast.LENGTH_LONG)
-    mToast?.show()
+    if (mToastHide || msg.isBlank()) return
+    // 只保留 applicationContext，避免排队任务持有 Activity 导致泄露。
+    val appContext = context.applicationContext ?: app.applicationContext
+    postToastOnMainThread(appContext, msg, isShort)
 }
 
 // CharSequence Toast
@@ -107,10 +132,15 @@ fun toast(
     charSequence: CharSequence,
     isShort: Boolean = true,
 ) {
-    if (mToastHide) return
-    mToast?.cancel()
-    mToast = Toast.makeText(app.applicationContext, charSequence, if (isShort) Toast.LENGTH_SHORT else Toast.LENGTH_LONG)
-    mToast?.show()
+    if (mToastHide || charSequence.isBlank()) return
+    // 快照文本避免异步排队期间被外部修改，同时保留富文本样式。
+    val text =
+        if (charSequence is android.text.Spanned) {
+            android.text.SpannedString(charSequence)
+        } else {
+            charSequence.toString()
+        }
+    postToastOnMainThread(app.applicationContext, text, isShort)
 }
 
 // SnackBar Show 字符串参数
