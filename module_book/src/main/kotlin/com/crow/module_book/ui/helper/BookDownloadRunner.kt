@@ -129,6 +129,7 @@ object BookDownloadRunner {
                                         mPageUrls = urls,
                                         group = item.group.ifBlank { "default" },
                                         chapterIndex = item.chapterIndex,
+                                        chapterCount = page.mChapter.mCount,
                                         previous = item.previous.ifBlank { page.mChapter.mPrev },
                                         next = item.next.ifBlank { page.mChapter.mNext },
                                     ),

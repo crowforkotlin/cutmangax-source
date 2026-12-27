@@ -28,12 +28,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -51,6 +53,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -102,6 +106,8 @@ fun NovelSettingsSheet(
     backgroundUri: String,
     backgroundDim: Int,
     tapPage: Boolean,
+    tapZones: NovelTapZones,
+    onTapZonesChange: (NovelTapZones) -> Unit,
     volumeKeyPage: Boolean,
     keepScreenOn: Boolean,
     pageLines: Int,
@@ -457,10 +463,25 @@ fun NovelSettingsSheet(
 
             ReaderSwitchRow(
                 title = stringResource(R.string.book_novel_tap_page),
-                hint = stringResource(R.string.book_novel_tap_page_hint),
+                hint =
+                    stringResource(
+                        if (tapZones == NovelTapZones()) {
+                            R.string.book_novel_tap_page_hint
+                        } else {
+                            R.string.book_tap_custom_hint
+                        },
+                    ),
                 checked = tapPage,
                 onCheckedChange = onTapPageChange,
             )
+
+            if (tapPage) {
+                var editing by remember { mutableStateOf(false) }
+                TextButton(onClick = { editing = true }) { Text(stringResource(R.string.book_tap_edit)) }
+                if (editing) {
+                    TapZoneEditor(tapZones, onTapZonesChange) { editing = false }
+                }
+            }
 
             // 双栏只对逐页模式有意义，且宽屏才真正生效
             if (paged) {
@@ -686,3 +707,78 @@ private val novelThemes =
         ReaderSetting.THEME_LIGHT to R.string.book_reader_theme_light,
         ReaderSetting.THEME_DARK to R.string.book_reader_theme_dark,
     )
+
+@Composable
+private fun TapZoneEditor(
+    current: NovelTapZones,
+    onApply: (NovelTapZones) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var zones by remember(current) { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.book_tap_edit)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ReaderHint(stringResource(R.string.book_tap_edit_hint))
+                repeat(3) { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        repeat(3) { column ->
+                            val index = row * 3 + column
+                            val action = zones[index]
+                            val label =
+                                stringResource(
+                                    when (action) {
+                                        NovelTapZones.Action.NEXT -> R.string.book_next_page
+                                        NovelTapZones.Action.PREVIOUS -> R.string.book_prev_page
+                                        NovelTapZones.Action.MENU -> R.string.book_tap_menu
+                                        NovelTapZones.Action.AUTO -> R.string.book_tap_auto
+                                    },
+                                )
+                            val description = stringResource(R.string.book_tap_cell, row + 1, column + 1, label)
+                            Surface(
+                                onClick = { zones = zones.cycle(index) },
+                                enabled = index != NovelTapZones.CENTER,
+                                shape = MaterialTheme.shapes.medium,
+                                color =
+                                    if (action == NovelTapZones.Action.AUTO) {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    } else {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    },
+                                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(4.dp).clearAndSetSemantics { contentDescription = description },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                ReaderSwitchRow(
+                    title = stringResource(R.string.book_novel_reverse_tap),
+                    hint = stringResource(R.string.book_novel_reverse_hint),
+                    checked = zones.reversed,
+                    onCheckedChange = { zones = zones.copy(reversed = it) },
+                )
+                TextButton(onClick = { zones = NovelTapZones() }) { Text(stringResource(R.string.book_tap_reset)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.book_download_cancel)) } },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onApply(zones)
+                    onDismiss()
+                },
+            ) { Text(stringResource(R.string.book_tap_apply)) }
+        },
+    )
+}

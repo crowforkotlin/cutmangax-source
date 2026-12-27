@@ -408,7 +408,7 @@ private fun ChapterRow(
         subtitle =
             when (state) {
                 DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
-                DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
+                DownloadItemState.Queued -> queuedStatus(queueItem)
                 is DownloadItemState.Downloading -> {
                     if (queueItem != null && queueItem.total > 0) {
                         "${queueItem.saved}/${queueItem.total}"

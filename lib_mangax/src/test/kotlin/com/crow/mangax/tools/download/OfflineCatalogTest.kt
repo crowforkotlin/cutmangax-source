@@ -2,9 +2,55 @@ package com.crow.mangax.tools.download
 
 import com.crow.mangax.tools.download.ComicDownloadStore.LocalChapter
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class OfflineCatalogTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun cache(
+        id: String,
+        fields: String,
+    ) {
+        val folder = temp.newFolder(id)
+        folder.resolve("0000.jpg").writeText("image")
+        folder.resolve("pages.json").writeText(
+            """{"total":1,"pages":[{"file":"0000.jpg"}],$fields}""",
+        )
+    }
+
+    @Test fun partialLegacyDownloadUsesItsOwnGroupTotal() {
+        temp.root.resolve("comic.json").writeText(
+            """{"groups":{"default":{"count":12},"other":{"path_word":"special","count":3}}}""",
+        )
+        cache("five", """"chapter_index":4""")
+        cache("extra", """"chapter_index":0,"group":"special"""")
+        val entries = ComicDownloadStore.localCatalog(temp.root, true).associateBy { it.id }
+        assertEquals(12, entries.getValue("five").chapterCount)
+        assertEquals(4, entries.getValue("five").index)
+        assertEquals("", entries.getValue("five").next)
+        assertEquals(3, entries.getValue("extra").chapterCount)
+    }
+
+    @Test fun manifestTotalSurvivesMissingOrOlderBookDetails() {
+        cache("five", """"chapter_index":4,"chapter_count":12""")
+        cache("one", """"chapter_index":0""")
+        for (details in listOf(null, "broken", """{"groups":{"default":{"count":3}}}""")) {
+            if (details != null) temp.root.resolve("comic.json").writeText(details)
+            assertEquals(listOf(12, 12), ComicDownloadStore.localCatalog(temp.root, true).map { it.chapterCount })
+        }
+    }
+
+    @Test fun missingCountsUseKnownIndicesWithinEachGroup() {
+        cache("five", """"chapter_index":4,"chapter_count":-1""")
+        cache("extra", """"group":"special","chapter_index":-1""")
+        val entries = ComicDownloadStore.localCatalog(temp.root, true).associateBy { it.id }
+        assertEquals(5, entries.getValue("five").chapterCount)
+        assertEquals(1, entries.getValue("extra").chapterCount)
+        assertEquals(0, entries.getValue("extra").index)
+    }
+
     private fun chapter(
         id: String,
         name: String,

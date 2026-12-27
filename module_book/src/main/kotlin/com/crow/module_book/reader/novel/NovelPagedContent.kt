@@ -127,7 +127,7 @@ private class NovelPageListRef(
  * 逐页模式的正文区。
  *
  * 排版与切分交给 [NovelPaginator]，本组件负责把某一页的栏摆出来、裁掉溢出并处理手势：
- * 点中间切工具栏，点左/右三分之一上一页/下一页，到头了换章；音量键同理。
+ * 按自定义分区翻页或打开工具栏，音量键与点击复用同一套跨章逻辑。
  *
  * 五个关键点：
  * 1. **可用区域从渲染正文的那个 Column 上量**，不要用外层尺寸再自己扣状态栏/内边距。
@@ -151,6 +151,10 @@ internal fun NovelPagedContent(
     palette: NovelPalette,
     /** 是否允许分两栏；真正分不分还要看屏幕尺寸 */
     dualColumn: Boolean,
+    tapToPage: Boolean,
+    tapZones: NovelTapZones,
+    hasPrevVolume: Boolean,
+    hasNextVolume: Boolean,
     /** 兼容旧调用的初始页号；统一位置存在时优先使用 restore */
     initialPage: Int,
     restore: NovelRestore? = null,
@@ -290,8 +294,8 @@ internal fun NovelPagedContent(
     val centerContentKey = remember(centerParagraphs) { novelContentKey(centerParagraphs) }
     val prevContentKey = remember(prevParagraphs) { novelContentKey(prevParagraphs) }
     val nextContentKey = remember(nextParagraphs) { novelContentKey(nextParagraphs) }
-    val hasPrevChapter = prevParagraphs.isNotEmpty()
-    val hasNextChapter = nextParagraphs.isNotEmpty()
+    val hasPrevChapter = prevParagraphs.isNotEmpty() || (centerChapter == 0 && hasPrevVolume)
+    val hasNextChapter = nextParagraphs.isNotEmpty() || hasNextVolume
 
     LaunchedEffect(centerChapter, centerContentKey, centerParagraphs.isEmpty()) {
         if (centerParagraphs.isNotEmpty()) pageCache.invalidateChapter(centerChapter, centerContentKey)
@@ -1113,21 +1117,14 @@ internal fun NovelPagedContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .pointerInput(pagerState) {
+                .pointerInput(pagerState, tapToPage, tapZones) {
                     detectTapGestures { offset ->
-                        val width = size.width.toFloat()
-                        val height = size.height.toFloat()
-                        val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
-                        val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
-                        if (inCenterColumn && inCenterRow) {
+                        val direction = tapZones.direction(offset.x, offset.y, size.width, size.height)
+                        if (!tapToPage || direction == 0) {
                             latestOnToggleToolbar()
-                            return@detectTapGestures
+                        } else {
+                            latestTurnPage.value.invoke(direction)
                         }
-                        // 上下点按也翻页：竖屏单手时更容易够到
-                        val dx = offset.x - width / 2f
-                        val dy = offset.y - height / 2f
-                        val forward = if (abs(dx) >= abs(dy)) dx > 0 else dy > 0
-                        latestTurnPage.value.invoke(if (forward) 1 else -1)
                     }
                 },
     ) {

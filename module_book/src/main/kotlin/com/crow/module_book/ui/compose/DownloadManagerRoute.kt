@@ -18,7 +18,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -49,16 +51,20 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.tools.extensions.toast
 import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.download.DownloadKind
+import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
+import com.crow.mangax.tools.download.DownloadWait
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.download.formatDownloadBytes
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
+import com.crow.module_book.reader.chrome.ReaderSwitchRow
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +110,7 @@ fun DownloadManagerRoute(
 
     // 分栏是 0 = 漫画、1 = 小说、2 = 队列，与 [DownloadManagerScreen] 的 tab 下标同一套编号。
     // 用 rememberSaveable：进详情页再返回时目的地会被重新组合，普通 remember 会把分栏丢回漫画。
+    var preferences by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableStateOf(0) }
     // 每页的列表状态在动画容器外创建，退场结束后仍保留滚动位置。
     val comicGrid = rememberLazyGridState()
@@ -209,6 +216,8 @@ fun DownloadManagerRoute(
     }
 
     // 只在小说页补齐旧下载的元数据。用首次扫描的结果，避免每本书都重扫整个目录。
+    if (preferences) DownloadPreferences(onRepaired = ::refresh, onDismiss = { preferences = false })
+
     LaunchedEffect(tabIndex == 1, scanVersion) {
         if (tabIndex != 1) return@LaunchedEffect
         val appContext = context.applicationContext
@@ -363,6 +372,7 @@ fun DownloadManagerRoute(
             queueCount = queueBadgeCount,
             onBack = onBack,
             onTabChange = { tabIndex = it },
+            onSettings = { preferences = true },
             header = {
                 if (tabIndex == 2) {
                     if (queueList.isNotEmpty()) {
@@ -556,11 +566,9 @@ private fun QueueTaskRow(
                 )
                 val statusText =
                     when (item.status) {
-                        DownloadStatus.QUEUED -> stringResource(R.string.book_download_queued)
+                        DownloadStatus.QUEUED -> queuedStatus(item)
                         DownloadStatus.RUNNING ->
-                            if (item.total >
-                                0
-                            ) {
+                            if (item.total > 0) {
                                 "${item.saved}/${item.total}"
                             } else {
                                 stringResource(R.string.book_download_started_count)
@@ -606,6 +614,11 @@ private fun QueueTaskRow(
                 }
             }
         }
+        if (item.status == DownloadStatus.QUEUED && item.waitFor == DownloadWait.WIFI) {
+            TextButton(onClick = { DownloadQueue.allowMobileOnce(item.key) }) {
+                Text(stringResource(R.string.book_download_once))
+            }
+        }
         if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.PAUSED) {
             val fraction = item.fraction
             if (fraction != null) {
@@ -647,3 +660,98 @@ internal fun completedDownloads(items: Collection<DownloadQueueItem>): Set<Pair<
         .filter { it.status == DownloadStatus.COMPLETED }
         .map { it.key to it.enqueuedAt }
         .toSet()
+
+@Composable
+private fun DownloadPreferences(
+    onRepaired: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val wifi by DownloadNetwork.wifiOnly.collectAsStateWithLifecycle()
+    val saver by DownloadNetwork.saveData.collectAsStateWithLifecycle()
+    val clean by DownloadNetwork.autoClean.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.book_download_preferences)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ComicCacheCheck(onRepaired)
+                ReaderSwitchRow(
+                    stringResource(R.string.book_download_wifi_only),
+                    stringResource(R.string.book_download_wifi_hint),
+                    wifi,
+                    DownloadNetwork::setWifiOnly,
+                )
+                ReaderSwitchRow(
+                    stringResource(R.string.book_download_saver),
+                    stringResource(R.string.book_download_saver_hint),
+                    saver,
+                    DownloadNetwork::setSaveData,
+                )
+                ReaderSwitchRow(
+                    stringResource(R.string.book_download_clean),
+                    stringResource(R.string.book_download_clean_hint),
+                    clean,
+                    DownloadNetwork::setAutoClean,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(baseR.string.base_action_close)) }
+        },
+    )
+}
+
+@Composable
+private fun ComicCacheCheck(onRepaired: () -> Unit) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var audit by remember { mutableStateOf<ComicDownloadStore.Audit?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+
+    fun check(page: ComicDownloadStore.DamagedPage? = null) {
+        if (checking) return
+        checking = true
+        error = false
+        scope.launch {
+            try {
+                if (page != null) {
+                    if (!DownloadNetwork.canDownload() || !ComicDownloader(context).repairPage(page.file)) {
+                        error = true
+                        return@launch
+                    }
+                    onRepaired()
+                }
+                audit = withContext(Dispatchers.IO) { ComicDownloadStore.inspect(context) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = true
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    TextButton(enabled = !checking, onClick = { check() }) {
+        Text(stringResource(if (checking) R.string.book_checking_pages else R.string.book_check_pages))
+    }
+    audit?.let { report ->
+        Text(
+            stringResource(R.string.book_check_summary, report.pages, report.damaged, report.invalidManifests),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        report.repairable?.let { page ->
+            Text(stringResource(R.string.book_check_target, page.chapter, page.page), style = MaterialTheme.typography.bodyMedium)
+            TextButton(enabled = !checking, onClick = { check(page) }) {
+                Text(stringResource(R.string.book_repair_page))
+            }
+        }
+    }
+    if (error) {
+        Text(
+            stringResource(if (DownloadNetwork.canDownload()) R.string.book_check_failed else R.string.book_repair_wait),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}

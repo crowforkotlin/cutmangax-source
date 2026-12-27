@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +46,7 @@ fun DownloadManagerScreen(
     queueCount: Int = 0,
     onBack: () -> Unit,
     onTabChange: (Int) -> Unit,
+    onSettings: () -> Unit,
     header: @Composable () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
@@ -65,6 +67,11 @@ fun DownloadManagerScreen(
                             androidx.compose.ui.res
                                 .stringResource(com.crow.base.R.string.base_action_back),
                     )
+                }
+            },
+            actions = {
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.book_download_preferences))
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),

@@ -180,9 +180,9 @@
     <string name="base_ui_no_link">No link for “%1$s”. Search for the title to continue reading.</string>
     <string name="base_ui_exported">Settings exported. Reading records: %1$d</string>
     <string name="base_ui_export_error">Export failed: %1$s</string>
-    <string name="base_ui_backup_info">Backed up: %1$s\nChapter records: %2$d · Page records: %3$d\nCached titles at backup: %4$d</string>
+    <string name="base_ui_backup_info">Backed up %1$s\nChapters %2$d · Comic pages %3$d\nCached titles %4$d · Novel positions %5$d</string>
     <string name="base_ui_restored">Settings restored</string>
-    <string name="base_ui_merged">Merged chapter records: %1$d. Page records: %2$d.</string>
+    <string name="base_ui_merged">Merged %1$d chapter records, %2$d comic page records and %3$d novel positions.</string>
     <string name="base_ui_backup_assets">Imported fonts: %1$d · Novel background images: %2$d</string>
     <string name="base_ui_backup_assets_omitted">%1$d custom asset(s) could not be included (missing or too large)</string>
     <string name="base_ui_restored_fonts">Restored %1$d imported font(s)</string>

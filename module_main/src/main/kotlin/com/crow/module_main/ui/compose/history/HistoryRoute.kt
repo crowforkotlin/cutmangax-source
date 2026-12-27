@@ -254,7 +254,8 @@ private fun AccountHistory(
                     val path = item.mPathWord.orEmpty()
                     if (request.novel) {
                         ReadingSync.clearBook(account, novel = true, path = path)
-                        NovelProgressStore.clearBook(account, path)
+                        val guestPaths = if (account.isEmpty()) localNovelItems.mapNotNull { it.mPathWord } else emptyList()
+                        NovelProgressStore.clearBook(account, path, guestPaths)
                         appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.NOVEL)
                     } else {
                         ReadingSync.clearBook(account, novel = false, path = path)

@@ -119,6 +119,18 @@ fun resolveComicThumbnailUrl(rawUrl: String): String {
     }
 }
 
+/** 返回 null 表示正文尚未测量。用户已翻页时放弃恢复，旧尺寸下的偏移不能跨越目标图。 */
+internal fun stripRestoreOffset(
+    savedOffset: Int,
+    imageHeight: Int,
+    navigated: Boolean,
+): Int? =
+    when {
+        navigated || savedOffset >= 0 -> 0
+        imageHeight <= 0 -> null
+        else -> minOf(-savedOffset.toLong(), imageHeight - 1L).toInt()
+    }
+
 /**
  * 判断该条目的正文是否落在当前查找的页码上；用于模式切换、进度恢复与滑块定位。
  */

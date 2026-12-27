@@ -180,9 +180,9 @@
     <string name="base_ui_no_link">「%1$s」缺少作品链接，请搜索作品后重新阅读</string>
     <string name="base_ui_exported">已导出配置与 %1$d 条阅读记录</string>
     <string name="base_ui_export_error">导出失败：%1$s</string>
-    <string name="base_ui_backup_info">备份时间：%1$s\n章节记录：%2$d 条 · 页级进度：%3$d 条\n备份时已缓存书目：%4$d 本</string>
+    <string name="base_ui_backup_info">备份时间 %1$s\n章节记录 %2$d 条 · 漫画页码 %3$d 条\n缓存书目 %4$d 本 · 小说位置 %5$d 条</string>
     <string name="base_ui_restored">设置已恢复</string>
-    <string name="base_ui_merged">已合并 %1$d 条章节记录、%2$d 条页级进度</string>
+    <string name="base_ui_merged">已合并 %1$d 条章节记录、%2$d 条漫画页码和 %3$d 条小说位置。</string>
     <string name="base_ui_backup_assets">自定义字体：%1$d 个 · 小说背景图：%2$d 张</string>
     <string name="base_ui_backup_assets_omitted">另有 %1$d 项自定义资源未能包含在备份中（文件缺失或过大）</string>
     <string name="base_ui_restored_fonts">已恢复 %1$d 个自定义字体</string>

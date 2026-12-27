@@ -98,6 +98,7 @@ fun BookshelfRoute(
     /** 登录态由外壳按账号对象传入（token 可能残留，不能只看 token） */
     isLoggedIn: Boolean = false,
     readingAccount: String = MangaXPreferencesConfig.mCopyName,
+    recent: @Composable (isNovel: Boolean) -> Unit = {},
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
@@ -202,6 +203,7 @@ fun BookshelfRoute(
         onSortSelect = { sort = it },
         onToggleDirection = { ascending = !ascending },
         isComicTab = tabIndex == 0,
+        recent = { recent(tabIndex == 1) },
         isEmpty = if (tabIndex == 0) comicEmpty else novelEmpty,
         isError = if (tabIndex == 0) comicError else novelError,
         isLoggedIn = isLoggedIn,

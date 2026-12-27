@@ -784,10 +784,16 @@ private fun <T : Any> SearchPagingList(
     // 回调里不写带标签 return：fun interface SAM lambda 的非局部返回会生成
     // NON_LOCAL_RETURN 合成类，R8 转 dex 失败（onFirstLoadError 是普通函数类型，
     // 这里只是沿用同样的写法习惯）
-    LaunchedEffect(refreshState, lazyItems.itemCount) {
-        val message = if (firstLoadFailed) (refreshState as LoadState.Error).error.let { it.networkHint() ?: it.message } else null
-        onFirstLoadError(message)
-    }
+    val errorMessage =
+        if (firstLoadFailed) {
+            val error = (refreshState as LoadState.Error).error
+            error.networkHint()
+                ?: (error as? IllegalStateException)?.message?.takeIf { it.isNotBlank() }
+                ?: stringResource(mangaR.string.mangax_loading_error)
+        } else {
+            null
+        }
+    LaunchedEffect(errorMessage) { onFirstLoadError(errorMessage) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -871,9 +877,6 @@ private fun <T : Any> SearchPagingList(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // 首屏失败把具体原因展示出来：限流 / 超时是服务器或网络的原话，
-                // 不能只给一个重试按钮让用户猜；重试走 pagingItems.retry()
-                val errorMessage = (refreshState as? LoadState.Error)?.error?.message
                 if (!errorMessage.isNullOrBlank()) {
                     Text(
                         text = errorMessage,

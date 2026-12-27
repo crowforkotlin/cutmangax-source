@@ -60,7 +60,7 @@ internal class ApkTransfer(
         progress: (Long, Long) -> Unit,
     ): File {
         if (length < -1L) throw IOException("invalid Content-Length: $length")
-        val validator = strongEtag(etag)
+        val validator = strongValidator(etag)
         // 200 代表完整表示，即使服务端忽略 Range 也必须清空旧分片并从零写入。
         resetForFull()
         if (length == 0L) throw IOException("empty response")
@@ -86,7 +86,7 @@ internal class ApkTransfer(
             cleanupPartialLocked()
             throw IOException("invalid Content-Range: $range")
         }
-        val responseEtag = strongEtag(etag)
+        val responseEtag = strongValidator(etag)
         val expectedLength = contentRange.end - contentRange.start + 1L
         if (contentRange.start != state.offset ||
             length != expectedLength ||
@@ -167,7 +167,7 @@ internal class ApkTransfer(
                 val link = input.readUTF()
                 val tag = input.readUTF().ifEmpty { null }
                 val size = input.readLong()
-                if (size < -1 || size == 0L || tag != strongEtag(tag) || input.read() != -1) return null
+                if (size < -1 || size == 0L || tag != strongValidator(tag) || input.read() != -1) return null
                 Meta(target, link, tag, size)
             }
         } catch (_: IOException) {
@@ -253,9 +253,11 @@ internal class ApkTransfer(
         return ContentRange(start, end, total)
     }
 
-    private fun strongEtag(raw: String?): String? {
+    private fun strongValidator(raw: String?): String? {
         if (raw == null) return null
         val value = raw.trim()
+        // 仅在没有强 ETag 时，允许使用服务端返回的标准 HTTP 日期作为 If-Range。
+        if (HTTP_DATE.matches(value)) return value
         if (value.startsWith("W/", ignoreCase = true)) return null
         if (value.length < 2 || value[0] != '"' || value[value.length - 1] != '"') return null
         for (i in 1 until value.length - 1) {
@@ -295,6 +297,7 @@ internal class ApkTransfer(
         private const val BUFFER_SIZE = 64 * 1024
         private const val META_MAGIC = "apk-transfer-1"
         private val EMPTY = State(0L, null, -1L)
+        private val HTTP_DATE = Regex("""[A-Za-z]{3}, [0-9]{2} [A-Za-z]{3} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT""")
         private val CONTENT_RANGE = Regex("bytes[ \\t]+([0-9]+)-([0-9]+)/([0-9]+)", RegexOption.IGNORE_CASE)
     }
 }

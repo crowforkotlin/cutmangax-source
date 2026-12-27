@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
+import com.crow.mangax.tools.download.DownloadWait
 import com.crow.module_book.R
 import com.crow.base.R as baseR
 
@@ -279,3 +280,11 @@ fun BookQueueControlBar(
         }
     }
 }
+
+@Composable
+internal fun queuedStatus(item: DownloadQueueItem?): String =
+    when (item?.waitFor) {
+        DownloadWait.WIFI -> stringResource(R.string.book_download_wait_wifi)
+        DownloadWait.OFFLINE -> stringResource(R.string.book_download_wait_network)
+        null -> stringResource(R.string.book_download_queued)
+    }

@@ -18,6 +18,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.BaseWindowSize
 import com.crow.base.tools.extensions.immersionFullScreen
 import com.crow.base.tools.extensions.immersionFullView
@@ -51,7 +51,6 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.entity.MangaXChapterEntity
-import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
@@ -76,6 +75,8 @@ import com.crow.module_book.reader.canvas.resolveComicThumbnailUrl
 import com.crow.module_book.reader.chrome.ReaderChrome
 import com.crow.module_book.reader.chrome.ReaderChromeController
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.helper.ReadingJournal
+import com.crow.module_book.ui.helper.ReadingSession
 import com.crow.module_book.ui.helper.clearReaderKeepScreenOn
 import com.crow.module_book.ui.helper.syncReaderKeepScreenOn
 import com.crow.module_book.ui.viewmodel.ComicViewModel
@@ -127,6 +128,8 @@ class ComicActivity : BaseActivityImpl() {
     private var mCommentSubmitting by mutableStateOf(false)
     private var mCommentRefreshing by mutableStateOf(false)
 
+    private val readingSession by lazy { ReadingSession(mComicVm.readerAccount) }
+
     @SuppressLint("SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {
         MangaXThemeHost.applyTo(this)
@@ -134,6 +137,7 @@ class ComicActivity : BaseActivityImpl() {
         ComicCategories.currentArea = ReaderSetting.mReaderArea
         ComicCategories.currentReaderMode = ReaderSetting.mReaderMode
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(readingSession)
         if (savedInstanceState == null && !BaseWindowSize.isLargeScreen(this)) {
             requestedOrientation = orientationOf(ReaderSetting.mDeviceDirection)
         }
@@ -147,6 +151,8 @@ class ComicActivity : BaseActivityImpl() {
         return ComposeView(this).apply {
             setContent {
                 val darkTheme = isReaderDark()
+                val covered = mChrome.settingsVisible || mCommentVisible
+                SideEffect { readingSession.setCovered(covered) }
                 val chapters by mComicVm.mChapterPages.collectAsStateWithLifecycle()
                 val standardTarget by mComicVm.mUnitPages.collectAsStateWithLifecycle()
                 LaunchedEffect(standardTarget) {
@@ -548,22 +554,21 @@ class ComicActivity : BaseActivityImpl() {
             mLastEmittedChapterId = chapterId
             // 只同步实际展示的章节，首章、离线阅读和连续翻章共用这个入口。
             mComicVm.syncReadProgressToServer(mComicVm.mPathword, chapterUuid)
-            lifecycleScope.launch {
-                val info = reader.mChapterInfo
-                FlowBus.with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER).post(
-                    MangaXChapterEntity(
-                        mAccount = mComicVm.readerAccount,
-                        mBookName = reader.mComicName,
-                        mBookUuid = reader.mComicUuid,
-                        mPathWord = mComicVm.mPathword.takeIf { it.isNotBlank() },
-                        mChapterType = BookType.COMIC,
-                        mChapterName = info.mChapterName,
-                        mChapterCurrentUuid = info.mChapterUuid,
-                        mChapterNextUuid = info.mNextUUID,
-                        mChapterPrevUuid = info.mPrevUUID,
-                    ),
-                )
-            }
+            readingSession.show("comic:${reader.mComicUuid}:$chapterUuid")
+            val info = reader.mChapterInfo
+            ReadingJournal.record(
+                MangaXChapterEntity(
+                    mAccount = mComicVm.readerAccount,
+                    mBookName = reader.mComicName,
+                    mBookUuid = reader.mComicUuid,
+                    mPathWord = mComicVm.mPathword.takeIf { it.isNotBlank() },
+                    mChapterType = BookType.COMIC,
+                    mChapterName = info.mChapterName,
+                    mChapterCurrentUuid = info.mChapterUuid,
+                    mChapterNextUuid = info.mNextUUID,
+                    mChapterPrevUuid = info.mPrevUUID,
+                ),
+            )
         }
 
         val prevUi = mComicVm.uiState.value

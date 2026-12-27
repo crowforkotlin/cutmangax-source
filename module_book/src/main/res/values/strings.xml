@@ -191,7 +191,7 @@
 	<string name="book_download_removed">已删除本卷缓存</string>
 	<string name="book_download_tab_comic">漫画</string>
 	<string name="book_download_tab_novel">轻小说</string>
-	<string name="book_download_volume_chapters">共 %1$d 章</string>
+	<string name="book_download_whole_volume">可下载整卷</string>
 	<string name="book_cover_preview_unavailable">当前页面不支持查看大图</string>
 	<string name="book_download_detail_unavailable">这条缓存缺少作品信息，无法打开详情</string>
 	<string name="book_download_local_chapters_empty">本地还没有下载任何章节</string>

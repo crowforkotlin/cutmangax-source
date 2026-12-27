@@ -1,12 +1,5 @@
 package com.crow.mangax.model
 
-/**
- * ● MangaXEvent
- *
- * ● 2024/9/18 22:32
- * @author crowforkotlin
- * @formatter:on
- */
 object MangaXEvent {
     // 打开抽屉
     const val OPEN_DRAWER = 1
@@ -16,9 +9,6 @@ object MangaXEvent {
 
     // App 公告
     const val APP_NOTICE_DIALOG = 3
-
-    // 更新章节
-    const val UPDATE_CHAPTER = "UPDATE_CHAPTER"
 
     // 更新 路线
     const val UPDATE_ROUTE = 4

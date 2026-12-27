@@ -1,6 +1,9 @@
 package com.crow.mangax.tools.download
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -8,18 +11,10 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 
-/**
- * Chapter downloads in app-private persistent storage, without storage permissions.
- * Existing external/internal cache downloads are imported by [DownloadStorage].
- * Clearing application cache leaves these files intact; uninstalling or clearing
- * application data still removes them.
- *
- * Each chapter owns one directory that holds `pages.json` (the chapter metadata
- * and the page URLs) plus the persisted images, so an offline reader can rebuild
- * the page list from disk alone.
- */
+/** 章节清单与图片存放在应用私有目录，清理系统缓存时仍可离线阅读。 */
 object ComicDownloadStore {
     private const val ROOT = "comic_download"
     private const val MANIFEST = "pages.json"
@@ -32,17 +27,19 @@ object ComicDownloadStore {
 
     private fun JsonObject.string(name: String): String? = (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    /** A chapter is usable only when every manifest page is present and nonempty. */
-    private fun completePages(dir: File): List<File> =
+    /** 缺页也保留在清单里供检查和补下载，判断整章可用时再逐页核对。 */
+    private fun manifestPages(
+        dir: File,
+        manifest: JsonObject? = readJson(File(dir, MANIFEST)),
+    ): List<File> =
         runCatching {
-            val manifest = readJson(File(dir, MANIFEST)) ?: return emptyList()
-            val pages = manifest["pages"]?.jsonArray ?: return emptyList()
+            val pages = manifest?.get("pages")?.jsonArray ?: return emptyList()
             if (pages.isEmpty()) return emptyList()
             if (manifest["total"]?.jsonPrimitive?.intOrNull != pages.size) return emptyList()
             val names =
                 pages.map { page ->
                     val name = page.jsonObject.string("file") ?: return emptyList()
-                    // Manifest entries must be final files directly inside the chapter directory.
+                    // 只允许章节目录下的最终文件，避免把临时文件当作完整页。
                     if (name.isBlank() || name == "." || name == ".." || name == MANIFEST ||
                         '/' in name || '\\' in name || name.endsWith(".part", ignoreCase = true)
                     ) {
@@ -51,14 +48,103 @@ object ComicDownloadStore {
                     name
                 }
             if (names.distinct().size != names.size) return emptyList()
-            val files = names.map { File(dir, it) }
-            if (files.any { !it.isFile || it.length() == 0L }) return emptyList()
-            files
+            names.map { File(dir, it) }
         }.getOrDefault(emptyList())
+
+    private fun completePages(
+        dir: File,
+        manifest: JsonObject? = readJson(File(dir, MANIFEST)),
+    ): List<File> = manifestPages(dir, manifest).takeIf { files -> files.all { it.isFile && it.length() > 0L } }.orEmpty()
+
+    data class DamagedPage(
+        val file: File,
+        val chapter: String,
+        val page: Int,
+    )
+
+    data class Audit(
+        val pages: Int,
+        val damaged: Int,
+        val invalidManifests: Int,
+        val repairable: DamagedPage?,
+    )
+
+    /** 按需读取图片头，不在展示下载列表时解码整本漫画。 */
+    suspend fun inspect(context: Context): Audit =
+        inspect(root(context)) { file ->
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, options)
+            options.outWidth > 0 && options.outHeight > 0
+        }
+
+    internal suspend fun inspect(
+        root: File,
+        readable: (File) -> Boolean,
+    ): Audit {
+        var count = 0
+        var damaged = 0
+        var invalid = 0
+        var repairable: DamagedPage? = null
+        // 应用目录可能有多个别名。只解析一次根路径，书、章节和图片仍须是该目录下的直接子项。
+        val canonicalRoot = root.canonicalFile
+        for (book in root.listFiles().orEmpty()) {
+            if (!book.isDirectory || book.canonicalFile != canonicalRoot.resolve(book.name)) continue
+            for (chapter in book.listFiles().orEmpty()) {
+                currentCoroutineContext().ensureActive()
+                val manifest = File(chapter, MANIFEST)
+                if (!manifest.isFile) continue
+                val expected = canonicalRoot.resolve(book.name).resolve(chapter.name)
+                if (chapter.canonicalFile != expected || manifest.canonicalFile != expected.resolve(MANIFEST)) {
+                    invalid++
+                    continue
+                }
+                val info = readJson(manifest)
+                val pages = manifestPages(chapter, info)
+                if (pages.isEmpty()) invalid++
+                for ((index, file) in pages.withIndex()) {
+                    currentCoroutineContext().ensureActive()
+                    count++
+                    if (file.isFile && file.length() > 0 && file.canonicalFile == expected.resolve(file.name) && readable(file)) continue
+                    damaged++
+                    if (repairable == null && repairSource(root, file) != null) {
+                        val title = listOfNotNull(info?.string("book_name"), info?.string("chapter_name")).joinToString(" · ")
+                        repairable = DamagedPage(file, title.ifBlank { chapter.name }, index + 1)
+                    }
+                }
+            }
+        }
+        return Audit(count, damaged, invalid, repairable)
+    }
+
+    internal fun repairSource(
+        context: Context,
+        page: File,
+    ): String? = repairSource(root(context), page)
+
+    /** 仅允许用本章清单中的原始地址替换同一文件，拒绝任意路径和重复条目。 */
+    internal fun repairSource(
+        root: File,
+        page: File,
+    ): String? {
+        val chapter = page.absoluteFile.parentFile ?: return null
+        val book = chapter.parentFile ?: return null
+        val canonicalRoot = root.canonicalFile
+        if (book.parentFile?.canonicalFile != canonicalRoot) return null
+        val expected = canonicalRoot.resolve(book.name).resolve(chapter.name)
+        val actual = page.canonicalFile
+        if (chapter.canonicalFile != expected || actual != expected.resolve(page.name) || actual.isDirectory) return null
+        val manifestFile = expected.resolve(MANIFEST)
+        if (manifestFile.canonicalFile != manifestFile) return null
+        val manifest = readJson(manifestFile) ?: return null
+        if (actual !in manifestPages(expected, manifest)) return null
+        val pages = manifest["pages"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val row = pages.filterIsInstance<JsonObject>().singleOrNull { it.string("file") == actual.name } ?: return null
+        val url = row.string("url")?.toHttpUrlOrNull() ?: return null
+        return url.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }?.toString()
+    }
 
     private fun root(context: Context): File = DownloadStorage.root(context, ROOT)
 
-    /** Directory: `<filesDir>/downloads/comic_download/<book>/<chapter>/`. */
     fun chapterDir(
         context: Context,
         bookUuid: String,
@@ -143,14 +229,12 @@ object ComicDownloadStore {
         }
     }
 
-    /** True when all pages declared by the manifest are stored. */
     fun isDownloaded(
         context: Context,
         bookUuid: String,
         chapterUuid: String,
     ): Boolean = completePages(chapterDir(context, bookUuid, chapterUuid)).isNotEmpty()
 
-    /** Number of chapters of one book that are complete on disk. */
     fun downloadedCount(
         context: Context,
         bookUuid: String,
@@ -161,13 +245,11 @@ object ComicDownloadStore {
         } ?: 0
     }
 
-    /** Removes all chapters (including partial downloads) and the cached book info. */
     fun deleteBook(
         context: Context,
         bookUuid: String,
     ): Boolean = bookDir(context, bookUuid).deleteRecursively()
 
-    /** Removes one chapter, and the book folder once it is empty. */
     fun delete(
         context: Context,
         bookUuid: String,
@@ -179,24 +261,13 @@ object ComicDownloadStore {
         if (parent != null && (parent.listFiles()?.isEmpty() != false)) parent.delete()
     }
 
-    /**
-     * Reads the stored page paths of a downloaded chapter, in page order.
-     *
-     * The manifest written by [ComicDownloader] records the file name of every page,
-     * so this only has to resolve them against the chapter directory. Returns an
-     * empty list when the chapter is not complete: a partially written chapter must
-     * fall back to the network rather than show half a chapter.
-     */
+    /** 按清单顺序加载，缺页时交给在线阅读流程处理。 */
     fun localPagePaths(
         context: Context,
         bookUuid: String,
         chapterUuid: String,
     ): List<String> = completePages(chapterDir(context, bookUuid, chapterUuid)).map { it.absolutePath }
 
-    /**
-     * Reads the chapter name recorded in the manifest, so an offline reader can show
-     * the same title the online path would.
-     */
     fun localChapterName(
         context: Context,
         bookUuid: String,
@@ -224,6 +295,7 @@ object ComicDownloadStore {
         val size: Int,
         val previous: String,
         val next: String,
+        val chapterCount: Int = 0,
     )
 
     // 详情和画布共享同一份顺序。老清单只有标题，沿用按话数排序的规则。
@@ -231,21 +303,38 @@ object ComicDownloadStore {
         context: Context,
         bookUuid: String,
         offlineOnly: Boolean,
+    ): List<LocalChapter> = localCatalog(bookDir(context, bookUuid), offlineOnly)
+
+    internal fun localCatalog(
+        book: File,
+        offlineOnly: Boolean,
     ): List<LocalChapter> {
+        // 老清单未记录总话数，从缓存详情按分组补齐，避免把只下载了一话的作品当成已经读完。
+        val groups = readJson(File(book, INFO))?.get("groups") as? JsonObject
+        val totals =
+            groups
+                .orEmpty()
+                .mapNotNull { (key, value) ->
+                    val group = value as? JsonObject ?: return@mapNotNull null
+                    val count = (group["count"] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+                    (group.string("path_word")?.takeIf { it.isNotBlank() } ?: key) to count
+                }.toMap()
         val entries =
-            bookDir(context, bookUuid).listFiles().orEmpty().mapNotNull { dir ->
+            book.listFiles().orEmpty().mapNotNull { dir ->
                 if (!dir.isDirectory) return@mapNotNull null
-                val count = completePages(dir).size
-                if (count == 0) return@mapNotNull null
                 val manifest = readJson(File(dir, MANIFEST)) ?: return@mapNotNull null
+                val count = completePages(dir, manifest).size
+                if (count == 0) return@mapNotNull null
+                val group = manifest.string("group").orEmpty().ifBlank { "default" }
                 LocalChapter(
                     dir.name,
                     manifest.string("chapter_name").orEmpty().ifBlank { dir.name },
-                    manifest.string("group").orEmpty().ifBlank { "default" },
-                    (manifest["chapter_index"] as? JsonPrimitive)?.intOrNull,
+                    group,
+                    (manifest["chapter_index"] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0 until Int.MAX_VALUE },
                     count,
                     manifest.string("previous").orEmpty(),
                     manifest.string("next").orEmpty(),
+                    maxOf(totals[group] ?: 0, (manifest["chapter_count"] as? JsonPrimitive)?.intOrNull ?: 0),
                 )
             }
         return linkChapters(entries, offlineOnly)
@@ -269,6 +358,7 @@ object ComicDownloadStore {
                     }.thenBy { it.name }.thenBy { it.id },
                 )
             val ids = ordered.mapTo(hashSetOf()) { it.id }
+            val total = group.maxOf { maxOf(group.size, it.chapterCount, (it.index ?: 0) + 1) }
             ordered.mapIndexed { position, chapter ->
                 fun neighbor(
                     explicit: String,
@@ -283,7 +373,12 @@ object ComicDownloadStore {
                     }
                     return ordered.getOrNull(position + offset)?.id.orEmpty()
                 }
-                chapter.copy(previous = neighbor(chapter.previous, -1), next = neighbor(chapter.next, 1))
+                chapter.copy(
+                    index = chapter.index ?: position,
+                    previous = neighbor(chapter.previous, -1),
+                    next = neighbor(chapter.next, 1),
+                    chapterCount = total,
+                )
             }
         }
     }
@@ -322,7 +417,6 @@ object ComicDownloadStore {
             }
     }
 
-    /** Books that have at least one complete chapter on disk. */
     fun listBooks(context: Context): List<String> {
         val root = root(context)
         return root
@@ -333,13 +427,11 @@ object ComicDownloadStore {
             ?: emptyList()
     }
 
-    /** Chapters of one book that are complete on disk. */
     fun listChapters(
         context: Context,
         bookUuid: String,
     ): List<String> = downloadedChapters(context, bookUuid).sorted()
 
-    /** Book title stored in any of the book's manifests. */
     fun readBookName(
         context: Context,
         bookUuid: String,
@@ -379,14 +471,12 @@ object ComicDownloadStore {
         return readJson(File(anyChapter, MANIFEST))?.string("path_word")?.takeIf { it.isNotBlank() }
     }
 
-    /** Chapter title read from its manifest. */
     fun readChapterName(
         context: Context,
         bookUuid: String,
         chapterUuid: String,
     ): String? = localChapterName(context, bookUuid, chapterUuid)
 
-    /** Number of manifest pages, or zero when the chapter is incomplete. */
     fun pageCount(
         context: Context,
         bookUuid: String,

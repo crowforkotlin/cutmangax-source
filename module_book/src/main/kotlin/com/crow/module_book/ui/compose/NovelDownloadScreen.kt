@@ -17,7 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,7 +38,6 @@ import com.crow.base.R as baseR
 data class NovelVolumeItem(
     val id: String,
     val name: String,
-    val count: String,
     val existing: Boolean = false,
     val selected: Boolean = false,
     val queueItem: DownloadQueueItem? = null,
@@ -106,7 +105,7 @@ fun NovelDownloadScreen(
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
 
-        ScrollableTabRow(
+        SecondaryScrollableTabRow(
             selectedTabIndex = tabIndex,
             edgePadding = dimensionResource(baseR.dimen.base_dp10),
             // 与详情页、漫画下载页一致：不要那条细分隔线
@@ -151,10 +150,11 @@ fun NovelVolumeRow(
     val subtitle =
         when (state) {
             DownloadItemState.Downloaded -> stringResource(R.string.book_download_ready)
-            DownloadItemState.Queued -> stringResource(R.string.book_download_queued)
+            DownloadItemState.Queued -> queuedStatus(item.queueItem)
             is DownloadItemState.Paused -> stringResource(R.string.book_download_paused)
             is DownloadItemState.Failed -> stringResource(R.string.book_download_failed, state.reason)
-            else -> item.count
+            // 接口的 count 可能包含空白和插图条目，不能当作可阅读的章节数。
+            else -> stringResource(R.string.book_download_whole_volume)
         }
     DownloadItemRow(
         title = item.name,

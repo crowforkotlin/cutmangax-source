@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_load_failed">暂时无法打开这一卷，上次的进度已保留。</string>
+    <string name="book_reader_retry">重试</string>
+    <string name="book_resume_missing">找不到上次读的卷，请从目录选择。</string>
+    <string name="book_novel_reverse_tap">反转自动区域的方向</string>
+    <string name="book_novel_reverse_hint">只影响自动区域。开启后，左侧或上方前进，右侧或下方后退。</string>
+    <string name="book_download_preferences">下载与流量</string>
+    <string name="book_download_wifi_only">仅在 Wi-Fi 下下载</string>
+    <string name="book_download_wifi_hint">离开 Wi-Fi 时等待，连回后继续。手动暂停的任务保持暂停。</string>
+    <string name="book_download_saver">减少漫画预加载</string>
+    <string name="book_download_saver_hint">使用计费网络时，只预加载阅读方向的下一屏和相邻上一屏。</string>
+    <string name="book_download_clean">清理临时小说缓存</string>
+    <string name="book_download_clean_hint">启动时清理超过 30 天未读的临时卷，保留主动下载的卷和阅读进度。</string>
+    <string name="book_download_once">本次使用移动数据</string>
+    <string name="book_download_wait_wifi">等待 Wi-Fi</string>
+    <string name="book_download_wait_network">等待网络恢复</string>
+    <string name="book_repair_page">仅补下载这一页</string>
+    <string name="book_repair_wait">请联网后重试，补页遵循下载网络设置。</string>
+    <string name="book_recent_chapter">第 %1$d 章</string>
+    <string name="book_recent_page">第 %1$d 页</string>
+    <string name="book_recent_offline">可离线阅读</string>
+    <string name="book_recent_continue">继续阅读 · %1$s</string>
+    <string name="book_today_stats">今天读了 %1$d 分钟 · %2$d 个章节</string>
+    <string name="book_recent_hide">隐藏本次续读卡片</string>
+    <string name="book_check_pages">检查离线漫画图片</string>
+    <string name="book_checking_pages">正在处理…</string>
+    <string name="book_check_summary">检查了 %1$d 页，%2$d 页缺失或损坏，%3$d 份清单异常。</string>
+    <string name="book_check_target">%1$s · 第 %2$d 页</string>
+    <string name="book_check_failed">检查或补下载失败，请稍后重试。</string>
+    <string name="book_tap_edit">自定义点击区域</string>
+    <string name="book_tap_custom_hint">中间打开工具栏，其余区域按自定义设置操作。</string>
+    <string name="book_tap_edit_hint">点格子切换操作，中间固定打开菜单。自动区域按点击方向翻页。</string>
+    <string name="book_tap_cell">第 %1$d 行第 %2$d 列，%3$s</string>
+    <string name="book_tap_auto">自动</string>
+    <string name="book_tap_menu">菜单</string>
+    <string name="book_tap_reset">恢复默认分区</string>
+    <string name="book_tap_apply">应用</string>
+</resources>

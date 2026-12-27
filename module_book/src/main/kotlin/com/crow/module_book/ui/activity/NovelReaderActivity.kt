@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.activity.BaseActivityImpl
+import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -26,7 +28,9 @@ import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeHost
 import com.crow.module_book.R
+import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.reader.novel.NovelAppearance
 import com.crow.module_book.reader.novel.NovelChapterSheet
@@ -38,6 +42,8 @@ import com.crow.module_book.reader.novel.NovelSettingsSheet
 import com.crow.module_book.reader.novel.NovelTypography
 import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.ui.helper.NovelProgressStore
+import com.crow.module_book.ui.helper.ReadingJournal
+import com.crow.module_book.ui.helper.ReadingSession
 import com.crow.module_book.ui.helper.ReadingSync
 import com.crow.module_book.ui.helper.clearReaderKeepScreenOn
 import com.crow.module_book.ui.helper.syncReaderKeepScreenOn
@@ -60,6 +66,12 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
  */
 class NovelReaderActivity : BaseActivityImpl() {
     private val readerAccount = MangaXPreferencesConfig.mCopyName
+    private val readingSession = ReadingSession(readerAccount)
+    private var bookUuid = ""
+    private var volumeName = ""
+    private var recorded = false
+    private var fromCache = false
+    private val offlineOnly get() = intent.getBooleanExtra(EXTRA_OFFLINE_ONLY, false)
 
     /** 序列化卷信息写入缓存；与 baseJson 一致地忽略未知字段，避免服务端加字段时写失败。 */
     private val volumeJson =
@@ -99,6 +111,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mBackgroundUri by mutableStateOf(ReaderSetting.mNovelBackgroundUri)
     private var mBackgroundDim by mutableIntStateOf(ReaderSetting.mNovelBackgroundDim)
     private var mTapPage by mutableStateOf(ReaderSetting.mNovelTapPage)
+    private var mTapZones by mutableStateOf(ReaderSetting.mNovelTapZones)
     private var mVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelVolumeKeyPage)
     private var mKeepScreenOn by mutableStateOf(ReaderSetting.mKeepScreenOn)
     private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
@@ -137,6 +150,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         ReaderSetting.sync()
         MangaXThemeHost.applyTo(this)
         super.onCreate(savedInstanceState)
+        lifecycle.addObserver(readingSession)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -158,10 +172,11 @@ class NovelReaderActivity : BaseActivityImpl() {
     override fun getView(): View {
         mPathWord = intent.getStringExtra(EXTRA_PATH_WORD).orEmpty()
         mBookName = intent.getStringExtra(EXTRA_BOOK_NAME).orEmpty()
+        bookUuid = intent.getStringExtra(EXTRA_BOOK_UUID).orEmpty().ifBlank { intent.getStringExtra("novel_book_uuid").orEmpty() }
         mVolumeId = intent.getStringExtra(EXTRA_VOLUME_ID).orEmpty()
         // 卷列表与卷名由平行数组随 intent 传入，空列表场景留待后续处理
-        mVolumeIds = intent.getStringArrayListExtra("novel_volume_ids").orEmpty()
-        mVolumeNames = intent.getStringArrayListExtra("novel_volume_names").orEmpty()
+        mVolumeIds = intent.getStringArrayListExtra(EXTRA_VOLUME_IDS).orEmpty()
+        mVolumeNames = intent.getStringArrayListExtra(EXTRA_VOLUME_NAMES).orEmpty()
         mInitialIndex = intent.getIntExtra(EXTRA_CHAPTER_INDEX, 0)
         mFontId = ReaderSetting.mNovelFontId
         mFontSize = ReaderSetting.mNovelFontSize
@@ -175,6 +190,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mBackgroundUri = ReaderSetting.mNovelBackgroundUri
         mBackgroundDim = ReaderSetting.mNovelBackgroundDim
         mTapPage = ReaderSetting.mNovelTapPage
+        mTapZones = ReaderSetting.mNovelTapZones
         mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
         mKeepScreenOn = ReaderSetting.mKeepScreenOn
         mPageLines = ReaderSetting.mNovelPageLines
@@ -203,6 +219,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 MangaXFontCatalog.findOrSystem(mFontId),
                             )
                         }
+                    val covered = mSettingsVisible || mChaptersVisible || mLoading || mChapters.isEmpty()
+                    SideEffect { readingSession.setCovered(covered) }
                     val chapter = mChapters.getOrNull(mCurrentIndex)
                     val scope = rememberCoroutineScope()
                     // 目录章节名只在章节列表变化时重建，避免每次重组都生成新列表
@@ -248,6 +266,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 chapterCount = mChapters.size,
                                 paragraphs = chapter?.mParagraphs.orEmpty(),
                                 loading = mLoading,
+                                onRetry = { load() },
+                                tapZones = mTapZones,
                                 typography =
                                     NovelTypography(
                                         fontFamily = fontFamily,
@@ -345,7 +365,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 },
                                 onPositionSettled = settled@{ position ->
                                     // 旧卷迟到的落位回调不得写入当前卷
-                                    if (volumeId != mVolumeId) return@settled
+                                    if (volumeId != mVolumeId || readerAccount != MangaXPreferencesConfig.mCopyName) return@settled
                                     // 恢复期间与正文未就绪时不落盘；正文组件也会抑制中间态
                                     if (mLoading || mChapters.isEmpty() || mPendingRestore != null) {
                                         return@settled
@@ -354,6 +374,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     if (chapter !in mChapters.indices) return@settled
                                     if (chapter != mCurrentIndex) mCurrentIndex = chapter
                                     mCurrentLocation = position.location
+                                    readingSession.show("novel:$mPathWord:$volumeId:$chapter")
                                     NovelProgressStore.save(
                                         mPathWord,
                                         mVolumeId,
@@ -366,6 +387,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                         ),
                                         account = readerAccount,
                                     )
+                                    recordVisibleVolume()
                                 },
                                 listState = listState,
                             )
@@ -410,6 +432,11 @@ class NovelReaderActivity : BaseActivityImpl() {
                             backgroundUri = mBackgroundUri,
                             backgroundDim = mBackgroundDim,
                             tapPage = mTapPage,
+                            tapZones = mTapZones,
+                            onTapZonesChange = { value ->
+                                ReaderSetting.saveNovelTapZones(value)
+                                mTapZones = value
+                            },
                             volumeKeyPage = mVolumeKeyPage,
                             keepScreenOn = mKeepScreenOn,
                             pageLines = mPageLines,
@@ -575,7 +602,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         val code = event.keyCode
         val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
         val canTurn = if (mPaged) mPagedKeyHandler != null else mScrollDistance > 0f
-        if (isVolume && mVolumeKeyPage && !mSettingsVisible && !mChaptersVisible && canTurn) {
+        if (isVolume && mVolumeKeyPage && !mLoading && !mSettingsVisible && !mChaptersVisible && canTurn) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 // 上键往回翻、下键往后翻，与系统音量键的方向一致
                 val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) -1 else 1
@@ -610,131 +637,96 @@ class NovelReaderActivity : BaseActivityImpl() {
             else -> ReaderSetting.THEME_DARK
         }
 
-    /** 加载指定卷正文：优先本地缓存，未命中且非仅离线模式时才发起网络请求。 */
+    /** 只有正文真正落在屏幕上才登记历史，打开失败或中途退出都不覆盖上一次记录。 */
+    private fun recordVisibleVolume() {
+        if (recorded) return
+        recorded = true
+        if (!offlineOnly) {
+            if (fromCache) mVm.syncNovelReadProgress(mPathWord, mVolumeId) else ReadingSync.supersedeNovel(mPathWord)
+        }
+        if (bookUuid.isBlank()) return
+        val index = mVolumeIds.indexOf(mVolumeId)
+        ReadingJournal.record(
+            MangaXChapterEntity(
+                mAccount = readerAccount,
+                mBookUuid = bookUuid,
+                mPathWord = mPathWord,
+                mBookName = mBookName,
+                mChapterType = BookType.NOVEL,
+                mChapterName = volumeName,
+                mChapterCurrentUuid = mVolumeId,
+                mChapterNextUuid = if (index >= 0) mVolumeIds.getOrNull(index + 1) else intent.getStringExtra(EXTRA_NEXT),
+                mChapterPrevUuid = if (index >= 0) mVolumeIds.getOrNull(index - 1) else intent.getStringExtra(EXTRA_PREV),
+            ),
+        )
+    }
+
     private fun load(targetId: String = mVolumeId) {
-        // 同一时刻只允许一个加载任务，避免并发结果相互覆盖
         if (mLoadJob?.isActive == true) return
+        if (targetId.isBlank()) {
+            mLoading = false
+            return
+        }
         mLoadJob =
             lifecycleScope.launch {
                 mLoading = true
-                try {
-                    val offlineOnly = intent.getBooleanExtra("novel_offline_only", false)
-                    // 先看本地：已缓存的卷连目录接口都不用请求，断网也能读。
-                    // 章节行区间随正文一起存在 meta 里（NovelDownloadStore.save 时写入），所以这里能离线还原
-                    val cachedText =
-                        withContext(Dispatchers.IO) {
-                            NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, targetId)
-                        }
-                    if (cachedText != null) {
-                        val cachedVolume =
-                            withContext(Dispatchers.IO) {
-                                NovelDownloadStore
-                                    .readMeta(this@NovelReaderActivity, mPathWord, targetId)
-                                    ?.let { meta ->
-                                        runCatching { volumeJson.decodeFromString(Volume.serializer(), meta) }.getOrNull()
-                                    }
-                            }
-                        if (cachedVolume != null) {
-                            trace("offline: using cached volume length=${cachedText.length}")
-                            if (!offlineOnly && readerAccount == MangaXPreferencesConfig.mCopyName) {
-                                mVm.syncNovelReadProgress(mPathWord, targetId)
-                            }
-                            renderVolume(cachedVolume, cachedText, targetId)
-                            return@launch
-                        }
+                val loaded =
+                    try {
+                        readVolume(targetId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        trace("load failed: ${failure.javaClass.simpleName}")
+                        false
+                    } finally {
+                        mLoading = false
                     }
-                    // 仅离线模式在本地缓存不可用时直接失败，不发起任何网络请求，并保留旧正文
-                    if (offlineOnly) {
-                        trace("offline-only: cached volume unavailable")
-                        toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                        return@launch
-                    }
-
-                    // 本次在线目录请求本身会记录进度，避免稍后补传上次离线阅读的旧卷。
-                    val catalogue =
-                        try {
-                            val resp = mVm.getCatalogueOnce(mPathWord, targetId).toDataNullable()
-                            if (resp == null || resp.mCode != 200) {
-                                trace("catalogue code=${resp?.mCode} message=${resp?.mMessage?.take(80)}")
-                                toast(
-                                    resp?.mMessage?.takeIf { it.isNotBlank() }
-                                        ?: getString(com.crow.mangax.R.string.mangax_loading_error),
-                                )
-                                return@launch
-                            }
-                            if (readerAccount == MangaXPreferencesConfig.mCopyName) ReadingSync.supersedeNovel(mPathWord)
-                            resp.mResults
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            null
-                        }
-                    if (catalogue == null) {
-                        trace("catalogue unavailable")
-                        toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                        return@launch
-                    }
-
-                    val volume = catalogue.volume
-                    if (volume == null) {
-                        toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                        return@launch
-                    }
-
-                    val address = volume.txtAddr.orEmpty()
-                    if (address.isBlank()) {
-                        toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                        return@launch
-                    }
-
-                    // 先看本地：已缓存的卷不再走网络，断网也能读。
-                    val cached = cachedText
-                    if (cached != null) {
-                        trace("using cached volume text, length=${cached.length}")
-                        renderVolume(volume, cached, targetId)
-                        return@launch
-                    }
-
-                    // 每卷一个文件，各章在文件内按行区间切片。
-                    val (text, reason) = textFetcher.fetchTextResult(address)
-                    trace("text length=${text?.length ?: -1} reason=$reason")
-                    if (text.isNullOrEmpty()) {
-                        toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                        return@launch
-                    }
-
-                    // 首次在线阅读即落盘，下次进入同一卷直接读本地。
-                    val saved =
-                        withContext(Dispatchers.IO) {
-                            NovelDownloadStore.save(
-                                context = this@NovelReaderActivity,
-                                pathword = mPathWord,
-                                volumeId = targetId,
-                                text = text,
-                                // 卷信息随正文一起存：章节行区间都在里面，离线时不必再请求目录接口。
-                                meta = volumeJson.encodeToString(Volume.serializer(), volume),
-                            )
-                        }
-                    trace("cached volume saved=$saved")
-
-                    renderVolume(volume, text, targetId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    trace("load failed: ${e.message?.take(80)}")
-                    toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-                } finally {
-                    mLoading = false
-                }
+                // 首次加载失败会显示重试按钮。切卷失败时保留原卷，可以再次选择目标卷。
+                if (!loaded && mChapters.isNotEmpty()) toast(getString(R.string.book_novel_load_failed))
             }
     }
 
-    /** 把卷正文按各章行区间切片，仅在章节有效后提交目标卷、阅读位置与结果。 */
+    private suspend fun readVolume(targetId: String): Boolean {
+        if (bookUuid.isBlank()) {
+            bookUuid =
+                withContext(Dispatchers.IO) {
+                    val raw = NovelDownloadStore.readInfo(this@NovelReaderActivity, mPathWord) ?: return@withContext ""
+                    val parsed = runCatching { volumeJson.decodeFromString(NovelInfoResp.serializer(), raw) }.getOrNull()
+                    parsed?.mNovel?.mUuid.orEmpty()
+                }
+        }
+        val (cachedText, cachedVolume) =
+            withContext(Dispatchers.IO) {
+                val text = NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, targetId)?.takeIf { it.isNotBlank() }
+                val meta =
+                    text?.let {
+                        NovelDownloadStore
+                            .readMeta(this@NovelReaderActivity, mPathWord, targetId)
+                            ?.let { raw -> runCatching { volumeJson.decodeFromString(Volume.serializer(), raw) }.getOrNull() }
+                    }
+                text to meta
+            }
+        if (cachedText != null && cachedVolume != null && cachedVolume.contents.isNotEmpty()) {
+            if (renderVolume(cachedVolume, cachedText, targetId, cached = true)) return true
+        }
+        if (offlineOnly) return false
+        val response = mVm.getCatalogueOnce(mPathWord, targetId).toDataNullable() ?: return false
+        if (response.mCode != 200) return false
+        val volume = response.mResults.volume ?: return false
+        val text =
+            cachedText?.takeIf { cachedVolume == null } ?: run {
+                val address = volume.txtAddr?.takeIf { it.isNotBlank() } ?: return false
+                textFetcher.fetchTextResult(address).first?.takeIf { it.isNotBlank() } ?: return false
+            }
+        return renderVolume(volume, text, targetId, cached = false)
+    }
+
     private suspend fun renderVolume(
         volume: Volume,
         text: String,
         targetId: String,
-    ) {
+        cached: Boolean,
+    ): Boolean {
         val chapters =
             withContext(Dispatchers.Default) {
                 val lines = text.split('\n')
@@ -749,68 +741,68 @@ class NovelReaderActivity : BaseActivityImpl() {
                     if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), body)
                 }
             }
-        if (chapters.isEmpty()) {
-            trace("no chapters after slicing: contents=${volume.contents.size}")
-            toast(getString(com.crow.mangax.R.string.mangax_loading_error))
-            return
+        if (chapters.isEmpty() || readerAccount != MangaXPreferencesConfig.mCopyName) return false
+        if (!cached) {
+            // 写入失败不影响已经拿到的正文，错误的目录或空章节也不能污染已有缓存。
+            withContext(Dispatchers.IO) {
+                try {
+                    NovelDownloadStore.save(
+                        context = this@NovelReaderActivity,
+                        pathword = mPathWord,
+                        volumeId = targetId,
+                        text = text,
+                        meta = volumeJson.encodeToString(Volume.serializer(), volume),
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    trace("cache failed: ${failure.javaClass.simpleName}")
+                }
+            }
         }
-
-        if (targetId != mVolumeId) {
-            // 切换卷：章节已验证后才提交新卷并同步 intent，忽略目标卷旧进度，从第一章开头阅读
-            // 旧卷已注册的翻页入口先失效，等待新卷子树重新注册
+        if (readerAccount != MangaXPreferencesConfig.mCopyName) return false
+        if (bookUuid.isBlank()) bookUuid = volume.bookId.orEmpty()
+        val index = mVolumeIds.indexOf(targetId)
+        volumeName =
+            volume.name.ifBlank {
+                mVolumeNames.getOrNull(index) ?: intent.getStringExtra(EXTRA_VOLUME_NAME).orEmpty()
+            }
+        fromCache = cached
+        recorded = false
+        val switching = targetId != mVolumeId
+        if (switching) {
             mPagedKeyHandler = null
             mKeyScroll = null
             mVolumeId = targetId
             mInitialIndex = 0
             intent.putExtra(EXTRA_VOLUME_ID, targetId)
             intent.putExtra(EXTRA_CHAPTER_INDEX, 0)
-            mChapters = chapters
-            mCurrentIndex = 0
-            mCurrentLocation = null
-            mPendingRestore = startProgress(0)
-            // 卷切换成功后同步本地阅读历史；仅当前账号且有有效书籍 uuid 时写入
-            val uuid =
-                intent.getStringExtra("novel_book_uuid")?.takeIf { it.isNotBlank() }
-                    ?: volume.bookId
-            val i = mVolumeIds.indexOf(targetId)
-            if (
-                readerAccount == MangaXPreferencesConfig.mCopyName &&
-                uuid != null &&
-                uuid.isNotBlank() &&
-                i >= 0
-            ) {
-                mVm.updateBookChapterOnDB(
-                    com.crow.mangax.database.entity.MangaXChapterEntity(
-                        mAccount = readerAccount,
-                        mBookUuid = uuid,
-                        mPathWord = mPathWord,
-                        mBookName = mBookName,
-                        mChapterType = com.crow.module_book.model.entity.BookType.NOVEL,
-                        mChapterName = volume.name,
-                        mChapterCurrentUuid = targetId,
-                        mChapterNextUuid = mVolumeIds.getOrNull(i + 1),
-                        mChapterPrevUuid = mVolumeIds.getOrNull(i - 1),
-                    ),
-                )
-            }
-        } else {
-            // 同卷加载保留原有恢复规则：已存进度优先于 intent 里的章序号
-            val saved = NovelProgressStore.load(mPathWord, targetId, readerAccount)
-            val target =
-                saved?.chapterIndex?.coerceIn(0, chapters.lastIndex)
-                    ?: mInitialIndex.coerceIn(0, chapters.lastIndex)
-            mChapters = chapters
-            mCurrentIndex = target
-            mCurrentLocation = saved?.location?.takeIf { it.chapterIndex == target }
-            // 有统一位置时跨阅读模式也能恢复；旧进度由 buildRestore 按同模式/跨模式兼容处理
-            mPendingRestore = saved?.takeIf { it.chapterIndex == target }
         }
+        // 主动切卷从卷首读起，重新进入阅读器则按当前卷的原文位置续读。
+        val saved = if (switching) null else NovelProgressStore.load(mPathWord, targetId, readerAccount)
+        val target = (saved?.chapterIndex ?: mInitialIndex).coerceIn(0, chapters.lastIndex)
+        mChapters = chapters
+        mCurrentIndex = target
+        mCurrentLocation = saved?.location?.takeIf { it.chapterIndex == target }?.validIn(chapters[target].mParagraphs)
+        mPendingRestore =
+            if (switching) {
+                startProgress(target)
+            } else {
+                saved?.takeIf { it.chapterIndex == target }?.copy(location = mCurrentLocation)
+            }
         setResult(RESULT_OK, android.content.Intent().putExtra(EXTRA_VOLUME_ID, targetId))
+        return true
     }
 
     private fun move(delta: Int) {
         val target = mCurrentIndex + delta
         if (target !in mChapters.indices) {
+            val current = mVolumeIds.indexOf(mVolumeId)
+            val adjacent = if (current >= 0) mVolumeIds.getOrNull(current + delta) else null
+            if (adjacent != null && adjacent != mVolumeId) {
+                load(adjacent)
+                return
+            }
             toast(
                 if (delta < 0) {
                     getString(R.string.book_first_chapter)
@@ -911,6 +903,13 @@ class NovelReaderActivity : BaseActivityImpl() {
         const val EXTRA_PATH_WORD = "path_word"
         const val EXTRA_BOOK_NAME = "book_name"
         const val EXTRA_VOLUME_ID = "volume_id"
+        const val EXTRA_BOOK_UUID = "book_uuid"
+        const val EXTRA_VOLUME_NAME = "volume_name"
+        const val EXTRA_NEXT = "next_volume"
+        const val EXTRA_PREV = "previous_volume"
+        const val EXTRA_VOLUME_IDS = "novel_volume_ids"
+        const val EXTRA_VOLUME_NAMES = "novel_volume_names"
+        const val EXTRA_OFFLINE_ONLY = "novel_offline_only"
         const val EXTRA_CHAPTER_INDEX = "chapter_index"
     }
 }

@@ -4,21 +4,7 @@ import com.crow.base.tools.extensions.baseMMKV
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_book.reader.novel.NovelLocation
 
-/**
- * 小说阅读器的章内进度。
- *
- * 按 (account, pathword, volumeId) 存一段 `章序号|位置|偏移|模式[|段|字符]`：卷是阅读器的
- * 定位单位，同一个人可能同时读几本书，所以键里必须带书与卷。
- *
- * 第四段是阅读模式（0 滚动 / 1 逐页）：滚动模式的位置是「条目下标 + 段内像素偏移」，
- * 逐页模式的位置是「页号」。新版本额外写入统一位置（段序号 + 原始段落字符偏移），
- * 换字号、换行高、转屏、切换双栏或切换阅读模式后都能重新定位到同一段同一行。
- * 旧数据只有三段或四段时仍按旧字段解释，键格式与账号键完全不变。
- *
- * 不放进 ReaderSetting：那里是一组固定的偏好键，这里是"每个卷一条"的动态键，
- * 混进去会让偏好类变成半个数据库。也不用 Room：一条几十字的字符串，MMKV 足够，
- * 而且阅读器里每次滚动停下都要写，走数据库反而更重。
- */
+/** 卷内位置按账号隔离。旧记录仅含列表下标或页码，首次定位成功后补上原文坐标。 */
 object NovelProgressStore {
     /** 阅读模式：决定「位置」字段怎么解释。 */
     const val MODE_SCROLL = NovelProgressCodec.MODE_SCROLL
@@ -37,57 +23,109 @@ object NovelProgressStore {
         volumeId: String,
     ): String = NovelProgressCodec.key(account, pathword, volumeId)
 
-    fun clearAccount(account: String) {
-        val start = NovelProgressCodec.prefix(account)
-        baseMMKV.allKeys()?.filter { it.startsWith(start) }?.forEach { baseMMKV.removeValueForKey(it) }
-    }
-
-    /** 历史页删除单条本机记录时调用：清掉这本书在各卷上的本地进度。 */
-    fun clearBook(
-        account: String,
-        pathword: String,
-    ) {
-        if (pathword.isEmpty()) return
-        val start =
-            if (account.isEmpty()) {
-                "N-PROGRESS-$pathword-"
-            } else {
-                NovelProgressCodec.prefix(account) + pathword.length + ":" + pathword + ":"
-            }
-        baseMMKV.allKeys()?.filter { it.startsWith(start) }?.forEach { baseMMKV.removeValueForKey(it) }
-    }
-
-    /**
-     * 读到哪一章、哪个位置（滚动=条目下标 / 逐页=页号）、段内偏移、模式。
-     * [location] 是统一位置；旧数据没有该字段时为 null，由界面层按旧字段兼容恢复。
-     */
     data class Progress(
         val chapterIndex: Int,
         val index: Int,
         val offset: Int,
         val mode: Int,
         val location: NovelLocation? = null,
+        val updatedAt: Long = 0L,
     ) {
         val isAtEnd: Boolean get() = index == AT_END
     }
 
+    data class Entry(
+        val account: String,
+        val pathword: String,
+        val volumeId: String,
+        val progress: Progress,
+    )
+
+    // 新的游客记录也带长度，避免书名和卷号同时包含连字符时无法拆分。
+    private fun recordKey(
+        account: String,
+        pathword: String,
+        volumeId: String,
+    ) = "N2:${account.length}:$account:${pathword.length}:$pathword:$volumeId"
+
+    internal fun parseKey(raw: String): Triple<String, String, String>? {
+        if (!raw.startsWith("N2:")) return null
+        var cursor = 3
+
+        fun field(): String? {
+            val split = raw.indexOf(':', cursor)
+            if (split < cursor) return null
+            val length = raw.substring(cursor, split).toIntOrNull() ?: return null
+            cursor = split + 1
+            if (length < 0 || length >= raw.length - cursor || raw[cursor + length] != ':') return null
+            val value = raw.substring(cursor, cursor + length)
+            cursor += length + 1
+            return value
+        }
+        val account = field() ?: return null
+        val path = field()?.takeIf { it.isNotBlank() } ?: return null
+        val volume = raw.substring(cursor).takeIf { it.isNotBlank() } ?: return null
+        return Triple(account, path, volume)
+    }
+
+    @Synchronized
+    fun clearAccount(account: String) {
+        val start = NovelProgressCodec.prefix(account)
+        baseMMKV
+            .allKeys()
+            ?.filter { it.startsWith(start) || (account.isEmpty() && it.startsWith("N2:0::")) }
+            ?.forEach { baseMMKV.removeValueForKey(it) }
+    }
+
+    /** 清除单本历史时也要覆盖新旧两种游客键。 */
+    @Synchronized
+    fun clearBook(
+        account: String,
+        pathword: String,
+        guestPaths: List<String> = emptyList(),
+    ) {
+        if (pathword.isBlank()) return
+        // 旧键没有长度字段，删除 book 时不能连带删掉同一书架上 book-2 的记录。
+        val longerPaths = guestPaths.filter { it.startsWith("$pathword-") }
+        baseMMKV
+            .allKeys()
+            ?.filter { matchesBook(it, account, pathword, longerPaths) }
+            ?.forEach { baseMMKV.removeValueForKey(it) }
+    }
+
+    internal fun matchesBook(
+        raw: String,
+        account: String,
+        pathword: String,
+        longerPaths: List<String> = emptyList(),
+    ): Boolean {
+        if (account.isEmpty() && raw.startsWith(key("", pathword, ""))) {
+            return longerPaths.none { raw.startsWith(key("", it, "")) }
+        }
+        val (owner, path) = parseKey(raw) ?: return false
+        return owner == account && path == pathword
+    }
+
+    internal fun encode(progress: Progress): String =
+        with(progress) {
+            NovelProgressCodec.encode(NovelProgressRecord(chapterIndex, index, offset, mode, location, updatedAt = updatedAt))
+        }
+
+    internal fun decode(raw: String?): Progress? {
+        val record = NovelProgressCodec.decode(raw ?: return null) ?: return null
+        return with(record) { Progress(chapterIndex, index, offset, mode, location, updatedAt ?: 0L) }
+    }
+
+    @Synchronized
     fun save(
         pathword: String,
         volumeId: String,
         progress: Progress,
         account: String,
     ) {
-        if (pathword.isEmpty() || volumeId.isEmpty()) return
-        val record =
-            NovelProgressRecord(
-                chapterIndex = progress.chapterIndex,
-                index = progress.index,
-                offset = progress.offset,
-                mode = progress.mode,
-                location = progress.location,
-                atEnd = progress.index == AT_END,
-            )
-        baseMMKV.putString(key(account, pathword, volumeId), NovelProgressCodec.encode(record))
+        if (pathword.isBlank() || volumeId.isBlank()) return
+        val stamped = progress.copy(updatedAt = System.currentTimeMillis())
+        baseMMKV.putString(recordKey(account, pathword, volumeId), encode(stamped))
     }
 
     fun load(
@@ -95,16 +133,57 @@ object NovelProgressStore {
         volumeId: String,
         account: String,
     ): Progress? {
-        if (pathword.isEmpty() || volumeId.isEmpty()) return null
-        val raw = baseMMKV.getString(key(account, pathword, volumeId), "") ?: return null
-        val record = NovelProgressCodec.decode(raw) ?: return null
-        return Progress(
-            chapterIndex = record.chapterIndex,
-            index = record.index,
-            offset = record.offset,
-            mode = record.mode,
-            location = record.location,
-        )
+        if (pathword.isBlank() || volumeId.isBlank()) return null
+        val stored = decode(baseMMKV.getString(recordKey(account, pathword, volumeId), null))
+        if (stored != null || account.isNotEmpty()) return stored
+        return decode(baseMMKV.getString(key(account, pathword, volumeId), null))
+    }
+
+    /** 旧游客键中的连字符可能属于书名或卷号，因此只使用已知的书目配对。 */
+    fun entries(legacyGuestVolumes: List<Pair<String, String>> = emptyList()): List<Entry> {
+        val keys = baseMMKV.allKeys().orEmpty().toList()
+        return collectEntries(keys, legacyGuestVolumes) { raw -> baseMMKV.getString(raw, null) }
+    }
+
+    internal fun collectEntries(
+        keys: List<String>,
+        legacyGuestVolumes: List<Pair<String, String>>,
+        read: (String) -> String?,
+    ): List<Entry> {
+        val records = mutableMapOf<Triple<String, String, String>, Entry>()
+        for (raw in keys) {
+            val id = parseKey(raw) ?: continue
+            val progress = decode(read(raw)) ?: continue
+            records[id] = Entry(id.first, id.second, id.third, progress)
+        }
+        val known = legacyGuestVolumes.distinct().groupBy { (path, volume) -> key("", path, volume) }
+        for ((raw, matches) in known) {
+            val (path, volume) = matches.singleOrNull() ?: continue
+            val id = Triple("", path, volume)
+            if (id in records || path.isBlank() || volume.isBlank()) continue
+            val progress = decode(read(raw)) ?: continue
+            records[id] = Entry("", path, volume, progress)
+        }
+        return records.values.toList()
+    }
+
+    internal fun newerThanLocal(
+        incoming: Progress,
+        local: Progress?,
+    ): Boolean {
+        // 无时间戳的旧位置只用于填补空白，不能覆盖本机已经存在的记录。
+        if (decode(encode(incoming)) != incoming) return false
+        return local == null || (local.updatedAt > 0 && incoming.updatedAt > local.updatedAt)
+    }
+
+    @Synchronized
+    fun merge(entry: Entry): Boolean {
+        val (account, path, volume, progress) = entry
+        if (path.isBlank() || volume.isBlank()) return false
+        val local = load(path, volume, account)
+        if (!newerThanLocal(progress, local)) return false
+        baseMMKV.putString(recordKey(account, path, volume), encode(progress))
+        return true
     }
 
     fun clear(
@@ -112,6 +191,7 @@ object NovelProgressStore {
         volumeId: String,
         account: String = MangaXPreferencesConfig.mCopyName,
     ) {
-        baseMMKV.removeValueForKey(key(account, pathword, volumeId))
+        baseMMKV.removeValueForKey(recordKey(account, pathword, volumeId))
+        if (account.isEmpty()) baseMMKV.removeValueForKey(key(account, pathword, volumeId))
     }
 }

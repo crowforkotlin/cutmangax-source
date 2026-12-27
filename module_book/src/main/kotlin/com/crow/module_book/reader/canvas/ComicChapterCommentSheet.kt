@@ -118,7 +118,7 @@ fun ComicChapterCommentSheet(
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text(text = stringResource(R.string.book_reader_close))
+                    Text(text = stringResource(baseR.string.base_action_close))
                 }
             }
 

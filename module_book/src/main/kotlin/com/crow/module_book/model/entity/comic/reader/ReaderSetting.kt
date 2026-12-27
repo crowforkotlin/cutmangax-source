@@ -3,6 +3,7 @@
 package com.crow.module_book.model.entity.comic.reader
 
 import com.crow.base.tools.extensions.baseMMKV
+import com.crow.module_book.reader.novel.NovelTapZones
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 
 object ReaderSetting {
@@ -86,6 +87,8 @@ object ReaderSetting {
     private const val NOVEL_JUSTIFY = "B-NOVEL-JUSTIFY"
     private const val NOVEL_BG_URI = "B-NOVEL-BG-URI"
     private const val NOVEL_BG_DIM = "B-NOVEL-BG-DIM"
+    private const val NOVEL_TAP_ZONES = "B-NOVEL-TAP-ZONES"
+    private const val NOVEL_REVERSE_TAP = "B-NOVEL-REVERSE-TAP"
     private const val NOVEL_TAP_PAGE = "B-NOVEL-TAP-PAGE"
     private const val NOVEL_VOLUME_KEY_PAGE = "B-NOVEL-VOLUME-KEY"
     private const val NOVEL_PAGE_LINES = "B-NOVEL-PAGE-LINES"
@@ -448,9 +451,18 @@ object ReaderSetting {
         mNovelDualColumn = value
     }
 
-    /** 点击屏幕左右三分之一翻页。 */
+    /** 关闭后点击任意区域都只切换工具栏。 */
     var mNovelTapPage: Boolean = true
         private set
+
+    var mNovelTapZones = NovelTapZones()
+        private set
+
+    fun saveNovelTapZones(value: NovelTapZones) {
+        baseMMKV.putString(NOVEL_TAP_ZONES, value.pattern)
+        baseMMKV.putBoolean(NOVEL_REVERSE_TAP, value.reversed)
+        mNovelTapZones = value
+    }
 
     fun saveNovelTapPage(value: Boolean) {
         baseMMKV.putBoolean(NOVEL_TAP_PAGE, value)
@@ -533,6 +545,11 @@ object ReaderSetting {
             baseMMKV
                 .getInt(NOVEL_BG_DIM, NOVEL_BG_DIM_DEFAULT)
                 .coerceIn(NOVEL_BG_DIM_MIN, NOVEL_BG_DIM_MAX)
+        mNovelTapZones =
+            NovelTapZones.restore(
+                pattern = baseMMKV.getString(NOVEL_TAP_ZONES, null),
+                reversed = baseMMKV.getBoolean(NOVEL_REVERSE_TAP, false),
+            ) ?: NovelTapZones()
         mNovelTapPage = baseMMKV.getBoolean(NOVEL_TAP_PAGE, true)
         mNovelVolumeKeyPage = baseMMKV.getBoolean(NOVEL_VOLUME_KEY_PAGE, true)
         mNovelBackgroundCustom = baseMMKV.getInt(NOVEL_BG_CUSTOM, 0xFFF7F1E3.toInt())

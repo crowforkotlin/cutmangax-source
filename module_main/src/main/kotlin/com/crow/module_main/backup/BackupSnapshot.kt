@@ -19,6 +19,7 @@ data class BackupSnapshot(
     val readerPrefs: ReaderPrefsBackup = ReaderPrefsBackup(),
     val chapters: List<ChapterProgressBackup> = emptyList(),
     val comicPages: List<ComicPageProgressBackup> = emptyList(),
+    val novelPositions: List<NovelPositionBackup> = emptyList(),
     val downloadedBooks: List<DownloadedBookBackup> = emptyList(),
     /** 自导入字体及其文件字节（Base64）；旧版备份没有这一项，恢复时保持本机现有字体不动。 */
     val importedFonts: List<ImportedFontBackup> = emptyList(),
@@ -106,9 +107,12 @@ data class ReaderPrefsBackup(
     val novelPaged: Boolean = false,
     val novelDualColumn: Boolean = true,
     val novelTapPage: Boolean = true,
+    val novelReverseTap: Boolean = false,
+    val novelTapZones: String? = null,
     val novelVolumeKeyPage: Boolean = true,
 )
 
+/** 旧记录缺失时间时保留为 0，不能把导入时间当成阅读时间。 */
 @Serializable
 data class ChapterProgressBackup(
     val bookUuid: String,
@@ -118,7 +122,7 @@ data class ChapterProgressBackup(
     val chapterCurrentUuid: String,
     val chapterNextUuid: String? = null,
     val chapterPrevUuid: String? = null,
-    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = 0L,
     val account: String = "",
     val pathWord: String? = null,
 )
@@ -131,8 +135,22 @@ data class ComicPageProgressBackup(
     val chapterId: Int,
     val chapterPagePosition: Int,
     val chapterPagePositionOffset: Int,
-    val updatedAtMillis: Long = System.currentTimeMillis(),
-    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = 0L,
+    val createdAtMillis: Long = 0L,
+)
+
+@Serializable
+data class NovelPositionBackup(
+    val account: String,
+    val pathword: String,
+    val volumeId: String,
+    val chapterIndex: Int,
+    val index: Int,
+    val offset: Int,
+    val mode: Int,
+    val paragraph: Int? = null,
+    val character: Int? = null,
+    val updatedAtMillis: Long,
 )
 
 @Serializable

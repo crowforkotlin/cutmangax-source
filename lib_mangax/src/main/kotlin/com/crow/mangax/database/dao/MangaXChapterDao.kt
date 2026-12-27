@@ -21,6 +21,17 @@ interface MangaXChapterDao {
     @Query("SELECT book_type, book_uuid, chapter_name FROM copymanga_book_chapter_table WHERE account = :account")
     fun observeReadNames(account: String): Flow<List<ReadName>>
 
+    @Query(
+        """SELECT * FROM copymanga_book_chapter_table
+           WHERE account = :account AND book_type = :bookType AND path_word IS NOT NULL
+           AND TRIM(path_word) != '' AND TRIM(chapter_uuid) != ''
+           ORDER BY update_at DESC, book_uuid LIMIT 1""",
+    )
+    fun observeLatest(
+        account: String,
+        bookType: Int,
+    ): Flow<MangaXChapterEntity?>
+
     @Query("SELECT * FROM copymanga_book_chapter_table")
     fun getAll(): MutableList<MangaXChapterEntity>
 
@@ -30,11 +41,11 @@ interface MangaXChapterDao {
     @Query(
         "SELECT * FROM copymanga_book_chapter_table WHERE account = :account AND book_uuid = :bookUuid AND book_type = :bookType LIMIT 1",
     )
-    fun find(
+    fun observeBook(
         account: String,
         bookUuid: String,
         bookType: Int,
-    ): MangaXChapterEntity?
+    ): Flow<MangaXChapterEntity?>
 
     /**
      * 设置页按作品类型清除本机阅读记录。

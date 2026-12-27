@@ -13,6 +13,12 @@ data class NovelLocation(
     val paragraphIndex: Int,
     val charOffset: Int,
 ) : Comparable<NovelLocation> {
+    /** 旧备份对应的正文可能已改版，越界时退回旧页码或列表位置。 */
+    internal fun validIn(paragraphs: List<String>): NovelLocation? {
+        val text = paragraphs.getOrNull(paragraphIndex) ?: return null
+        return takeIf { charOffset in 0..text.length }
+    }
+
     override fun compareTo(other: NovelLocation): Int {
         if (chapterIndex != other.chapterIndex) return chapterIndex.compareTo(other.chapterIndex)
         if (paragraphIndex != other.paragraphIndex) return paragraphIndex.compareTo(other.paragraphIndex)

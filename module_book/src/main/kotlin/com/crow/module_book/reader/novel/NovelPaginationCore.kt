@@ -227,24 +227,27 @@ object NovelPaginationCore {
             columnTops.mapIndexed { index, columnTop ->
                 columnTop to if (index + 1 < columnTops.size) columnTops[index + 1] else contentHeight
             }
-        val pageGroups = spans.chunked(columnCount)
-        return pageGroups.map { group ->
-            val pageTop = group.first().first
-            NovelPage(
-                columns =
-                    group.map { (columnTop, columnBottom) ->
-                        NovelColumn(
-                            blocks =
-                                blocks.filter { block ->
-                                    block.top < columnBottom - TOLERANCE &&
-                                        block.top + block.height > columnTop + TOLERANCE
-                                },
-                            top = columnTop,
-                            height = columnBottom - columnTop,
-                        )
-                    },
-                start = locationAt(pageTop, blocks),
-            )
+        return buildPages(blocks, spans, columnCount)
+    }
+
+    internal fun buildPages(
+        blocks: List<NovelBlock>,
+        spans: List<Pair<Float, Float>>,
+        columnCount: Int,
+    ): List<NovelPage> {
+        // 某一长段可能横跨多栏。只有整段离开视口后才能前移起点，避免每一栏重新扫描整章。
+        var first = 0
+        var end = 0
+        val columns =
+            spans.mapNotNull { (top, bottom) ->
+                while (first < blocks.size && blocks[first].top + blocks[first].height <= top + TOLERANCE) first++
+                end = maxOf(first, end)
+                while (end < blocks.size && blocks[end].top < bottom - TOLERANCE) end++
+                if (end == first) null else NovelColumn(blocks.subList(first, end), top, bottom - top)
+            }
+        return columns.chunked(columnCount).map { group ->
+            val firstColumn = group.first()
+            NovelPage(group, locationAt(firstColumn.top, firstColumn.blocks))
         }
     }
 
@@ -262,9 +265,13 @@ object NovelPaginationCore {
             }
         }
         val local = (top - chosen.top).coerceAtLeast(0f)
-        val line =
-            chosen.lines.lastOrNull { it.top <= local + TOLERANCE }
-                ?: chosen.lines.firstOrNull()
+        var low = 0
+        var high = chosen.lines.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (chosen.lines[mid].top <= local + TOLERANCE) low = mid + 1 else high = mid
+        }
+        val line = chosen.lines.getOrNull((low - 1).coerceAtLeast(0))
         return NovelPageStart(
             paragraphIndex = chosen.paragraphIndex,
             charOffset = line?.startOffset ?: 0,
@@ -280,18 +287,17 @@ object NovelPaginationCore {
         if (pages.isEmpty()) return 0
         val targetParagraph = paragraphIndex.coerceAtLeast(0)
         val targetOffset = charOffset.coerceAtLeast(0)
-        var result = 0
-        for (index in pages.indices) {
-            val start = pages[index].start
-            val order =
-                if (start.paragraphIndex != targetParagraph) {
-                    start.paragraphIndex.compareTo(targetParagraph)
-                } else {
-                    start.charOffset.compareTo(targetOffset)
-                }
-            if (order <= 0) result = index else break
+        var low = 0
+        var high = pages.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            val start = pages[mid].start
+            val before =
+                start.paragraphIndex < targetParagraph ||
+                    (start.paragraphIndex == targetParagraph && start.charOffset <= targetOffset)
+            if (before) low = mid + 1 else high = mid
         }
-        return result.coerceIn(0, pages.lastIndex)
+        return (low - 1).coerceAtLeast(0)
     }
 
     fun pageStartLocation(

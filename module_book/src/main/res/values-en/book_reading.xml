@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_load_failed">Could not open this volume. Your previous progress is saved.</string>
+    <string name="book_reader_retry">Retry</string>
+    <string name="book_resume_missing">The last volume is unavailable. Choose one from the list.</string>
+    <string name="book_novel_reverse_tap">Reverse automatic zones</string>
+    <string name="book_novel_reverse_hint">Only Auto zones change. Tap left or up to advance, right or down to go back.</string>
+    <string name="book_download_preferences">Downloads and data</string>
+    <string name="book_download_wifi_only">Download on Wi-Fi only</string>
+    <string name="book_download_wifi_hint">Queued downloads wait for Wi-Fi. Manually paused downloads stay paused.</string>
+    <string name="book_download_saver">Reduce comic preloading</string>
+    <string name="book_download_saver_hint">On metered networks, prefetch at most one screen in each direction.</string>
+    <string name="book_download_clean">Clean up temporary novels</string>
+    <string name="book_download_clean_hint">On startup, remove temporary volumes unread for 30 days. Keep downloads and reading progress.</string>
+    <string name="book_download_once">Use mobile data once</string>
+    <string name="book_download_wait_wifi">Waiting for Wi-Fi</string>
+    <string name="book_download_wait_network">Waiting for a connection</string>
+    <string name="book_repair_page">Download this page again</string>
+    <string name="book_repair_wait">Reconnect to retry. Your download network settings apply.</string>
+    <string name="book_recent_chapter">Chapter %1$d</string>
+    <string name="book_recent_page">Page %1$d</string>
+    <string name="book_recent_offline">Available offline</string>
+    <string name="book_recent_continue">Continue reading · %1$s</string>
+    <string name="book_today_stats">Today · %1$d min · %2$d chapters</string>
+    <string name="book_recent_hide">Dismiss this reading shortcut</string>
+    <string name="book_check_pages">Check offline comic images</string>
+    <string name="book_checking_pages">Working…</string>
+    <string name="book_check_summary">Checked %1$d pages. Missing or damaged pages %2$d. Invalid manifests %3$d.</string>
+    <string name="book_check_target">%1$s · Page %2$d</string>
+    <string name="book_check_failed">Could not check or repair images. Try again later.</string>
+    <string name="book_tap_edit">Customize tap zones</string>
+    <string name="book_tap_custom_hint">Tap the center for the toolbar. Other zones use your settings.</string>
+    <string name="book_tap_edit_hint">Tap a zone to change its action. The center always opens the menu. Auto follows the tap direction.</string>
+    <string name="book_tap_cell">Row %1$d, column %2$d, %3$s</string>
+    <string name="book_tap_auto">Auto</string>
+    <string name="book_tap_menu">Menu</string>
+    <string name="book_tap_reset">Reset zones</string>
+    <string name="book_tap_apply">Apply</string>
+</resources>

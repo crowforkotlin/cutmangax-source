@@ -32,6 +32,7 @@ object NovelDownloadStore {
     private const val TRANSACTION = "volume.transaction"
 
     /** 用户主动下载才会写这个标记：在线阅读顺手落盘的正文不算「已下载」 */
+    private const val READ_ONLY = "reading-cache.marker"
     private const val DOWNLOADED = "downloaded.marker"
     private const val OLD_PAIR = "old-pair-v1"
     private const val NEW_PAIR = "new-pair-v1"
@@ -187,7 +188,10 @@ object NovelDownloadStore {
     ): String? {
         if (!hasCachedText(context, pathword, volumeId)) return null
         val file = textFile(context, pathword, volumeId)
-        return runCatching { file.readText() }.getOrNull()
+        return runCatching { file.readText() }.getOrNull()?.also {
+            val marker = File(file.parentFile, READ_ONLY)
+            if (marker.isFile) marker.setLastModified(System.currentTimeMillis())
+        }
     }
 
     /** 读取已缓存的卷信息（章节名与行区间），供下载页展示与离线重建章节列表。 */
@@ -226,24 +230,52 @@ object NovelDownloadStore {
                 copySynced(File(dir, TEXT), File(dir, "$TEXT.rollback"))
                 copySynced(File(dir, META), File(dir, "$META.rollback"))
             }
-            // An atomic rename publishes a complete marker before any final file changes.
+            // 完整事务标记落盘后才能替换正式文件。
             val markerTmp = File(dir, "$TRANSACTION.tmp")
             writeSynced(markerTmp, if (hadPair) OLD_PAIR else NEW_PAIR)
             replace(markerTmp, marker)
             replace(File(dir, "$TEXT.tmp"), File(dir, TEXT))
             replace(File(dir, "$META.tmp"), File(dir, META))
-            // Deleting the marker commits the pair; remaining rollback copies are then obsolete.
+            // 移除事务标记后，后续清理失败也不应撤销这次写入。
             remove(marker)
         } catch (_: Exception) {
             recover(dir)
             return false
         }
-        // Cleanup failure does not undo a committed pair. The next access retries cleanup.
         recover(dir)
+        val temporary = File(dir, READ_ONLY)
+        val downloaded = File(dir, DOWNLOADED)
         if (markDownloaded) {
-            runCatching { File(dir, DOWNLOADED).writeText("1", Charsets.UTF_8) }
+            // 即使标记写入失败，也不能再把这份主动下载当成临时缓存。
+            if (temporary.exists() && !temporary.delete()) return false
+            return runCatching { downloaded.writeText("1", Charsets.UTF_8) }.isSuccess
         }
+        if (!downloaded.exists()) runCatching { temporary.writeText("1", Charsets.UTF_8) }
         return true
+    }
+
+    fun pruneReadCache(context: Context) {
+        val root = root(context)
+        val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        for (book in root.listFiles().orEmpty()) {
+            if (!book.isDirectory || book.canonicalFile.parentFile != root.canonicalFile) continue
+            for (volume in book.listFiles().orEmpty()) {
+                if (!DownloadNetwork.autoClean.value) return
+                if (volume.isDirectory && volume.canonicalFile.parentFile == book.canonicalFile) pruneExpired(volume, cutoff)
+            }
+        }
+    }
+
+    @Synchronized
+    internal fun pruneExpired(
+        dir: File,
+        cutoff: Long,
+    ): Boolean {
+        val marker = File(dir, READ_ONLY)
+        if (!marker.isFile || marker.lastModified() !in 1L until cutoff || File(dir, DOWNLOADED).exists()) return false
+        val files = dir.listFiles() ?: return false
+        if (!hasPair(dir) || files.any { !it.isFile || it.name !in setOf(TEXT, META, READ_ONLY) }) return false
+        return files.all { it.delete() } && dir.delete()
     }
 
     private fun hasPair(dir: File): Boolean = listOf(TEXT, META).all { File(dir, it).let { file -> file.isFile && file.length() > 0 } }
@@ -266,11 +298,11 @@ object NovelDownloadStore {
                         }
                     }
                     NEW_PAIR -> {
-                        // No old pair existed: discard both halves, even if the new text was renamed.
+                        // 没有旧版本可回滚时，需要一起丢弃未提交的正文和目录。
                         remove(File(dir, TEXT))
                         remove(File(dir, META))
                     }
-                    else -> return false // Preserve unknown transaction data for a later recovery.
+                    else -> return false // 保留未知事务数据以便后续恢复。
                 }
                 remove(marker)
             }
@@ -288,8 +320,7 @@ object NovelDownloadStore {
     private fun recoverLegacyBackups(dir: File) {
         val names = listOf(TEXT, META)
         if (names.none { File(dir, "$it.bak").exists() }) return
-        // Fill a missing legacy backup from its unchanged final file before publishing a marker.
-        // The old writer replaced text only after creating both backups.
+        // 旧流程在两份备份齐全后才会修改正文，可用未改动的正式文件补齐缺失的备份。
         for (name in names) {
             val backup = File(dir, "$name.bak")
             val source = if (backup.exists()) backup else File(dir, name)
@@ -304,7 +335,7 @@ object NovelDownloadStore {
             copySynced(File(dir, "$name.rollback"), restored)
             replace(restored, File(dir, name))
         }
-        // Remove legacy backups before the marker so interruption always retries the same pair.
+        // 先移除旧备份再移除事务标记，确保重试仍使用同一对文件。
         for (name in names) remove(File(dir, "$name.bak"))
         remove(File(dir, TRANSACTION))
     }

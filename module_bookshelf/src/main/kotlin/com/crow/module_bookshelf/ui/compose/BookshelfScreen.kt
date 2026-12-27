@@ -2,7 +2,6 @@ package com.crow.module_bookshelf.ui.compose
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,6 +92,7 @@ fun BookshelfScreen(
     onOpenSettings: () -> Unit = {},
     onOpenDownload: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
+    recent: @Composable () -> Unit = {},
     comicContent: @Composable () -> Unit,
     novelContent: @Composable () -> Unit,
 ) {
@@ -179,6 +179,8 @@ fun BookshelfScreen(
             )
         }
 
+        recent()
+
         // 长翻译或大字号时让按钮整体换行，避免方向文字被挤成竖排。
         FlowRow(
             modifier =
@@ -254,17 +256,18 @@ fun BookshelfScreen(
                             .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             } else if (isError) {
-                Text(
-                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .clickable { onRetry() }
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center).padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = stringResource(mangaR.string.mangax_loading_error),
+                        textAlign = TextAlign.Center,
+                    )
+                    TextButton(onClick = onRetry) {
+                        Text(stringResource(mangaR.string.mangax_retry))
+                    }
+                }
             } else if (isEmpty) {
                 Text(
                     text =

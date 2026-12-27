@@ -33,6 +33,8 @@ class BackupCodecAndWebDavTest {
                         novelFontSize = 22,
                         novelPaged = true,
                         novelDualColumn = false,
+                        novelTapZones = "panamanap",
+                        novelReverseTap = true,
                     ),
                 chapters =
                     listOf(
@@ -59,6 +61,7 @@ class BackupCodecAndWebDavTest {
                             createdAtMillis = 1_700_000_000_000L,
                         ),
                     ),
+                novelPositions = listOf(NovelPositionBackup("reader", "novel", "vol", 2, 5, 0, 1, 11, 222, 456L)),
                 downloadedBooks =
                     listOf(
                         DownloadedBookBackup(
@@ -97,15 +100,23 @@ class BackupCodecAndWebDavTest {
                  "chapterName":"One","chapterCurrentUuid":"c-1"}
             ]}
             """.trimIndent()
-        assertEquals(
-            null,
+        val chapter =
             BackupCodec
                 .decode(legacy)
                 .getOrThrow()
                 .chapters
                 .single()
-                .pathWord,
-        )
+        assertEquals(null, chapter.pathWord)
+        assertEquals(0L, chapter.updatedAtMillis)
+    }
+
+    @Test fun duplicateHistoryKeepsTheMostRecentRecordPerAccount() {
+        val latest = ChapterProgressBackup("id", "book", 1, "vol2", "v2", updatedAtMillis = 40, account = "A")
+        val older = latest.copy(chapterCurrentUuid = "v1", updatedAtMillis = 20)
+        val other = older.copy(account = "B")
+        val records = listOf(latest, other, older, latest.copy(updatedAtMillis = -1))
+        val merged = records.newestByKey({ Triple(it.account, it.chapterType, it.bookUuid) }, ChapterProgressBackup::updatedAtMillis)
+        assertEquals(listOf(latest, other), merged.toList())
     }
 
     @Test

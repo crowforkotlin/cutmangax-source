@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,19 +21,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.removeWhiteSpace
-import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.doOnError
-import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
-import com.crow.mangax.database.entity.MangaXChapterEntity
-import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
-import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
@@ -41,7 +36,6 @@ import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
-import com.crow.module_book.model.BookEventTags.HIDDEN_CHANED
 import com.crow.module_book.model.BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.intent.BookIntent
@@ -95,23 +89,20 @@ fun NovelInfoRoute(
     var metaState by remember { mutableStateOf(BookMetaState()) }
     var actionState by remember { mutableStateOf(BookActionState()) }
     var descState by remember { mutableStateOf(BookDescState()) }
-    var volumeItems by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
     // 从阅读器返回本页会重建：用 rememberSaveable 记住正在读的那一卷/话，否则没有高亮
-    var readChapter by rememberSaveable { mutableStateOf<String?>(null) }
-    var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var readChapter by rememberSaveable(pathword) { mutableStateOf<String?>(null) }
+    var readVolumeId by rememberSaveable(pathword) { mutableStateOf<String?>(null) }
     // 从详情页返回/tab 切换都会重建本页：选中项必须可保存，否则总跳回第一卷
-    var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
+    var chapterTabSelected by rememberSaveable(pathword) { mutableStateOf(0) }
     var cachedVolumeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // 本次页面会话内最近一次从阅读器返回的卷 id：仅存内存，供「继续阅读」优先按 id 续读
-    var sessionVolumeId by remember { mutableStateOf<String?>(null) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState =
         androidx.compose.foundation.lazy
             .rememberLazyListState()
-    var isTabAlreadyAdded by rememberSaveable { mutableStateOf(false) }
     var novelInfoPage by remember { mutableStateOf<NovelInfoResp?>(null) }
     var volumes by remember { mutableStateOf<List<NovelChapterResult>>(emptyList()) }
+    val directory by remember { derivedStateOf { NovelVolumeDirectory(volumes) } }
     val baseEvent = remember { BaseEvent.getSIngleInstance() }
 
     // 配置读取只在进入页面时取一次：Fragment 版同样是进页面时生效
@@ -161,7 +152,7 @@ fun NovelInfoRoute(
                 }
             }
         }
-        vm.findReadedBookChapterOnDB(novelInfo.mUuid.orEmpty(), BookType.NOVEL)
+        vm.observeReadingChapter(novelInfo.mUuid.orEmpty(), BookType.NOVEL)
         val cover = getImageUrlByProxy(novelInfo.mCover)
         coverState = BookCoverState(cover = cover)
         val status =
@@ -208,29 +199,6 @@ fun NovelInfoRoute(
         }
     }
 
-    fun addBookChapterSlector(
-        total: Int?,
-        isChangeGroup: Boolean?,
-    ) {
-        // 切分组时重置已加标记与标签（小说无分组，isChangeGroup 恒 null，逻辑保留以对齐基类变体）
-        if (isChangeGroup == true) {
-            isTabAlreadyAdded = false
-            chapterTabLabels = emptyList()
-        }
-        // 分段个数向上取整；total 为 null 时隐藏分段选择器（Fragment 版 animateFadeOutGone 在 Route 省略）
-        val tabItemCount = ((total?.plus(99)) ?: return) / 100
-        if (!isTabAlreadyAdded) {
-            if (tabItemCount > 1) {
-                chapterTabLabels =
-                    List(tabItemCount) { index ->
-                        if (index == 0) "1-100" else "${index * 100 + 1}-${index * 100 + 100}"
-                    }
-                chapterTabSelected = 0
-            }
-            isTabAlreadyAdded = true
-        }
-    }
-
     fun showChapterPage(
         chapterResp: NovelChapterResp?,
         invalidResp: String?,
@@ -241,11 +209,8 @@ fun NovelInfoRoute(
         }
         isRefreshing = false
         isError = false
-        // 记录下来供「开始阅读」「下载」使用：首项即第一卷。
         volumes = chapterResp.mList
-        // Fragment 版在协程里直赋，Route 直接赋值等价
-        volumeItems = chapterResp.mList
-        addBookChapterSlector(chapterResp.mTotal, null)
+        chapterTabSelected = directory.selectedIndex(chapterTabSelected)
     }
 
     /**
@@ -343,7 +308,6 @@ fun NovelInfoRoute(
         // 离线入口同样允许下拉刷新尝试联网同步最新详情与卷目录；无网时自动回到本地缓存
         isError = false
         isRefreshing = true
-        isTabAlreadyAdded = false
         if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
             vm.input(BookIntent.GetNovelBrowserHistory(pathword))
         }
@@ -375,42 +339,9 @@ fun NovelInfoRoute(
     }
 
     fun onChapterTabSelected(index: Int) {
-        // 小说章节没有分段跳转语义：Fragment 版 onChapterTabSelected 只切标签，不重发请求。
-        // 该回调在 Route 层是展示态同步，保持与 Fragment 等价。
+        if (index !in directory.labels.indices || index == chapterTabSelected) return
         chapterTabSelected = index
-    }
-
-    /**
-     * 下载第一卷整卷正文到本地，供离线阅读。
-     *
-     * 下载粒度是卷：服务端一个卷就是一个正文文件，阅读器按每章行区间切片，
-     * 所以整卷存下来即可覆盖该卷所有章节。正文地址只在章节目录（`/volume/{id}`）里，
-     * 点击时按需取一次，不在进入页面时预取。
-
-     * 登记本机阅读记录（章级）。
-     *
-     * 小说接口里一章就是一个卷：`/volumes` 的列表项既是目录行也是阅读器定位正文的单位，
-     * 卷内章节没有独立 uuid，所以 uuid 列记卷 id。
-     */
-    fun recordReadingProgress(chapter: NovelChapterResult) {
-        val novel = novelInfoPage?.mNovel ?: return
-        val bookUuid = novel.mUuid.orEmpty()
-        // 没有作品 uuid 的行历史页没法跟服务端记录对齐（历史页按它去重），写进去只是脏数据
-        if (bookUuid.isBlank()) return
-        vm.updateBookChapterOnDB(
-            MangaXChapterEntity(
-                mAccount = MangaXPreferencesConfig.mCopyName,
-                mBookUuid = bookUuid,
-                mPathWord = pathword.takeIf { it.isNotBlank() },
-                mBookName = novel.mName,
-                mChapterType = BookType.NOVEL,
-                mChapterName = chapter.name,
-                mChapterCurrentUuid = chapter.id.orEmpty(),
-                // 卷列表里的 next/prev 是相邻卷 id；首卷/末卷是空串，落库按 null 存
-                mChapterNextUuid = chapter.next.takeIf { it.isNotBlank() },
-                mChapterPrevUuid = chapter.prev.takeIf { it.isNotBlank() },
-            ),
-        )
+        listState.requestScrollToItem(0)
     }
 
     // 阅读器以 RESULT_OK 返回当前卷 id 时，同步本页高亮与续读目标；切卷写库仍由阅读器负责
@@ -424,7 +355,7 @@ fun NovelInfoRoute(
                         ?.getStringExtra(NovelReaderActivity.EXTRA_VOLUME_ID)
                         ?.takeIf { it.isNotBlank() }
                 if (volumeId != null) {
-                    sessionVolumeId = volumeId
+                    readVolumeId = volumeId
                     val volume = volumes.firstOrNull { it.id == volumeId }
                     if (volume != null) {
                         val chapterName = fixEncodingIfNeeded(volume.name)
@@ -435,17 +366,9 @@ fun NovelInfoRoute(
             }
         }
 
-    /**
-     * 打开阅读器。
-     *
-     * 打开前先把「读到哪一章」写进本机章表：小说阅读器不发 UPDATE_CHAPTER 事件
-     * （只有漫画阅读器发），而历史页的小说 Tab 读的正是这张表，不登记的话本地段永远是空的。
-     */
-    fun openReader(
-        chapter: NovelChapterResult,
-        chapterIndex: Int,
-    ) {
-        recordReadingProgress(chapter)
+    fun openReader(chapter: NovelChapterResult) {
+        val id = chapter.id?.takeIf { it.isNotBlank() } ?: return
+        val novel = novelInfoPage?.mNovel
         val volumeIds = ArrayList<String>()
         val volumeNames = ArrayList<String>()
         // 按目录顺序传递卷 id 与卷名：过滤空 id 并按 id 去重，只带轻量元数据，不带任何正文
@@ -461,35 +384,32 @@ fun NovelInfoRoute(
                 putExtra(NovelReaderActivity.EXTRA_PATH_WORD, pathword)
                 putExtra(
                     NovelReaderActivity.EXTRA_BOOK_NAME,
-                    novelInfoPage
-                        ?.mNovel
+                    novel
                         ?.mName
                         ?.ifBlank { title }
                         .orEmpty()
                         .ifBlank { title },
                 )
-                putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, chapter.id.orEmpty())
-                putExtra(NovelReaderActivity.EXTRA_CHAPTER_INDEX, chapterIndex)
-                putStringArrayListExtra("novel_volume_ids", volumeIds)
-                putStringArrayListExtra("novel_volume_names", volumeNames)
-                putExtra("novel_offline_only", offlineOnly)
-                putExtra("novel_book_uuid", novelInfoPage?.mNovel?.mUuid.orEmpty())
-                // 通过 ActivityResult 启动，不能加 NEW_TASK，否则返回结果无法回传到本页
+                putExtra(NovelReaderActivity.EXTRA_BOOK_UUID, novel?.mUuid.orEmpty())
+                putExtra(NovelReaderActivity.EXTRA_VOLUME_ID, id)
+                putExtra(NovelReaderActivity.EXTRA_VOLUME_NAME, chapter.name)
+                putExtra(NovelReaderActivity.EXTRA_NEXT, chapter.next.takeIf { it.isNotBlank() })
+                putExtra(NovelReaderActivity.EXTRA_PREV, chapter.prev.takeIf { it.isNotBlank() })
+                putStringArrayListExtra(NovelReaderActivity.EXTRA_VOLUME_IDS, volumeIds)
+                putStringArrayListExtra(NovelReaderActivity.EXTRA_VOLUME_NAMES, volumeNames)
+                putExtra(NovelReaderActivity.EXTRA_OFFLINE_ONLY, offlineOnly)
             }
         readerLauncher.launch(intent)
     }
 
-    /** 接着上次读到的那一卷开始：优先按本次会话卷 id，其次按卷名，找不到才回到第一卷。 */
     fun startReading() {
-        // 本次会话已有阅读器返回的卷 id 时优先按 id 续读，否则再按卷名匹配，最后回到第一卷
-        val resumeById = sessionVolumeId?.let { id -> volumes.firstOrNull { it.id == id } }
-        val resumeByName = readChapter?.let { name -> volumes.firstOrNull { it.name == name } }
-        val volume = resumeById ?: resumeByName ?: volumes.firstOrNull()
+        val volume = resolveNovelVolume(volumes, readVolumeId, readChapter)
         if (volume == null || volume.id.isNullOrBlank()) {
-            toast(context.getString(mangaR.string.mangax_loading_error_need_refresh))
+            val message = if (volumes.isEmpty()) mangaR.string.mangax_loading_error_need_refresh else R.string.book_resume_missing
+            toast(context.getString(message))
             return
         }
-        openReader(volume, 0)
+        openReader(volume)
     }
 
     fun onReadNowClick() {
@@ -502,15 +422,6 @@ fun NovelInfoRoute(
 
     // ---- 副作用 ----
 
-    // 阅读器每翻到新的一话就经 FlowBus 整行 upsert 进数据库（对应 Fragment init 块）。
-    // scope 版 register 内部自带 launch 且不返回句柄，离开页面不用也不能手动 cancel。
-    DisposableEffect(vm) {
-        FlowBus
-            .with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER)
-            .register(scope) { vm.updateBookChapterOnDB(it) }
-        onDispose { }
-    }
-
     fun refreshCachedVolumeIds() {
         val appContext = context.applicationContext
         scope.launch {
@@ -521,7 +432,7 @@ fun NovelInfoRoute(
         }
     }
 
-    LaunchedEffect(pathword, volumeItems) {
+    LaunchedEffect(pathword, volumes) {
         refreshCachedVolumeIds()
     }
 
@@ -639,8 +550,10 @@ fun NovelInfoRoute(
                             // 本地有真实进度时服务端历史整体让位：按钮与列表高亮都不写，
                             // 否则会出现「按钮写本地那一章、列表高亮服务端旧章节」的错位。
                             if (actionState.readChapter != null) return@doOnSuccess
-                            val chapterName = fixEncodingIfNeeded(browser.mBrowse?.chapterName ?: return@doOnSuccess)
+                            val browse = browser.mBrowse ?: return@doOnSuccess
+                            val chapterName = fixEncodingIfNeeded(browse.chapterName)
                             baseEvent.setBoolean(LOGIN_CHAPTER_HAS_BEEN_SETED, true)
+                            readVolumeId = browse.chapterId?.takeIf { it.isNotBlank() }
                             readChapter = chapterName
                             actionState = actionState.copy(readChapter = chapterName)
                         }
@@ -660,6 +573,7 @@ fun NovelInfoRoute(
         actionState = actionState.copy(readChapter = fixEncodingIfNeeded(chapter.mChapterName))
         // 刚读完的那一卷就是最新真相：列表高亮必须跟着走，
         // 否则会被"服务端历史已设置"标记挡住，表现为按钮写本地、高亮停在服务端旧卷
+        readVolumeId = chapter.mChapterCurrentUuid.takeIf { it.isNotBlank() }
         readChapter = chapter.mChapterName
     }
 
@@ -696,6 +610,11 @@ fun NovelInfoRoute(
         }
     }
 
+    val selected = directory.selectedIndex(chapterTabSelected)
+    val currentVolume =
+        remember(volumes, readVolumeId, readChapter) {
+            if (readVolumeId == null && readChapter == null) null else resolveNovelVolume(volumes, readVolumeId, readChapter)?.id
+        }
     MangaXTheme {
         NovelInfoScreen(
             title = title,
@@ -707,10 +626,10 @@ fun NovelInfoRoute(
             actionState = actionState,
             descState = descState,
             fontScale = detailFontScale,
-            chapterTabLabels = chapterTabLabels,
-            chapterTabSelected = chapterTabSelected,
-            volumes = volumeItems,
-            readChapter = readChapter,
+            chapterTabLabels = directory.labels,
+            chapterTabSelected = selected,
+            volumes = directory.entries(selected),
+            readVolumeId = currentVolume,
             cachedVolumeIds = cachedVolumeIds,
             listState = listState,
             onBack = onBack,
@@ -731,10 +650,41 @@ fun NovelInfoRoute(
                 onTagClick(themeName, theme?.mPathWord.orEmpty())
             },
             onChapterTabSelect = { onChapterTabSelected(it) },
-            onVolumeClick = { volume ->
-                // 卷内章节索引从 0 开始：传 volume.index 会变成「第 n 卷打开第 n 章」
-                openReader(volume, 0)
-            },
+            onVolumeClick = ::openReader,
         )
+    }
+}
+
+internal fun resolveNovelVolume(
+    volumes: List<NovelChapterResult>,
+    id: String?,
+    name: String?,
+): NovelChapterResult? =
+    when {
+        !id.isNullOrBlank() -> volumes.firstOrNull { it.id == id }
+        !name.isNullOrBlank() -> volumes.singleOrNull { it.name == name }
+        else -> volumes.firstOrNull()
+    }
+
+/** 目录分组只使用实际返回的卷，避免为不存在的卷显示空白标签。 */
+internal class NovelVolumeDirectory(
+    volumes: List<NovelChapterResult>,
+) {
+    private val groups = volumes.chunked(GROUP_SIZE)
+    val labels =
+        if (groups.size <
+            2
+        ) {
+            emptyList()
+        } else {
+            groups.mapIndexed { i, list -> "${i * GROUP_SIZE + 1}-${i * GROUP_SIZE + list.size}" }
+        }
+
+    fun selectedIndex(index: Int): Int = index.coerceIn(0, groups.lastIndex.coerceAtLeast(0))
+
+    fun entries(index: Int): List<NovelChapterResult> = groups.getOrNull(selectedIndex(index)).orEmpty()
+
+    private companion object {
+        const val GROUP_SIZE = 100
     }
 }

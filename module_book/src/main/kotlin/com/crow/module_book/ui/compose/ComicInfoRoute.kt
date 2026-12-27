@@ -28,7 +28,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.interval
 import com.crow.base.tools.extensions.removeWhiteSpace
 import com.crow.base.tools.extensions.startActivity
@@ -38,8 +37,6 @@ import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
-import com.crow.mangax.database.entity.MangaXChapterEntity
-import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.tools.download.ComicDownloadStore
@@ -191,7 +188,7 @@ fun ComicInfoRoute(
 
     fun showComicInfoPage() {
         val comicInfo = comicInfoPage?.mComic ?: return
-        vm.findReadedBookChapterOnDB(comicInfo.mUuid.orEmpty(), BookType.COMIC)
+        vm.observeReadingChapter(comicInfo.mUuid.orEmpty(), BookType.COMIC)
         coverState = BookCoverState(cover = getImageUrlByProxy(comicInfo.mCover))
         // 状态文案先取好，简繁分支里都用到
         val status =
@@ -586,15 +583,6 @@ fun ComicInfoRoute(
 
     // ---- 副作用 ----
 
-    // 阅读器每翻到新的一话就经 FlowBus 整行 upsert 进数据库（对应 Fragment init 块）。
-    // scope 版 register 内部自带 launch 且不返回句柄，离开页面不用也不能手动 cancel。
-    DisposableEffect(vm) {
-        FlowBus
-            .with<MangaXChapterEntity>(MangaXEvent.UPDATE_CHAPTER)
-            .register(scope) { vm.updateBookChapterOnDB(it) }
-        onDispose { }
-    }
-
     // 离开页面清掉阅读器置的标记（对应 Fragment onStop）
     DisposableEffect(Unit) {
         onDispose { baseEvent.remove(LOGIN_CHAPTER_HAS_BEEN_SETED) }
@@ -620,7 +608,7 @@ fun ComicInfoRoute(
                             showComicInfoPage()
                             // 本机存在离线下载时顺便更新磁盘 comic.json，保证离线看到的封面/最新话也是最新
                             val uuid = info?.mComic?.mUuid
-                            if (!uuid.isNullOrBlank() && info != null) {
+                            if (!uuid.isNullOrBlank()) {
                                 val appContext = context.applicationContext
                                 scope.launch(kotlinx.coroutines.Dispatchers.IO) {
                                     if (ComicDownloadStore.downloadedCount(appContext, uuid) > 0) {

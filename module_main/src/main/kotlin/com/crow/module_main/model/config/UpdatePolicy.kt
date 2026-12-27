@@ -27,3 +27,19 @@ fun shouldPromptUpdate(
     if (force) return true
     return latestVersionCode != skippedVersionCode
 }
+
+internal enum class UpdateAction { NOTIFICATIONS, INSTALL_PERMISSION, NOTIFICATIONS_DENIED, INSTALL_DENIED, DOWNLOAD }
+
+/** 设置页的返回码无法说明是否授权。只按当前权限继续，拒绝后等待用户再次主动点击。 */
+internal fun nextUpdateAction(
+    notifications: Boolean,
+    canInstall: Boolean,
+    returnedFrom: UpdateAction? = null,
+): UpdateAction =
+    when {
+        !notifications && returnedFrom != null -> UpdateAction.NOTIFICATIONS_DENIED
+        !notifications -> UpdateAction.NOTIFICATIONS
+        !canInstall && returnedFrom == UpdateAction.INSTALL_PERMISSION -> UpdateAction.INSTALL_DENIED
+        !canInstall -> UpdateAction.INSTALL_PERMISSION
+        else -> UpdateAction.DOWNLOAD
+    }

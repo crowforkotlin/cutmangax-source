@@ -12,8 +12,12 @@ import com.crow.mangax.font.MangaXFontStore
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.NovelDownloadStore
+import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_book.reader.novel.NovelLocation
+import com.crow.module_book.reader.novel.NovelTapZones
 import com.crow.module_book.ui.helper.NovelBackgroundStore
+import com.crow.module_book.ui.helper.NovelProgressStore
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -32,6 +36,7 @@ data class RestoreResult(
     val appliedPrefs: Boolean,
     val mergedChapters: Int,
     val mergedComicPages: Int,
+    val mergedNovelPositions: Int,
     val restoredFonts: Int = 0,
     val restoredBackground: Boolean = false,
     val skippedAssets: Int = 0,
@@ -98,6 +103,9 @@ object BackupManager {
                     count = book.mVolumeCount,
                 )
             }
+        // 冷启动可能直接导出。先加载本机偏好，背景图和阅读设置必须来自同一次读取。
+        ReaderSetting.sync()
+        val readerPrefs = captureReaderPrefs()
         val (importedFonts, omittedFonts, remainingAssetBytes) = captureImportedFonts(appContext)
         val backgroundPath = ReaderSetting.mNovelBackgroundUri
         val backgroundBytes =
@@ -116,11 +124,30 @@ object BackupManager {
                 null
             }
 
+        val guestVolumes =
+            chapters
+                .filter { it.account.isEmpty() && it.chapterType == BookType.NOVEL }
+                .mapNotNull { chapter -> chapter.pathWord?.let { it to chapter.chapterCurrentUuid } }
         return BackupSnapshot(
             appPrefs = captureAppPrefs(),
-            readerPrefs = captureReaderPrefs(),
+            readerPrefs = readerPrefs,
             chapters = chapters,
             comicPages = comicPages,
+            novelPositions =
+                NovelProgressStore.entries(guestVolumes).map { (account, path, volume, progress) ->
+                    NovelPositionBackup(
+                        account,
+                        path,
+                        volume,
+                        progress.chapterIndex,
+                        progress.index,
+                        progress.offset,
+                        progress.mode,
+                        progress.location?.paragraphIndex,
+                        progress.location?.charOffset,
+                        progress.updatedAt,
+                    )
+                },
             downloadedBooks = downloadedComics + downloadedNovels,
             importedFonts = importedFonts,
             novelBackground = novelBackground,
@@ -140,6 +167,7 @@ object BackupManager {
         var restoredBackground = false
         var skippedAssets = 0
         if (restorePrefs) {
+            ReaderSetting.sync()
             applyAppPrefs(snapshot.appPrefs)
             applyReaderPrefs(snapshot.readerPrefs)
             val (fonts, skippedFonts, remainingAssetBytes) = restoreImportedFonts(appContext, snapshot.importedFonts)
@@ -169,6 +197,7 @@ object BackupManager {
 
         var mergedChapters = 0
         var mergedComicPages = 0
+        var mergedNovelPositions = 0
         if (restoreHistory) {
             appMangaXDatabase.runInTransaction {
                 val localChapterMap =
@@ -179,9 +208,14 @@ object BackupManager {
                             it.mBookUuid,
                         )
                     }
-                for (item in snapshot.chapters) {
+                val chapters =
+                    snapshot.chapters.newestByKey(
+                        { Triple(it.account, it.chapterType, it.bookUuid) },
+                        ChapterProgressBackup::updatedAtMillis,
+                    )
+                for (item in chapters) {
                     val existing = localChapterMap[Triple(item.account, item.chapterType, item.bookUuid)]
-                    if (existing == null || item.updatedAtMillis >= existing.mUpdatedAt.time) {
+                    if (existing == null || item.updatedAtMillis > existing.mUpdatedAt.time) {
                         appMangaXDatabase.mChapterDao.upSertChapter(
                             MangaXChapterEntity(
                                 mAccount = item.account,
@@ -204,9 +238,14 @@ object BackupManager {
                     appMangaXDatabase.mComicDao
                         .getAllComic()
                         .associateBy { it.mAccount to it.mComicUUID }
-                for (item in snapshot.comicPages) {
+                val pages =
+                    snapshot.comicPages.newestByKey(
+                        { it.account to it.comicUuid },
+                        ComicPageProgressBackup::updatedAtMillis,
+                    )
+                for (item in pages) {
                     val existing = localPageMap[item.account to item.comicUuid]
-                    if (existing == null || item.updatedAtMillis >= existing.mUpdatedAt.time) {
+                    if (existing == null || item.updatedAtMillis > existing.mUpdatedAt.time) {
                         appMangaXDatabase.mComicDao.upSertReaderComic(
                             MangaXMineReaderComicEntity(
                                 mAccount = item.account,
@@ -223,6 +262,22 @@ object BackupManager {
                     }
                 }
             }
+            for (item in snapshot.novelPositions) {
+                if ((item.paragraph == null) != (item.character == null)) continue
+                if (item.paragraph != null && (item.paragraph < 0 || requireNotNull(item.character) < 0)) continue
+                val position = item.paragraph?.let { NovelLocation(item.chapterIndex, it, requireNotNull(item.character)) }
+                val progress =
+                    NovelProgressStore.Progress(
+                        item.chapterIndex,
+                        item.index,
+                        item.offset,
+                        item.mode,
+                        position,
+                        item.updatedAtMillis,
+                    )
+                val entry = NovelProgressStore.Entry(item.account, item.pathword, item.volumeId, progress)
+                if (NovelProgressStore.merge(entry)) mergedNovelPositions++
+            }
         }
 
         return RestoreResult(
@@ -232,6 +287,7 @@ object BackupManager {
             restoredFonts = restoredFonts,
             restoredBackground = restoredBackground,
             skippedAssets = skippedAssets,
+            mergedNovelPositions = mergedNovelPositions,
         )
     }
 
@@ -434,6 +490,8 @@ object BackupManager {
                 novelPaged = mNovelPaged,
                 novelDualColumn = mNovelDualColumn,
                 novelTapPage = mNovelTapPage,
+                novelReverseTap = mNovelTapZones.reversed,
+                novelTapZones = mNovelTapZones.pattern,
                 novelVolumeKeyPage = mNovelVolumeKeyPage,
             )
         }
@@ -477,6 +535,8 @@ object BackupManager {
             saveNovelPaged(prefs.novelPaged)
             saveNovelDualColumn(prefs.novelDualColumn)
             saveNovelTapPage(prefs.novelTapPage)
+            // 旧备份没有点击分区，不能把本机已经调整过的操作重置为默认。
+            NovelTapZones.restore(prefs.novelTapZones, prefs.novelReverseTap)?.let { saveNovelTapZones(it) }
             saveNovelVolumeKeyPage(prefs.novelVolumeKeyPage)
         }
 }
@@ -491,4 +551,20 @@ internal fun backupFontTargetIsSafe(
     if (fileName.isBlank() || fileName.length > 128) return false
     if (fileName == "." || fileName == "..") return false
     return fileName.none { it == '/' || it == '\\' || it.isISOControl() }
+}
+
+/** 同一备份有重复项时先按数据库主键去重，避免后面的旧记录覆盖前面刚恢复的新位置。 */
+internal fun <T : Any, K> List<T>.newestByKey(
+    key: (T) -> K,
+    updatedAt: (T) -> Long,
+): Collection<T> {
+    val latest = LinkedHashMap<K, T>()
+    for (item in this) {
+        val stamp = updatedAt(item)
+        if (stamp < 0L) continue
+        val id = key(item)
+        val saved = latest[id]
+        if (saved == null || stamp > updatedAt(saved)) latest[id] = item
+    }
+    return latest.values
 }

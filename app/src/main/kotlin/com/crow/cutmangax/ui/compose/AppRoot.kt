@@ -511,6 +511,12 @@ fun AppRoot() {
                                                 onOpenHistory = { secondaryNavController.navigate(AppRoute.HISTORY) },
                                                 isLoggedIn = account != null,
                                                 readingAccount = account?.mUsername.orEmpty(),
+                                                recent = { novel ->
+                                                    com.crow.module_book.ui.compose.RecentReadingCard(
+                                                        account = account?.mUsername.orEmpty(),
+                                                        novel = novel,
+                                                    )
+                                                },
                                                 onComicInfo = { name, pathword ->
                                                     secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                                                 },

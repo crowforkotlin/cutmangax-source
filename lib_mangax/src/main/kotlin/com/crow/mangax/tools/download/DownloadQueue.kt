@@ -61,6 +61,7 @@ data class DownloadQueueItem(
     val chapterIndex: Int = 0,
     val previous: String = "",
     val next: String = "",
+    @kotlinx.serialization.Transient val waitFor: DownloadWait? = null,
 )
 
 /** 落盘的队列快照，仅保留未完成的任务与全局暂停标记。 */
@@ -163,6 +164,7 @@ fun formatDownloadBytes(bytes: Long): String {
 object DownloadQueue {
     /** 限制同时运行的下载任务数，兼顾吞吐与站点风控。 */
     const val MAX_CONCURRENCY = 2
+    private const val NETWORK_SETTLE_MS = 750L
 
     private val semaphore = Semaphore(MAX_CONCURRENCY)
     private val lock = Any()
@@ -201,6 +203,11 @@ object DownloadQueue {
         isCompleteOnDisk: (DownloadQueueItem) -> Boolean,
         executorFactory: (DownloadQueueItem) -> DownloadExecutor?,
     ) {
+        DownloadNetwork.watch(context)
+        if (DownloadNetwork.autoClean.value) {
+            val app = context.applicationContext
+            DownloadTasks.scope.launch { runCatching { NovelDownloadStore.pruneReadCache(app) } }
+        }
         bindDirectory(
             File(context.applicationContext.filesDir, "downloads"),
             isCompleteOnDisk,
@@ -383,6 +390,7 @@ object DownloadQueue {
             _items.value = emptyMap()
             _isPausedAll.value = false
             store = null
+            networkWait = null
             executorFactory = null
             generation++
             restoring?.cancel()
@@ -434,7 +442,7 @@ object DownloadQueue {
         synchronized(lock) {
             val current = _items.value[key] ?: return
             if (current.status != DownloadStatus.QUEUED && current.status != DownloadStatus.RUNNING) return
-            _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED))
+            _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED, waitFor = null))
             jobToCancel = jobs.remove(key)
             persistLocked()
         }
@@ -477,7 +485,7 @@ object DownloadQueue {
             val updated = _items.value.toMutableMap()
             for ((key, item) in _items.value) {
                 if (item.status == DownloadStatus.QUEUED || item.status == DownloadStatus.RUNNING) {
-                    updated[key] = item.copy(status = DownloadStatus.PAUSED)
+                    updated[key] = item.copy(status = DownloadStatus.PAUSED, waitFor = null)
                     jobs.remove(key)?.let { toCancel.add(it) }
                 }
             }
@@ -535,7 +543,7 @@ object DownloadQueue {
                 if (item.kind == kind && item.bookKey == bookKey &&
                     (item.status == DownloadStatus.QUEUED || item.status == DownloadStatus.RUNNING)
                 ) {
-                    updated[key] = item.copy(status = DownloadStatus.PAUSED)
+                    updated[key] = item.copy(status = DownloadStatus.PAUSED, waitFor = null)
                     jobs.remove(key)?.let { toCancel.add(it) }
                 }
             }
@@ -681,31 +689,92 @@ object DownloadQueue {
         }
     }
 
-    private fun launchWorkerLocked(key: String) {
+    private var networkWait: DownloadWait? = null
+
+    internal fun setNetworkWait(reason: DownloadWait?) {
+        val cancelled = mutableListOf<Job>()
+        synchronized(lock) {
+            if (networkWait == reason) return
+            networkWait = reason
+            val restart = mutableListOf<String>()
+            _items.value =
+                _items.value.mapValues { (key, item) ->
+                    when {
+                        item.status != DownloadStatus.QUEUED && item.status != DownloadStatus.RUNNING -> item
+                        reason != null -> {
+                            jobs.remove(key)?.let { cancelled.add(it) }
+                            item.copy(status = DownloadStatus.QUEUED, waitFor = reason)
+                        }
+                        item.waitFor != null -> {
+                            restart.add(key)
+                            item.copy(waitFor = null)
+                        }
+                        else -> item
+                    }
+                }
+            persistLocked()
+            restart.forEach { launchWorkerLocked(it) }
+        }
+        cancelled.forEach { it.cancel() }
+    }
+
+    fun allowMobileOnce(key: String) {
+        synchronized(lock) {
+            val item = _items.value[key] ?: return
+            if (networkWait != DownloadWait.WIFI || item.waitFor != DownloadWait.WIFI || item.status != DownloadStatus.QUEUED) return
+            launchWorkerLocked(key, allowMobile = true)
+        }
+    }
+
+    private suspend fun failIfConnected(
+        key: String,
+        owner: Job,
+        message: String,
+    ) {
+        // 连接可能在系统报告丢网前就已断开。先释放下载名额，留给网络回调、暂停或删除操作接管任务的时间。
+        delay(NETWORK_SETTLE_MS)
+        DownloadNetwork.refresh()
+        synchronized(lock) {
+            val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return
+            if (current.status != DownloadStatus.RUNNING) return
+            _items.value = _items.value + (key to current.copy(status = DownloadStatus.FAILED, error = message))
+            persistLocked()
+        }
+    }
+
+    private fun launchWorkerLocked(
+        key: String,
+        allowMobile: Boolean = false,
+    ) {
         val item = _items.value[key] ?: return
         val book = item.kind to item.bookKey
         if (book in deleting) return
         val executor = resolveExecutorLocked(item) ?: return
+        val blocked = networkWait?.takeUnless { allowMobile && it == DownloadWait.WIFI }
+        if (item.waitFor != blocked) _items.value = _items.value + (key to item.copy(waitFor = blocked))
+        if (blocked != null) return
         jobs.remove(key)?.cancel()
         // LAZY 启动保证 jobs[key] 在协程体 finally 运行前就已完成注册，杜绝并发覆盖误删
         val job =
             DownloadTasks.scope.launch(start = CoroutineStart.LAZY) {
                 val owner = coroutineContext[Job]!!
                 try {
-                    semaphore.withPermit {
-                        val active =
-                            synchronized(lock) {
-                                val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized false
-                                if (current.status != DownloadStatus.QUEUED) return@synchronized false
-                                _items.value = _items.value + (
-                                    key to current.copy(status = DownloadStatus.RUNNING, error = null)
-                                )
-                                persistLocked()
-                                true
-                            }
-                        if (!active) return@withPermit
+                    val failure =
+                        semaphore.withPermit {
+                            // 继续或重试可能早于网络回调。锁外核对后，断网任务会失去执行权，保留在等待队列。
+                            DownloadNetwork.refresh()
+                            val active =
+                                synchronized(lock) {
+                                    val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized false
+                                    if (current.status != DownloadStatus.QUEUED) return@synchronized false
+                                    _items.value = _items.value + (
+                                        key to current.copy(status = DownloadStatus.RUNNING, error = null)
+                                    )
+                                    persistLocked()
+                                    true
+                                }
+                            if (!active) return@launch
 
-                        val failure =
                             executor { saved, total, fraction ->
                                 synchronized(lock) {
                                     val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
@@ -725,30 +794,23 @@ object DownloadQueue {
                                     }
                                 }
                             }
-
+                        }
+                    if (failure != null) {
+                        failIfConnected(key, owner, failure)
+                    } else {
                         synchronized(lock) {
                             val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                             if (current.status != DownloadStatus.RUNNING) return@synchronized
-                            if (failure == null) {
-                                _items.value = _items.value + (
-                                    key to
-                                        current.copy(
-                                            status = DownloadStatus.COMPLETED,
-                                            saved = if (current.total > 0) current.total else current.saved,
-                                            fraction = 1f,
-                                            error = null,
-                                        )
-                                )
-                                executors.remove(key)
-                            } else {
-                                _items.value = _items.value + (
-                                    key to
-                                        current.copy(
-                                            status = DownloadStatus.FAILED,
-                                            error = failure,
-                                        )
-                                )
-                            }
+                            _items.value = _items.value + (
+                                key to
+                                    current.copy(
+                                        status = DownloadStatus.COMPLETED,
+                                        saved = if (current.total > 0) current.total else current.saved,
+                                        fraction = 1f,
+                                        error = null,
+                                    )
+                            )
+                            executors.remove(key)
                             persistLocked()
                         }
                     }
@@ -756,24 +818,12 @@ object DownloadQueue {
                     synchronized(lock) {
                         val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                         if (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.QUEUED) {
-                            _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED))
+                            _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED, waitFor = null))
                             persistLocked()
                         }
                     }
                 } catch (throwable: Throwable) {
-                    synchronized(lock) {
-                        val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
-                        if (current.status == DownloadStatus.RUNNING) {
-                            _items.value = _items.value + (
-                                key to
-                                    current.copy(
-                                        status = DownloadStatus.FAILED,
-                                        error = throwable.networkHint() ?: AppMessage.DOWNLOAD_FAILED(),
-                                    )
-                            )
-                            persistLocked()
-                        }
-                    }
+                    failIfConnected(key, owner, throwable.networkHint() ?: AppMessage.DOWNLOAD_FAILED())
                 } finally {
                     synchronized(lock) {
                         val currentJob = coroutineContext[Job]

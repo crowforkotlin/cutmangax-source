@@ -122,7 +122,7 @@ fun BookActionRow(
         ) {
             Text(
                 text =
-                    state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, ellipsizeChapter(it)) }
+                    state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, ellipsizeChapter(readingLabel(it))) }
                         ?: stringResource(R.string.book_read_now),
                 fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
                 fontWeight = FontWeight.Bold,

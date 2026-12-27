@@ -134,8 +134,10 @@
 	<string name="main_settings_cancel">取消</string>
 	<string name="main_settings_apply">应用</string>
     <string name="main_update_channel">CutmangaX 更新</string>
+    <string name="main_update_cannot_start">暂时无法启动更新，请重试或更换下载节点。</string>
     <string name="main_update_loading">正在准备更新…</string>
     <string name="main_update_progress">正在更新 · %1$.2f MB / %2$.2f MB</string>
     <string name="main_update_complete">下载完成 · %1$.2f MB</string>
     <string name="main_update_install">点按即可安装</string>
+    <string name="main_update_retry">更新包下载或校验失败，点按重试</string>
 </resources>

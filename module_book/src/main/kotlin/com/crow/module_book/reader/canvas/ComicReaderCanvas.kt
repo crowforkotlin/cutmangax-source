@@ -48,6 +48,8 @@ import com.crow.module_book.model.entity.comic.reader.ReaderContent
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.viewmodel.ComicViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.crow.mangax.R as mangaR
@@ -241,15 +243,7 @@ private fun ComicStripCanvas(
             val targetPos = initialRestore?.first ?: anchorPagePos
             resolveTargetIndex(items, anchorChapterId, targetPos)
         }
-    val initialOffsetPx =
-        remember {
-            initialRestore?.second?.let { (-it).coerceAtLeast(0) } ?: 0
-        }
-    val listState =
-        rememberLazyListState(
-            initialFirstVisibleItemIndex = initialIndex,
-            initialFirstVisibleItemScrollOffset = initialOffsetPx,
-        )
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
 
     var prevHeadChapterId by remember {
         mutableIntStateOf(
@@ -262,13 +256,29 @@ private fun ComicStripCanvas(
         )
     }
     var restoreApplied by remember { mutableStateOf(false) }
+    val restore = initialRestore?.takeUnless { restoreApplied }
+    val restoreIndex =
+        remember(items, restore, anchorChapterId) {
+            restore?.let { resolveTargetIndex(items, anchorChapterId, it.first) }
+        }
+    val targetKey =
+        restoreIndex?.let { index ->
+            (items[index] as? ComicCanvasItem.SinglePage)?.takeIf { it.pagePos == restore?.first }?.key
+        }
+    var targetHeight by remember(targetKey) { mutableIntStateOf(0) }
+    var navigated by remember { mutableStateOf(false) }
 
-    // 首次进入待恢复记录就绪（异步查库晚于首帧到达）或向前插入上一章时，修正列表位置
-    LaunchedEffect(items, initialRestore) {
-        if (initialRestore != null && !restoreApplied) {
-            val targetIdx = resolveTargetIndex(items, anchorChapterId, initialRestore.first)
-            val scrollOffset = if (initialRestore.first <= 0) 0 else (-initialRestore.second).coerceAtLeast(0)
-            listState.scrollToItem(targetIdx, scrollOffset)
+    // 占位图只有半屏，直接套用长图偏移会滚到后面几页。先显示目标页，等正文测量后再定位。
+    LaunchedEffect(items, initialRestore, restoreIndex) {
+        if (restore != null && restoreIndex != null) {
+            listState.scrollToItem(restoreIndex)
+            if (targetKey != null && restore.second < 0) {
+                val offset =
+                    snapshotFlow {
+                        stripRestoreOffset(restore.second, targetHeight, navigated || listState.isScrollInProgress)
+                    }.filterNotNull().first()
+                if (offset > 0) listState.scrollToItem(restoreIndex, offset)
+            }
             restoreApplied = true
             onRestoreConsumed()
         } else {
@@ -303,6 +313,7 @@ private fun ComicStripCanvas(
     // 注册滑块跳页与区域/音量键翻页入口
     LaunchedEffect(listState, items, scrollMode, scrollValue, areaAnimation) {
         actions.seekToPage = { page1Based ->
+            navigated = true
             val currentItems = items
             val layoutInfo = listState.layoutInfo
             val visible = layoutInfo.visibleItemsInfo
@@ -319,6 +330,7 @@ private fun ComicStripCanvas(
         }
 
         actions.turnPage = { forward ->
+            navigated = true
             val layoutInfo = listState.layoutInfo
             val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1)
             scope.launch {
@@ -351,7 +363,9 @@ private fun ComicStripCanvas(
     }
 
     // 监听视口中心页、回写阅读进度、预取前后图片并在边界预加载上一章/下一章
-    LaunchedEffect(listState, items, prefetchCount) {
+    LaunchedEffect(listState, items, prefetchCount, restore) {
+        // 占位布局和目标页顶端都是过渡状态，不能覆盖上次保存的页内位置。
+        if (restore != null) return@LaunchedEffect
         var lastCenterIndex = -1
         var lastFirstIndex = -1
         var lastFirstOffset = -1
@@ -424,6 +438,7 @@ private fun ComicStripCanvas(
                         ComicSinglePageView(
                             rawUrl = item.content.mImageUrl,
                             fitWidth = true,
+                            onImageHeight = if (item.key == targetKey) { height -> targetHeight = height } else null,
                         )
                     is ComicCanvasItem.StripBanner ->
                         StripBannerItem(

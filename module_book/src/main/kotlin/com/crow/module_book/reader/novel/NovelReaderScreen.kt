@@ -1,6 +1,7 @@
 package com.crow.module_book.reader.novel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +57,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -64,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.crow.module_book.R
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -72,12 +75,8 @@ import com.crow.base.R as baseR
 /**
  * 小说阅读界面。
  *
- * 正文用 [LazyColumn] 一段一个 item，而不是整章拼成一个字符串：
- * 字号/行距变化后 `LazyListState` 会保留「第一段可见的是哪一段 + 段内偏移」，
- * 于是改设置时阅读位置天然保持，不需要写任何「记录锚点再恢复」的代码。
- * 整章一个 Text 的写法做不到这点——总高度一变，滚动像素指向的文字就变了。
- *
- * 点击分区：左右各 1/3 翻页（按视口高度滚一屏），中间 1/3 切换工具栏。
+ * 滚动与逐页模式共享原文位置和点击分区。翻页距离由实际正文区域决定，
+ * 工具栏与正文使用不同的手势处理，避免按钮文字的点击传给翻页区域。
  */
 @Composable
 fun NovelReaderScreen(
@@ -87,6 +86,8 @@ fun NovelReaderScreen(
     chapterCount: Int,
     paragraphs: List<String>,
     loading: Boolean,
+    onRetry: () -> Unit,
+    tapZones: NovelTapZones,
     typography: NovelTypography,
     palette: NovelPalette,
     isNight: Boolean,
@@ -392,13 +393,25 @@ fun NovelReaderScreen(
 
         // 逐页模式：正文交给 HorizontalPager；滚动模式仍是下面这个 LazyColumn。
         // 两条路径共用背景、工具栏与设置页，只换正文容器。
-        if (paged) {
+        if (!loading && paragraphs.isEmpty()) {
+            Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(uiString(R.string.book_novel_load_failed), color = palette.text)
+                Row {
+                    TextButton(onClick = onBack) { Text(uiString(UiR.string.base_action_back), color = palette.text) }
+                    TextButton(onClick = onRetry) { Text(uiString(R.string.book_reader_retry), color = palette.text) }
+                }
+            }
+        } else if (paged) {
             NovelPagedContent(
                 paragraphs = paragraphs,
                 chapterIndex = chapterIndex,
                 typography = typography,
                 palette = palette,
                 initialPage = initialPage,
+                tapToPage = tapToPage,
+                tapZones = tapZones,
+                hasPrevVolume = hasPrevVolume,
+                hasNextVolume = hasNextVolume,
                 dualColumn = dualColumn,
                 restore = restore,
                 onRestoreConsumed = onRestoreConsumed,
@@ -433,31 +446,13 @@ fun NovelReaderScreen(
                         // 点击分区。LazyColumn 只消费拖动、不消费点击，所以这个外层手势能拿到单击事件。
                         // scrollDistance 必须进 key：pointerInput 的块只在 key 变化时重建，
                         // 漏了它的话，改完翻页距离后点击仍在用旧的捕获值。
-                        .pointerInput(tapToPage, viewportHeight, viewportWidth, scrollDistance) {
+                        .pointerInput(tapToPage, tapZones, scrollDistance) {
                             detectTapGestures { offset ->
-                                val width = viewportWidth.toFloat()
-                                val height = viewportHeight.toFloat()
-                                val inCenterColumn = offset.x > width / 3f && offset.x < width * 2f / 3f
-                                val inCenterRow = offset.y > height / 3f && offset.y < height * 2f / 3f
-                                when {
-                                    !tapToPage || (inCenterColumn && inCenterRow) ->
-                                        toolbarVisible = !toolbarVisible
-                                    else -> {
-                                        // 九宫格里除中心格外，按「离中心更远的那条轴」决定方向：
-                                        // 左右大半屏 → 左右翻页，上下大半屏 → 上下翻页，
-                                        // 四个角按各自占优的轴走，不会出现点了没反应的位置。
-                                        val dx = offset.x - width / 2f
-                                        val dy = offset.y - height / 2f
-                                        val forward =
-                                            if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) {
-                                                dx > 0
-                                            } else {
-                                                dy > 0
-                                            }
-                                        scope.launch {
-                                            listState.animateScrollBy((if (forward) 1 else -1) * scrollDistance)
-                                        }
-                                    }
+                                val direction = tapZones.direction(offset.x, offset.y, size.width, size.height)
+                                if (!tapToPage || direction == 0) {
+                                    toolbarVisible = !toolbarVisible
+                                } else {
+                                    scope.launch { listState.animateScrollBy(direction * scrollDistance) }
                                 }
                             }
                         },
@@ -512,7 +507,7 @@ fun NovelReaderScreen(
         }
 
         // ===== 顶部工具栏 =====
-        if (toolbarVisible) {
+        if (toolbarVisible && paragraphs.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier =
@@ -585,7 +580,7 @@ fun NovelReaderScreen(
         }
 
         // ===== 底部工具栏：上一章 / 下一章 + 目录 / 夜间 / 设置 =====
-        if (toolbarVisible) {
+        if (toolbarVisible && paragraphs.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape =
@@ -765,9 +760,12 @@ private fun ReaderBarAction(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(vertical = dimensionResource(baseR.dimen.base_dp2_5)),
+        modifier =
+            Modifier
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(vertical = dimensionResource(baseR.dimen.base_dp2_5)),
     ) {
-        IconButton(onClick = onClick) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             icon(MaterialTheme.colorScheme.onSurface)
         }
         Text(

@@ -291,7 +291,7 @@ class ComicViewModel(
                 mUuid = intent.uuid,
                 mName = chapterName,
                 mComicPathWord = intent.pathword,
-                mCount = maxOf(catalog.size, (local.index ?: 0) + 1),
+                mCount = local.chapterCount,
                 mContents = contents,
                 mWords = MutableList(contents.size) { it },
                 mIndex = local.index ?: 0,

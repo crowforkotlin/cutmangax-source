@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -56,10 +57,14 @@ import coil3.size.Size
 import coil3.toBitmap
 import com.crow.base.application.app
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.download.ComicDownloader
+import com.crow.mangax.tools.download.DownloadNetwork
+import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_page.Content
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
 import com.crow.mangax.R as mangaR
@@ -152,6 +157,7 @@ private data class DecodedComicImage(
     val sourceWidth: Int,
     val sourceHeight: Int,
     val tiles: List<ImageBitmap>,
+    val regions: LongComicRegions? = null,
 )
 
 private sealed interface ComicImageLoadState {
@@ -180,7 +186,7 @@ fun prefetchComicImages(
         } else {
             prefetchCount
         }
-    val indices = resolvePrefetchIndices(items.size, currentIndex, effectiveCount, isForward)
+    val indices = resolvePrefetchIndices(items.size, currentIndex, DownloadNetwork.prefetchLimit(effectiveCount), isForward)
     if (indices.isEmpty()) {
         prefetchTracker.reserveWindow(emptySet())
         return
@@ -239,6 +245,7 @@ fun ComicSinglePageView(
     rawUrl: String,
     fitWidth: Boolean,
     modifier: Modifier = Modifier,
+    onImageHeight: ((Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resolvedKey = remember(rawUrl) { resolveComicThumbnailUrl(rawUrl) }
@@ -273,7 +280,12 @@ fun ComicSinglePageView(
         }
 
     Box(
-        modifier = containerModifier,
+        modifier =
+            if (state is ComicImageLoadState.Ready && onImageHeight != null) {
+                containerModifier.onSizeChanged { onImageHeight(it.height) }
+            } else {
+                containerModifier
+            },
         contentAlignment = Alignment.Center,
     ) {
         when (val current = state) {
@@ -304,6 +316,7 @@ fun ComicSinglePageView(
                         }
                     }
                 }
+                current.decoded.regions?.let { LongComicOverlay(it, Modifier.matchParentSize()) }
             }
             ComicImageLoadState.Loading -> {
                 PageLoadingIndicator(
@@ -312,7 +325,7 @@ fun ComicSinglePageView(
                 )
             }
             ComicImageLoadState.Failed -> {
-                PageRetryBox(onRetry = { retryTick++ })
+                PageRetryBox(rawUrl) { retryTick++ }
             }
         }
     }
@@ -427,7 +440,7 @@ fun ComicDoubleSpreadView(
                             )
                         }
                     ComicImageLoadState.Loading -> PageLoadingIndicator(leftText, leftFraction)
-                    ComicImageLoadState.Failed -> PageRetryBox { leftRetryTick++ }
+                    ComicImageLoadState.Failed -> PageRetryBox(leftPage.mImageUrl) { leftRetryTick++ }
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -442,7 +455,7 @@ fun ComicDoubleSpreadView(
                             )
                         }
                     ComicImageLoadState.Loading -> PageLoadingIndicator(rightText, rightFraction)
-                    ComicImageLoadState.Failed -> PageRetryBox { rightRetryTick++ }
+                    ComicImageLoadState.Failed -> PageRetryBox(rightPage.mImageUrl) { rightRetryTick++ }
                 }
             }
         }
@@ -495,7 +508,10 @@ private fun rememberComicImageState(
         }
     }
 
+    var handledRetry by remember(resolvedKey) { mutableIntStateOf(0) }
     LaunchedEffect(resolvedKey, retryTick, sliceLongImage) {
+        val repair = retryTick > handledRetry && rawUrl.startsWith("/")
+        handledRetry = retryTick
         state = ComicImageLoadState.Loading
         progressFraction = null
         progressText = MangaXProgressFactory.PERCENT_0
@@ -503,11 +519,16 @@ private fun rememberComicImageState(
         val result =
             withContext(Dispatchers.IO) {
                 runCatching {
+                    if (repair && (!DownloadNetwork.canDownload() || !ComicDownloader(context).repairPage(File(rawUrl)))) {
+                        return@runCatching ComicImageLoadState.Failed
+                    }
                     // 按宽高共同采样，避免超长页在切片前分配过大的位图。
+                    val data = resolveComicImageData(rawUrl)
                     val request =
                         ImageRequest
                             .Builder(context)
-                            .data(resolveComicImageData(rawUrl))
+                            .data(data)
+                            .apply { if (repair) memoryCachePolicy(CachePolicy.WRITE_ONLY) }
                             .size(Size(Dimension(maxDecodeWidthPx), Dimension(minOf(8192, 12_000_000 / maxDecodeWidthPx))))
                             .scale(coil3.size.Scale.FIT)
                             .precision(coil3.size.Precision.EXACT)
@@ -527,7 +548,20 @@ private fun rememberComicImageState(
                                     sliceBitmapIfNeeded(safeBitmap, sliceLongImage)
                                 }
                             ComicAspectRatioCache.put(resolvedKey, decoded.aspectRatio)
-                            ComicImageLoadState.Ready(decoded)
+                            val regions =
+                                if (sliceLongImage && !isLowMemoryDevice(context)) {
+                                    runCatching {
+                                        LongComicRegions.inspect(
+                                            RegionSource(data as? File, imgResult.diskCacheKey ?: (data as? String)),
+                                            decoded.aspectRatio,
+                                            decoded.sourceWidth,
+                                            maxDecodeWidthPx,
+                                        )
+                                    }.getOrNull()
+                                } else {
+                                    null
+                                }
+                            ComicImageLoadState.Ready(decoded.copy(regions = regions))
                         }
                         is ErrorResult -> ComicImageLoadState.Failed
                     }
@@ -617,20 +651,32 @@ private fun PageLoadingIndicator(
 }
 
 @Composable
-private fun PageRetryBox(onRetry: () -> Unit) {
+private fun PageRetryBox(
+    rawUrl: String,
+    onRetry: () -> Unit,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(16.dp),
     ) {
         Text(
-            text = stringResource(mangaR.string.mangax_loading_error),
+            text =
+                stringResource(
+                    if (rawUrl.startsWith("/") &&
+                        !DownloadNetwork.canDownload()
+                    ) {
+                        R.string.book_repair_wait
+                    } else {
+                        mangaR.string.mangax_loading_error
+                    },
+                ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FilledTonalButton(onClick = onRetry) {
             Text(
-                text = stringResource(mangaR.string.mangax_retry),
+                text = stringResource(if (rawUrl.startsWith("/")) R.string.book_repair_page else mangaR.string.mangax_retry),
                 fontWeight = FontWeight.Bold,
             )
         }

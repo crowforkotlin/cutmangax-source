@@ -189,7 +189,7 @@
     <string name="book_download_removed">Cached volume removed</string>
     <string name="book_download_tab_comic">Comics</string>
     <string name="book_download_tab_novel">Light novels</string>
-    <string name="book_download_volume_chapters">Chapters: %1$d</string>
+    <string name="book_download_whole_volume">Full volume available for download</string>
     <string name="book_cover_preview_unavailable">Full-size preview is unavailable on this page.</string>
     <string name="book_download_detail_unavailable">Title information is missing from the cache. Cannot open details.</string>
     <string name="book_download_local_chapters_empty">No chapters downloaded on this device</string>

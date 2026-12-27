@@ -1,6 +1,7 @@
 package com.crow.mangax.tools.download
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import com.crow.base.application.AppMessage
 import com.crow.base.application.networkHint
 import kotlinx.coroutines.CancellationException
@@ -25,7 +26,6 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** One chapter queued for download. */
 data class ChapterDownloadTask(
     val mBookUuid: String,
     /** 详情页要用 pathword 定位作品；只存 bookUuid 打不开详情。 */
@@ -36,11 +36,11 @@ data class ChapterDownloadTask(
     val mPageUrls: List<String>,
     val group: String,
     val chapterIndex: Int,
+    val chapterCount: Int,
     val previous: String,
     val next: String,
 )
 
-/** Progress of a single chapter. */
 data class ChapterDownloadState(
     val mChapterUuid: String,
     val mChapterName: String,
@@ -51,17 +51,7 @@ data class ChapterDownloadState(
     val isComplete: Boolean get() = mFailure == null && mTotalPages > 0 && mSavedPages == mTotalPages
 }
 
-/**
- * Saves a chapter's page images to [ComicDownloadStore] and writes the manifest.
- *
- * The page URLs come from `/api/v3/comic/{pathword}/chapter/{uuid}`
- * (verified separately); this class only fetches and stores them, so a failure
- * here cannot be confused with a failure to read the chapter.
- *
- * The client is separate from the API client on purpose: image hosts are CDN
- * domains and must not receive the API headers (the `platform`/`version` pair is
- * rejected by anything but the API host).
- */
+/** 图片和卷正文来自 CDN，使用独立客户端以免携带站点鉴权头。 */
 class ComicDownloader(
     context: Context,
 ) {
@@ -75,12 +65,7 @@ class ComicDownloader(
             .retryOnConnectionFailure(true)
             .build()
 
-    /**
-     * Downloads [task] and reports progress through [onProgress].
-     *
-     * Re-running a task resumes: pages already on disk are counted and skipped, so
-     * an interrupted chapter continues instead of starting over.
-     */
+    /** 已完成的页可以复用，断点续传只拉取未落盘的页。 */
     suspend fun download(
         task: ChapterDownloadTask,
         onProgress: (ChapterDownloadState) -> Unit = {},
@@ -168,10 +153,34 @@ class ComicDownloader(
         return ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total).also(onProgress)
     }
 
-    /** Returns null on success, or a short reason on failure. */
+    /** 仅在读者主动重试坏页时发起请求。写入前复核清单，避免覆盖另一份下载。 */
+    suspend fun repairPage(page: File): Boolean =
+        withContext(Dispatchers.IO) {
+            val parent = page.canonicalFile.parentFile ?: return@withContext false
+            withChapterLock(parent.path) {
+                val source = ComicDownloadStore.repairSource(appContext, page) ?: return@withChapterLock false
+                fetch(source, page, repair = true) == null
+            }
+        }
+
+    private fun canDecode(file: File): Boolean {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, options)
+        val dimension = maxOf(options.outWidth, options.outHeight)
+        if (options.outWidth <= 0 || options.outHeight <= 0) return false
+        options.inJustDecodeBounds = false
+        while (dimension / options.inSampleSize.coerceAtLeast(1) > 512) {
+            options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+        }
+        val sample = BitmapFactory.decodeFile(file.path, options) ?: return false
+        sample.recycle()
+        return true
+    }
+
     private suspend fun fetch(
         url: String,
         target: File,
+        repair: Boolean = false,
     ): String? {
         val temp = File(target.parentFile, "${target.name}.part")
         val context = currentCoroutineContext()
@@ -185,7 +194,7 @@ class ComicDownloader(
             requestResult(request) { response ->
                 try {
                     if (!response.isSuccessful) return@requestResult "HTTP ${response.code}"
-                    val body = response.body ?: return@requestResult AppMessage.EMPTY_RESPONSE()
+                    val body = response.body
                     body.byteStream().use { input ->
                         temp.outputStream().use { output ->
                             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
@@ -199,6 +208,12 @@ class ComicDownloader(
                     }
                     context.ensureActive()
                     if (temp.length() == 0L) return@requestResult AppMessage.EMPTY_IMAGE()
+                    if (repair &&
+                        (!response.request.url.isHttps || !canDecode(temp) || ComicDownloadStore.repairSource(appContext, target) != url)
+                    ) {
+                        return@requestResult AppMessage.DOWNLOAD_FAILED()
+                    }
+                    context.ensureActive()
                     if (!temp.renameTo(target)) return@requestResult AppMessage.WRITE()
                     null
                 } finally {
@@ -212,7 +227,7 @@ class ComicDownloader(
         }
     }
 
-    /** Keep cancellation attached until the response body has been consumed and closed. */
+    /** 读取响应体期间仍可取消，避免暂停下载后继续消耗流量。 */
     private suspend fun <T> requestResult(
         request: Request,
         read: (Response) -> T,
@@ -266,14 +281,7 @@ class ComicDownloader(
         }
     }
 
-    /**
-     * Writes the page list next to the images.
-     *
-     * The service sometimes answers `contents` with a single URL for a whole page
-     * strip and sometimes with several, and the count can differ between a
-     * guest read and a logged-in read. Storing the page count with the URLs keeps
-     * the offline reader on the same numbering the images were saved under.
-     */
+    /** 清单和图片使用同一份顺序，离线时不依赖在线目录的页数。 */
     private fun writeManifest(
         task: ChapterDownloadTask,
         dir: File,
@@ -286,6 +294,7 @@ class ComicDownloader(
                 put("chapter_name", task.mChapterName)
                 put("group", task.group)
                 put("chapter_index", task.chapterIndex)
+                if (task.chapterCount > 0) put("chapter_count", task.chapterCount)
                 put("previous", task.previous)
                 put("next", task.next)
                 put("path_word", task.mPathWord)
@@ -327,26 +336,10 @@ class ComicDownloader(
         return "%04d.%s".format(index, extension)
     }
 
-    /**
-     * Fetches a novel volume's text file and decodes it.
-     *
-     * The address is a CDN URL, not an API path: sending it through Retrofit's
-     * `@Url` on the API client prefixes the host with a base URL and the request
-     * ends up at `/book/...` on the API host instead of the CDN. This client also
-     * must not carry the API headers, for the same reason the image downloads do not.
-     *
-     * Volumes declare their encoding in `txt_encoding` (GBK for most); decoding is
-     * attempted for the known set and the first result without replacement characters
-     * wins.
-     */
+    /** 正文使用目录下发的 CDN 地址。 */
     suspend fun fetchText(address: String): String? = fetchTextResult(address).first
 
-    /**
-     * Same as [fetchText] but keeps the reason, which the caller logs.
-     *
-     * OkHttp consumes the response on its callback thread. Cancelling the calling
-     * coroutine cancels the call, including an in-progress response body read.
-     */
+    /** 保留失败原因，供下载任务显示。 */
     suspend fun fetchTextResult(address: String): Pair<String?, String> =
         withContext(Dispatchers.IO) {
             try {
@@ -359,7 +352,7 @@ class ComicDownloader(
                 val context = currentCoroutineContext()
                 requestResult(request) { response ->
                     if (!response.isSuccessful) return@requestResult null to "HTTP ${response.code}"
-                    val bytes = response.body?.bytes() ?: return@requestResult null to AppMessage.EMPTY_RESPONSE()
+                    val bytes = response.body.bytes()
                     context.ensureActive()
                     if (bytes.isEmpty()) return@requestResult null to AppMessage.EMPTY_RESPONSE()
                     val decoded = decode(bytes)
@@ -376,15 +369,7 @@ class ComicDownloader(
             }
         }
 
-    /**
-     * Picks the encoding by evidence, not by order.
-     *
-     * `txt_encoding` says GBK for most volumes, but this one's file is UTF-8, and a
-     * wrong-but-tolerant decode produces mojibake with very few replacement
-     * characters (`绗竴鍗� chapter01`) — a length-ratio test therefore accepts it.
-     * Counting replacement characters over all candidates and keeping the smallest
-     * is what actually separates the two.
-     */
+    /** 选择替换字符最少的编码，避免把能容错解码的乱码当成正文。 */
     private fun decode(bytes: ByteArray): String? {
         var best: String? = null
         var bestBad = Int.MAX_VALUE

@@ -379,6 +379,7 @@ fun BackupSettingsScreen(
                                 snapshot.chapters.size,
                                 snapshot.comicPages.size,
                                 snapshot.downloadedBooks.size,
+                                snapshot.novelPositions.size,
                             ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -449,7 +450,12 @@ fun BackupSettingsScreen(
                                     }
                                     if (applyHistory) {
                                         add(
-                                            context.getString(UiR.string.base_ui_merged, result.mergedChapters, result.mergedComicPages),
+                                            context.getString(
+                                                UiR.string.base_ui_merged,
+                                                result.mergedChapters,
+                                                result.mergedComicPages,
+                                                result.mergedNovelPositions,
+                                            ),
                                         )
                                     }
                                 }.joinToString(" ")

@@ -235,35 +235,20 @@ class BookViewModel(
             charset("BIG5"),
         )
 
-    private val chapterIO = Dispatchers.IO.limitedParallelism(1)
+    private var readingObserver: kotlinx.coroutines.Job? = null
 
-    fun updateBookChapterOnDB(chapter: MangaXChapterEntity) {
-        viewModelScope.launch(chapterIO + baseCoroutineException) {
-            appMangaXDatabase.mChapterDao.upSertChapter(chapter)
-            if (chapter.mAccount == MangaXPreferencesConfig.mCopyName) _mChapterEntity.value = chapter
-        }
-    }
-
-    /**
-     * 查找数据库中德章节
-     *
-     * 2023-06-28 22:26:51 周三 下午
-     *
-     * [bookUuid] 必须是作品的 uuid（漫画详情里的 `comic.uuid`），不能传 pathword：
-     * 阅读器写这张表时用的是页接口回包里的 `comic.uuid`（见 ComicStandardFragment 等处的
-     * `MangaXChapterEntity.mBookUuid`），主键对不上就查不到本地进度。
-     * 游客和登录账号分别查询。
-     */
-    fun findReadedBookChapterOnDB(
+    fun observeReadingChapter(
         bookUuid: String,
         bookType: Int,
     ) {
+        readingObserver?.cancel()
         val account = MangaXPreferencesConfig.mCopyName
-        val before = _mChapterEntity.value
-        viewModelScope.launch(chapterIO) {
-            val record = appMangaXDatabase.mChapterDao.find(account, bookUuid, bookType)
-            if (account == MangaXPreferencesConfig.mCopyName) _mChapterEntity.compareAndSet(before, record)
-        }
+        readingObserver =
+            viewModelScope.launch(baseCoroutineException) {
+                appMangaXDatabase.mChapterDao.observeBook(account, bookUuid, bookType).collect { record ->
+                    if (account == MangaXPreferencesConfig.mCopyName) _mChapterEntity.value = record
+                }
+            }
     }
 
     /**

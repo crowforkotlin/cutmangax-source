@@ -10,19 +10,15 @@ data class NovelProgressRecord(
     val mode: Int,
     val location: NovelLocation? = null,
     val atEnd: Boolean = index == NovelProgressCodec.AT_END,
+    val updatedAt: Long? = null,
 )
 
 /**
  * 小说进度的键与值编解码。
  *
- * 键格式与旧版完全一致：游客仍用 `N-PROGRESS-`，登录账号仍用 `N2:<账号长度>:<账号>:`，
- * 因此已有进度和按账号清理逻辑不受影响。
- *
- * 值兼容三种历史/新格式：
- * - `章|位置|偏移`：最早只有三段，按滚动模式处理；
- * - `章|位置|偏移|模式`：加入模式字段，滚动位置是条目下标+像素偏移，逐页位置是页号；
- * - `章|位置|偏移|模式|段|字符`：新增统一位置，字符偏移以原始段落为基准。
- * 章末哨兵仍用 `位置 = -1` 表示，此时不写统一位置，读回时保持章末语义。
+ * 旧游客键仍可按书和卷读取，新游客键使用长度前缀，方便备份时无歧义地拆分。
+ * 三段和四段保留旧的条目或页码。六段附带段落与字符位置，七段再附加更新时间。
+ * 时间戳存在但没有原文位置时，用两个 -1 占位。位置为 -1 仍表示跳到章末。
  */
 object NovelProgressCodec {
     /** 阅读模式：决定「位置」字段怎么解释。 */
@@ -50,41 +46,35 @@ object NovelProgressCodec {
 
     fun encode(record: NovelProgressRecord): String {
         val base = "${record.chapterIndex}|${record.index}|${record.offset}|${record.mode}"
-        val location = record.location
-        if (location != null && record.index != AT_END && !record.atEnd) {
-            return base + "|${location.paragraphIndex}|${location.charOffset}"
+        val location = record.location?.takeUnless { record.atEnd || record.index == AT_END }
+        val anchor = location?.let { "|${it.paragraphIndex}|${it.charOffset}" }
+        return if (record.updatedAt != null) {
+            base + (anchor ?: "|-1|-1") + "|${record.updatedAt}"
+        } else {
+            base + anchor.orEmpty()
         }
-        return base
     }
 
     fun decode(raw: String): NovelProgressRecord? {
-        if (raw.isEmpty()) return null
-        val parts = raw.split('|')
-        if (parts.size < 3) return null
-        val chapter = parts[0].toIntOrNull() ?: return null
-        val index = parts[1].toIntOrNull() ?: return null
-        val offset = parts[2].toIntOrNull() ?: return null
-        val mode = parts.getOrNull(3)?.toIntOrNull() ?: MODE_SCROLL
-        val atEnd = index == AT_END
+        val parts = raw.split('|', limit = 8)
+        if (parts.size != 3 && parts.size != 4 && parts.size != 6 && parts.size != 7) return null
+        val chapter = parts[0].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        val index = parts[1].toIntOrNull()?.takeIf { it >= AT_END } ?: return null
+        val offset = parts[2].toIntOrNull()?.takeIf { it >= 0 } ?: return null
+        val stamped = parts.size == 7
+        val mode = parts.getOrNull(3)?.toIntOrNull() ?: if (stamped) return null else MODE_SCROLL
+        if (mode !in MODE_SCROLL..MODE_PAGED) return null
+        val time = if (stamped) parts[6].toLongOrNull()?.takeIf { it >= 0 } ?: return null else null
         val paragraph = parts.getOrNull(4)?.toIntOrNull()
-        val charOffset = parts.getOrNull(5)?.toIntOrNull()
+        val character = parts.getOrNull(5)?.toIntOrNull()
         val location =
-            if (!atEnd && paragraph != null && charOffset != null && paragraph >= 0 && charOffset >= 0) {
-                NovelLocation(
-                    chapterIndex = chapter,
-                    paragraphIndex = paragraph,
-                    charOffset = charOffset,
-                )
-            } else {
-                null
+            when {
+                index != AT_END && paragraph != null && character != null && paragraph >= 0 && character >= 0 ->
+                    NovelLocation(chapter, paragraph, character)
+                // 旧版六段记录的原文位置不可用时仍能按页码定位。新备份必须两项都有效或都缺省。
+                stamped && (paragraph != -1 || character != -1) -> return null
+                else -> null
             }
-        return NovelProgressRecord(
-            chapterIndex = chapter,
-            index = index,
-            offset = offset,
-            mode = mode,
-            location = location,
-            atEnd = atEnd,
-        )
+        return NovelProgressRecord(chapter, index, offset, mode, location, updatedAt = time)
     }
 }

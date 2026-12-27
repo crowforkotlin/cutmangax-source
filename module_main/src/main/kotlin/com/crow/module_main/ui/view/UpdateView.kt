@@ -1,18 +1,13 @@
-import android.app.Activity
-import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
-import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.os.bundleOf
+import androidx.core.content.ContextCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
@@ -27,7 +22,9 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.R
 import com.crow.module_main.databinding.MainUpdateLayoutBinding
 import com.crow.module_main.databinding.MainUpdateUrlLayoutBinding
+import com.crow.module_main.model.config.UpdateAction
 import com.crow.module_main.model.config.UpdateInfo
+import com.crow.module_main.model.config.nextUpdateAction
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -46,10 +43,7 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
                 ) {
                     UpdateDialog()
                         .also {
-                            it.arguments =
-                                bundleOf(
-                                    "Response" to toJson(mResponse),
-                                )
+                            it.arguments = Bundle().apply { putString("Response", toJson(mResponse)) }
                         }.show(fragmentManager, "UpdateDialog")
                 }
             }
@@ -81,11 +75,15 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
                 dismiss()
             },
             onGoUpdateClick = { screenHeight ->
+                val response = mResponse ?: return@initUpdateDialog
                 dismiss()
                 UpdateGoDialog()
                     .also {
                         it.arguments =
-                            bundleOf("Response" to toJson(mResponse ?: return@initUpdateDialog), "ScreenHeight" to screenHeight)
+                            Bundle().apply {
+                                putString("Response", toJson(response))
+                                putInt("ScreenHeight", screenHeight)
+                            }
                     }.show(parentFragmentManager, "UpdateGoDialog")
             },
         )
@@ -129,23 +127,21 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
 }
 
 class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
-    private var mLauncherPermission: ActivityResultLauncher<Array<String>>? = null
-    private var mLauncherActivity: ActivityResultLauncher<Intent>? = null
-    private var mLink: String? = null
     private var mResponse: UpdateInfo? = null
     private var mScreenHeight: Int? = null
+    private var pendingNode = -1
+    private var requestedNotification = false
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { continueUpdate(UpdateAction.NOTIFICATIONS) }
+    private val notificationSettings =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { continueUpdate(UpdateAction.NOTIFICATIONS) }
+    private val installSettings =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { continueUpdate(UpdateAction.INSTALL_PERMISSION) }
 
     override fun isApplyDefaultStyle(): Boolean = false
 
     override fun getViewBinding(layoutInflater: LayoutInflater) = MainUpdateUrlLayoutBinding.inflate(layoutInflater)
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        mLauncherPermission?.unregister()
-        mLauncherPermission = null
-        mLauncherActivity?.unregister()
-        mLauncherActivity = null
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,50 +149,15 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
             mResponse = toTypeEntity<UpdateInfo>(getString("Response"))
             mScreenHeight = getInt("ScreenHeight")
         }
-        mLauncherPermission =
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-                val isAllowNotification = NotificationManagerCompat.from(mContext).areNotificationsEnabled()
-                if (!isAllowNotification) {
-                    toast(getString(R.string.main_update_error_cancel_permission_update))
-                    return@registerForActivityResult
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    if (!app.packageManager.canRequestPackageInstalls()) {
-                        startInstallApkActivity()
-                        return@registerForActivityResult
-                    }
-                } else {
-                    val isAllowInstallApp =
-                        Settings.Secure.getInt(mContext.contentResolver, Settings.Global.INSTALL_NON_MARKET_APPS) ==
-                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    if (!isAllowInstallApp) {
-                        startInstallApkActivity()
-                        return@registerForActivityResult
-                    }
-                }
-                downloadApk()
-            }
-        mLauncherActivity =
-            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-                if (it.resultCode == Activity.RESULT_CANCELED) {
-                    if (!NotificationManagerCompat.from(mContext).areNotificationsEnabled()) {
-                        toast(getString(R.string.main_update_error_cancel_permission_update))
-                        return@registerForActivityResult
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        if (!app.packageManager.canRequestPackageInstalls()) {
-                            toast(getString(R.string.main_update_error_cancel_permission_install))
-                        }
-                    } else {
-                        val isAllowInstallApp =
-                            Settings.Secure.getInt(mContext.contentResolver, Settings.Secure.INSTALL_NON_MARKET_APPS) ==
-                                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                        if (!isAllowInstallApp) {
-                            toast(getString(R.string.main_update_error_cancel_permission_install))
-                        }
-                    }
-                }
-            }
+        pendingNode = savedInstanceState?.getInt("pendingNode", -1) ?: -1
+        requestedNotification = savedInstanceState?.getBoolean("requestedNotification") ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // 只保留原更新列表的下标，系统设置页无需接收下载地址。
+        outState.putInt("pendingNode", pendingNode)
+        outState.putBoolean("requestedNotification", requestedNotification)
     }
 
     override fun onStart() {
@@ -210,51 +171,12 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
             dialogHeight = mScreenHeight ?: return,
             onDismiss = { if (!(mResponse ?: return@initUpdateGoDialog).force) dismiss() },
             onClick = { link ->
-                mLink = link
-                val isAllowNotification = NotificationManagerCompat.from(mContext).areNotificationsEnabled()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val isAllowInstallApp = mContext.packageManager.canRequestPackageInstalls()
-                    if (!isAllowNotification || !isAllowInstallApp) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            if (!isAllowNotification) {
-                                if (!ActivityCompat.shouldShowRequestPermissionRationale(
-                                        requireActivity(),
-                                        android.Manifest.permission.POST_NOTIFICATIONS,
-                                    )
-                                ) {
-                                    startNotificationActivity(link)
-                                    return@initUpdateGoDialog
-                                }
-                            }
-                            mLauncherPermission?.launch(
-                                arrayOf(
-                                    android.Manifest.permission.REQUEST_INSTALL_PACKAGES,
-                                    android.Manifest.permission.POST_NOTIFICATIONS,
-                                ),
-                            )
-                        } else {
-                            mLauncherPermission?.launch(arrayOf(android.Manifest.permission.REQUEST_INSTALL_PACKAGES))
-                        }
-                    } else {
-                        downloadApk()
-                    }
+                if (pendingNode >= 0) return@initUpdateGoDialog
+                pendingNode = mResponse?.latest?.urls?.indexOfFirst { it.online && it.url == link } ?: -1
+                if (pendingNode < 0 || link.isBlank()) {
+                    stopUpdate(R.string.main_update_cannot_start)
                 } else {
-                    var isExit = false
-                    if (!isAllowNotification) {
-                        isExit = true
-                        startNotificationActivity(link)
-                    }
-                    val isAllowInstallApp =
-                        mContext.packageManager.getComponentEnabledSetting(
-                            ComponentName("com.android.settings", "com.android.settings.security.SecuritySettings"),
-                        ) ==
-                            PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    if (!isAllowInstallApp) {
-                        isExit = true
-                        startInstallApkActivity()
-                    }
-                    if (isExit) return@initUpdateGoDialog
-                    downloadApk()
+                    continueUpdate()
                 }
             },
         )
@@ -276,52 +198,65 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         }
     }
 
-    private fun startNotificationActivity(link: String) {
-        val intent = Intent()
-        val currentSdkInt = Build.VERSION.SDK_INT
-        if (currentSdkInt >= 26) {
-            intent.setAction("android.settings.APP_NOTIFICATION_SETTINGS")
-            intent.putExtra("android.provider.extra.APP_PACKAGE", app.packageName)
-        } else if (currentSdkInt >= 21) {
-            intent.setAction("android.settings.APP_NOTIFICATION_SETTINGS")
-            intent.putExtra("app_package", app.packageName)
-            intent.putExtra("app_uid", app.applicationInfo.uid)
-        } else {
-            intent.setAction("android.settings.APPLICATION_DETAILS_SETTINGS")
-            intent.setData(Uri.fromParts("package", app.packageName, null))
-        }
-        intent.putExtra("link", link)
-        mLauncherActivity?.launch(intent)
+    private fun stopUpdate(message: Int) {
+        pendingNode = -1
+        toast(getString(message))
     }
 
-    private fun startInstallApkActivity() {
-        val intent = Intent()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) { // Android 8.0及以上
-            intent.data = Uri.parse("package:${app.packageName}")
-            intent.setAction(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-        } else if (Build.VERSION.SDK_INT >= 21) { // Android 5.0至Android 7.1
-            intent.setAction(Settings.ACTION_SECURITY_SETTINGS)
-        } else { // 其他版本
-            intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-            intent.setData(Uri.fromParts("package", app.packageName, null))
-        }
-        val downloadLink: String? = null
-        intent.putExtra("link", downloadLink)
-        mLauncherActivity?.launch(intent)
-    }
-
-    private fun downloadApk() {
-        val link = mLink?.takeIf { it.isNotBlank() } ?: return
-        val version = mResponse?.latest?.versionCode ?: return
-        // 缓存和新下载都由服务在后台校验，避免弹窗按文件大小直接发起安装。
-        val intent =
-            Intent(app, UpdateForegroundService::class.java)
-                .putExtra(UpdateForegroundService.LINK, link)
-                .putExtra(UpdateForegroundService.VERSION, version)
+    @Suppress("DEPRECATION")
+    private fun canInstall(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            app.startForegroundService(intent)
+            app.packageManager.canRequestPackageInstalls()
         } else {
-            app.startService(intent)
+            Settings.Global.getInt(app.contentResolver, Settings.Global.INSTALL_NON_MARKET_APPS, 0) == 1
         }
+
+    private fun continueUpdate(returnedFrom: UpdateAction? = null) {
+        val latest = mResponse?.latest ?: return
+        val node = latest.urls.getOrNull(pendingNode)?.takeIf { it.online } ?: return
+        val link = node.url.takeIf { it.isNotBlank() } ?: return stopUpdate(R.string.main_update_cannot_start)
+        try {
+            val notifications = NotificationManagerCompat.from(app).areNotificationsEnabled()
+            when (nextUpdateAction(notifications, canInstall(), returnedFrom)) {
+                UpdateAction.NOTIFICATIONS -> requestNotifications()
+                UpdateAction.INSTALL_PERMISSION -> {
+                    val settings =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                        } else {
+                            Intent(Settings.ACTION_SECURITY_SETTINGS)
+                        }
+                    installSettings.launch(settings)
+                }
+                UpdateAction.NOTIFICATIONS_DENIED -> stopUpdate(R.string.main_update_error_cancel_permission_update)
+                UpdateAction.INSTALL_DENIED -> stopUpdate(R.string.main_update_error_cancel_permission_install)
+                UpdateAction.DOWNLOAD -> {
+                    pendingNode = -1
+                    val intent =
+                        Intent(app, UpdateForegroundService::class.java)
+                            .putExtra(UpdateForegroundService.LINK, link)
+                            .putExtra(UpdateForegroundService.VERSION, latest.versionCode.toLong())
+                    ContextCompat.startForegroundService(app, intent)
+                }
+            }
+        } catch (_: RuntimeException) {
+            // 某些系统没有对应的设置页，保留节点列表，让用户可以重新选择。
+            stopUpdate(R.string.main_update_cannot_start)
+        }
+    }
+
+    private fun requestNotifications() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !requestedNotification) {
+            requestedNotification = true
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        val settings =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}"))
+            }
+        notificationSettings.launch(settings)
     }
 }
