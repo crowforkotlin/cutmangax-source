@@ -177,19 +177,66 @@ object ComicDownloadStore {
     /**
      * 按 pathword 反查作品目录名。
      *
-     * 目录名是 bookUuid，而详情页只知道 pathword；从任一章节的 manifest 里读出 path_word 比对。
-     * 旧缓存没有 path_word 字段，查不到时返回 null。
+     * 目录名是 bookUuid，而详情页只知道 pathword；优先读取详情里的 comic.path_word 或
+     * 顶级 path_word，没有可用详情时回退到旧章节清单。只有候选命中后才核对完整章节，
+     * 避免为不相关的作品重复扫描章节和图片。旧缓存读不到时返回 null。
      */
     fun bookUuidByPathWord(
         context: Context,
         pathWord: String,
+    ): String? = bookUuidByPathWord(root(context), pathWord)
+
+    internal fun bookUuidByPathWord(
+        root: File,
+        pathWord: String,
     ): String? {
         if (pathWord.isBlank()) return null
-        return listBooks(context).firstOrNull { book ->
-            val chapter = listChapters(context, book).firstOrNull() ?: return@firstOrNull false
-            readJson(manifestFile(context, book, chapter))?.string("path_word") == pathWord
+        val books =
+            root
+                .listFiles()
+                .orEmpty()
+                .filter { it.isDirectory }
+                .sortedBy { it.name }
+        for (book in books) {
+            val fromInfo = infoPathWord(book)
+            val matched =
+                if (fromInfo != null) {
+                    fromInfo == pathWord
+                } else {
+                    legacyManifestMatches(book, pathWord)
+                }
+            // 候选命中后仍需至少一个完整章节，避免只有部分下载或损坏目录被误判为已下载作品。
+            if (matched && hasCompleteChapter(book)) return book.name
         }
+        return null
     }
+
+    private fun infoPathWord(book: File): String? {
+        val info = readJson(File(book, INFO)) ?: return null
+        return ((info["comic"] as? JsonObject)?.string("path_word") ?: info.string("path_word"))
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun legacyManifestMatches(
+        book: File,
+        pathWord: String,
+    ): Boolean =
+        book
+            .listFiles()
+            .orEmpty()
+            .filter { it.isDirectory }
+            .sortedBy { it.name }
+            .any { chapter ->
+                readJson(File(chapter, MANIFEST))?.string("path_word") == pathWord
+            }
+
+    private fun hasCompleteChapter(book: File): Boolean =
+        book
+            .listFiles()
+            .orEmpty()
+            .filter { it.isDirectory }
+            .sortedBy { it.name }
+            .any { completePages(it).isNotEmpty() }
 
     /** 读取下载时存下的详情 JSON；没有则返回 null。 */
     fun readInfo(
