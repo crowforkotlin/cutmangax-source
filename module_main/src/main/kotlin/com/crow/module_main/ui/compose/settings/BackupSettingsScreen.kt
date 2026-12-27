@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -262,69 +265,82 @@ fun BackupSettingsScreen(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    enabled = !isBusy,
-                    onClick = {
-                        val cfg = saveDavForm()
-                        scope.launch {
-                            isBusy = true
-                            statusMessage = context.getString(UiR.string.base_ui_testing)
-                            val res = WebDavClient.testConnection(cfg)
-                            isBusy = false
-                            val msg =
-                                res.getOrElse {
-                                    it.networkHint() ?: it.message ?: context.getString(
-                                        UiR.string.base_ui_connect_error,
-                                    )
-                                }
-                            statusMessage = msg
-                            toast(msg)
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        androidx.compose.ui.res
-                            .stringResource(com.crow.base.R.string.base_action_test_connection),
-                    )
-                }
-                Button(
-                    enabled = !isBusy,
-                    onClick = {
-                        val cfg = saveDavForm()
-                        scope.launch {
-                            isBusy = true
-                            statusMessage = context.getString(UiR.string.base_ui_uploading)
-                            val prepared =
-                                withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        val snapshot = BackupManager.captureSnapshot(appContext)
-                                        BackupCodec.encode(snapshot) to snapshot
-                                    }
-                                }
-                            val res =
-                                prepared.fold(
-                                    onSuccess = { (json, snapshot) ->
-                                        WebDavClient.upload(cfg, json).map { msg ->
-                                            omittedNotice(snapshot)?.let { "$msg $it" } ?: msg
+            // 按实际可用宽度和大字体缩放切换横排/纵排，避免两个按钮在窄屏上互相挤压。
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val fontScale = LocalDensity.current.fontScale
+                val stackedButtons = maxWidth < 320.dp || fontScale > 1.2f
+                WebDavActionLayout(
+                    stacked = stackedButtons,
+                    testButton = { buttonModifier ->
+                        OutlinedButton(
+                            enabled = !isBusy,
+                            onClick = {
+                                val cfg = saveDavForm()
+                                scope.launch {
+                                    isBusy = true
+                                    statusMessage = context.getString(UiR.string.base_ui_testing)
+                                    val res = WebDavClient.testConnection(cfg)
+                                    isBusy = false
+                                    val msg =
+                                        res.getOrElse {
+                                            it.networkHint() ?: it.message ?: context.getString(
+                                                UiR.string.base_ui_connect_error,
+                                            )
                                         }
-                                    },
-                                    onFailure = { Result.failure(it) },
-                                )
-                            isBusy = false
-                            val msg = res.getOrElse { it.networkHint() ?: it.message ?: context.getString(UiR.string.base_ui_upload_error) }
-                            statusMessage = msg
-                            toast(msg)
+                                    statusMessage = msg
+                                    toast(msg)
+                                }
+                            },
+                            modifier = buttonModifier,
+                        ) {
+                            Text(
+                                text =
+                                    stringResource(
+                                        com.crow.base.R.string.base_action_test_connection,
+                                    ),
+                            )
                         }
                     },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(context.getString(UiR.string.base_ui_upload))
-                }
+                    uploadButton = { buttonModifier ->
+                        Button(
+                            enabled = !isBusy,
+                            onClick = {
+                                val cfg = saveDavForm()
+                                scope.launch {
+                                    isBusy = true
+                                    statusMessage = context.getString(UiR.string.base_ui_uploading)
+                                    val prepared =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val snapshot = BackupManager.captureSnapshot(appContext)
+                                                BackupCodec.encode(snapshot) to snapshot
+                                            }
+                                        }
+                                    val res =
+                                        prepared.fold(
+                                            onSuccess = { (json, snapshot) ->
+                                                WebDavClient.upload(cfg, json).map { msg ->
+                                                    omittedNotice(snapshot)?.let { "$msg $it" } ?: msg
+                                                }
+                                            },
+                                            onFailure = { Result.failure(it) },
+                                        )
+                                    isBusy = false
+                                    val msg =
+                                        res.getOrElse {
+                                            it.networkHint() ?: it.message
+                                                ?: context.getString(UiR.string.base_ui_upload_error)
+                                        }
+                                    statusMessage = msg
+                                    toast(msg)
+                                }
+                            },
+                            modifier = buttonModifier,
+                        ) {
+                            Text(text = stringResource(UiR.string.base_ui_upload))
+                        }
+                    },
+                )
             }
 
             OutlinedButton(
@@ -369,7 +385,13 @@ fun BackupSettingsScreen(
             }
         AlertDialog(
             onDismissRequest = { if (!isBusy) pendingRestore = null },
-            title = { Text(context.getString(UiR.string.base_ui_confirm)) },
+            title = {
+                Text(
+                    text = context.getString(UiR.string.base_ui_confirm),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
             text = {
                 BackupRestorePreview(
                     snapshot = snapshot,
@@ -381,11 +403,13 @@ fun BackupSettingsScreen(
                     RestoreOptionRow(
                         label = context.getString(UiR.string.base_ui_prefs),
                         checked = restorePrefs,
+                        enabled = !isBusy,
                         onCheckedChange = { restorePrefs = it },
                     )
                     RestoreOptionRow(
                         label = context.getString(UiR.string.base_ui_merge),
                         checked = restoreHistory,
+                        enabled = !isBusy,
                         onCheckedChange = { restoreHistory = it },
                     )
                 }
@@ -463,19 +487,59 @@ fun BackupSettingsScreen(
 }
 
 @Composable
+private fun WebDavActionLayout(
+    stacked: Boolean,
+    testButton: @Composable (Modifier) -> Unit,
+    uploadButton: @Composable (Modifier) -> Unit,
+) {
+    if (stacked) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            testButton(Modifier.fillMaxWidth())
+            uploadButton(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            testButton(Modifier.weight(1f))
+            uploadButton(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
 private fun RestoreOptionRow(
     label: String,
     checked: Boolean,
+    enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    // 恢复选项文字显式跟随主题色，并在忙碌时与确认/取消按钮保持一致的禁用语义。
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable { onCheckedChange(!checked) },
+                .clickable(enabled = enabled) { onCheckedChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        Checkbox(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color =
+                if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
     }
 }

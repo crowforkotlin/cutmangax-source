@@ -3,6 +3,7 @@ package com.crow.module_main.ui.compose.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -16,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.crow.module_main.R as MainR
 
@@ -33,12 +35,15 @@ fun ResetSettingsRow(
 ) {
     var showConfirm by remember { mutableStateOf(false) }
 
+    // 与公共设置行一致：分割线后整行可点，最小 48dp，文字使用 24dp 横向与 14dp 纵向内边距
+    SettingDivider()
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable { showConfirm = true }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { showConfirm = true }
+                .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -51,8 +56,18 @@ fun ResetSettingsRow(
     if (showConfirm) {
         AlertDialog(
             onDismissRequest = { showConfirm = false },
-            title = { Text(stringResource(MainR.string.reset_settings_dialog_title)) },
-            text = { Text(stringResource(MainR.string.reset_settings_dialog_message)) },
+            title = {
+                Text(
+                    text = stringResource(MainR.string.reset_settings_dialog_title),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(MainR.string.reset_settings_dialog_message),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

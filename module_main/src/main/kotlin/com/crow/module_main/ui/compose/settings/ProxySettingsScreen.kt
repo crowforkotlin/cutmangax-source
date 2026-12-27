@@ -3,6 +3,7 @@ package com.crow.module_main.ui.compose.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
@@ -14,8 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
@@ -51,7 +52,6 @@ fun ProxySettingsScreen(
             uiString(UiR.string.base_ui_domestic) to "0",
             uiString(UiR.string.base_ui_overseas) to "1",
         )
-
     SettingPageScaffold(title = uiString(UiR.string.base_ui_proxy_title), onBack = onBack, embedded = embedded) {
         SettingSectionTitle(uiString(UiR.string.base_ui_route))
         options.forEach { (label, key) ->
@@ -60,7 +60,8 @@ fun ProxySettingsScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .selectable(selected = selected, onClick = {
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = {
                             if (key == "dynamic") {
                                 dynamicRoute = true
                                 MangaXPreferencesConfig.saveDynamicRoute(true)
@@ -72,8 +73,8 @@ fun ProxySettingsScreen(
                                 MangaXPreferencesConfig.saveCopyRoute(key)
                             }
                         })
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selected, onClick = null)
                 Text(
@@ -99,7 +100,7 @@ fun ProxySettingsScreen(
                 MangaXPreferencesConfig.saveApiProxyEnable(it)
             },
         )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
             OutlinedTextField(
                 value = secret,
                 onValueChange = {
@@ -116,7 +117,7 @@ fun ProxySettingsScreen(
             text = MangaXStrings.URL.CopyManga,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
     }
 }

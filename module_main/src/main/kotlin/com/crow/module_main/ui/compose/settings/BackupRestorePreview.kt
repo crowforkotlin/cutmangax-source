@@ -56,37 +56,46 @@ private fun BackupRestorePreviewDetails(
                 R.string.backup_preview_omitted_no
             },
         )
+    // 弹窗内容统一为三级：分组标题用 primary、主要信息用 bodyLarge/onSurface、次要说明用 bodySmall/onSurfaceVariant。
     Text(
         text = stringResource(R.string.backup_preview_version, model.version),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
         text = stringResource(R.string.backup_preview_exported_at, exportTime),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Text(
         text = stringResource(R.string.backup_preview_section_counts),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.primary,
     )
     Text(
         text = stringResource(R.string.backup_preview_chapters_count, model.chapterCount),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
         text = stringResource(R.string.backup_preview_comics_count, model.comicPageCount),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
         text = stringResource(R.string.backup_preview_novels_count, model.novelPositionCount),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
         text = stringResource(R.string.backup_preview_downloads_count, model.downloadedBookCount),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
         text = stringResource(R.string.backup_preview_fonts_count, model.fontCount),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     Text(
         text =
@@ -97,8 +106,10 @@ private fun BackupRestorePreviewDetails(
                     R.string.backup_preview_background_absent
                 },
             ),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    val hasOmissions = model.omittedFontCount > 0 || model.omittedBackground
     Text(
         text =
             stringResource(
@@ -106,12 +117,19 @@ private fun BackupRestorePreviewDetails(
                 model.omittedFontCount,
                 backgroundOmitted,
             ),
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
+        color =
+            if (hasOmissions) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.primary
+            },
     )
     if (model.chapterSamples.isNotEmpty() || model.downloadedBookSamples.isNotEmpty()) {
         Text(
             text = stringResource(R.string.backup_preview_section_samples),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
         )
         model.chapterSamples.forEach { sample ->
             Text(
@@ -122,6 +140,7 @@ private fun BackupRestorePreviewDetails(
                         previewDisplayName(sample.chapterName, unnamedChapter),
                     ),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         model.downloadedBookSamples.forEach { name ->
@@ -132,13 +151,15 @@ private fun BackupRestorePreviewDetails(
                         previewDisplayName(name, unnamedBook),
                     ),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
     if (model.fontSamples.isNotEmpty()) {
         Text(
             text = stringResource(R.string.backup_preview_section_fonts),
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
         )
         model.fontSamples.forEach { name ->
             Text(
@@ -148,6 +169,7 @@ private fun BackupRestorePreviewDetails(
                         previewDisplayName(name, unnamedFont),
                     ),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -157,7 +179,8 @@ private fun BackupRestorePreviewDetails(
 private fun BackupRestorePreviewScope(model: BackupRestorePreviewModel) {
     Text(
         text = stringResource(R.string.backup_preview_scope_title),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.primary,
     )
     Text(
         text =
@@ -169,6 +192,12 @@ private fun BackupRestorePreviewScope(model: BackupRestorePreviewModel) {
                 },
             ),
         style = MaterialTheme.typography.bodySmall,
+        color =
+            if (model.restorePrefs) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
     )
     Text(
         text =
@@ -180,10 +209,17 @@ private fun BackupRestorePreviewScope(model: BackupRestorePreviewModel) {
                 },
             ),
         style = MaterialTheme.typography.bodySmall,
+        color =
+            if (model.restoreHistory) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
     )
     Text(
         text = stringResource(R.string.backup_preview_downloads_note),
         style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

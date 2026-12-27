@@ -1,19 +1,16 @@
 package com.crow.module_main.ui.compose.settings
 
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -157,109 +153,203 @@ fun AutoBackupSettings() {
     }
 
     val controlsEnabled = loaded && !settingsBusy && !backupBusy && !exporting
-    val exportTarget =
+    // 日期格式化器只创建一次，避免每次重组或列表项渲染都新建
+    val dateFormatter =
+        remember {
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        }
+    val recentLabels =
+        remember(uiState.backups, context, dateFormatter) {
+            uiState.backups.map { backup ->
+                val time = formatBackupTime(backup.lastModifiedMs, dateFormatter)
+                val size = Formatter.formatFileSize(context, backup.sizeBytes)
+                "$time · $size"
+            }
+        }
+    // 未手动选择或原选择已失效时默认使用最近一份备份
+    val selectedBackupName =
         selectedBackup?.takeIf { name ->
             uiState.backups.any { it.name == name }
         }
+    val exportTarget = selectedBackupName ?: uiState.backups.firstOrNull()?.name
+    val selectedBackupIndex =
+        uiState.backups.indexOfFirst { it.name == exportTarget }
 
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(bottom = 8.dp),
     ) {
-        Text(
-            text = stringResource(R.string.auto_backup_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+        // 分组标题上方用分割线衔接，根容器仅保留底部间距，避免顶部多出 8dp
+        SettingDivider()
+        SettingSectionTitle(text = stringResource(R.string.auto_backup_title))
+        SettingSwitchRow(
+            title = stringResource(R.string.auto_backup_enable),
+            description = stringResource(R.string.auto_backup_enable_summary),
+            checked = uiState.settings.enabled,
+            enabled = controlsEnabled,
+            onCheckedChange = { checked ->
+                if (checked && !uiState.settings.introAcknowledged) {
+                    showIntroDialog = true
+                } else {
+                    applySettingsChange {
+                        AutoBackupRepository.setEnabled(appContext, checked, false)
+                    }
+                }
+            },
         )
         Text(
             text = stringResource(R.string.auto_backup_storage_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        AutoBackupLastStatus(
+            loaded = loaded,
+            last = uiState.lastResult,
+            dateFormatter = dateFormatter,
+        )
+        SettingDivider()
+        val intervalOptions =
+            AutoBackupPolicy.INTERVAL_DAY_OPTIONS.map { days ->
+                pluralStringResource(R.plurals.auto_backup_interval_option, days, days)
+            }
+        SettingSelectRow(
+            title = stringResource(R.string.auto_backup_interval_title),
+            value =
+                pluralStringResource(
+                    R.plurals.auto_backup_interval_option,
+                    uiState.settings.intervalDays,
+                    uiState.settings.intervalDays,
+                ),
+            options = intervalOptions,
+            enabled = controlsEnabled,
+            onSelect = { index ->
+                val days = AutoBackupPolicy.INTERVAL_DAY_OPTIONS.getOrNull(index)
+                if (days != null) {
+                    applySettingsChange {
+                        AutoBackupRepository.setIntervalDays(appContext, days)
+                    }
+                }
+            },
+        )
+        val retentionOptions =
+            AutoBackupPolicy.RETENTION_OPTIONS.map { count ->
+                pluralStringResource(R.plurals.auto_backup_retention_option, count, count)
+            }
+        SettingSelectRow(
+            title = stringResource(R.string.auto_backup_retention_title),
+            value =
+                pluralStringResource(
+                    R.plurals.auto_backup_retention_option,
+                    uiState.settings.retentionCount,
+                    uiState.settings.retentionCount,
+                ),
+            options = retentionOptions,
+            enabled = controlsEnabled,
+            onSelect = { index ->
+                val count = AutoBackupPolicy.RETENTION_OPTIONS.getOrNull(index)
+                if (count != null) {
+                    applySettingsChange {
+                        AutoBackupRepository.setRetentionCount(appContext, count)
+                        true
+                    }
+                }
+            },
+        )
+        SettingDivider()
+        SettingSectionTitle(text = stringResource(R.string.auto_backup_recent_title))
+        if (loaded) {
+            if (uiState.backups.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.auto_backup_enable),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.auto_backup_enable_summary),
+                    text = stringResource(R.string.auto_backup_recent_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 4.dp),
+                )
+            } else {
+                SettingSelectRow(
+                    title = stringResource(R.string.auto_backup_recent_select),
+                    value = recentLabels.getOrElse(selectedBackupIndex) { recentLabels.first() },
+                    options = recentLabels,
+                    enabled = controlsEnabled,
+                    stackedValue = true,
+                    onSelect = { index ->
+                        uiState.backups.getOrNull(index)?.let { backup ->
+                            selectedBackup = backup.name
+                            exportMessage = null
+                            exportFailed = false
+                        }
+                    },
+                )
+                Text(
+                    text = stringResource(R.string.auto_backup_recent_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 4.dp),
                 )
             }
-            Switch(
-                checked = uiState.settings.enabled,
-                onCheckedChange = { checked ->
-                    if (checked && !uiState.settings.introAcknowledged) {
-                        showIntroDialog = true
-                    } else {
-                        applySettingsChange {
-                            AutoBackupRepository.setEnabled(appContext, checked, false)
-                        }
-                    }
-                },
-                enabled = controlsEnabled,
-            )
         }
-        AutoBackupLastStatus(loaded = loaded, last = uiState.lastResult)
-        Text(
-            text = stringResource(R.string.auto_backup_interval_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        AutoBackupOptionSelector(
-            options = AutoBackupPolicy.INTERVAL_DAY_OPTIONS,
-            selected = uiState.settings.intervalDays,
-            enabled = controlsEnabled,
-            optionLabel = { days ->
-                pluralStringResource(R.plurals.auto_backup_interval_option, days, days)
-            },
-            onSelect = { days ->
-                applySettingsChange {
-                    AutoBackupRepository.setIntervalDays(appContext, days)
-                }
-            },
-        )
-        Text(
-            text = stringResource(R.string.auto_backup_retention_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        AutoBackupOptionSelector(
-            options = AutoBackupPolicy.RETENTION_OPTIONS,
-            selected = uiState.settings.retentionCount,
-            enabled = controlsEnabled,
-            optionLabel = { count -> count.toString() },
-            onSelect = { count ->
-                applySettingsChange {
-                    AutoBackupRepository.setRetentionCount(appContext, count)
-                    true
-                }
-            },
-        )
-        Button(
-            onClick = { runBackupNow() },
-            enabled = controlsEnabled,
+        // 窄屏大字或长英文下改为上下排列的全宽按钮，避免两个按钮水平挤压
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text =
-                    stringResource(
-                        if (backupBusy) {
-                            R.string.auto_backup_backing_up
-                        } else {
-                            R.string.auto_backup_backup_now
-                        },
-                    ),
-            )
+            Button(
+                onClick = { runBackupNow() },
+                enabled = controlsEnabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text =
+                        stringResource(
+                            if (backupBusy) {
+                                R.string.auto_backup_backing_up
+                            } else {
+                                R.string.auto_backup_backup_now
+                            },
+                        ),
+                )
+            }
+            if (loaded && uiState.backups.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        val target = exportTarget
+                        if (target != null) {
+                            exportMessage = null
+                            exportFailed = false
+                            pendingExportName = target
+                            createDocumentLauncher.launch(target)
+                        }
+                    },
+                    enabled = controlsEnabled && exportTarget != null,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                if (exporting) {
+                                    R.string.auto_backup_exporting
+                                } else {
+                                    R.string.auto_backup_export_selected
+                                },
+                            ),
+                    )
+                }
+            }
         }
         val currentActionError = actionError
         if (currentActionError != null) {
@@ -267,81 +357,10 @@ fun AutoBackupSettings() {
                 text = currentActionError,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-            )
-        }
-        Text(
-            text = stringResource(R.string.auto_backup_recent_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (loaded) {
-            if (uiState.backups.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.auto_backup_recent_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Text(
-                    text = stringResource(R.string.auto_backup_recent_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                uiState.backups.forEach { backup ->
-                    val selected = selectedBackup == backup.name
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = controlsEnabled) {
-                                    selectedBackup = backup.name
-                                    exportMessage = null
-                                    exportFailed = false
-                                },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = null,
-                            enabled = controlsEnabled,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = formatBackupTime(backup.lastModifiedMs),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = backup.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        OutlinedButton(
-            onClick = {
-                val target = exportTarget
-                if (target != null) {
-                    exportMessage = null
-                    exportFailed = false
-                    pendingExportName = target
-                    createDocumentLauncher.launch(target)
-                }
-            },
-            enabled = controlsEnabled && exportTarget != null,
-        ) {
-            Text(
-                text =
-                    stringResource(
-                        if (exporting) {
-                            R.string.auto_backup_exporting
-                        } else {
-                            R.string.auto_backup_export_selected
-                        },
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
             )
         }
         val currentExportMessage = exportMessage
@@ -356,6 +375,10 @@ fun AutoBackupSettings() {
                 text = currentExportMessage,
                 style = MaterialTheme.typography.bodySmall,
                 color = messageColor,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
             )
         }
     }
@@ -394,12 +417,18 @@ fun AutoBackupSettings() {
 private fun AutoBackupLastStatus(
     loaded: Boolean,
     last: AutoBackupLastResult?,
+    dateFormatter: DateFormat,
 ) {
+    val textModifier =
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 4.dp)
     if (!loaded) {
         Text(
             text = stringResource(R.string.auto_backup_loading),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = textModifier,
         )
         return
     }
@@ -408,44 +437,50 @@ private fun AutoBackupLastStatus(
             text = stringResource(R.string.auto_backup_last_none),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = textModifier,
         )
         return
     }
-    val timeText = formatBackupTime(last.timeMs)
+    val timeText = formatBackupTime(last.timeMs, dateFormatter)
     if (last.success) {
-        Text(
-            text = stringResource(R.string.auto_backup_last_success, timeText),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        val hasOmitted = last.omittedFonts > 0 || last.omittedBackground
-        val omittedText =
-            when {
-                last.omittedFonts > 0 && last.omittedBackground ->
-                    stringResource(
-                        R.string.auto_backup_omitted_both,
-                        last.omittedFonts,
-                    )
-                last.omittedFonts > 0 ->
-                    stringResource(
-                        R.string.auto_backup_omitted_fonts,
-                        last.omittedFonts,
-                    )
-                last.omittedBackground ->
-                    stringResource(R.string.auto_backup_omitted_background)
-                else -> stringResource(R.string.auto_backup_omitted_complete)
-            }
-        val statusColor =
-            if (hasOmitted) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-        Text(
-            text = omittedText,
-            style = MaterialTheme.typography.bodySmall,
-            color = statusColor,
-        )
+        Column(
+            modifier = textModifier,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.auto_backup_last_success, timeText),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val hasOmitted = last.omittedFonts > 0 || last.omittedBackground
+            val omittedText =
+                when {
+                    last.omittedFonts > 0 && last.omittedBackground ->
+                        stringResource(
+                            R.string.auto_backup_omitted_both,
+                            last.omittedFonts,
+                        )
+                    last.omittedFonts > 0 ->
+                        stringResource(
+                            R.string.auto_backup_omitted_fonts,
+                            last.omittedFonts,
+                        )
+                    last.omittedBackground ->
+                        stringResource(R.string.auto_backup_omitted_background)
+                    else -> stringResource(R.string.auto_backup_omitted_complete)
+                }
+            val statusColor =
+                if (hasOmitted) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            Text(
+                text = omittedText,
+                style = MaterialTheme.typography.bodySmall,
+                color = statusColor,
+            )
+        }
     } else {
         val reason = last.errorMessage?.takeIf { it.isNotBlank() }
         val failureText =
@@ -460,45 +495,14 @@ private fun AutoBackupLastStatus(
             }
         Text(
             text = failureText,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.error,
+            modifier = textModifier,
         )
     }
 }
 
-@Composable
-private fun AutoBackupOptionSelector(
-    options: List<Int>,
-    selected: Int,
-    enabled: Boolean,
-    optionLabel: @Composable (Int) -> String,
-    onSelect: (Int) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        options.forEach { value ->
-            Row(
-                modifier = Modifier.clickable(enabled = enabled) { onSelect(value) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = selected == value,
-                    onClick = null,
-                    enabled = enabled,
-                )
-                Text(
-                    text = optionLabel(value),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-    }
-}
-
-private fun formatBackupTime(timeMs: Long): String {
-    val formatter = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-    return formatter.format(Date(timeMs))
-}
+private fun formatBackupTime(
+    timeMs: Long,
+    formatter: DateFormat,
+): String = formatter.format(Date(timeMs))

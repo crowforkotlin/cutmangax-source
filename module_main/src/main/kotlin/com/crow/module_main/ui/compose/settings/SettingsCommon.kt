@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,7 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,12 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.module_book.reader.chrome.ReaderSliderThumb
 
 /**
@@ -190,8 +187,22 @@ fun SettingSwitchRow(
     title: String,
     description: String? = null,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    // 禁用态沿用 Material 的降低不透明度方式，启用态颜色与原来完全一致
+    val titleColor =
+        if (enabled) {
+            MaterialTheme.colorScheme.onSurface
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        }
+    val descriptionColor =
+        if (enabled) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        }
     Row(
         modifier =
             Modifier
@@ -203,17 +214,21 @@ fun SettingSwitchRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = titleColor,
             )
             if (description != null) {
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = descriptionColor,
                 )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+        )
     }
 }
 
@@ -237,56 +252,122 @@ fun SettingSelectRow(
     title: String,
     value: String,
     options: List<String>,
+    enabled: Boolean = true,
+    stackedValue: Boolean = false,
     onSelect: (Int) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    // 行被禁用时收起已展开的选单，避免恢复启用后选单意外再次弹出
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            expanded = false
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    val titleColor =
+        if (enabled) {
+            colors.onSurface
+        } else {
+            colors.onSurface.copy(alpha = 0.38f)
+        }
+    val valueColor =
+        if (enabled) {
+            colors.primary
+        } else {
+            colors.primary.copy(alpha = 0.38f)
+        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clickable { expanded = true }
+                .clickable(enabled = enabled) { expanded = true }
                 .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        // 选单锚在"当前值"这个 Box 上：值本身就在行尾，弹窗才会落在右下角；
-        // 锚在整行上时弹窗会从行首展开，看起来像左下角弹出
-        Box {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                modifier = Modifier.align(Alignment.BottomEnd),
-            ) {
-                options.forEachIndexed { index, label ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = label,
-                                color =
-                                    if (label == value) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                            )
-                        },
-                        onClick = {
+        if (stackedValue) {
+            // 长值放在标题下方单独占一行，窄屏和大字号下也能完整换行显示
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = titleColor,
+                )
+                Box(Modifier.fillMaxWidth()) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = valueColor,
+                    )
+                    SettingSelectMenu(
+                        expanded = expanded && enabled,
+                        value = value,
+                        options = options,
+                        onDismiss = { expanded = false },
+                        onSelect = { index ->
                             expanded = false
                             onSelect(index)
                         },
                     )
                 }
             }
+        } else {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = titleColor,
+                modifier = Modifier.weight(1f),
+            )
+            // 选单锚在"当前值"这个 Box 上：值本身就在行尾，弹窗才会落在右下角；
+            // 锚在整行上时弹窗会从行首展开，看起来像左下角弹出
+            Box {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = valueColor,
+                )
+                SettingSelectMenu(
+                    expanded = expanded && enabled,
+                    value = value,
+                    options = options,
+                    onDismiss = { expanded = false },
+                    onSelect = { index ->
+                        expanded = false
+                        onSelect(index)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.SettingSelectMenu(
+    expanded: Boolean,
+    value: String,
+    options: List<String>,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.align(Alignment.BottomEnd),
+    ) {
+        options.forEachIndexed { index, label ->
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = label,
+                        color =
+                            if (label == value) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                    )
+                },
+                onClick = { onSelect(index) },
+            )
         }
     }
 }

@@ -3,6 +3,7 @@ package com.crow.module_main.ui.compose.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
@@ -65,12 +67,13 @@ fun SiteSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .selectable(selected = dynamicSite, onClick = {
+                    .heightIn(min = 48.dp)
+                    .selectable(selected = dynamicSite, role = Role.RadioButton, onClick = {
                         dynamicSite = true
                         MangaXPreferencesConfig.saveDynamicSite(true)
                         onDynamicSiteSelected()
                     })
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(selected = dynamicSite, onClick = null)
@@ -99,14 +102,15 @@ fun SiteSettingsScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .selectable(selected = selected, onClick = {
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = {
                             dynamicSite = false
                             MangaXPreferencesConfig.saveDynamicSite(false)
                             MangaXStrings.URL.setCopyMangaUrl(host)
                             MangaXPreferencesConfig.saveCopyMangaSite(MangaXStrings.URL.CopyManga)
                             current = MangaXStrings.URL.CopyManga
                         })
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selected, onClick = null)
@@ -134,7 +138,7 @@ fun SiteSettingsScreen(
             text = current,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
 
         // 详情组与列表是两套后端：详情、章节表、章节图片只有 mapi.* 提供，
@@ -147,11 +151,12 @@ fun SiteSettingsScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .selectable(selected = selected, onClick = {
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = {
                             MangaXStrings.URL.setCopyDetailUrl(host)
                             currentDetail = MangaXStrings.URL.copyDetailHost()
                         })
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = selected, onClick = null)
