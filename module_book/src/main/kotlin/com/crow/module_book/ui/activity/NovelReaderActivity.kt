@@ -30,6 +30,7 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeHost
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.reader.novel.NovelAppearance
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
 /**
@@ -584,6 +586,33 @@ class NovelReaderActivity : BaseActivityImpl() {
                     mVolumeIds = pairs.map { it.first }
                     mVolumeNames = pairs.map { it.second }
                 }
+                // 缓存恢复后再拉取一次在线目录；离线、空路径或页面结束时跳过，失败保留已有缓存
+                if (offlineOnly || mPathWord.isBlank() || isFinishing || isDestroyed) return@launch
+                val remotePairs =
+                    try {
+                        val response = mVm.getVolumesOnce(mPathWord).toDataNullable()
+                        if (response == null || response.mCode != 200) {
+                            null
+                        } else {
+                            withContext(Dispatchers.Default) {
+                                val directory =
+                                    volumeJson.decodeFromJsonElement(
+                                        NovelChapterResp.serializer(),
+                                        response.mResults,
+                                    )
+                                selectNovelVolumeDirectory(directory, mVolumeId, pairs)
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                // 旧响应不能覆盖已经切换的卷，页面结束时也不再更新目录
+                if (remotePairs != null && !isFinishing && !isDestroyed && remotePairs.any { it.first == mVolumeId }) {
+                    mVolumeIds = remotePairs.map { it.first }
+                    mVolumeNames = remotePairs.map { it.second }
+                }
             }
         }
     }
@@ -912,4 +941,28 @@ class NovelReaderActivity : BaseActivityImpl() {
         const val EXTRA_OFFLINE_ONLY = "novel_offline_only"
         const val EXTRA_CHAPTER_INDEX = "chapter_index"
     }
+}
+
+internal fun selectNovelVolumeDirectory(
+    response: NovelChapterResp,
+    currentVolumeId: String,
+    cached: List<Pair<String, String>>,
+): List<Pair<String, String>>? {
+    if (response.mOffset != 0) return null
+    val total = response.mTotal
+    if (total != null && total != 0 && total != response.mList.size) return null
+    val pairs =
+        response.mList
+            .mapNotNull { chapter ->
+                val id = chapter.id.orEmpty()
+                if (id.isBlank()) {
+                    null
+                } else {
+                    id to chapter.name.orEmpty().ifBlank { id }
+                }
+            }.distinctBy { it.first }
+    if (pairs.none { it.first == currentVolumeId }) return null
+    val validCache = cached.takeIf { entries -> entries.any { it.first == currentVolumeId } }
+    if (validCache != null && pairs.size < validCache.size) return null
+    return pairs
 }
