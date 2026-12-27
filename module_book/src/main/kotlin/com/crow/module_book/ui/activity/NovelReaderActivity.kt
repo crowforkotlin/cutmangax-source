@@ -50,8 +50,11 @@ import com.crow.module_book.ui.helper.clearReaderKeepScreenOn
 import com.crow.module_book.ui.helper.syncReaderKeepScreenOn
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -99,6 +102,16 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mCurrentIndex by mutableIntStateOf(0)
     private var mLoading by mutableStateOf(true)
     private var mLoadJob: Job? = null
+
+    /** 当前协程正在加载的目标；与 mPendingTarget 一起决定连续翻卷的递进基准。 */
+    private var mLoadTarget: String? = null
+
+    /** 仅保留最后一次待切目标；单槽覆盖避免连续请求形成无限队列。 */
+    private var mPendingTarget: String? = null
+
+    /** 协程代次：取消旧加载后旧协程的收尾不得清理新请求状态。 */
+    private var mLoadGeneration = 0
+
     private var mSettingsVisible by mutableStateOf(false)
     private var mChaptersVisible by mutableStateOf(false)
     private var mFontId by mutableStateOf(ReaderSetting.mNovelFontId)
@@ -315,12 +328,10 @@ class NovelReaderActivity : BaseActivityImpl() {
                                             mCurrentLocation = null
                                             mPendingRestore = startProgress(target)
                                         } else {
-                                            val index = mVolumeIds.indexOf(mVolumeId)
-                                            if (index > 0) {
-                                                val adjacentId = mVolumeIds.getOrNull(index - 1)
-                                                if (adjacentId != null && adjacentId != mVolumeId) {
-                                                    load(adjacentId)
-                                                }
+                                            // 基于待切或在切目标递进，反向时允许回到当前卷撤销切换
+                                            val adjacentId = adjacentVolumeId(-1)
+                                            if (adjacentId != null) {
+                                                load(adjacentId)
                                             }
                                         }
                                     }
@@ -334,12 +345,10 @@ class NovelReaderActivity : BaseActivityImpl() {
                                             mCurrentLocation = null
                                             mPendingRestore = startProgress(target)
                                         } else {
-                                            val index = mVolumeIds.indexOf(mVolumeId)
-                                            if (index >= 0 && index < mVolumeIds.lastIndex) {
-                                                val adjacentId = mVolumeIds.getOrNull(index + 1)
-                                                if (adjacentId != null && adjacentId != mVolumeId) {
-                                                    load(adjacentId)
-                                                }
+                                            // 连续点下一卷时以最新待切/在切目标为基准继续递进
+                                            val adjacentId = adjacentVolumeId(1)
+                                            if (adjacentId != null) {
+                                                load(adjacentId)
                                             }
                                         }
                                     }
@@ -412,8 +421,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                             },
                             onVolumePick = { index ->
                                 val targetId = mVolumeIds.getOrNull(index)
-                                // 仅切到不同卷时收起目录并加载目标卷
-                                if (targetId != null && targetId != mVolumeId) {
+                                // 目录指定卷优先：包含选回当前卷，由 load 取消在切/待切目标，不能按当前卷直接吞掉
+                                if (targetId != null) {
                                     mChaptersVisible = false
                                     load(targetId)
                                 }
@@ -691,31 +700,114 @@ class NovelReaderActivity : BaseActivityImpl() {
     }
 
     private fun load(targetId: String = mVolumeId) {
-        if (mLoadJob?.isActive == true) return
-        if (targetId.isBlank()) {
-            mLoading = false
+        val action =
+            decideNovelVolumeLoadAction(
+                targetId = targetId,
+                currentVolumeId = mVolumeId,
+                activeTargetId = mLoadTarget,
+                pendingTargetId = mPendingTarget,
+                currentReadable = mChapters.isNotEmpty(),
+            )
+        when (action) {
+            NovelVolumeLoadAction.IGNORE -> {
+                if (targetId.isBlank() && mLoadJob?.isActive != true) mLoading = false
+            }
+            NovelVolumeLoadAction.CLEAR_PENDING -> {
+                // 目录选中正在加载的目标时撤销其后的待切目标，让在切目标继续完成
+                mPendingTarget = null
+            }
+            NovelVolumeLoadAction.CANCEL_SWITCH -> cancelVolumeLoad()
+            NovelVolumeLoadAction.CANCEL_AND_LOAD -> {
+                cancelVolumeLoad()
+                startVolumeLoad(targetId)
+            }
+            NovelVolumeLoadAction.LOAD_NOW -> startVolumeLoad(targetId)
+            NovelVolumeLoadAction.QUEUE_PENDING -> {
+                if (mLoadJob?.isActive == true) {
+                    // 单槽覆盖，只保留最后目标，避免连续换卷堆积请求
+                    mPendingTarget = targetId
+                } else {
+                    cancelVolumeLoad()
+                    startVolumeLoad(targetId)
+                }
+            }
+        }
+    }
+
+    /** 仅保留一个加载协程，按最新待切目标串行加载；新目标会覆盖旧待切目标并丢弃旧在切结果。 */
+    private fun startVolumeLoad(targetId: String) {
+        if (mLoadJob?.isActive == true) {
+            mPendingTarget = targetId
             return
         }
-        mLoadJob =
-            lifecycleScope.launch {
-                mLoading = true
-                val loaded =
-                    try {
-                        readVolume(targetId)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        trace("load failed: ${failure.javaClass.simpleName}")
-                        false
-                    } finally {
-                        mLoading = false
+        mPendingTarget = targetId
+        mLoadTarget = null
+        val generation = ++mLoadGeneration
+        val job =
+            lifecycleScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    while (true) {
+                        val target = mPendingTarget ?: break
+                        mPendingTarget = null
+                        mLoadTarget = target
+                        mLoading = true
+                        val loaded =
+                            try {
+                                readVolume(target)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                trace("load failed: ${failure.javaClass.simpleName}")
+                                false
+                            }
+                        // 已被更新目标取代时静默跳过，失败只在没有后续目标时提示并保留可读卷
+                        if (!loaded && mPendingTarget == null && mChapters.isNotEmpty()) {
+                            toast(getString(R.string.book_novel_load_failed))
+                        }
                     }
-                // 首次加载失败会显示重试按钮。切卷失败时保留原卷，可以再次选择目标卷。
-                if (!loaded && mChapters.isNotEmpty()) toast(getString(R.string.book_novel_load_failed))
+                } finally {
+                    // 只有当前代次负责收尾，防止被取消的旧协程清理新请求的加载状态
+                    if (generation == mLoadGeneration) {
+                        mLoadTarget = null
+                        mPendingTarget = null
+                        mLoading = false
+                        mLoadJob = null
+                    }
+                }
             }
+        mLoadJob = job
+        job.start()
+    }
+
+    /** 取消在切/待切目标并清空状态，避免取消后遗留 loading 或旧目标。 */
+    private fun cancelVolumeLoad() {
+        mLoadGeneration++
+        val previous = mLoadJob
+        mLoadJob = null
+        mLoadTarget = null
+        mPendingTarget = null
+        mLoading = false
+        previous?.cancel()
+    }
+
+    /** 连续翻卷以最新待切目标优先，其次在切目标，最后才是当前已落位卷。 */
+    private fun adjacentVolumeId(delta: Int): String? =
+        resolveAdjacentNovelVolumeId(
+            volumeIds = mVolumeIds,
+            currentVolumeId = mVolumeId,
+            activeTargetId = mLoadTarget,
+            pendingTargetId = mPendingTarget,
+            delta = delta,
+        )
+
+    /** 取消优先抛出，被新目标覆盖时返回 true，让串行协程跳过旧结果继续加载最后目标。 */
+    private suspend fun isVolumeLoadStale(targetId: String): Boolean {
+        currentCoroutineContext().ensureActive()
+        return isNovelVolumeLoadSuperseded(targetId, mPendingTarget)
     }
 
     private suspend fun readVolume(targetId: String): Boolean {
+        if (isVolumeLoadStale(targetId)) return false
         if (bookUuid.isBlank()) {
             bookUuid =
                 withContext(Dispatchers.IO) {
@@ -724,6 +816,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                     parsed?.mNovel?.mUuid.orEmpty()
                 }
         }
+        if (isVolumeLoadStale(targetId)) return false
         val (cachedText, cachedVolume) =
             withContext(Dispatchers.IO) {
                 val text = NovelDownloadStore.readText(this@NovelReaderActivity, mPathWord, targetId)?.takeIf { it.isNotBlank() }
@@ -735,18 +828,26 @@ class NovelReaderActivity : BaseActivityImpl() {
                     }
                 text to meta
             }
+        if (isVolumeLoadStale(targetId)) return false
         if (cachedText != null && cachedVolume != null && cachedVolume.contents.isNotEmpty()) {
             if (renderVolume(cachedVolume, cachedText, targetId, cached = true)) return true
+            if (isVolumeLoadStale(targetId)) return false
         }
         if (offlineOnly) return false
-        val response = mVm.getCatalogueOnce(mPathWord, targetId).toDataNullable() ?: return false
+        if (isVolumeLoadStale(targetId)) return false
+        val response = mVm.getCatalogueOnce(mPathWord, targetId).toDataNullable()
+        if (isVolumeLoadStale(targetId)) return false
+        if (response == null) return false
         if (response.mCode != 200) return false
         val volume = response.mResults.volume ?: return false
         val text =
             cachedText?.takeIf { cachedVolume == null } ?: run {
                 val address = volume.txtAddr?.takeIf { it.isNotBlank() } ?: return false
-                textFetcher.fetchTextResult(address).first?.takeIf { it.isNotBlank() } ?: return false
+                val fetched = textFetcher.fetchTextResult(address).first?.takeIf { it.isNotBlank() }
+                if (isVolumeLoadStale(targetId)) return false
+                fetched ?: return false
             }
+        if (isVolumeLoadStale(targetId)) return false
         return renderVolume(volume, text, targetId, cached = false)
     }
 
@@ -756,6 +857,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         targetId: String,
         cached: Boolean,
     ): Boolean {
+        if (isVolumeLoadStale(targetId)) return false
         val chapters =
             withContext(Dispatchers.Default) {
                 val lines = text.split('\n')
@@ -770,6 +872,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                     if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), body)
                 }
             }
+        if (isVolumeLoadStale(targetId)) return false
         if (chapters.isEmpty() || readerAccount != MangaXPreferencesConfig.mCopyName) return false
         if (!cached) {
             // 写入失败不影响已经拿到的正文，错误的目录或空章节也不能污染已有缓存。
@@ -788,6 +891,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                     trace("cache failed: ${failure.javaClass.simpleName}")
                 }
             }
+            if (isVolumeLoadStale(targetId)) return false
         }
         if (readerAccount != MangaXPreferencesConfig.mCopyName) return false
         if (bookUuid.isBlank()) bookUuid = volume.bookId.orEmpty()
@@ -826,9 +930,9 @@ class NovelReaderActivity : BaseActivityImpl() {
     private fun move(delta: Int) {
         val target = mCurrentIndex + delta
         if (target !in mChapters.indices) {
-            val current = mVolumeIds.indexOf(mVolumeId)
-            val adjacent = if (current >= 0) mVolumeIds.getOrNull(current + delta) else null
-            if (adjacent != null && adjacent != mVolumeId) {
+            // 跨章到卷边界同样基于待切/在切目标递进；反向回到当前卷时由 load 撤销切换
+            val adjacent = adjacentVolumeId(delta)
+            if (adjacent != null) {
                 load(adjacent)
                 return
             }
@@ -966,3 +1070,83 @@ internal fun selectNovelVolumeDirectory(
     if (validCache != null && pairs.size < validCache.size) return null
     return pairs
 }
+
+internal enum class NovelVolumeLoadAction {
+    IGNORE,
+    CLEAR_PENDING,
+    CANCEL_SWITCH,
+    CANCEL_AND_LOAD,
+    LOAD_NOW,
+    QUEUE_PENDING,
+}
+
+/**
+ * 计算翻卷/跨章请求应执行的动作。
+ *
+ * 当前卷可读时选回当前卷表示撤销在切/待切切换；目录选中在切目标会清除待切目标；
+ * 其余新目标在已有加载时进入单槽待切覆盖，避免并发请求与无限队列。
+ */
+internal fun decideNovelVolumeLoadAction(
+    targetId: String?,
+    currentVolumeId: String,
+    activeTargetId: String?,
+    pendingTargetId: String?,
+    currentReadable: Boolean,
+): NovelVolumeLoadAction {
+    if (targetId.isNullOrBlank()) return NovelVolumeLoadAction.IGNORE
+    if (targetId == currentVolumeId && currentReadable) {
+        return if (activeTargetId != null || pendingTargetId != null) {
+            NovelVolumeLoadAction.CANCEL_SWITCH
+        } else {
+            NovelVolumeLoadAction.IGNORE
+        }
+    }
+    if (activeTargetId != null && targetId == activeTargetId) {
+        return if (pendingTargetId != null) {
+            NovelVolumeLoadAction.CLEAR_PENDING
+        } else {
+            NovelVolumeLoadAction.IGNORE
+        }
+    }
+    if (pendingTargetId != null && targetId == pendingTargetId) {
+        return NovelVolumeLoadAction.IGNORE
+    }
+    if (targetId == currentVolumeId) {
+        return if (activeTargetId != null || pendingTargetId != null) {
+            NovelVolumeLoadAction.CANCEL_AND_LOAD
+        } else {
+            NovelVolumeLoadAction.LOAD_NOW
+        }
+    }
+    return if (activeTargetId != null || pendingTargetId != null) {
+        NovelVolumeLoadAction.QUEUE_PENDING
+    } else {
+        NovelVolumeLoadAction.LOAD_NOW
+    }
+}
+
+/**
+ * 以最新待切目标优先、其次在切目标、最后当前卷作为基准计算相邻卷。
+ * 反向返回当前卷时由加载动作负责撤销切换。
+ */
+internal fun resolveAdjacentNovelVolumeId(
+    volumeIds: List<String>,
+    currentVolumeId: String,
+    activeTargetId: String?,
+    pendingTargetId: String?,
+    delta: Int,
+): String? {
+    val baseId =
+        pendingTargetId?.takeIf { it.isNotBlank() }
+            ?: activeTargetId?.takeIf { it.isNotBlank() }
+            ?: currentVolumeId
+    val index = volumeIds.indexOf(baseId)
+    if (index < 0) return null
+    return volumeIds.getOrNull(index + delta)
+}
+
+/** 加载结果是否已被更新的待切目标取代；被取代的结果不得落位或写入进度。 */
+internal fun isNovelVolumeLoadSuperseded(
+    targetId: String,
+    pendingTargetId: String?,
+): Boolean = pendingTargetId != null && pendingTargetId != targetId
