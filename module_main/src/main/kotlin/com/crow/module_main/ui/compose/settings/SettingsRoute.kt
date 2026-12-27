@@ -8,7 +8,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -24,6 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
@@ -35,6 +36,10 @@ import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
+import com.crow.mangax.ui.compose.animation.pageEnterTween
+import com.crow.mangax.ui.compose.animation.pageExitTween
+import com.crow.mangax.ui.compose.animation.slideDirection
+import com.crow.mangax.ui.compose.animation.slideOffsetPx
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.ui.helper.NovelProgressStore
@@ -196,18 +201,20 @@ fun SettingsRoute(
     // 之前只有「关于」「版本历史」有转场——它们是独立导航目的地，动画由 NavHost 给；
     // 其余子页是在本页内部换内容，没有动画，点下去像"直接跳了一下"。
     // 这里补上同样的滑动 + 淡入淡出：进入子页往左推、返回往右推，与导航的方向感一致。
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
     AnimatedContent(
         targetState = subTab,
         transitionSpec = {
-            val forward = targetState != null
+            val direction = slideDirection(targetState != null)
             val enter =
-                slideInHorizontally(tween(SUB_PAGE_ENTER_DURATION)) { width ->
-                    if (forward) width / SUB_PAGE_SLIDE_FRACTION else -width / SUB_PAGE_SLIDE_FRACTION
-                } + fadeIn(tween(SUB_PAGE_ENTER_DURATION))
+                slideInHorizontally(pageEnterTween()) { width ->
+                    slideOffsetPx(width, direction, isRtl, entering = true)
+                } + fadeIn(pageEnterTween())
             val exit =
-                slideOutHorizontally(tween(SUB_PAGE_EXIT_DURATION)) { width ->
-                    if (forward) -width / SUB_PAGE_SLIDE_FRACTION else width / SUB_PAGE_SLIDE_FRACTION
-                } + fadeOut(tween(SUB_PAGE_EXIT_DURATION))
+                slideOutHorizontally(pageExitTween()) { width ->
+                    slideOffsetPx(width, direction, isRtl, entering = false)
+                } + fadeOut(pageExitTween())
             enter togetherWith exit
         },
         label = "settingsSubPage",
@@ -289,13 +296,7 @@ fun SettingsRoute(
  * 这些动作要重建 Activity、弹 toast、删数据库，Compose 屏里都做不了，所以由 Route 实现后注入；
  * 单栏（本 Route 内部切换）与双栏（右栏内嵌）用同一份实现，
  * 避免同一个开关在两种布局下行为不同。
- 子页切换动画：进入稍慢、退出稍快，方向感更清楚 */
-private const val SUB_PAGE_ENTER_DURATION = 260
-private const val SUB_PAGE_EXIT_DURATION = 200
-
-/** 滑动幅度：整屏的几分之一，只做方向提示，不做整屏位移 */
-private const val SUB_PAGE_SLIDE_FRACTION = 6
-
+ */
 private class SettingsHostActions(
     private val mActivity: Activity?,
     private val mScope: CoroutineScope,

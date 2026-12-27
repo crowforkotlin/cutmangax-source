@@ -18,7 +18,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,7 +62,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,11 +73,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
@@ -105,6 +105,11 @@ import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
+import com.crow.mangax.ui.compose.animation.SlideDirection
+import com.crow.mangax.ui.compose.animation.pageEnterTween
+import com.crow.mangax.ui.compose.animation.pageExitTween
+import com.crow.mangax.ui.compose.animation.slideDirection
+import com.crow.mangax.ui.compose.animation.slideOffsetPx
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
@@ -160,22 +165,6 @@ import com.crow.module_home.ui.compose.build as buildTopic
 import com.crow.module_main.R as mainR
 import com.crow.module_main.ui.compose.history.BASE as HISTORY_BASE
 import com.crow.module_mine.R as mineR
-
-/**
- * 外壳动画时长。
- *
- * 底栏/侧栏的收放与页面进出必须用同一个值，否则会看到「底栏先消失、新页面随后才出现」，
- * 返回时又反过来。220ms 与 Material3 默认的标签切换节奏接近，不拖沓。
- */
-private const val CHROME_DURATION = 260
-
-// 页面转场的时长与幅度。
-//
-// 与设置页子页切换（进入 260ms、退出 200ms、滑动整屏 1/6）保持同一套数值：
-// 同一份界面里两种节奏并存时，用户会觉得某一处"慢半拍"，所以统一到这里。
-private const val NAV_ENTER_DURATION = 260
-private const val NAV_EXIT_DURATION = 200
-private const val NAV_SLIDE_FRACTION = 6
 
 /** 一级页面的路由。NavHost 的 route 本来就是字符串，多一层密封类没有收益 */
 private object AppRoute {
@@ -264,6 +253,8 @@ fun AppRoot() {
     val secondaryNavController = rememberNavController()
     val useRail = rememberWindowSizeClass().isWidthAtLeastMedium
     val context = LocalContext.current
+    val layoutDirection = LocalLayoutDirection.current
+    val isRtl = layoutDirection == LayoutDirection.Rtl
 
     val homeVm: com.crow.module_home.ui.viewmodel.HomeViewModel = koinViewModel()
     val mangaXVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
@@ -272,15 +263,15 @@ fun AppRoot() {
 
     val defaultTab = remember { startRoute() }
     var selectedTopTab by rememberSaveable { mutableStateOf(defaultTab) }
-    // 一级页面切换方向：往右切（索引增大）新页从右侧来，反向反之
-    var tabDirection by remember { mutableIntStateOf(1) }
+    // 一级页面切换方向：索引增大视为前进，新页从切换方向一侧进入
+    var tabDirection by remember { mutableStateOf(SlideDirection.FORWARD) }
     // 上一页要留到动画结束：出去的那一页要往切换的反方向滑走
     var previousTopTab by remember { mutableStateOf(defaultTab) }
     val selectTopTab: (String) -> Unit = { route ->
         if (route != selectedTopTab) {
             val from = topLevelDestinations.indexOfFirst { it.route == selectedTopTab }
             val to = topLevelDestinations.indexOfFirst { it.route == route }
-            if (from >= 0 && to >= 0) tabDirection = if (to > from) 1 else -1
+            if (from >= 0 && to >= 0) tabDirection = slideDirection(from, to)
             previousTopTab = selectedTopTab
             selectedTopTab = route
         }
@@ -325,7 +316,7 @@ fun AppRoot() {
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                animationSpec = tween(CHROME_DURATION),
+                                animationSpec = pageEnterTween(),
                                 label = "navTint",
                             )
                             NavigationBarItem(
@@ -341,8 +332,8 @@ fun AppRoot() {
                                 label = {
                                     AnimatedVisibility(
                                         visible = selected,
-                                        enter = fadeIn(tween(CHROME_DURATION)) + expandVertically(tween(CHROME_DURATION)),
-                                        exit = fadeOut(tween(CHROME_DURATION)) + shrinkVertically(tween(CHROME_DURATION)),
+                                        enter = fadeIn(pageEnterTween()) + expandVertically(pageEnterTween()),
+                                        exit = fadeOut(pageEnterTween()) + shrinkVertically(pageEnterTween()),
                                     ) {
                                         Text(stringResource(destination.labelRes), color = tint)
                                     }
@@ -385,7 +376,7 @@ fun AppRoot() {
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                animationSpec = tween(CHROME_DURATION),
+                                animationSpec = pageEnterTween(),
                                 label = "railTint",
                             )
                             NavigationRailItem(
@@ -422,12 +413,12 @@ fun AppRoot() {
                     mountedTabs.forEach { tabRoute ->
                         key(tabRoute) {
                             val active = tabRoute == selectedTopTab
-                            // 一级页面切换：整屏 1/3 的平移 + 淡入淡出，两页朝同一方向移动，
+                            // 一级页面切换：整屏 1/6 的平移 + 淡入淡出，两页朝同一方向移动，
                             // 像把一张胶片横向拖过去；而不是"旧页原地淡出、新页原地浮现"。
-                            // 时长与二级页转场一致（CHROME_DURATION）。
+                            // 时长与缓动由共享转场定义统一。
                             val progress by animateFloatAsState(
                                 targetValue = if (active) 1f else 0f,
-                                animationSpec = tween(CHROME_DURATION),
+                                animationSpec = pageEnterTween(),
                                 label = "tabProgress",
                             )
                             val entering = tabRoute == selectedTopTab
@@ -440,13 +431,27 @@ fun AppRoot() {
                                         .graphicsLayer {
                                             alpha = progress
                                             // 侧栏竖排时切页方向也竖着走，底栏横排时左右走
-                                            val span = if (useRail) size.height / 3f else size.width / 3f
+                                            val extent = if (useRail) size.height else size.width
                                             val shift =
                                                 when {
                                                     // 进来的：从切换方向一侧滑到原位
-                                                    entering -> (1f - progress) * tabDirection * span
+                                                    entering ->
+                                                        (1f - progress) *
+                                                            slideOffsetPx(
+                                                                extentPx = extent,
+                                                                direction = tabDirection,
+                                                                rtl = !useRail && isRtl,
+                                                                entering = true,
+                                                            )
                                                     // 出去的：从原位滑向切换的反方向
-                                                    leaving -> -(1f - progress) * tabDirection * span
+                                                    leaving ->
+                                                        (1f - progress) *
+                                                            slideOffsetPx(
+                                                                extentPx = extent,
+                                                                direction = tabDirection,
+                                                                rtl = !useRail && isRtl,
+                                                                entering = false,
+                                                            )
                                                     else -> 0f
                                                 }
                                             if (useRail) translationY = shift else translationX = shift
@@ -543,7 +548,7 @@ fun AppRoot() {
         // 没有二级页时才让上一次的值淡出，返回时这层与页面的淡出同时结束。
         val scrimFadeOut by animateFloatAsState(
             targetValue = if (hasSecondary) 1f else 0f,
-            animationSpec = tween(durationMillis = NAV_EXIT_DURATION),
+            animationSpec = pageExitTween(),
             label = "secondaryScrim",
         )
         val secondaryScrim = if (hasSecondary) 1f else scrimFadeOut
@@ -562,19 +567,19 @@ fun AppRoot() {
             navController = secondaryNavController,
             startDestination = AppRoute.SECONDARY_EMPTY,
             modifier = Modifier.fillMaxSize(),
-            // 进入：从右侧滑入 1/6 并淡入，260ms，默认缓动。
+            // 进入：从切换方向一侧滑入 1/6 并淡入，260ms，统一缓动；RTL 由共享偏移函数镜像。
             //
-            // 与设置页子页切换（SUB_PAGE_ENTER_DURATION / SUB_PAGE_SLIDE_FRACTION）逐项相同：
-            // 时长、幅度、缓动只要有一项不同，两处的手感就会一个"实心推入"一个"闪一下"。
+            // 与设置页子页、标签页共用同一份时长、幅度和缓动定义，避免两处手感不一致。
             enterTransition = {
                 if (targetState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     EnterTransition.None
                 } else {
-                    slideInHorizontally(tween(NAV_ENTER_DURATION)) { it / NAV_SLIDE_FRACTION } +
-                        fadeIn(tween(NAV_ENTER_DURATION))
+                    slideInHorizontally(pageEnterTween()) { width ->
+                        slideOffsetPx(width, SlideDirection.FORWARD, isRtl, entering = true)
+                    } + fadeIn(pageEnterTween())
                 }
             },
-            // 退出：向左滑 1/6 并淡出，200ms。
+            // 退出：向前进方向的反侧滑出 1/6 并淡出，200ms。
             //
             // 淡出本身不会露出常驻的一级页面：二级层下面垫了一层同色底（见 secondaryScrim），
             // 两个页面同时半透明时，看到的是那层底色而不是一级页面。
@@ -582,26 +587,29 @@ fun AppRoot() {
                 if (initialState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     ExitTransition.None
                 } else {
-                    slideOutHorizontally(tween(NAV_EXIT_DURATION)) { -it / NAV_SLIDE_FRACTION } +
-                        fadeOut(tween(NAV_EXIT_DURATION))
+                    slideOutHorizontally(pageExitTween()) { width ->
+                        slideOffsetPx(width, SlideDirection.FORWARD, isRtl, entering = false)
+                    } + fadeOut(pageExitTween())
                 }
             },
-            // 返回：从左侧滑回 1/6 并淡入，与进入互为镜像
+            // 返回：从进入方向的反侧滑回 1/6 并淡入，与进入互为镜像
             popEnterTransition = {
                 if (targetState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     EnterTransition.None
                 } else {
-                    slideInHorizontally(tween(NAV_ENTER_DURATION)) { -it / NAV_SLIDE_FRACTION } +
-                        fadeIn(tween(NAV_ENTER_DURATION))
+                    slideInHorizontally(pageEnterTween()) { width ->
+                        slideOffsetPx(width, SlideDirection.BACKWARD, isRtl, entering = true)
+                    } + fadeIn(pageEnterTween())
                 }
             },
-            // 被返回掉的页面向右滑出 1/6 并淡出
+            // 被返回掉的页面朝前进方向滑出 1/6 并淡出
             popExitTransition = {
                 if (initialState.destination.route == AppRoute.SECONDARY_EMPTY) {
                     ExitTransition.None
                 } else {
-                    slideOutHorizontally(tween(NAV_EXIT_DURATION)) { it / NAV_SLIDE_FRACTION } +
-                        fadeOut(tween(NAV_EXIT_DURATION))
+                    slideOutHorizontally(pageExitTween()) { width ->
+                        slideOffsetPx(width, SlideDirection.BACKWARD, isRtl, entering = false)
+                    } + fadeOut(pageExitTween())
                 }
             },
         ) {
