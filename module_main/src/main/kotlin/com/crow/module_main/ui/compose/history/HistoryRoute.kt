@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -50,10 +51,14 @@ import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.processTokenError
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.module_book.model.entity.BookType
+import com.crow.module_book.ui.helper.NovelProgressStore
+import com.crow.module_book.ui.helper.ReadingSync
+import com.crow.module_main.R
 import com.crow.module_main.model.intent.MainIntent
 import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
 import com.crow.module_main.ui.viewmodel.HistoryViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -149,6 +154,9 @@ private fun AccountHistory(
     var local by remember(vm) { mutableStateOf(vm.localSnapshot) }
     val localComicItems = local?.mComics.orEmpty()
     val localNovelItems = local?.mNovels.orEmpty()
+    var localBusy by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<LocalDeleteRequest?>(null) }
+    var pendingClearTab by remember { mutableStateOf<Int?>(null) }
 
     // 两条服务端分页流。HistoryViewModel 里它们是普通字段而不是 State，
     // 所以意图处理完必须写回 Compose 状态，否则分页流就绪后不会触发重新组合
@@ -226,6 +234,69 @@ private fun AccountHistory(
                 }
                 if (startPagingAfter) startPaging()
             }
+    }
+
+    /**
+     * 删除一条本机阅读记录。
+     *
+     * 本机历史就是阅读进度本身（漫画是页级表 + 章表，小说是章表 + MMKV 里的卷内位置），
+     * 所以三处一起删；待同步的进度也要撤掉，否则下次同步会把旧进度重新写回服务端。
+     * 服务端历史没有删除接口，这里只动本机数据。
+     */
+    fun deleteLocalRecord(request: LocalDeleteRequest) {
+        if (localBusy) return
+        localBusy = true
+        scope.launch {
+            val ok =
+                runLocalHistoryAction {
+                    val item = request.item
+                    val path = item.mPathWord.orEmpty()
+                    if (request.novel) {
+                        ReadingSync.clearBook(account, novel = true, path = path)
+                        NovelProgressStore.clearBook(account, path)
+                        appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.NOVEL)
+                    } else {
+                        ReadingSync.clearBook(account, novel = false, path = path)
+                        appMangaXDatabase.mComicDao.deleteByComic(account, item.mUuid)
+                        appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.COMIC)
+                    }
+                }
+            localBusy = false
+            if (account != MangaXPreferencesConfig.mCopyName) return@launch
+            if (!ok) {
+                toast(context.getString(R.string.main_history_local_clear_failed))
+                return@launch
+            }
+            toast(context.getString(R.string.main_history_local_deleted))
+            loadLocalRecords()
+        }
+    }
+
+    /** 清空当前类型在本机的全部阅读记录；与设置页「清除本地阅读缓存」共用同一组表与同步状态。 */
+    fun clearLocalRecords(novel: Boolean) {
+        if (localBusy) return
+        localBusy = true
+        scope.launch {
+            val ok =
+                runLocalHistoryAction {
+                    ReadingSync.clear(account, novel = novel)
+                    if (novel) {
+                        NovelProgressStore.clearAccount(account)
+                        appMangaXDatabase.mChapterDao.clearByType(account, BookType.NOVEL)
+                    } else {
+                        appMangaXDatabase.mComicDao.clearForAccount(account)
+                        appMangaXDatabase.mChapterDao.clearByType(account, BookType.COMIC)
+                    }
+                }
+            localBusy = false
+            if (account != MangaXPreferencesConfig.mCopyName) return@launch
+            if (!ok) {
+                toast(context.getString(R.string.main_history_local_clear_failed))
+                return@launch
+            }
+            toast(context.getString(R.string.main_history_local_cleared))
+            loadLocalRecords()
+        }
     }
 
     /**
@@ -365,10 +436,14 @@ private fun AccountHistory(
                 selectedTab = selectedTab,
                 isRefreshing = currentState.refreshing,
                 isError = currentState.failed,
+                canClearLocal =
+                    !localBusy &&
+                        (if (selectedTab == 0) localComicItems.isNotEmpty() else localNovelItems.isNotEmpty()),
             ),
         onBack = onBack,
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
+        onClearLocal = { pendingClearTab = selectedTab },
         list = {
             // 漫画 / 小说两页按左右滑动切换，方向随标签下标
             TabSlideContent(selectedIndex = selectedTab, modifier = Modifier.fillMaxSize()) { page ->
@@ -383,6 +458,12 @@ private fun AccountHistory(
                     onRefresh = { if (page == selectedTab) refresh() },
                     onLocalComic = { openLocal(it, page) },
                     onLocalNovel = { openLocal(it, page) },
+                    onLocalDeleteComic = { item ->
+                        if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = false)
+                    },
+                    onLocalDeleteNovel = { item ->
+                        if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = true)
+                    },
                     onComic = { name, path ->
                         if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
                             lookup?.cancel()
@@ -399,6 +480,66 @@ private fun AccountHistory(
             }
         },
     )
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text(text = stringResource(R.string.main_history_delete_local)) },
+            text = { Text(text = stringResource(R.string.main_history_delete_local_ask, target.item.mName)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDelete = null
+                        deleteLocalRecord(target)
+                    },
+                ) {
+                    Text(text = stringResource(baseR.string.base_action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    Text(text = stringResource(baseR.string.base_action_cancel))
+                }
+            },
+        )
+    }
+    pendingClearTab?.let { tab ->
+        val novel = tab == 1
+        AlertDialog(
+            onDismissRequest = { pendingClearTab = null },
+            title = {
+                Text(
+                    text =
+                        stringResource(
+                            if (novel) R.string.main_history_clear_local_novel else R.string.main_history_clear_local_comic,
+                        ),
+                )
+            },
+            text = {
+                Text(
+                    text =
+                        stringResource(
+                            if (novel) baseR.string.base_ui_clear_novel_ask else baseR.string.base_ui_clear_comic_ask,
+                        ),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingClearTab = null
+                        clearLocalRecords(novel)
+                    },
+                ) {
+                    Text(text = stringResource(baseR.string.base_action_clear))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingClearTab = null }) {
+                    Text(text = stringResource(baseR.string.base_action_cancel))
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -424,6 +565,8 @@ private fun HistoryList(
     onRefresh: () -> Unit,
     onLocalComic: (LocalHistoryItem) -> Unit,
     onLocalNovel: (LocalHistoryItem) -> Unit,
+    onLocalDeleteComic: (LocalHistoryItem) -> Unit,
+    onLocalDeleteNovel: (LocalHistoryItem) -> Unit,
     onComic: (name: String, pathword: String) -> Unit,
     onNovel: (name: String, pathword: String) -> Unit,
 ) {
@@ -438,6 +581,7 @@ private fun HistoryList(
                 listState = listState,
                 localItems = localComicItems,
                 onLocalClick = onLocalComic,
+                onLocalDelete = onLocalDeleteComic,
                 onComic = onComic,
             )
         } else {
@@ -446,6 +590,7 @@ private fun HistoryList(
                 listState = listState,
                 localItems = localNovelItems,
                 onLocalClick = onLocalNovel,
+                onLocalDelete = onLocalDeleteNovel,
                 onNovel = onNovel,
             )
         }
@@ -464,6 +609,7 @@ private fun ComicHistoryList(
     listState: LazyListState,
     localItems: List<LocalHistoryItem>,
     onLocalClick: (LocalHistoryItem) -> Unit,
+    onLocalDelete: (LocalHistoryItem) -> Unit,
     onComic: (name: String, pathword: String) -> Unit,
 ) {
     LazyColumn(
@@ -472,7 +618,11 @@ private fun ComicHistoryList(
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
         items(localItems, key = { "local-${it.mUuid}" }) { item ->
-            LocalHistoryCard(item = item, onClick = { onLocalClick(item) })
+            LocalHistoryCard(
+                item = item,
+                onClick = { onLocalClick(item) },
+                onDelete = { onLocalDelete(item) },
+            )
         }
         if (paging != null) {
             items(count = paging.itemCount) { index ->
@@ -528,6 +678,7 @@ private fun NovelHistoryList(
     listState: LazyListState,
     localItems: List<LocalHistoryItem>,
     onLocalClick: (LocalHistoryItem) -> Unit,
+    onLocalDelete: (LocalHistoryItem) -> Unit,
     onNovel: (name: String, pathword: String) -> Unit,
 ) {
     LazyColumn(
@@ -536,7 +687,11 @@ private fun NovelHistoryList(
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
         items(localItems, key = { "local-${it.mUuid}" }) { item ->
-            LocalHistoryCard(item = item, onClick = { onLocalClick(item) })
+            LocalHistoryCard(
+                item = item,
+                onClick = { onLocalClick(item) },
+                onDelete = { onLocalDelete(item) },
+            )
         }
         if (paging != null) {
             items(count = paging.itemCount) { index ->
@@ -633,6 +788,25 @@ internal data class LocalHistorySnapshot(
     val mComics: List<LocalHistoryItem>,
     val mNovels: List<LocalHistoryItem>,
 )
+
+/** 待确认删除的本机记录；novel 决定删哪一套表。 */
+private data class LocalDeleteRequest(
+    val item: LocalHistoryItem,
+    val novel: Boolean,
+)
+
+/** 本机历史写库失败时返回 false；协程取消必须继续抛出，不能当成普通失败。 */
+private suspend fun runLocalHistoryAction(block: () -> Unit): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            block()
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
 
 /**
  * 读本机阅读记录。必须在 IO 线程调用：Room 这里是同步接口。

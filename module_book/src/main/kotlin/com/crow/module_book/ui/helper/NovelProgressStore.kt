@@ -42,6 +42,21 @@ object NovelProgressStore {
         baseMMKV.allKeys()?.filter { it.startsWith(start) }?.forEach { baseMMKV.removeValueForKey(it) }
     }
 
+    /** 历史页删除单条本机记录时调用：清掉这本书在各卷上的本地进度。 */
+    fun clearBook(
+        account: String,
+        pathword: String,
+    ) {
+        if (pathword.isEmpty()) return
+        val start =
+            if (account.isEmpty()) {
+                "N-PROGRESS-$pathword-"
+            } else {
+                NovelProgressCodec.prefix(account) + pathword.length + ":" + pathword + ":"
+            }
+        baseMMKV.allKeys()?.filter { it.startsWith(start) }?.forEach { baseMMKV.removeValueForKey(it) }
+    }
+
     /**
      * 读到哪一章、哪个位置（滚动=条目下标 / 逐页=页号）、段内偏移、模式。
      * [location] 是统一位置；旧数据没有该字段时为 null，由界面层按旧字段兼容恢复。

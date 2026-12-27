@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,6 +44,8 @@ data class HistoryUiState(
     val isRefreshing: Boolean = false,
     /** 一条数据都没有且请求失败：盖一层可点重试的提示 */
     val isError: Boolean = false,
+    /** 当前标签下是否有可清空的本机记录；清空按钮据此置灰 */
+    val canClearLocal: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -52,6 +55,7 @@ fun HistoryScreen(
     onBack: () -> Unit,
     onTabSelected: (Int) -> Unit,
     onRetry: () -> Unit,
+    onClearLocal: () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -70,6 +74,17 @@ fun HistoryScreen(
                         contentDescription =
                             androidx.compose.ui.res
                                 .stringResource(com.crow.base.R.string.base_action_back),
+                    )
+                }
+            },
+            actions = {
+                TextButton(
+                    onClick = onClearLocal,
+                    enabled = state.canClearLocal,
+                ) {
+                    Text(
+                        text = stringResource(R.string.main_history_clear_local),
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             },

@@ -44,6 +44,15 @@
 	<string name="main_theme">应用主题</string>
 
 	<string name="main_history">历史记录</string>
+	<string name="main_history_clear_local">清空本机</string>
+	<string name="main_history_clear_local_comic">清空本机漫画记录</string>
+	<string name="main_history_clear_local_novel">清空本机轻小说记录</string>
+	<string name="main_history_delete_local">删除本机记录</string>
+	<string name="main_history_delete_local_ask">将删除本机关于「%1$s」的阅读记录，服务端历史不会受影响。</string>
+	<string name="main_history_delete_local_desc">删除这条本机记录</string>
+	<string name="main_history_local_deleted">已删除本机记录</string>
+	<string name="main_history_local_cleared">已清空本机记录</string>
+	<string name="main_history_local_clear_failed">操作失败，请重试</string>
 	<string name="main_custom_api">反向代理站点</string>
 	<string name="main_api">PMX专用代理密钥</string>
 	<string name="main_api_tips">当页面均无法访问时可通过此功能走代理站点进行访问，不一定有效。获取请在主页右上角-查看公告按钮</string>

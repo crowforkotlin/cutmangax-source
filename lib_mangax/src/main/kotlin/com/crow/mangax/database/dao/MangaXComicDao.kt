@@ -28,6 +28,15 @@ interface MangaXComicDao {
     @Query("DELETE FROM copymanga_comic_reader_table WHERE account = :account")
     fun clearForAccount(account: String): Int
 
+    /** 历史页删除单条本机记录：只删该账号下这一部漫画的页级进度。 */
+    @Query(
+        "DELETE FROM copymanga_comic_reader_table WHERE account = :account AND comic_uuid = :comicUuid",
+    )
+    fun deleteByComic(
+        account: String,
+        comicUuid: String,
+    ): Int
+
     @Query(
         "SELECT * FROM copymanga_comic_reader_table WHERE account = :account AND comic_uuid = :comicUuid AND chapter_uuid = :chapterUuid LIMIT 1",
     )

@@ -48,6 +48,16 @@ interface MangaXChapterDao {
         bookType: Int,
     ): Int
 
+    /** 历史页删除单条本机记录：只删该账号下这一本书的章级进度。 */
+    @Query(
+        "DELETE FROM copymanga_book_chapter_table WHERE account = :account AND book_uuid = :bookUuid AND book_type = :bookType",
+    )
+    fun deleteByBook(
+        account: String,
+        bookUuid: String,
+        bookType: Int,
+    ): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertAll(vararg mangaXChapterEntity: MangaXChapterEntity)
 

@@ -51,6 +51,15 @@
     <string name="main_dark_mode">Night mode</string>
     <string name="main_theme">App theme</string>
     <string name="main_history">History</string>
+    <string name="main_history_clear_local">Clear local</string>
+    <string name="main_history_clear_local_comic">Clear local comic records</string>
+    <string name="main_history_clear_local_novel">Clear local light novel records</string>
+    <string name="main_history_delete_local">Delete local record</string>
+    <string name="main_history_delete_local_ask">Delete the local reading record for “%1$s”? Cloud history will be kept.</string>
+    <string name="main_history_delete_local_desc">Delete this local record</string>
+    <string name="main_history_local_deleted">Local record deleted</string>
+    <string name="main_history_local_cleared">Local records cleared</string>
+    <string name="main_history_local_clear_failed">Couldn’t update local records. Try again.</string>
     <string name="main_settings_title_appearance">Appearance</string>
     <string name="main_settings_title_content">Content and reading</string>
     <string name="main_settings_group_app_ui">App and interface</string>

@@ -50,6 +50,19 @@ object ReadingSync {
         baseMMKV.removeValueForKey(key)
     }
 
+    /** 历史页删除单条本机记录时调用：撤掉这本书还没传完的同步任务。 */
+    @Synchronized
+    fun clearBook(
+        account: String,
+        novel: Boolean,
+        path: String,
+    ) {
+        if (path.isBlank()) return
+        val key = prefix(account, novel) + path
+        running.remove(key)?.cancel()
+        baseMMKV.removeValueForKey(key)
+    }
+
     @Synchronized
     fun clear(
         account: String,
