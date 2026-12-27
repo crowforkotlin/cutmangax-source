@@ -370,40 +370,12 @@ fun BackupSettingsScreen(
             onDismissRequest = { if (!isBusy) pendingRestore = null },
             title = { Text(context.getString(UiR.string.base_ui_confirm)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text =
-                            context.getString(
-                                UiR.string.base_ui_backup_info,
-                                exportTime,
-                                snapshot.chapters.size,
-                                snapshot.comicPages.size,
-                                snapshot.downloadedBooks.size,
-                                snapshot.novelPositions.size,
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    val assetCount =
-                        snapshot.importedFonts.size + if (snapshot.novelBackground != null) 1 else 0
-                    if (assetCount > 0) {
-                        Text(
-                            text =
-                                context.getString(
-                                    UiR.string.base_ui_backup_assets,
-                                    snapshot.importedFonts.size,
-                                    if (snapshot.novelBackground != null) 1 else 0,
-                                ),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    val omitted = snapshot.omittedFonts + if (snapshot.omittedBackground) 1 else 0
-                    if (omitted > 0) {
-                        Text(
-                            text = context.getString(UiR.string.base_ui_backup_assets_omitted, omitted),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                BackupRestorePreview(
+                    snapshot = snapshot,
+                    restorePrefs = restorePrefs,
+                    restoreHistory = restoreHistory,
+                    exportTime = exportTime,
+                ) {
                     Spacer(Modifier.height(4.dp))
                     RestoreOptionRow(
                         label = context.getString(UiR.string.base_ui_prefs),

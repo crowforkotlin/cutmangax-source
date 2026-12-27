@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_preview_version">Version %1$d</string>
+    <string name="backup_preview_exported_at">Exported: %1$s</string>
+    <string name="backup_preview_section_counts">Backup contents</string>
+    <string name="backup_preview_chapters_count">Chapter progress: %1$d</string>
+    <string name="backup_preview_comics_count">Comic progress: %1$d</string>
+    <string name="backup_preview_novels_count">Novel progress: %1$d</string>
+    <string name="backup_preview_downloads_count">Downloaded books: %1$d</string>
+    <string name="backup_preview_fonts_count">Custom fonts: %1$d</string>
+    <string name="backup_preview_background_present">Novel background: included</string>
+    <string name="backup_preview_background_absent">Novel background: none</string>
+    <string name="backup_preview_omissions">Omitted: %1$d fonts, background %2$s</string>
+    <string name="backup_preview_omitted_yes">omitted</string>
+    <string name="backup_preview_omitted_no">not omitted</string>
+    <string name="backup_preview_section_samples">Book and chapter samples</string>
+    <string name="backup_preview_chapter_sample">%1$s · %2$s</string>
+    <string name="backup_preview_book_sample">Book: %1$s</string>
+    <string name="backup_preview_section_fonts">Font names</string>
+    <string name="backup_preview_font_sample">Font: %1$s</string>
+    <string name="backup_preview_unnamed_book">Untitled book</string>
+    <string name="backup_preview_unnamed_chapter">Untitled chapter</string>
+    <string name="backup_preview_unnamed_font">Unnamed font</string>
+    <string name="backup_preview_scope_title">Restore scope</string>
+    <string name="backup_preview_scope_prefs_on">App and reader settings: restore and overwrite local settings.</string>
+    <string name="backup_preview_scope_prefs_off">App and reader settings: keep local settings.</string>
+    <string name="backup_preview_scope_history_on">Reading history: restore and merge with local records.</string>
+    <string name="backup_preview_scope_history_off">Reading history: keep local records.</string>
+    <string name="backup_preview_downloads_note">Download list: metadata only, no downloaded files.</string>
+</resources>

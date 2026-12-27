@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_preview_version">版本 %1$d</string>
+    <string name="backup_preview_exported_at">导出时间：%1$s</string>
+    <string name="backup_preview_section_counts">备份内容</string>
+    <string name="backup_preview_chapters_count">章节进度：%1$d 条</string>
+    <string name="backup_preview_comics_count">漫画进度：%1$d 条</string>
+    <string name="backup_preview_novels_count">小说进度：%1$d 条</string>
+    <string name="backup_preview_downloads_count">下载书目：%1$d 本</string>
+    <string name="backup_preview_fonts_count">自定义字体：%1$d 个</string>
+    <string name="backup_preview_background_present">小说背景：有</string>
+    <string name="backup_preview_background_absent">小说背景：无</string>
+    <string name="backup_preview_omissions">遗漏：字体 %1$d 个，背景%2$s</string>
+    <string name="backup_preview_omitted_yes">有遗漏</string>
+    <string name="backup_preview_omitted_no">无遗漏</string>
+    <string name="backup_preview_section_samples">书名与章节示例</string>
+    <string name="backup_preview_chapter_sample">%1$s · %2$s</string>
+    <string name="backup_preview_book_sample">书目：%1$s</string>
+    <string name="backup_preview_section_fonts">字体名</string>
+    <string name="backup_preview_font_sample">字体：%1$s</string>
+    <string name="backup_preview_unnamed_book">未命名书籍</string>
+    <string name="backup_preview_unnamed_chapter">未命名章节</string>
+    <string name="backup_preview_unnamed_font">未命名字体</string>
+    <string name="backup_preview_scope_title">将恢复范围</string>
+    <string name="backup_preview_scope_prefs_on">应用与阅读设置：将恢复并覆盖本机当前设置。</string>
+    <string name="backup_preview_scope_prefs_off">应用与阅读设置：不恢复，保留本机当前设置。</string>
+    <string name="backup_preview_scope_history_on">阅读历史：将恢复并与本机记录合并。</string>
+    <string name="backup_preview_scope_history_off">阅读历史：不恢复，保留本机记录。</string>
+    <string name="backup_preview_downloads_note">下载清单：仅含书目信息，不含已下载文件。</string>
+</resources>
