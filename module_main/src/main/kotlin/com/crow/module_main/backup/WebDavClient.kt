@@ -68,8 +68,9 @@ object WebDavClient {
         OkHttpClient
             .Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            // 备份可能包含自定义字体与背景图（Base64），体积比纯 JSON 大；上传/下载给更宽的超时。
+            .readTimeout(120, TimeUnit.SECONDS)
+            .writeTimeout(120, TimeUnit.SECONDS)
             .followSslRedirects(false)
             .retryOnConnectionFailure(true)
             .build()

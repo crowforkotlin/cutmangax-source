@@ -116,7 +116,7 @@
     <string name="base_ui_invalid">备份文件无效</string>
     <string name="base_ui_local_json">本地文件（JSON）</string>
     <string name="base_ui_export">导出备份到文件</string>
-    <string name="base_ui_export_hint">保存界面、阅读设置与本机阅读记录（不含登录密码或 Token）</string>
+    <string name="base_ui_export_hint">保存界面、阅读设置、本机阅读记录、自定义字体与小说背景图（不含登录密码或 Token）</string>
     <string name="base_ui_restore">从本地文件恢复</string>
     <string name="base_ui_restore_hint">选择导出的 JSON 备份文件并按需恢复设置或合并记录</string>
     <string name="base_ui_dav">WebDAV 云同步</string>
@@ -183,6 +183,11 @@
     <string name="base_ui_backup_info">备份时间：%1$s\n章节记录：%2$d 条 · 页级进度：%3$d 条\n备份时已缓存书目：%4$d 本</string>
     <string name="base_ui_restored">设置已恢复</string>
     <string name="base_ui_merged">已合并 %1$d 条章节记录、%2$d 条页级进度</string>
+    <string name="base_ui_backup_assets">自定义字体：%1$d 个 · 小说背景图：%2$d 张</string>
+    <string name="base_ui_backup_assets_omitted">另有 %1$d 项自定义资源未能包含在备份中（文件缺失或过大）</string>
+    <string name="base_ui_restored_fonts">已恢复 %1$d 个自定义字体</string>
+    <string name="base_ui_restored_background">已恢复小说背景图</string>
+    <string name="base_ui_restore_assets_skipped">%1$d 项自定义资源无法恢复，已跳过</string>
     <string name="base_ui_font_added">已导入「%1$s」，点击该字体即可启用</string>
     <string name="base_ui_import_error">导入失败：%1$s</string>
     <string name="base_ui_download_error">下载失败：%1$s</string>

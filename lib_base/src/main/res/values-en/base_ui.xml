@@ -116,7 +116,7 @@
     <string name="base_ui_invalid">Invalid backup file</string>
     <string name="base_ui_local_json">Local file (JSON)</string>
     <string name="base_ui_export">Export backup</string>
-    <string name="base_ui_export_hint">Save appearance, reading preferences and local history. Passwords and tokens are excluded.</string>
+    <string name="base_ui_export_hint">Save appearance, reading preferences, local history, imported fonts and the novel background image. Passwords and tokens are excluded.</string>
     <string name="base_ui_restore">Restore from file</string>
     <string name="base_ui_restore_hint">Choose a JSON backup to restore settings or merge reading history</string>
     <string name="base_ui_dav">WebDAV sync</string>
@@ -183,6 +183,11 @@
     <string name="base_ui_backup_info">Backed up: %1$s\nChapter records: %2$d · Page records: %3$d\nCached titles at backup: %4$d</string>
     <string name="base_ui_restored">Settings restored</string>
     <string name="base_ui_merged">Merged chapter records: %1$d. Page records: %2$d.</string>
+    <string name="base_ui_backup_assets">Imported fonts: %1$d · Novel background images: %2$d</string>
+    <string name="base_ui_backup_assets_omitted">%1$d custom asset(s) could not be included (missing or too large)</string>
+    <string name="base_ui_restored_fonts">Restored %1$d imported font(s)</string>
+    <string name="base_ui_restored_background">Restored the novel background image</string>
+    <string name="base_ui_restore_assets_skipped">Skipped %1$d custom asset(s) that could not be restored</string>
     <string name="base_ui_font_added">Imported “%1$s”. Tap the font to use it.</string>
     <string name="base_ui_import_error">Import failed: %1$s</string>
     <string name="base_ui_download_error">Download failed: %1$s</string>

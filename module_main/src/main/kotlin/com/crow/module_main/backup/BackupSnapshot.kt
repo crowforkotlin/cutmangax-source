@@ -7,8 +7,8 @@ import kotlinx.serialization.json.Json
 /**
  * 本机可迁移数据快照。
  *
- * 刻意只包含用户配置、阅读进度与已下载书目清单，排除站点 Token、API 密钥、
- * 远程签名配置和设备相册 URI，避免跨设备恢复后引发凭证失效或越权泄漏。
+ * 刻意只包含用户配置、阅读进度、已下载书目清单与用户主动导入的字体、小说背景图，排除站点 Token、API 密钥、
+ * 远程签名配置（含字体清单与锁）和设备相册 URI；背景图按字节备份，恢复时写入新的私有文件，不迁移本机路径。
  */
 @Serializable
 data class BackupSnapshot(
@@ -20,10 +20,16 @@ data class BackupSnapshot(
     val chapters: List<ChapterProgressBackup> = emptyList(),
     val comicPages: List<ComicPageProgressBackup> = emptyList(),
     val downloadedBooks: List<DownloadedBookBackup> = emptyList(),
+    /** 自导入字体及其文件字节（Base64）；旧版备份没有这一项，恢复时保持本机现有字体不动。 */
+    val importedFonts: List<ImportedFontBackup> = emptyList(),
+    val novelBackground: NovelBackgroundBackup? = null,
+    /** 导出时因文件缺失或超过体积上限没能写进备份的自定义资源数量，只用于提示。 */
+    val omittedFonts: Int = 0,
+    val omittedBackground: Boolean = false,
 ) {
     companion object {
         const val FORMAT = "cutmangax-backup"
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
     }
 }
 
@@ -57,6 +63,8 @@ data class AppPrefsBackup(
     val appMode: Int = 0,
     val autoCheckUpdate: Boolean = true,
     val inAppUpdate: Boolean = true,
+    /** v2 新增；旧版备份没有这一项，恢复时保持本机当前值。 */
+    val comicChapterReverse: Boolean? = null,
 )
 
 @Serializable
@@ -134,6 +142,22 @@ data class DownloadedBookBackup(
     val name: String,
     val pathword: String = "",
     val count: Int = 0,
+)
+
+@Serializable
+data class ImportedFontBackup(
+    val id: String,
+    val name: String = "",
+    val fileName: String,
+    val size: Long = 0L,
+    val importedAt: Long = 0L,
+    val dataBase64: String,
+)
+
+@Serializable
+data class NovelBackgroundBackup(
+    val fileName: String = "",
+    val dataBase64: String,
 )
 
 /**

@@ -60,6 +60,57 @@ object NovelBackgroundStore {
             }
         }.getOrNull()
 
+    /** 备份用：只读取本类私有目录下的背景图，路径不合法、文件缺失或超过上限都返回 null。 */
+    fun readBytes(
+        context: Context,
+        path: String?,
+        maxBytes: Long,
+    ): ByteArray? {
+        if (path.isNullOrBlank()) return null
+        return runCatching {
+            val file = File(path)
+            if (file.parentFile?.canonicalFile != dir(context).canonicalFile) return null
+            if (!file.isFile || file.length() <= 0L || file.length() > maxBytes) return null
+            file.readBytes()
+        }.getOrNull()
+    }
+
+    /**
+     * 从备份字节恢复背景图，返回新的私有路径；失败返回 null（调用方保持原背景）。
+     *
+     * 和相册导入一样先写临时文件并校验图片边界，再以新的 UUID 文件名发布：
+     * 备份里的旧路径不可信，也不应让新设备沿用原设备的绝对路径。
+     */
+    fun importBytes(
+        context: Context,
+        bytes: ByteArray,
+    ): String? =
+        runCatching {
+            if (bytes.isEmpty()) return null
+            val dir = dir(context)
+            if (!dir.exists() && !dir.mkdirs()) return null
+            val target = File(dir, UUID.randomUUID().toString())
+            val part = File(dir, "${target.name}.part")
+            try {
+                part.outputStream().use { output -> output.write(bytes) }
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(part.absolutePath, options)
+                if (options.outWidth <= 0 || options.outHeight <= 0) {
+                    part.delete()
+                    return null
+                }
+                if (!part.renameTo(target)) {
+                    part.delete()
+                    return null
+                }
+                target.absolutePath
+            } catch (t: Throwable) {
+                part.delete()
+                target.delete()
+                throw t
+            }
+        }.getOrNull()
+
     /**
      * 清理不再使用的背景图文件。
      *

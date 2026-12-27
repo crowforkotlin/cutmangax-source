@@ -98,6 +98,11 @@ fun BackupSettingsScreen(
         return cfg
     }
 
+    fun omittedNotice(snapshot: BackupSnapshot): String? {
+        val count = snapshot.omittedFonts + if (snapshot.omittedBackground) 1 else 0
+        return if (count > 0) context.getString(UiR.string.base_ui_backup_assets_omitted, count) else null
+    }
+
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -121,7 +126,11 @@ fun BackupSettingsScreen(
                 isBusy = false
                 outcome
                     .onSuccess { snapshot ->
-                        val msg = context.getString(UiR.string.base_ui_exported, snapshot.chapters.size)
+                        val msg =
+                            buildString {
+                                append(context.getString(UiR.string.base_ui_exported, snapshot.chapters.size))
+                                omittedNotice(snapshot)?.let { append(' ').append(it) }
+                            }
                         statusMessage = msg
                         toast(msg)
                     }.onFailure { err ->
@@ -289,13 +298,20 @@ fun BackupSettingsScreen(
                         scope.launch {
                             isBusy = true
                             statusMessage = context.getString(UiR.string.base_ui_uploading)
-                            val encoded =
+                            val prepared =
                                 withContext(Dispatchers.IO) {
-                                    runCatching { BackupCodec.encode(BackupManager.captureSnapshot(appContext)) }
+                                    runCatching {
+                                        val snapshot = BackupManager.captureSnapshot(appContext)
+                                        BackupCodec.encode(snapshot) to snapshot
+                                    }
                                 }
                             val res =
-                                encoded.fold(
-                                    onSuccess = { WebDavClient.upload(cfg, it) },
+                                prepared.fold(
+                                    onSuccess = { (json, snapshot) ->
+                                        WebDavClient.upload(cfg, json).map { msg ->
+                                            omittedNotice(snapshot)?.let { "$msg $it" } ?: msg
+                                        }
+                                    },
                                     onFailure = { Result.failure(it) },
                                 )
                             isBusy = false
@@ -366,6 +382,27 @@ fun BackupSettingsScreen(
                             ),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    val assetCount =
+                        snapshot.importedFonts.size + if (snapshot.novelBackground != null) 1 else 0
+                    if (assetCount > 0) {
+                        Text(
+                            text =
+                                context.getString(
+                                    UiR.string.base_ui_backup_assets,
+                                    snapshot.importedFonts.size,
+                                    if (snapshot.novelBackground != null) 1 else 0,
+                                ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    val omitted = snapshot.omittedFonts + if (snapshot.omittedBackground) 1 else 0
+                    if (omitted > 0) {
+                        Text(
+                            text = context.getString(UiR.string.base_ui_backup_assets_omitted, omitted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
                     RestoreOptionRow(
                         label = context.getString(UiR.string.base_ui_prefs),
@@ -390,6 +427,7 @@ fun BackupSettingsScreen(
                             val result =
                                 withContext(Dispatchers.IO) {
                                     BackupManager.restoreSnapshot(
+                                        context = appContext,
                                         snapshot = snapshot,
                                         restorePrefs = applyPrefs,
                                         restoreHistory = applyHistory,
@@ -400,6 +438,15 @@ fun BackupSettingsScreen(
                             val summary =
                                 buildList {
                                     if (result.appliedPrefs) add(context.getString(UiR.string.base_ui_restored))
+                                    if (result.restoredFonts > 0) {
+                                        add(context.getString(UiR.string.base_ui_restored_fonts, result.restoredFonts))
+                                    }
+                                    if (result.restoredBackground) {
+                                        add(context.getString(UiR.string.base_ui_restored_background))
+                                    }
+                                    if (result.skippedAssets > 0) {
+                                        add(context.getString(UiR.string.base_ui_restore_assets_skipped, result.skippedAssets))
+                                    }
                                     if (applyHistory) {
                                         add(
                                             context.getString(UiR.string.base_ui_merged, result.mergedChapters, result.mergedComicPages),

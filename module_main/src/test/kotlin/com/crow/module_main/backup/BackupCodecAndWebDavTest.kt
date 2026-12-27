@@ -1,6 +1,7 @@
 package com.crow.module_main.backup
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +26,7 @@ class BackupCodecAndWebDavTest {
                         customSeed = 0xFF654321.toInt(),
                         gridColumns = 3,
                         chineseConvert = false,
+                        comicChapterReverse = true,
                     ),
                 readerPrefs =
                     ReaderPrefsBackup(
@@ -67,6 +69,20 @@ class BackupCodecAndWebDavTest {
                             count = 2,
                         ),
                     ),
+                importedFonts =
+                    listOf(
+                        ImportedFontBackup(
+                            id = "custom-abc",
+                            name = "测试字体",
+                            fileName = "demo.ttf",
+                            size = 3,
+                            importedAt = 1_700_000_000_000L,
+                            dataBase64 = "AQID",
+                        ),
+                    ),
+                novelBackground = NovelBackgroundBackup(fileName = "bg", dataBase64 = "BAUG"),
+                omittedFonts = 1,
+                omittedBackground = true,
             )
 
         val decoded = BackupCodec.decode(BackupCodec.encode(original)).getOrThrow()
@@ -99,6 +115,35 @@ class BackupCodecAndWebDavTest {
 
         val newerVersion = BackupCodec.decode("""{"format":"cutmangax-backup","version":99}""")
         assertTrue(newerVersion.isFailure)
+    }
+
+    @Test
+    fun `version 1 backup leaves v2 fields at defaults`() {
+        val decoded = BackupCodec.decode("""{"format":"cutmangax-backup","version":1,"appPrefs":{"theme":2}}""").getOrThrow()
+        assertEquals(2, decoded.appPrefs.theme)
+        assertEquals(null, decoded.appPrefs.comicChapterReverse)
+        assertTrue(decoded.importedFonts.isEmpty())
+        assertEquals(null, decoded.novelBackground)
+    }
+
+    @Test
+    fun `backup assets base64 roundtrip and reject malformed input`() {
+        val bytes = ByteArray(256) { it.toByte() }
+        assertEquals(bytes.toList(), BackupAssets.decode(BackupAssets.encode(bytes))?.toList())
+        assertEquals(null, BackupAssets.decode("not base64!!"))
+        assertEquals(null, BackupAssets.decode(""))
+    }
+
+    @Test
+    fun `font backup targets reject path traversal`() {
+        assertTrue(backupFontTargetIsSafe("custom-abc123", "font.ttf"))
+        assertFalse(backupFontTargetIsSafe("builtin", "font.ttf"))
+        assertFalse(backupFontTargetIsSafe("custom-abc", "../evil.ttf"))
+        assertFalse(backupFontTargetIsSafe("custom-abc", "sub/evil.ttf"))
+        assertFalse(backupFontTargetIsSafe("custom-abc", "sub\\evil.ttf"))
+        assertFalse(backupFontTargetIsSafe("custom-abc", ".."))
+        assertFalse(backupFontTargetIsSafe("custom-../x", "font.ttf"))
+        assertFalse(backupFontTargetIsSafe("custom-abc", ""))
     }
 
     @Test
