@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   构建给用户安装的 release APK，并按时间戳命名复制到交付目录（默认 D:\1）。
 
@@ -108,8 +108,16 @@ $log = Join-Path $toolchain ("build-user-" + (Get-Date -Format 'yyyyMMdd-HHmmss'
 Write-Host "[3/4] 构建 :app:assembleRelease，日志：$log"
 Push-Location $buildDir
 try {
-    & (Join-Path $buildDir 'gradlew.bat') --offline --console=plain "-Pkotlin.compiler.execution.strategy=in-process" :app:assembleRelease *> $log
-    $gradleExit = $LASTEXITCODE
+    # PowerShell 5.1 会把原生命令写到 stderr 的提示（如 javac 的过时 API 说明）当成终止错误；
+    # 这里只按 Gradle 的退出码判断成败，stderr 与 stdout 一起写入日志。
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & (Join-Path $buildDir 'gradlew.bat') --offline --console=plain "-Pkotlin.compiler.execution.strategy=in-process" :app:assembleRelease *> $log
+        $gradleExit = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
 } finally {
     Pop-Location
 }
