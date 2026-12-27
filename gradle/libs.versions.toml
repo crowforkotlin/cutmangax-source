@@ -7,7 +7,6 @@ kotlin-coroutines-core = "1.11.0"
 logger = "2.2.0"
 lucksiege-pictureselector = "v3.11.2"
 koin-android = "4.2.2"
-lottie = "6.7.1"
 coil = "3.6.0"
 subsampling-scale-image-view = "1b19231b2f"
 mmkv = "2.5.0"
@@ -25,7 +24,6 @@ luksiege-picture-selector = { group = "io.github.lucksiege", name = "picturesele
 luksiege-ucrop = { group = "io.github.lucksiege", name = "ucrop", version.ref = "lucksiege-pictureselector" }
 koin-android = { group = "io.insert-koin", name = "koin-android", version.ref = "koin-android" }
 koin-androidx-compose = { group = "io.insert-koin", name = "koin-androidx-compose", version.ref = "koin-android" }
-lottie = { group = "com.airbnb.android", name = "lottie", version.ref = "lottie" }
 coil = { module = "io.coil-kt.coil3:coil", version.ref = "coil"}
 coil-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil"}
 subsampling-scale-image-view = { module = "com.github.KotatsuApp:subsampling-scale-image-view", version.ref = "subsampling-scale-image-view" }

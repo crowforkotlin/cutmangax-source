@@ -103,6 +103,7 @@ fun NovelSettingsSheet(
     backgroundDim: Int,
     tapPage: Boolean,
     volumeKeyPage: Boolean,
+    keepScreenOn: Boolean,
     pageLines: Int,
     paged: Boolean,
     dualColumn: Boolean,
@@ -122,6 +123,7 @@ fun NovelSettingsSheet(
     onBackgroundDimChange: (Int) -> Unit,
     onTapPageChange: (Boolean) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
     onPageLinesChange: (Int) -> Unit,
     onPagedChange: (Boolean) -> Unit,
     onDualColumnChange: (Boolean) -> Unit,
@@ -492,6 +494,13 @@ fun NovelSettingsSheet(
                 hint = stringResource(R.string.book_novel_volume_key_hint),
                 checked = volumeKeyPage,
                 onCheckedChange = onVolumeKeyPageChange,
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_reader_keep_screen_on),
+                hint = stringResource(R.string.book_reader_keep_screen_on_hint),
+                checked = keepScreenOn,
+                onCheckedChange = onKeepScreenOnChange,
             )
         }
 

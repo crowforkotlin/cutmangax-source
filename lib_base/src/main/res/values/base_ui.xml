@@ -86,6 +86,11 @@
     <string name="base_ui_clear_novel_ask">将清除本机记录的轻小说章节进度，服务端历史不会受影响。</string>
     <string name="base_ui_comic_cleared">已清除本地漫画缓存</string>
     <string name="base_ui_novel_cleared">已清除本地轻小说缓存</string>
+    <string name="base_ui_image_cache">图片缓存</string>
+    <string name="base_ui_clear_image_cache">清除图片缓存</string>
+    <string name="base_ui_image_cache_hint">清除已缓存的封面与插图；下载、阅读进度和账号不受影响</string>
+    <string name="base_ui_image_cache_ask">将清除内存与磁盘中的图片缓存，下次浏览时会重新下载。</string>
+    <string name="base_ui_image_cache_cleared">图片缓存已清除</string>
     <string name="base_ui_system">跟随系统</string>
     <string name="base_ui_light">浅色</string>
     <string name="base_ui_dark">深色</string>

@@ -1,5 +1,4 @@
 [versions]
-accompanist = "0.36.0"
 androidx-activity = "1.13.1"
 androidx-material-icons-extended = "1.7.8"
 # Compose 1.13 和 Material 3 1.5 要求 API 24，保留 Android 6.0 支持。
@@ -18,5 +17,4 @@ androidx-material3-adaptive-navigation-suite = { module = "androidx.compose.mate
 androidx-ui-util = { module = "androidx.compose.ui:ui-util", version.ref = "androidx-ui-util" }
 androidx-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "androidx-ui-tooling" }
 androidx-animation = { module = "androidx.compose.animation:animation", version.ref = "androidx-animation"}
-accompanist-pager = { module = "com.google.accompanist:accompanist-pager", version.ref = "accompanist"}
 coil = { module = "io.coil-kt.coil3:coil-compose", version = "3.6.0"}

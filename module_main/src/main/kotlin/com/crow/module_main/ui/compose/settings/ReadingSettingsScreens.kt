@@ -55,6 +55,7 @@ fun ComicSettingsScreen(
     var firstPageAlone by remember { mutableStateOf(ReaderSetting.mDisplayFirstPageAlone) }
     var prefetchCount by remember { mutableIntStateOf(ReaderSetting.mReaderPrefetchCount) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mVolumeKeyPage) }
+    var keepScreenOn by remember { mutableStateOf(ReaderSetting.mKeepScreenOn) }
 
     // 点击与翻页
     var area by remember { mutableIntStateOf(ReaderSetting.mReaderArea) }
@@ -146,6 +147,15 @@ fun ComicSettingsScreen(
             onCheckedChange = {
                 volumeKeyPage = it
                 ReaderSetting.saveVolumeKeyPage(it)
+            },
+        )
+        SettingSwitchRow(
+            title = stringResource(bookR.string.book_reader_keep_screen_on),
+            description = stringResource(bookR.string.book_reader_keep_screen_on_hint),
+            checked = keepScreenOn,
+            onCheckedChange = {
+                keepScreenOn = it
+                ReaderSetting.saveKeepScreenOn(it)
             },
         )
 
@@ -357,6 +367,7 @@ fun NovelSettingsScreen(
     var dualColumn by remember { mutableStateOf(ReaderSetting.mNovelDualColumn) }
     var tapPage by remember { mutableStateOf(ReaderSetting.mNovelTapPage) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelVolumeKeyPage) }
+    var keepScreenOn by remember { mutableStateOf(ReaderSetting.mKeepScreenOn) }
     var pageLines by remember { mutableIntStateOf(ReaderSetting.mNovelPageLines) }
     var fontSize by remember { mutableIntStateOf(ReaderSetting.mNovelFontSize) }
     var lineHeight by remember { mutableIntStateOf(ReaderSetting.mNovelLineHeight) }
@@ -405,6 +416,15 @@ fun NovelSettingsScreen(
             onCheckedChange = {
                 volumeKeyPage = it
                 ReaderSetting.saveNovelVolumeKeyPage(it)
+            },
+        )
+        SettingSwitchRow(
+            title = stringResource(bookR.string.book_reader_keep_screen_on),
+            description = stringResource(bookR.string.book_reader_keep_screen_on_hint),
+            checked = keepScreenOn,
+            onCheckedChange = {
+                keepScreenOn = it
+                ReaderSetting.saveKeepScreenOn(it)
             },
         )
         if (!paged) {

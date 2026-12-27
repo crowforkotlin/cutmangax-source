@@ -80,6 +80,7 @@ fun ReaderSettingsSheet(
     scrollMode: Int,
     scrollValue: Int,
     volumeKeyPage: Boolean,
+    keepScreenOn: Boolean,
     infoPosition: Int,
     infoShowPage: Boolean,
     infoShowTime: Boolean,
@@ -98,6 +99,7 @@ fun ReaderSettingsSheet(
     onScrollModeChange: (Int) -> Unit,
     onScrollValueChange: (Int) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
     onInfoPositionChange: (Int) -> Unit,
     onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
 ) {
@@ -189,6 +191,13 @@ fun ReaderSettingsSheet(
                 hint = stringResource(R.string.book_reader_volume_key_page_hint),
                 checked = volumeKeyPage,
                 onCheckedChange = onVolumeKeyPageChange,
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_reader_keep_screen_on),
+                hint = stringResource(R.string.book_reader_keep_screen_on_hint),
+                checked = keepScreenOn,
+                onCheckedChange = onKeepScreenOnChange,
             )
 
             // ===== 点击与翻页 =====

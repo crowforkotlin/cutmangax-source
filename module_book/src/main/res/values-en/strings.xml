@@ -99,6 +99,8 @@
     <string name="book_reader_page_animation">Page turn animation</string>
     <string name="book_reader_volume_key_page">Turn pages with volume buttons</string>
     <string name="book_reader_volume_key_page_hint">Volume up goes back and volume down goes forward. The buttons no longer adjust volume.</string>
+    <string name="book_reader_keep_screen_on">Keep screen on while reading</string>
+    <string name="book_reader_keep_screen_on_hint">Prevent the screen from timing out while reading. The normal timeout resumes after you leave the reader.</string>
     <string name="book_reader_info_bar">Info bar</string>
     <string name="book_reader_info_bar_position_hint">Choose a position or select Off to hide the bar.</string>
     <string name="book_reader_info_bar_content">Show on info bar</string>

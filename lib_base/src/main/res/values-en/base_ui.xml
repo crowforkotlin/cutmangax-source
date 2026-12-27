@@ -86,6 +86,11 @@
     <string name="base_ui_clear_novel_ask">Clear light novel chapter progress on this device? Cloud history will be kept.</string>
     <string name="base_ui_comic_cleared">Local comic progress cleared</string>
     <string name="base_ui_novel_cleared">Local novel progress cleared</string>
+    <string name="base_ui_image_cache">Image cache</string>
+    <string name="base_ui_clear_image_cache">Clear image cache</string>
+    <string name="base_ui_image_cache_hint">Remove cached covers and illustrations. Downloads, reading progress, and your account are not affected.</string>
+    <string name="base_ui_image_cache_ask">Clear image cache from memory and disk? Images will be downloaded again when next viewed.</string>
+    <string name="base_ui_image_cache_cleared">Image cache cleared</string>
     <string name="base_ui_system">System default</string>
     <string name="base_ui_light">Light</string>
     <string name="base_ui_dark">Dark</string>

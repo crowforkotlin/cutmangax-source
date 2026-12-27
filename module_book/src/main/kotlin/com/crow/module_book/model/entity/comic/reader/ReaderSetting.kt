@@ -69,6 +69,7 @@ object ReaderSetting {
     private const val READER_FIRST_PAGE_ALONE = "B-FIRST-PAGE-ALONE"
     private const val READER_THEME = "B-READER-THEME"
     private const val READER_VOLUME_KEY_PAGE = "B-VOLUME-KEY-PAGE"
+    private const val READER_KEEP_SCREEN_ON = "B-KEEP-SCREEN-ON"
     private const val READER_INFO_POSITION = "B-INFO-POSITION"
     private const val READER_INFO_PAGE = "B-INFO-PAGE"
     private const val READER_INFO_TIME = "B-INFO-TIME"
@@ -235,6 +236,15 @@ object ReaderSetting {
     fun saveVolumeKeyPage(value: Boolean) {
         baseMMKV.putBoolean(READER_VOLUME_KEY_PAGE, value)
         mVolumeKeyPage = value
+    }
+
+    /** 阅读时保持屏幕常亮；默认开，长章节不会读到一半被系统熄屏。 */
+    var mKeepScreenOn: Boolean = true
+        private set
+
+    fun saveKeepScreenOn(value: Boolean) {
+        baseMMKV.putBoolean(READER_KEEP_SCREEN_ON, value)
+        mKeepScreenOn = value
     }
 
     /** 信息栏位置，取值见 `INFO_*`。 */
@@ -491,6 +501,7 @@ object ReaderSetting {
         mDisplayFirstPageAlone = baseMMKV.getBoolean(READER_FIRST_PAGE_ALONE, false)
         mReaderTheme = baseMMKV.getInt(READER_THEME, THEME_FOLLOW)
         mVolumeKeyPage = baseMMKV.getBoolean(READER_VOLUME_KEY_PAGE, true)
+        mKeepScreenOn = baseMMKV.getBoolean(READER_KEEP_SCREEN_ON, true)
         mInfoPosition = baseMMKV.getInt(READER_INFO_POSITION, INFO_TOP_START)
         mInfoShowPage = baseMMKV.getBoolean(READER_INFO_PAGE, true)
         mInfoShowTime = baseMMKV.getBoolean(READER_INFO_TIME, true)

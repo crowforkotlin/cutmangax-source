@@ -48,8 +48,8 @@ import com.crow.base.application.app
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
+import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
 import com.crow.base.R as baseR
 
 /**
@@ -177,7 +177,7 @@ private fun CoverImage(
     var progress by remember(url) { mutableIntStateOf(0) }
     val cover =
         remember(url) {
-            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+            if (MangaXPreferencesConfig.mCoverOriginal) getOriginalCover(url) else url
         }
 
     DisposableEffect(cover) {

@@ -7,7 +7,7 @@
 | 模块 | 职责 | 关键入口 |
 | --- | --- | --- |
 | `app` | 应用外壳：Koin 容器、OkHttp/Retrofit、崩溃页、下载与更新服务 | `com/crow/cutmangax/MainApplication.kt`、`model/di/NetworkModule.kt` |
-| `lib_base` | 通用扩展、Json 实例、DataStore、MMKV、基类 ViewModel/Adapter | `com/crow/base/tools/extensions/JsonExt.kt`、`DataStoreExt.kt`、`application/BaseApp.kt` |
+| `lib_base` | 通用扩展、Json 实例、DataStore、MMKV、基类 ViewModel/Activity | `com/crow/base/tools/extensions/JsonExt.kt`、`DataStoreExt.kt`、`application/BaseApp.kt` |
 | `lib_mangax` | 拷贝漫画的模型、路径常量、签名、JNI 简繁转换、本地 Room 数据库 | `model/MangaXStrings.kt`、`model/MangaXPreferencesConfig.kt`、`tools/digest/CopyMangaSigner.kt`、`tools/language/` |
 | `module_main` | 主页、设置、历史、更新、应用级 Repository | `ui/compose/settings/SettingsRoute.kt`、`network/AppRepository.kt` |
 | `module_home` | 首页推荐与专题 | `ui/compose/HomeBody.kt` |
@@ -16,8 +16,6 @@
 | `module_book` | 漫画/小说详情、阅读器、章节下载、离线阅读 | `ui/activity/ComicActivity.kt`、`ui/activity/NovelReaderActivity.kt`、`ui/viewmodel/comic/ComicChapterLoader.kt` |
 | `module_mine` | 登录、注册、个人资料 | `ui/compose/LoginRoute.kt` |
 | `module_anime` | 番剧列表与播放 | `ui/compose/AnimeInfoRoute.kt` |
-
-`module_lolicon` 在 `settings.gradle.kts` 中被注释掉，不参与构建。
 
 ## 分层约定
 

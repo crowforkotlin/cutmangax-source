@@ -243,6 +243,7 @@ object BackupManager {
                 firstPageAlone = mDisplayFirstPageAlone,
                 readerTheme = mReaderTheme,
                 volumeKeyPage = mVolumeKeyPage,
+                keepScreenOn = mKeepScreenOn,
                 infoPosition = mInfoPosition,
                 infoShowPage = mInfoShowPage,
                 infoShowTime = mInfoShowTime,
@@ -285,6 +286,7 @@ object BackupManager {
             saveDisplayFirstPageAlone(prefs.firstPageAlone)
             saveReaderTheme(prefs.readerTheme)
             saveVolumeKeyPage(prefs.volumeKeyPage)
+            saveKeepScreenOn(prefs.keepScreenOn)
             saveInfoPosition(prefs.infoPosition)
             saveInfoShowPage(prefs.infoShowPage)
             saveInfoShowTime(prefs.infoShowTime)

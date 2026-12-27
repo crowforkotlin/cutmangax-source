@@ -21,7 +21,7 @@
 | 二级页面宿主 | 全部是 Compose 目的地：漫画/轻小说详情、下载管理、漫画下载、小说下载、历史、设置、我的、登录/注册、搜索、专题、番剧详情、图片预览、推荐漫画 |
 | 应用外壳 | Compose：`MainActivity` 的 contentView 直接是 `ComposeView`，`setContent { AppRoot() }` |
 | 阅读器 / 播放器 | 独立 Activity（`ComicActivity`、`NovelReaderActivity`、`AnimeActivity`），**本次不迁** |
-| 剩余工作 | `AnimeDiscoverScreen` 内嵌的 `SearchLayer` 仍待拆出；功能待办见 [todo.md](todo.md) |
+| 剩余工作 | 功能待办见 [todo.md](todo.md) |
 
 目标：外壳换成 `MainActivity.setContent { AppRoot() }`，导航换成 Navigation Compose 的 `NavHost`，
 页面宿主逻辑从 Fragment 搬进 ViewModel + Composable。
@@ -69,7 +69,7 @@ View 父容器按 `UNSPECIFIED` 测量。**在 Activity 层 `setContent` 就没�
      旧 View 版 `DiscoverComicRoute` / `DiscoverNovelRoute`、搜索页排查开关 `SEARCH_DIAGNOSTICS`、
      小说详情页死代码 `downloadCurrentVolume()`、30 个旧页面 Fragment / `BookInfoViews` / `NovelActivity`、
      旧导航图 XML、`SmartRefreshLayout` 遗留布局与依赖、以及 `android.enableJetifier=true`（Crash 页改用 `enableEdgeToEdge`）
-   - 待删：`AnimeDiscoverScreen` 内嵌的 `SearchLayer`（入口已改为独立搜索页，删除需联动调整 `AnimeViewModel` 的搜索分页流）与部分零散旧适配器/弹窗视图
+   - 已删：`AnimeDiscoverScreen` 的死代码（保留 `YearDialog` / `CategoryDialog`）、旧适配器与旧 View 基类；`AnimeViewModel.mSearchPageFlow` 仍供独立搜索页使用
 
 ## 四、每步的验收
 

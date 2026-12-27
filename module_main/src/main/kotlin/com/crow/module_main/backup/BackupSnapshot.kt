@@ -76,6 +76,7 @@ data class ReaderPrefsBackup(
     val firstPageAlone: Boolean = false,
     val readerTheme: Int = 0,
     val volumeKeyPage: Boolean = true,
+    val keepScreenOn: Boolean = true,
     val infoPosition: Int = 0,
     val infoShowPage: Boolean = true,
     val infoShowTime: Boolean = true,

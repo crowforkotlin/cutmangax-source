@@ -107,40 +107,6 @@ fun BaseEvent.doResetEventFlagTime(flagTime: Long) {
     mCurrentFlagTime = flagTime
 }
 
-/*
-// BaseEvent扩展 onFailure 使用内联
-inline fun SwipeRefreshLayout.setAutoCancelRefreshing(lifecycleOwner: LifecycleOwner, cancelTime: Long = 5_000L, crossinline block: () -> Unit) {
-    setOnRefreshListener {
-        block()
-        lifecycleOwner.lifecycleScope.launch {
-            delay(cancelTime)
-            isRefreshing = false
-        }
-    }
-}
-
-// SwipeRefreshLayout 使用内联扩展刷新事件
-inline fun SwipeRefreshLayout.doOnCoroutineRefreshListener(delayMs: Long = 0, lifecycleOwner: LifecycleOwner, crossinline block: suspend CoroutineScope.() -> Unit) {
-    setOnRefreshListener {
-        lifecycleOwner.lifecycleScope.launch {
-            block(this)
-            if (delayMs != 0L) delay(delayMs)
-            isRefreshing = false
-        }
-    }
-}
-
-// SwipeRefreshLayout 使用内联扩展自动刷新
-inline fun SwipeRefreshLayout.doOnCoroutineAutoRefresh(delayMs: Long = 0, lifecycleOwner: LifecycleOwner, crossinline block: suspend CoroutineScope.() -> Unit) {
-    lifecycleOwner.lifecycleScope.launch {
-        isRefreshing = true
-        block(this)
-        if (delayMs != 0L) delay(delayMs)
-        isRefreshing = false
-    }
-}
-*/
-
 // 用于简化对 EditText 组件设置 afterTextChanged 操作的扩展函数。
 inline fun EditText.afterTextChanged(crossinline afterTextChanged: (String) -> Unit) {
     addTextChangedListener(

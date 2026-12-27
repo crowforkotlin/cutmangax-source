@@ -7,25 +7,33 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,8 +63,9 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.appDp10
+import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
+import com.crow.module_home.R
 import com.crow.base.R as baseR
 
 /**
@@ -96,6 +105,10 @@ fun SearchScreen(
     selected: SearchFilter,
     onSelect: (SearchFilter) -> Unit,
     tips: String?,
+    history: List<String> = emptyList(),
+    onHistoryClick: (String) -> Unit = {},
+    onHistoryRemove: (String) -> Unit = {},
+    onHistoryClear: () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -143,7 +156,14 @@ fun SearchScreen(
 
         Box(modifier = Modifier.fillMaxSize()) {
             list()
-            SearchTips(tips = tips, modifier = Modifier.align(Alignment.Center))
+            SearchTips(
+                tips = tips,
+                history = history,
+                onHistoryClick = onHistoryClick,
+                onHistoryRemove = onHistoryRemove,
+                onHistoryClear = onHistoryClear,
+                modifier = Modifier.align(Alignment.Center),
+            )
         }
     }
 }
@@ -154,9 +174,14 @@ fun SearchScreen(
  * 独立成函数是因为调用点位于 Column 作用域内，直接写 AnimatedVisibility
  * 会命中 ColumnScope 的扩展重载（要求显式接收者）而编译失败。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchTips(
     tips: String?,
+    history: List<String>,
+    onHistoryClick: (String) -> Unit,
+    onHistoryRemove: (String) -> Unit,
+    onHistoryClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -165,13 +190,77 @@ private fun SearchTips(
         exit = fadeOut(animationSpec = tween(durationMillis = 120)),
         modifier = modifier,
     ) {
-        Text(
-            text = tips.orEmpty(),
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-        )
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = tips.orEmpty(),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            if (history.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(dimensionResource(baseR.dimen.base_dp15)))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_search_history),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onHistoryClear) {
+                        Text(text = stringResource(baseR.string.base_action_clear))
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            dimensionResource(baseR.dimen.base_dp8),
+                            Alignment.CenterHorizontally,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp4)),
+                ) {
+                    history.forEach { entry ->
+                        InputChip(
+                            selected = false,
+                            onClick = { onHistoryClick(entry) },
+                            label = {
+                                Text(
+                                    text = entry,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            trailingIcon = {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(dimensionResource(baseR.dimen.base_dp24))
+                                            .clickable { onHistoryRemove(entry) },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.home_search_history_remove),
+                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp16)),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -288,7 +377,7 @@ private fun SearchCover(
     var progress by remember(url) { mutableIntStateOf(0) }
     val cover =
         remember(url) {
-            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+            if (MangaXPreferencesConfig.mCoverOriginal) getOriginalCover(url) else url
         }
 
     DisposableEffect(cover) {

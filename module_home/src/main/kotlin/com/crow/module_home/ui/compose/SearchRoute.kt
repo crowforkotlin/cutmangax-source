@@ -87,6 +87,7 @@ import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
+import com.crow.module_home.ui.helper.SearchHistoryStore
 import com.crow.module_home.ui.viewmodel.HomeViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.ui.res.stringResource as uiString
@@ -128,17 +129,19 @@ fun SearchRoute(
     var novelFilterIndex by rememberSaveable { mutableIntStateOf(0) }
     val comicSelected = comicFilters()[comicFilterIndex.coerceIn(0, comicFilters().lastIndex)]
     val novelSelected = novelFilters()[novelFilterIndex.coerceIn(0, novelFilters().lastIndex)]
+    // 最近搜索只存本机；清空关键词时展示，点一条直接按当前标签提交
+    var history by remember { mutableStateOf(SearchHistoryStore.load()) }
 
     // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
+    val guideTips = stringResource(R.string.home_search_tips)
     var comicTips by remember { mutableStateOf<String?>(null) }
     var novelTips by remember { mutableStateOf<String?>(null) }
     var animeTips by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
-        val tips = context.getString(R.string.home_search_tips)
         // 从详情返回时 VM 里可能已经有结果，这时不能再盖上引导文案，否则结果被挡住
-        if (vm.mComicSearchFlowPage == null) comicTips = tips
-        if (vm.mNovelSearchFlowPage == null) novelTips = tips
-        if (animeVm.mSearchPageFlow == null) animeTips = tips
+        if (vm.mComicSearchFlowPage == null) comicTips = guideTips
+        if (vm.mNovelSearchFlowPage == null) novelTips = guideTips
+        if (animeVm.mSearchPageFlow == null) animeTips = guideTips
     }
 
     // 「这一次搜索」的门：Pager 每页加载成功都会发一次意图结果，没有这个门
@@ -278,6 +281,7 @@ fun SearchRoute(
      */
     fun runComicSearch(type: String) {
         if (keyword.isEmpty()) return
+        history = SearchHistoryStore.add(keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedSignature = "0|$keyword|$type"
         comicSearched = true
@@ -294,6 +298,7 @@ fun SearchRoute(
     /** 轻小说搜索：同漫画，筛选条件显式传入 */
     fun runNovelSearch(type: String) {
         if (keyword.isEmpty()) return
+        history = SearchHistoryStore.add(keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedSignature = "1|$keyword|$type"
         novelSearched = true
@@ -307,6 +312,7 @@ fun SearchRoute(
     /** 番剧搜索：接口只有关键词，没有字段筛选 */
     fun runAnimeSearch() {
         if (keyword.isEmpty()) return
+        history = SearchHistoryStore.add(keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedSignature = "2|$keyword|"
         animeSearched = true
@@ -377,6 +383,18 @@ fun SearchRoute(
         }
     }
 
+    /** 点最近搜索：填回输入框并按当前标签提交 */
+    val submitHistory: (String) -> Unit = { entry ->
+        keyword = entry
+        throttleSubmit(submitCurrent)
+    }
+    val removeHistory: (String) -> Unit = { entry ->
+        history = SearchHistoryStore.remove(entry)
+    }
+    val clearHistory: () -> Unit = {
+        history = SearchHistoryStore.clear()
+    }
+
     // 收集器必须挂在标签页之外：三个标签共用一个搜索路由，切标签不换分页流，
     // 在分支内部收集会随标签离场销毁，切回来重新请求并闪一下。
     val comicItems =
@@ -440,7 +458,11 @@ fun SearchRoute(
                                 runComicSearch(filter.value)
                             }
                         },
-                        tips = comicTips,
+                        tips = if (keyword.isEmpty()) guideTips else comicTips,
+                        history = if (keyword.isEmpty()) history else emptyList(),
+                        onHistoryClick = submitHistory,
+                        onHistoryRemove = removeHistory,
+                        onHistoryClear = clearHistory,
                         list = {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 ComicSearchList(
@@ -470,7 +492,11 @@ fun SearchRoute(
                                 runNovelSearch(filter.value)
                             }
                         },
-                        tips = novelTips,
+                        tips = if (keyword.isEmpty()) guideTips else novelTips,
+                        history = if (keyword.isEmpty()) history else emptyList(),
+                        onHistoryClick = submitHistory,
+                        onHistoryRemove = removeHistory,
+                        onHistoryClear = clearHistory,
                         list = {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 NovelSearchList(
@@ -494,7 +520,11 @@ fun SearchRoute(
                         filters = emptyList(),
                         selected = SearchFilter("", R.string.home_all),
                         onSelect = { },
-                        tips = animeTips,
+                        tips = if (keyword.isEmpty()) guideTips else animeTips,
+                        history = if (keyword.isEmpty()) history else emptyList(),
+                        onHistoryClick = submitHistory,
+                        onHistoryRemove = removeHistory,
+                        onHistoryClear = clearHistory,
                         list = {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 AnimeSearchList(

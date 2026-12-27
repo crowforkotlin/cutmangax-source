@@ -10,11 +10,9 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import com.crow.base.application.type.BaseValue
 import com.crow.base.model.bean.BaseActivityContextBean
 import com.crow.base.tools.extensions.log
-import com.crow.base.ui.fragment.BaseMviFragment
 import com.crow.mangax.config.ConfigRepository
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.factory.IMangaXFactory
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.module_anime.network.AnimeRepository
 import com.crow.module_book.network.BookRepository
 import com.crow.module_bookshelf.network.BookShelfRepository
@@ -67,10 +65,6 @@ val factoryModule =
                             it.mValue as UpdateInfo,
                         )
                     }
-                }
-
-                BaseMviFragment.MVI_FRAGMENT_VIEW_DESTROY -> {
-                    MangaXProgressFactory.clear()
                 }
 
                 else -> {

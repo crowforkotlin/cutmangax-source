@@ -27,6 +27,8 @@
     <string name="home_keyword_not_null">Enter a search term.</string>
     <string name="home_saerch_null_result">No matching results.</string>
     <string name="home_search_tips">Enter a keyword to find comics or light novels.</string>
+    <string name="home_search_history">Recent searches</string>
+    <string name="home_search_history_remove">Remove this search</string>
     <string name="home_saerch_new_record">Swipe up to see new entries.</string>
     <string name="mode_hot">Switch to HotManga</string>
     <string name="mode_copy">Switch to CopyManga</string>

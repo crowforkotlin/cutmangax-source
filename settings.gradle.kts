@@ -11,7 +11,6 @@ include(":module_bookshelf")
 include(":module_book")
 include(":module_mine")
 include(":module_anime")
-//include(":module_lolicon")
 
 pluginManagement {
     repositories {

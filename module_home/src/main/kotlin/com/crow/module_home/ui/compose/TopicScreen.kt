@@ -55,8 +55,8 @@ import coil3.request.allowHardware
 import com.crow.base.application.app
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -67,7 +67,7 @@ import com.crow.mangax.R as mangaR
  * 对应原来的 `home_fragment_topic.xml`：顶栏（返回 + 标题 + 日期）、专题简介、列表与错误提示。
  * 列表由调用方通过 [list] 传入宿主（见 [TopicRoute] 的 TopicList），本函数只负责它周围那层壳。
  *
- * 简介原来是 CoordinatorLayout 里一个可随列表滚走的头部（`MangaXNestedHeaderScrollBehavior`）。
+ * 简介原来是 CoordinatorLayout 里一个可随列表滚走的头部（自定义的滚动 Behavior）。
  * Compose 侧没有等价的折叠容器，要复刻得给 AndroidView 接一层嵌套滚动桥接，
  * 收益不抵风险；这里改成固定在列表上方、最多十行，至少不会挤掉整屏。
  */
@@ -310,7 +310,7 @@ private fun TopicCover(
     var progress by remember(url) { mutableIntStateOf(0) }
     val cover =
         remember(url) {
-            if (MangaXPreferencesConfig.mCoverOriginal) MangaXCoilViewHolder.getOriginalCover(url) else url
+            if (MangaXPreferencesConfig.mCoverOriginal) getOriginalCover(url) else url
         }
 
     DisposableEffect(cover) {

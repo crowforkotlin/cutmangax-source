@@ -7,7 +7,6 @@ plugins {
 android {
     namespace = AppConfigs.module_bookshelf_namespace
     resourcePrefix = AppConfigs.bookshelf_resource_prefix
-    buildFeatures.viewBinding = true
 }
 
 dependencies {

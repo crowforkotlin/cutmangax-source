@@ -100,6 +100,8 @@
 	<string name="book_reader_page_animation">翻页动画</string>
 	<string name="book_reader_volume_key_page">音量键翻页</string>
 	<string name="book_reader_volume_key_page_hint">音量上键翻上一页、下键翻下一页，且不再改变系统音量</string>
+	<string name="book_reader_keep_screen_on">阅读时保持亮屏</string>
+	<string name="book_reader_keep_screen_on_hint">阅读期间不按系统超时熄屏，退出阅读后恢复</string>
 	<string name="book_reader_info_bar">信息栏</string>
 	<string name="book_reader_info_bar_position_hint">显示位置，选「关闭」则完全隐藏</string>
 	<string name="book_reader_info_bar_content">显示内容</string>

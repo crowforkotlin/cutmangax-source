@@ -7,7 +7,6 @@ plugins {
 android {
     namespace = AppConfigs.module_discovery_namespace
     resourcePrefix = AppConfigs.discovery_resource_prefix
-    buildFeatures.viewBinding = true
 }
 
 dependencies {

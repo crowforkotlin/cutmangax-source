@@ -76,6 +76,8 @@ import com.crow.module_book.reader.canvas.resolveComicThumbnailUrl
 import com.crow.module_book.reader.chrome.ReaderChrome
 import com.crow.module_book.reader.chrome.ReaderChromeController
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.helper.clearReaderKeepScreenOn
+import com.crow.module_book.ui.helper.syncReaderKeepScreenOn
 import com.crow.module_book.ui.viewmodel.ComicViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -279,6 +281,11 @@ class ComicActivity : BaseActivityImpl() {
                                 ReaderSetting.saveVolumeKeyPage(value)
                                 mChrome.updateVolumeKeyPage(value)
                             },
+                            onKeepScreenOnChange = { value ->
+                                ReaderSetting.saveKeepScreenOn(value)
+                                mChrome.updateKeepScreenOn(value)
+                                syncReaderKeepScreenOn()
+                            },
                             onInfoPositionChange = { value ->
                                 ReaderSetting.saveInfoPosition(value)
                                 mChrome.updateInfoPosition(value)
@@ -448,6 +455,16 @@ class ComicActivity : BaseActivityImpl() {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        syncReaderKeepScreenOn()
+    }
+
+    override fun onPause() {
+        clearReaderKeepScreenOn()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         clearComicImagePrefetches()
         MangaXProgressFactory.clear()
@@ -473,6 +490,7 @@ class ComicActivity : BaseActivityImpl() {
         mChrome.updateScrollMode(ReaderSetting.mReaderScrollMode)
         mChrome.updateScrollValue(ReaderSetting.mReaderScrollValue)
         mChrome.updateVolumeKeyPage(ReaderSetting.mVolumeKeyPage)
+        mChrome.updateKeepScreenOn(ReaderSetting.mKeepScreenOn)
         mChrome.updateInfoPosition(ReaderSetting.mInfoPosition)
         mChrome.updateInfoContent(
             ReaderSetting.mInfoShowPage,

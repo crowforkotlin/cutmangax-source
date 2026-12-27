@@ -8,7 +8,6 @@ plugins {
 android {
     namespace = AppConfigs.module_book_namespace
     resourcePrefix = AppConfigs.book_resource_prefix
-    buildFeatures.viewBinding = true
 }
 
 dependencies {

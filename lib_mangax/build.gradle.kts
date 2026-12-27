@@ -22,9 +22,6 @@ android {
     // 配置构建功能相关的选项
     buildFeatures {
 
-        // 开启 ViewBinding
-        viewBinding = true
-
         // 开启 BuildConfig 生成：AGP 9 起默认关闭，而 defaultConfig 使用 buildConfigField
         buildConfig = true
     }

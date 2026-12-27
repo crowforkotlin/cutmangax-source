@@ -45,6 +45,10 @@ class ReaderChromeController {
     var volumeKeyPage by mutableStateOf(false)
         private set
 
+    /** 阅读时保持亮屏（设置页展示用；窗口标志在 Activity 里切换）。 */
+    var keepScreenOn by mutableStateOf(true)
+        private set
+
     /** 信息栏位置：0 左上、1 右上、2 左下、3 右下、4 关闭。 */
     var infoPosition by mutableStateOf(0)
         private set
@@ -207,6 +211,10 @@ class ReaderChromeController {
 
     fun updateVolumeKeyPage(value: Boolean) {
         volumeKeyPage = value
+    }
+
+    fun updateKeepScreenOn(value: Boolean) {
+        keepScreenOn = value
     }
 
     fun updateInfoPosition(value: Int) {

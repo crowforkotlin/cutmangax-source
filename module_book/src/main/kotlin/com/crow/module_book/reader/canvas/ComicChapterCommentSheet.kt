@@ -49,10 +49,9 @@ import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
 /**
- * 章节评论底部弹层（Compose 版）。
+ * 章节评论底部弹层。
  *
- * 替代原有的 XML 侧滑 `DrawerLayout + SwipeRefreshLayout + RecyclerView + ComicCommentRvAdapter`，
- * 避免与外层 `HorizontalPager` / `ComicZoomableViewport` 产生横滑冲突。
+ * 用 Compose 弹层承载列表与输入框，避免与外层 `HorizontalPager` / `ComicZoomableViewport` 产生横滑冲突。
  */
 @Composable
 fun ComicChapterCommentSheet(

@@ -15,7 +15,6 @@ object AppConfigs {
     val namespace get() = application_id
 
     const val module_home_namespace = "com.crow.module_home"
-    const val module_lolicon_namespace = "com.crow.module_lolicon"
     const val module_main_namespace = "com.crow.module_main"
     const val module_discovery_namespace = "com.crow.module_discover"
     const val module_bookshelf_namespace = "com.crow.module_bookshelf"

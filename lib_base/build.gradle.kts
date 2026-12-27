@@ -54,7 +54,6 @@ dependencies {
     api(app.androidx.core.splashscreen)
     api(app.androidx.room.ktx)
     api(app.androidx.room.runtime)
-    api(app.androidx.swiperefreshlayout)
 
     api(app.androidx.fragment.ktx)
     api("androidx.databinding:viewbinding:9.3.0")
@@ -72,7 +71,6 @@ dependencies {
     // Compose 目的地里用 koinViewModel() 取 ViewModel；Fragment 那套 by viewModel() 在 Compose 不可用
     api(libs.koin.androidx.compose)
     api(libs.logger)
-    api(libs.lottie)
     api(libs.luksiege.picture.selector)
     api(libs.coil)
     api(libs.coil.okhttp)

@@ -39,6 +39,8 @@ import com.crow.module_book.reader.novel.NovelTypography
 import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.helper.ReadingSync
+import com.crow.module_book.ui.helper.clearReaderKeepScreenOn
+import com.crow.module_book.ui.helper.syncReaderKeepScreenOn
 import com.crow.module_book.ui.viewmodel.BookViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +100,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mBackgroundDim by mutableIntStateOf(ReaderSetting.mNovelBackgroundDim)
     private var mTapPage by mutableStateOf(ReaderSetting.mNovelTapPage)
     private var mVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelVolumeKeyPage)
+    private var mKeepScreenOn by mutableStateOf(ReaderSetting.mKeepScreenOn)
     private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
     private var mPaged by mutableStateOf(ReaderSetting.mNovelPaged)
     private var mDualColumn by mutableStateOf(ReaderSetting.mNovelDualColumn)
@@ -142,6 +145,16 @@ class NovelReaderActivity : BaseActivityImpl() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        syncReaderKeepScreenOn()
+    }
+
+    override fun onPause() {
+        clearReaderKeepScreenOn()
+        super.onPause()
+    }
+
     override fun getView(): View {
         mPathWord = intent.getStringExtra(EXTRA_PATH_WORD).orEmpty()
         mBookName = intent.getStringExtra(EXTRA_BOOK_NAME).orEmpty()
@@ -163,6 +176,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mBackgroundDim = ReaderSetting.mNovelBackgroundDim
         mTapPage = ReaderSetting.mNovelTapPage
         mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
+        mKeepScreenOn = ReaderSetting.mKeepScreenOn
         mPageLines = ReaderSetting.mNovelPageLines
         mPaged = ReaderSetting.mNovelPaged
         mDualColumn = ReaderSetting.mNovelDualColumn
@@ -397,6 +411,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             backgroundDim = mBackgroundDim,
                             tapPage = mTapPage,
                             volumeKeyPage = mVolumeKeyPage,
+                            keepScreenOn = mKeepScreenOn,
                             pageLines = mPageLines,
                             paged = mPaged,
                             backgroundCustom = mBackgroundCustom,
@@ -453,6 +468,11 @@ class NovelReaderActivity : BaseActivityImpl() {
                             onVolumeKeyPageChange = { value ->
                                 ReaderSetting.saveNovelVolumeKeyPage(value)
                                 mVolumeKeyPage = value
+                            },
+                            onKeepScreenOnChange = { value ->
+                                ReaderSetting.saveKeepScreenOn(value)
+                                mKeepScreenOn = value
+                                syncReaderKeepScreenOn()
                             },
                             onPageLinesChange = { value ->
                                 ReaderSetting.saveNovelPageLines(value)

@@ -102,9 +102,9 @@ import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
+import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
-import com.crow.mangax.ui.adapter.MangaXCoilViewHolder
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
@@ -1104,7 +1104,7 @@ private fun ImagePreviewHost(
         remember(imageUrl) {
             val url =
                 if (MangaXPreferencesConfig.mCoverOriginal) {
-                    MangaXCoilViewHolder.getOriginalCover(imageUrl)
+                    getOriginalCover(imageUrl)
                 } else {
                     imageUrl
                 }

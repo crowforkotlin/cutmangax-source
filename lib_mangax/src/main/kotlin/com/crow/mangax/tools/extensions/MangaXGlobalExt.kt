@@ -226,6 +226,11 @@ fun getImageUrlByProxy(url: String): String =
         url
     }
 
+private val ORIGINAL_COVER_REGEX = Regex("""\.(jpg|jpeg|png|gif|webp|jfif)(\.\d+x\d+\..+)""", RegexOption.IGNORE_CASE)
+
+/** 去掉封面地址的尺寸后缀（`x.jpg.800x.1200.jpg` → `x.jpg`），取回原图。 */
+fun getOriginalCover(url: String): String = url.replace(ORIGINAL_COVER_REGEX, ".$1")
+
 /**
  * 把头像字段转成可直接请求的 URL。
  *

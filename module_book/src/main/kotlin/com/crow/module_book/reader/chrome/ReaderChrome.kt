@@ -42,6 +42,7 @@ fun ReaderChrome(
     onScrollModeChange: (Int) -> Unit,
     onScrollValueChange: (Int) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
     onInfoPositionChange: (Int) -> Unit,
     onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSettingsDismissed: () -> Unit,
@@ -133,6 +134,7 @@ fun ReaderChrome(
         scrollMode = controller.scrollMode,
         scrollValue = controller.scrollValue,
         volumeKeyPage = controller.volumeKeyPage,
+        keepScreenOn = controller.keepScreenOn,
         infoPosition = controller.infoPosition,
         infoShowPage = controller.infoShowPage,
         infoShowTime = controller.infoShowTime,
@@ -155,6 +157,7 @@ fun ReaderChrome(
         onScrollModeChange = onScrollModeChange,
         onScrollValueChange = onScrollValueChange,
         onVolumeKeyPageChange = onVolumeKeyPageChange,
+        onKeepScreenOnChange = onKeepScreenOnChange,
         onInfoPositionChange = onInfoPositionChange,
         onInfoContentChange = onInfoContentChange,
     )

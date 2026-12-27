@@ -7,7 +7,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.crow.base.ui.activity.BaseActivityImpl
-import com.crow.base.ui.fragment.BaseFragmentImpl
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import org.koin.android.ext.android.getKoinScope
@@ -16,25 +15,6 @@ import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.parameter.ParametersHolder
 import org.koin.core.qualifier.Qualifier
 import org.koin.viewmodel.resolveViewModel
-
-/**
- * @Description: ViewModel Ext
- * @author lei , edit by crowforkotlin
- * @date 2023-09-05 23:55:31 周二 下午
-
- * 全局ViewModel For Activity
- *
- * 2023-09-06 00:11:05 周三 上午
- */
-@MainThread
-inline fun <reified VM : BaseMviViewModel<*>> BaseFragmentImpl.globalViewModel(): Lazy<VM> =
-    lazy(LazyThreadSafetyMode.NONE) {
-        getViewModel<VM>(
-            qualifier = null,
-            ownerProducer = { BaseViewModelStore },
-            parameters = null,
-        )
-    }
 
 /**
  * 全局ViewModel For Activity
