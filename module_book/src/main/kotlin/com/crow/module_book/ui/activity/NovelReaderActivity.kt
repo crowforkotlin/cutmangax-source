@@ -2,6 +2,7 @@ package com.crow.module_book.ui.activity
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -642,6 +643,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         val canTurn = if (mPaged) mPagedKeyHandler != null else mScrollDistance > 0f
         if (isVolume && mVolumeKeyPage && !mLoading && !mSettingsVisible && !mChaptersVisible && canTurn) {
             if (event.action == KeyEvent.ACTION_DOWN) {
+                readingSession.onUserInteraction()
                 // 上键往回翻、下键往后翻，与系统音量键的方向一致
                 val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) -1 else 1
                 if (mPaged) {
@@ -654,6 +656,20 @@ class NovelReaderActivity : BaseActivityImpl() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // 按下与按键由 onUserInteraction 记录，滑动和抬手在此补充，不消费原始事件。
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+            readingSession.onUserInteraction()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        readingSession.onUserInteraction()
     }
 
     /** 由 Compose 侧注册的滚动入口；Activity 只负责把按键翻译成方向。 */

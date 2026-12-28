@@ -66,44 +66,169 @@ internal object ReadingJournal {
         section: Int,
         duration: Long,
     ) {
-        if (MangaXPreferencesConfig.mCopyName != account) return
+        // 零时长或负时长不落盘，避免切章和定时刷新产生无意义的写入。
+        if (duration <= 0L || MangaXPreferencesConfig.mCopyName != account) return
         val calendar = Calendar.getInstance()
         val now = calendar.timeInMillis
         calendar.set(Calendar.HOUR_OF_DAY, 0)
         calendar.set(Calendar.MINUTE, 0)
         calendar.set(Calendar.SECOND, 0)
         calendar.set(Calendar.MILLISECOND, 0)
-        val day = readDay(account).add(today(calendar), section, duration.coerceAtMost(now - calendar.timeInMillis))
+        val valid = duration.coerceAtMost(now - calendar.timeInMillis)
+        // 跨日截断后为零的片段同样不计入当天账目。
+        if (valid <= 0L) return
+        val day = readDay(account).add(today(calendar), section, valid)
         baseMMKV.putString(key(account), Json.encodeToString(ReadingDay.serializer(), day))
     }
 }
 
-/** 首次显示正文后才计时，阅读器进入后台立即停止。 */
+/**
+ * 纯单调时钟的阅读计时器，不依赖 Android 或协程，便于直接验证超时与切章账目。
+ *
+ * 只有前台、未被面板覆盖且已有正文时才计时；空闲超过阈值后停在最后一次有效操作时刻，
+ * 下一次有效操作从当下重新计时，不补记中间空闲。
+ */
+internal class ReadingClock(
+    private val timeoutMs: Long = IDLE_TIMEOUT_MS,
+) {
+    internal data class Tally(
+        val section: String,
+        val duration: Long,
+    )
+
+    private var foreground = false
+    private var covered = false
+    private var section: String? = null
+    private var activeStart: Long? = null
+    private var lastInteraction = 0L
+    private var pending = 0L
+
+    private val timing get() = foreground && !covered && section != null
+
+    fun onResume(now: Long) {
+        if (foreground) return
+        foreground = true
+        startIfReady(now)
+    }
+
+    fun onPause(now: Long): Tally? {
+        if (!foreground) return null
+        val drained = if (timing) settle(now) else 0L
+        foreground = false
+        activeStart = null
+        pending = 0L
+        return tally(drained)
+    }
+
+    fun setCovered(
+        value: Boolean,
+        now: Long,
+    ): Tally? {
+        if (covered == value) return null
+        if (value) {
+            val drained = if (timing) settle(now) else 0L
+            covered = true
+            activeStart = null
+            pending = 0L
+            return tally(drained)
+        }
+        covered = false
+        startIfReady(now)
+        return null
+    }
+
+    fun show(
+        next: String,
+        now: Long,
+    ): Tally? {
+        val previous = section
+        if (previous == next) return null
+        val drained = if (previous != null && timing) settle(now) else 0L
+        section = next
+        if (previous == null) {
+            startIfReady(now)
+        } else if (!timing) {
+            activeStart = null
+        }
+        return tally(drained, previous)
+    }
+
+    fun interaction(now: Long) {
+        if (!timing) return
+        val start = activeStart
+        if (start == null) {
+            activeStart = now
+            lastInteraction = now
+            return
+        }
+        val deadline = lastInteraction + timeoutMs
+        if (now >= deadline) {
+            if (deadline > start) pending += deadline - start
+            activeStart = now
+            lastInteraction = now
+        } else if (now > lastInteraction) {
+            lastInteraction = now
+        }
+    }
+
+    fun flush(now: Long): Tally? {
+        if (!timing) return null
+        return tally(settle(now))
+    }
+
+    private fun startIfReady(now: Long) {
+        if (!timing) return
+        activeStart = now
+        lastInteraction = now
+    }
+
+    private fun settle(now: Long): Long {
+        val start = activeStart
+        if (start != null) {
+            val deadline = lastInteraction + timeoutMs
+            val end = minOf(now, deadline)
+            if (end > start) pending += end - start
+            activeStart = if (now >= deadline) null else now
+        }
+        val drained = pending
+        pending = 0L
+        return drained
+    }
+
+    private fun tally(
+        duration: Long,
+        target: String? = section,
+    ): Tally? = if (target != null && duration > 0L) Tally(target, duration) else null
+
+    companion object {
+        const val IDLE_TIMEOUT_MS = 5 * 60 * 1000L
+    }
+}
+
+/** 首次显示正文后才计时，空闲超时、暂停或面板覆盖时不累计。 */
 internal class ReadingSession(
     private val account: String,
 ) : DefaultLifecycleObserver {
+    private val clock = ReadingClock()
     private var timer: Job? = null
-    private var current: Int? = null
-    private var started = 0L
-    private var covered = false
 
     // 设置和目录面板不会触发 Activity 暂停，打开和关闭时都要划分计时区间。
     fun setCovered(value: Boolean) {
-        if (covered == value) return
-        flush()
-        covered = value
+        record(clock.setCovered(value, SystemClock.elapsedRealtime()))
     }
 
     fun show(section: String) {
-        val next = section.hashCode()
-        if (next == current) return
-        flush()
-        current = next
-        if (timer != null) flush()
+        record(clock.show(section, SystemClock.elapsedRealtime()))
+    }
+
+    /** 只更新内存中的空闲截止点，不逐次落盘。 */
+    fun onUserInteraction() {
+        clock.interaction(SystemClock.elapsedRealtime())
     }
 
     override fun onResume(owner: LifecycleOwner) {
-        started = SystemClock.elapsedRealtime()
+        clock.onResume(SystemClock.elapsedRealtime())
+        if (timer != null) return
         timer =
             owner.lifecycleScope.launch {
                 while (true) {
@@ -114,14 +239,17 @@ internal class ReadingSession(
     }
 
     override fun onPause(owner: LifecycleOwner) {
-        flush()
+        record(clock.onPause(SystemClock.elapsedRealtime()))
         timer?.cancel()
         timer = null
     }
 
     private fun flush() {
-        val now = SystemClock.elapsedRealtime()
-        if (timer != null && !covered) current?.let { ReadingJournal.addTime(account, it, now - started) }
-        started = now
+        record(clock.flush(SystemClock.elapsedRealtime()))
+    }
+
+    private fun record(tally: ReadingClock.Tally?) {
+        if (tally == null || tally.duration <= 0L) return
+        ReadingJournal.addTime(account, tally.section.hashCode(), tally.duration)
     }
 }

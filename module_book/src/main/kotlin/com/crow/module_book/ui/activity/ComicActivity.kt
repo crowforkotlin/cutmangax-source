@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.addCallback
@@ -449,11 +450,26 @@ class ComicActivity : BaseActivityImpl() {
             !mCommentVisible
         ) {
             if (event.action == KeyEvent.ACTION_DOWN) {
+                readingSession.onUserInteraction()
                 mCanvasActions.turnPage?.invoke(code == KeyEvent.KEYCODE_VOLUME_DOWN)
             }
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // 按下与按键由 onUserInteraction 记录，滑动和抬手在此补充，不消费原始事件。
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+            readingSession.onUserInteraction()
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        readingSession.onUserInteraction()
     }
 
     override fun onStop() {
