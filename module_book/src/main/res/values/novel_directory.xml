@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_chapter_search">搜索章节</string>
+    <string name="book_chapter_search_hint">搜索标题或章号</string>
+    <string name="book_chapter_search_clear">清除搜索</string>
+    <string name="book_chapter_search_close">关闭搜索</string>
+    <string name="book_chapter_search_empty">未找到匹配章节</string>
+    <string name="book_chapter_sort_desc">当前正序，切换为倒序</string>
+    <string name="book_chapter_sort_asc">当前倒序，切换为正序</string>
+    <string name="book_chapter_locate">定位当前章</string>
+    <string name="book_chapter_top">回到顶部</string>
+</resources>

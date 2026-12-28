@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_chapter_search">Search chapters</string>
+    <string name="book_chapter_search_hint">Search title or number</string>
+    <string name="book_chapter_search_clear">Clear search</string>
+    <string name="book_chapter_search_close">Close search</string>
+    <string name="book_chapter_search_empty">No matching chapters</string>
+    <string name="book_chapter_sort_desc">Ascending order, switch to descending</string>
+    <string name="book_chapter_sort_asc">Descending order, switch to ascending</string>
+    <string name="book_chapter_locate">Locate current chapter</string>
+    <string name="book_chapter_top">Back to top</string>
+</resources>
