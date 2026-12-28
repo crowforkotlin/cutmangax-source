@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_enqueue_added">Added %1$d item(s) to queue</string>
+    <string name="book_download_enqueue_partial">Added %1$d item(s) to queue, skipped %2$d</string>
+    <string name="book_download_enqueue_nothing_added">Nothing added; skipped %1$d item(s)</string>
+</resources>

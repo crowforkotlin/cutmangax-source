@@ -411,19 +411,17 @@ object DownloadQueue {
     /**
      * 将一个任务加入队列。
      *
-     * 若相同 key 已在等待或下载中则跳过，避免重复点击叠加同一章并发；
+     * 同一 key 只要已有任务（含等待网络、全局暂停、失败或已完成）就拒绝重复加入，
+     * 保留原进度、时间与执行器且不重发持久化；恢复或重试只走显式入口。
      * 若处于「全部暂停」状态则先以 PAUSED 入列等待用户恢复。
      */
     fun enqueue(
         item: DownloadQueueItem,
         executor: suspend (report: (saved: Int, total: Int, fraction: Float?) -> Unit) -> String?,
-    ) {
+    ): Boolean =
         synchronized(lock) {
-            if ((item.kind to item.bookKey) in deleting) return
-            val existing = _items.value[item.key]
-            if (existing != null && (existing.status == DownloadStatus.QUEUED || existing.status == DownloadStatus.RUNNING)) {
-                return
-            }
+            if ((item.kind to item.bookKey) in deleting) return@synchronized false
+            if (item.key in _items.value) return@synchronized false
             executors[item.key] = executor
             val initialStatus = if (_isPausedAll.value) DownloadStatus.PAUSED else DownloadStatus.QUEUED
             _items.value = _items.value + (
@@ -433,8 +431,8 @@ object DownloadQueue {
             if (initialStatus == DownloadStatus.QUEUED) {
                 launchWorkerLocked(item.key)
             }
+            true
         }
-    }
 
     /** 暂停指定任务：先落成 PAUSED 状态再取消协程，确保取消异常不会被误判为失败。 */
     fun pause(key: String) {

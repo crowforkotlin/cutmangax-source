@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_enqueue_added">已加入队列 %1$d 项</string>
+    <string name="book_download_enqueue_partial">已加入队列 %1$d 项，跳过 %2$d 项</string>
+    <string name="book_download_enqueue_nothing_added">未加入队列，跳过 %1$d 项</string>
+</resources>

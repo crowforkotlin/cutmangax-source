@@ -182,19 +182,28 @@ fun ComicDownloadRoute(
         remember(bookQueue) {
             bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
         }
+    val queueIds =
+        remember(bookQueue) {
+            bookQueue.map { it.itemId }.toSet()
+        }
     val activeQueueCount = bookQueue.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
     val failedQueueCount = bookQueue.count { it.status == DownloadStatus.FAILED }
 
     val existing = remember(downloaded, completedIds) { downloaded.orEmpty() + completedIds }
+    val blockedIds = remember(existing, queueIds) { existing + queueIds }
     val selectedAll =
         catalog.complete && selection.ids.isNotEmpty() &&
-            catalog.loadedChapters().all { it.uuid in existing || it.uuid in selection.ids }
+            catalog.loadedChapters().all { it.uuid in blockedIds || it.uuid in selection.ids }
 
-    LaunchedEffect(completedIds) {
+    LaunchedEffect(completedIds, queueIds) {
         if (completedIds.isNotEmpty()) {
             downloaded = downloaded?.plus(completedIds)
-            selections.keys.toList().forEach { key -> selections[key] = selections.getValue(key).excluding(completedIds) }
+        }
+        if (queueIds.isNotEmpty()) {
+            selections.keys.toList().forEach { key ->
+                selections[key]?.let { selections[key] = it.excluding(queueIds) }
+            }
         }
     }
 
@@ -211,7 +220,12 @@ fun ComicDownloadRoute(
             val rows = if (cachedView) all else catalog.page(pageIndex)
             total = catalog.total
             if (selectAllRequest > 0) {
-                selections[group] = ChapterSelection.all(catalog, downloaded.orEmpty() + completedIds)
+                // 队列快照可能晚于目录请求，取当前快照排除已有队列项，但不把它们并入已下载集合。
+                val queuedNow =
+                    DownloadQueue.items.value.values
+                        .filter { it.kind == DownloadKind.COMIC && it.bookKey == bookUuid }
+                        .mapTo(hashSetOf()) { it.itemId }
+                selections[group] = ChapterSelection.all(catalog, downloaded.orEmpty() + completedIds + queuedNow)
             }
             visible = rows
         } catch (cancelled: CancellationException) {
@@ -262,21 +276,29 @@ fun ComicDownloadRoute(
     }
 
     fun startDownload() {
+        // 磁盘已下载查询未完成时不能把空集合当成“未下载”，避免误重复入队。
+        if (downloaded == null) return
+        val selectedCount = selection.ids.size
+        if (selectedCount == 0) {
+            showDownloadEnqueueToast(context, summarizeDownloadEnqueue(0, 0))
+            return
+        }
+        // 仅按磁盘已有过滤；队列重复交由逐项当前 key 判重与入队锁内最终判断。
         val chosen = selection.excluding(existing).inOrder(catalog)
         if (chosen.isEmpty()) {
-            toast(context.getString(R.string.book_download_none_selected))
+            selections[group] = selection.excluding(existing)
+            showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, 0))
             return
         }
         // 只捕获 repository 与 applicationContext，确保退出页面后 ViewModel 清理不影响后台队列续传
         val repo = vm.repository
-        toast(context.getString(R.string.book_download_started_count) + "（${chosen.size}）")
-
-        BookDownloadRunner.ensureComicBookInfo(appContext, repo, bookUuid, pathword)
-
+        var added = 0
         chosen.forEach { chapter ->
             val uuid = chapter.uuid.orEmpty()
             if (uuid.isEmpty()) return@forEach
             val key = DownloadQueue.comicKey(bookUuid, uuid)
+            // 已知重复先跳过，避免白建执行器；最终是否入队仍以锁内返回值为准。
+            if (key in DownloadQueue.items.value) return@forEach
             val queueItem =
                 DownloadQueueItem(
                     key = key,
@@ -293,11 +315,14 @@ fun ComicDownloadRoute(
                     previous = chapter.prev,
                     next = chapter.next,
                 )
-            DownloadQueue.enqueue(
-                queueItem,
-                BookDownloadRunner.createExecutor(appContext, repo, queueItem),
-            )
+            val executor = BookDownloadRunner.createExecutor(appContext, repo, queueItem)
+            if (DownloadQueue.enqueue(queueItem, executor)) added++
         }
+        if (added > 0) {
+            // 仅实际入队后补作品信息，避免重复请求；执行器缺信息时自身也会补齐。
+            BookDownloadRunner.ensureComicBookInfo(appContext, repo, bookUuid, pathword)
+        }
+        showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, added))
         selections.remove(group)
     }
 
@@ -363,7 +388,11 @@ fun ComicDownloadRoute(
                                     item = item,
                                     queueItem = queueItem,
                                     showDelete = cachedView,
-                                    onToggle = { selections[group] = selection.toggle(uuid) },
+                                    onToggle = {
+                                        if (uuid !in blockedIds && queueKey !in DownloadQueue.items.value) {
+                                            selections[group] = selection.toggle(uuid)
+                                        }
+                                    },
                                     onDelete = { deleteChapter(item) },
                                     onOpen = { openChapter(item) },
                                     onPause = { DownloadQueue.pause(queueKey) },

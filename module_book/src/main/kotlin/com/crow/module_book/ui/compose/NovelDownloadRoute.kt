@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
+import java.io.IOException
 import com.crow.mangax.R as mangaR
 
 /**
@@ -72,6 +73,11 @@ fun NovelDownloadRoute(
     // key = volumeId
     val selected = remember { mutableStateMapOf<String, Boolean>() }
     var downloadedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var downloadedReady by remember { mutableStateOf(false) }
+    var downloadedCheckToken by remember { mutableStateOf(0) }
+    var handledCompletedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var deletedVolumeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var completedDuringScan by remember { mutableStateOf<Set<String>>(emptySet()) }
     var refreshing by remember { mutableStateOf(false) }
     val queueItems by DownloadQueue.items.collectAsStateWithLifecycle()
     val bookQueue =
@@ -81,6 +87,10 @@ fun NovelDownloadRoute(
     val completedIds =
         remember(bookQueue) {
             bookQueue.filter { it.status == DownloadStatus.COMPLETED }.map { it.itemId }.toSet()
+        }
+    val queueIds =
+        remember(bookQueue) {
+            bookQueue.map { it.itemId }.toSet()
         }
     val activeQueueCount = bookQueue.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedQueueCount = bookQueue.count { it.status == DownloadStatus.PAUSED }
@@ -95,18 +105,42 @@ fun NovelDownloadRoute(
 
     fun refreshDownloaded(source: List<NovelChapterResult> = volumes) {
         val ids = source.mapNotNull { it.id?.takeIf { id -> id.isNotBlank() } }
+        val token = downloadedCheckToken + 1
+        downloadedCheckToken = token
+        downloadedReady = false
         scope.launch {
-            downloadedIds =
+            val found =
                 withContext(Dispatchers.IO) {
                     ids.filter { id -> NovelDownloadStore.isDownloaded(appContext, pathword, id) }.toSet()
                 }
+            if (token == downloadedCheckToken) {
+                // 合并扫描期间新完成的卷，避免较早发起的全量扫描覆盖完成结果
+                downloadedIds = (found + completedDuringScan) - deletedVolumeIds
+                // 扫描应用后清空暂存，避免过期完成记录影响后续状态
+                completedDuringScan = emptySet()
+                downloadedReady = true
+            }
         }
     }
 
     LaunchedEffect(completedIds) {
-        if (completedIds.isEmpty()) return@LaunchedEffect
-        refreshDownloaded()
-        completedIds.forEach { selected[it] = false }
+        val newlyCompleted = completedIds - handledCompletedIds
+        handledCompletedIds = completedIds
+        val additions = newlyCompleted - deletedVolumeIds
+        if (additions.isEmpty()) return@LaunchedEffect
+        // 完成事件仅在落盘成功后发出，直接合入已下载集合并保留当前可勾选状态
+        downloadedIds = downloadedIds + additions
+        // 仅在扫描未完成时暂存，扫描应用后清空，避免旧结果覆盖刚完成的卷
+        if (!downloadedReady) {
+            completedDuringScan = completedDuringScan + additions
+        }
+    }
+
+    LaunchedEffect(downloadedIds, queueIds, deletedVolumeIds) {
+        val blocked = downloadedIds + queueIds + deletedVolumeIds
+        if (blocked.isNotEmpty()) {
+            blocked.forEach { selected.remove(it) }
+        }
     }
 
     LaunchedEffect(vm) {
@@ -164,11 +198,13 @@ fun NovelDownloadRoute(
         }
     }
 
-    fun enqueueVolumeDownload(volume: NovelChapterResult) {
+    fun enqueueVolumeDownload(volume: NovelChapterResult): Boolean {
         val volumeId = volume.id.orEmpty()
-        if (volumeId.isEmpty()) return
-        val repo = vm.repository
+        if (volumeId.isEmpty()) return false
         val key = DownloadQueue.novelKey(pathword, volumeId)
+        // 已知重复先跳过，避免白建执行器；最终是否入队仍以锁内返回值为准。
+        if (key in DownloadQueue.items.value) return false
+        val repo = vm.repository
         val queueItem =
             DownloadQueueItem(
                 key = key,
@@ -181,7 +217,7 @@ fun NovelDownloadRoute(
                 total = 100,
                 pathword = pathword,
             )
-        DownloadQueue.enqueue(
+        return DownloadQueue.enqueue(
             queueItem,
             BookDownloadRunner.createExecutor(appContext, repo, queueItem),
         )
@@ -192,13 +228,38 @@ fun NovelDownloadRoute(
         if (volumeId.isEmpty()) return
         DownloadQueue.cancel(DownloadQueue.novelKey(pathword, volumeId))
         selected[volumeId] = false
+        // 删除前使旧扫描失效并记录正在删除的卷，防止较早扫描或完成事件重新标为已下载
+        downloadedCheckToken += 1
+        deletedVolumeIds = deletedVolumeIds + volumeId
         downloadedIds = downloadedIds - volumeId
+        completedDuringScan = completedDuringScan - volumeId
         scope.launch {
-            withContext(Dispatchers.IO) {
-                NovelDownloadStore.delete(appContext, pathword, volumeId)
+            val deleted =
+                try {
+                    withContext(Dispatchers.IO) {
+                        try {
+                            NovelDownloadStore.delete(appContext, pathword, volumeId)
+                        } catch (e: IOException) {
+                            // 磁盘读写失败按删除失败处理
+                            false
+                        } catch (e: SecurityException) {
+                            // 无存储权限按删除失败处理，取消等异常继续向上传递
+                            false
+                        }
+                    }
+                } finally {
+                    // 删除结束即移出正在删除集合，避免长期累积并允许后续重新下载
+                    deletedVolumeIds = deletedVolumeIds - volumeId
+                }
+            if (deleted) {
+                // 删除成功保持已移除；仅当此前扫描被取消时补扫，避免无条件全书扫描
+                if (!downloadedReady) refreshDownloaded()
+                toast(context.getString(R.string.book_download_removed))
+            } else {
+                // 删除失败按磁盘重新检查结果恢复状态，并提示失败原因
+                refreshDownloaded()
+                toast(context.getString(R.string.book_download_delete_failed, volume.name))
             }
-            refreshDownloaded()
-            toast(context.getString(R.string.book_download_removed))
         }
     }
 
@@ -207,8 +268,9 @@ fun NovelDownloadRoute(
             1 -> volumes.filter { it.id in downloadedIds }
             else -> volumes
         }
-    val selectable = visible.filter { it.id !in downloadedIds }
-    val allSelected = selectable.isNotEmpty() && selectable.all { selected[it.id] == true }
+    val blockedIds = remember(downloadedIds, queueIds, deletedVolumeIds) { downloadedIds + queueIds + deletedVolumeIds }
+    val selectable = if (downloadedReady) visible.filter { it.id !in blockedIds } else emptyList()
+    val allSelected = downloadedReady && selectable.isNotEmpty() && selectable.all { selected[it.id] == true }
 
     NovelDownloadScreen(
         title = stringResource(R.string.book_download_novel_title),
@@ -218,17 +280,30 @@ fun NovelDownloadRoute(
         onBack = onBack,
         onTabSelect = { tabIndex = it },
         onToggleSelectAll = {
-            val target = !allSelected
-            selectable.forEach { selected[it.id.orEmpty()] = target }
+            if (downloadedReady) {
+                val target = !allSelected
+                selectable.forEach { selected[it.id.orEmpty()] = target }
+            }
         },
         onDownload = {
-            val target = visible.filter { it.id !in downloadedIds && selected[it.id] == true }
-            if (target.isEmpty()) {
-                toast(context.getString(R.string.book_download_none_selected))
+            // 磁盘已下载查询未完成时不能把空集合当成“未下载”，避免误重复入队。
+            if (!downloadedReady) return@NovelDownloadScreen
+            val selectedCount = visible.count { selected[it.id] == true }
+            if (selectedCount == 0) {
+                showDownloadEnqueueToast(context, summarizeDownloadEnqueue(0, 0))
                 return@NovelDownloadScreen
             }
-            toast(context.getString(R.string.book_download_started_count) + "（${target.size}）")
-            target.forEach { enqueueVolumeDownload(it) }
+            // 仅按磁盘已下载与正在删除过滤；队列重复交由逐项当前 key 判重与入队锁内最终判断。
+            val target = visible.filter { it.id !in downloadedIds && it.id !in deletedVolumeIds && selected[it.id] == true }
+            if (target.isEmpty()) {
+                showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, 0))
+                return@NovelDownloadScreen
+            }
+            var added = 0
+            target.forEach { volume ->
+                if (enqueueVolumeDownload(volume)) added++
+            }
+            showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, added))
             target.forEach { selected[it.id.orEmpty()] = false }
         },
         list = {
@@ -256,7 +331,11 @@ fun NovelDownloadRoute(
                                 ),
                             showDelete = tabIndex == 1,
                             onOpen = { if (volumeId in downloadedIds) onOpenVolume(pathword, volumeId, name) },
-                            onToggle = { selected[volumeId] = !(selected[volumeId] ?: false) },
+                            onToggle = {
+                                if (downloadedReady && volumeId !in blockedIds && queueKey !in DownloadQueue.items.value) {
+                                    selected[volumeId] = !(selected[volumeId] ?: false)
+                                }
+                            },
                             onDelete = { deleteVolume(volume) },
                             onPause = { DownloadQueue.pause(queueKey) },
                             onResume = { DownloadQueue.resume(queueKey) },
