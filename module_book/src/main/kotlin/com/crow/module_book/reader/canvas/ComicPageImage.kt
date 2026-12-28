@@ -72,7 +72,6 @@ import com.crow.mangax.R as mangaR
 private const val MAX_TILE_DIMENSION = 2048
 private const val PREFETCH_HISTORY_LIMIT = 256
 private const val LOW_RAM_MEMORY_CLASS_MB = 192
-private const val LOW_RAM_PREFETCH_CAP = 2
 
 /**
  * 全局图片加载器禁用了内存缓存，预取只需让网络层把原始字节落入磁盘缓存；
@@ -84,34 +83,21 @@ private val prefetchStubImage by lazy {
 
 private val prefetchTracker = PrefetchTracker<Disposable>(PREFETCH_HISTORY_LIMIT) { it.dispose() }
 
+/**
+ * 仅保留给单测校验方向优先的下标语义，直接复用策略候选算法，避免维护两套窗口遍历逻辑。
+ */
 internal fun resolvePrefetchIndices(
     totalItems: Int,
     currentIndex: Int,
     prefetchCount: Int,
     isForward: Boolean,
 ): List<Int> {
-    if (totalItems <= 0 || prefetchCount <= 0 || currentIndex !in 0 until totalItems) return emptyList()
-    val start =
-        if (isForward) {
-            (currentIndex - 1).coerceAtLeast(0)
-        } else {
-            (currentIndex - prefetchCount).coerceAtLeast(0)
-        }
-    val end =
-        if (isForward) {
-            (currentIndex + prefetchCount).coerceAtMost(totalItems - 1)
-        } else {
-            (currentIndex + 1).coerceAtMost(totalItems - 1)
-        }
-    val out = ArrayList<Int>((end - start).coerceAtLeast(0))
-    if (isForward) {
-        for (idx in (currentIndex + 1)..end) out.add(idx)
-        if (start < currentIndex) out.add(start)
-    } else {
-        for (idx in (currentIndex - 1) downTo start) out.add(idx)
-        if (end > currentIndex) out.add(end)
-    }
-    return out
+    if (prefetchCount <= 0) return emptyList()
+    return resolveComicPrefetchCandidates(
+        totalItems = totalItems,
+        currentIndex = currentIndex,
+        plan = ComicPrefetchPlan(isForward = isForward, ahead = prefetchCount, behind = 1),
+    )
 }
 
 internal fun isLocalComicImagePath(rawUrl: String): Boolean {
@@ -171,40 +157,53 @@ private sealed interface ComicImageLoadState {
 }
 
 /**
- * 按当前展示项与阅读方向触发相邻图片预加载，将网络字节落入全局 Coil 磁盘缓存。
+ * 画布持有独立策略实例，列表切换或模式重建时通过 reset 避免沿用旧中心页时间基准。
  */
-fun prefetchComicImages(
+internal fun prefetchComicImages(
     context: Context,
     items: List<ComicCanvasItem>,
     currentIndex: Int,
     prefetchCount: Int,
-    isForward: Boolean = true,
+    isForward: Boolean,
+    policy: ComicAdaptivePrefetchPolicy,
 ) {
-    val effectiveCount =
-        if (isLowMemoryDevice(context)) {
-            min(prefetchCount, LOW_RAM_PREFETCH_CAP)
-        } else {
-            prefetchCount
-        }
-    val indices = resolvePrefetchIndices(items.size, currentIndex, DownloadNetwork.prefetchLimit(effectiveCount), isForward)
-    if (indices.isEmpty()) {
+    if (prefetchCount <= 0) {
+        policy.reset()
+        prefetchTracker.clearAll()
+        return
+    }
+    val lowMemory = isLowMemoryDevice(context)
+    // 低内存上限统一由策略在计算预算时收敛一次，避免调用侧与策略重复截断导致语义分歧。
+    val limit = DownloadNetwork.prefetchLimit(prefetchCount)
+    if (limit <= 0) {
+        policy.reset()
+        prefetchTracker.clearAll()
+        return
+    }
+    if (currentIndex !in items.indices) {
+        policy.reset()
         prefetchTracker.reserveWindow(emptySet())
         return
     }
-    val targetUrls = LinkedHashSet<String>()
-    for (idx in indices) {
-        val rawUrls =
-            when (val item = items[idx]) {
-                is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
-                is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
-                else -> emptyList()
-            }
-        for (rawUrl in rawUrls) {
-            // 离线图片已在本地磁盘，无需再走网络预取或提前解码
-            if (rawUrl.isBlank() || isLocalComicImagePath(rawUrl)) continue
-            val resolved = resolveComicThumbnailUrl(rawUrl)
-            if (resolved.isNotBlank()) targetUrls.add(resolved)
-        }
+    val plan = policy.onCenterChanged(items.size, currentIndex, limit, isForward, lowMemory)
+    if (plan.isEmpty) return
+    val candidates = resolveComicPrefetchCandidates(items.size, currentIndex, plan)
+    val targetUrls =
+        collectComicPrefetchUrls(
+            candidates = candidates,
+            limit = min(limit, plan.total),
+            rawUrlsAt = { idx ->
+                when (val item = items[idx]) {
+                    is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
+                    is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
+                    else -> emptyList()
+                }
+            },
+            normalize = ::resolveComicThumbnailUrl,
+        )
+    if (targetUrls.isEmpty()) {
+        prefetchTracker.reserveWindow(emptySet())
+        return
     }
     val urlsToEnqueue = prefetchTracker.reserveWindow(targetUrls)
     if (urlsToEnqueue.isEmpty()) return

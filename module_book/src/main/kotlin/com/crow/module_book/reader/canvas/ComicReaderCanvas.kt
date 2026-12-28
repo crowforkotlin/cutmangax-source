@@ -247,6 +247,7 @@ private fun ComicStripCanvas(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefetchPolicy = remember { ComicAdaptivePrefetchPolicy() }
     val initialIndex =
         remember {
             val targetPos = initialRestore?.first ?: anchorPagePos
@@ -375,6 +376,8 @@ private fun ComicStripCanvas(
 
     // 监听视口中心页、回写阅读进度、预取前后图片并在边界预加载上一章/下一章
     LaunchedEffect(listState, items, prefetchCount, restore) {
+        prefetchPolicy.reset()
+        if (prefetchCount <= 0) clearComicImagePrefetches()
         // 占位布局和目标页顶端都是过渡状态，不能覆盖上次保存的页内位置。
         if (restore != null) return@LaunchedEffect
         var lastCenterIndex = -1
@@ -439,9 +442,9 @@ private fun ComicStripCanvas(
                         state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex
                         else -> state.firstOffset >= lastFirstOffset
                     }
-                // 仅在视口中心条目真正换页时触发预取，避免像素级滚动每帧重复入队
+                // 仅在视口中心条目真正换页时采样时钟并触发预取，滚动帧内不分配也不重复入队
                 if (state.centerIndex != lastCenterIndex) {
-                    prefetchComicImages(context, items, state.centerIndex, prefetchCount, movedForward)
+                    prefetchComicImages(context, items, state.centerIndex, prefetchCount, movedForward, prefetchPolicy)
                 }
                 if (lastCenterIndex != -1 && (state.firstIndex != lastFirstIndex || state.firstOffset != lastFirstOffset)) {
                     onNearBoundary(movedForward, state.centerIndex, items.size)
@@ -531,6 +534,7 @@ private fun ComicPagedCanvas(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val prefetchPolicy = remember { ComicAdaptivePrefetchPolicy() }
     val initialIndex =
         remember {
             val targetPos = initialRestore?.first ?: anchorPagePos
@@ -612,6 +616,8 @@ private fun ComicPagedCanvas(
     }
 
     LaunchedEffect(pagerState, items, prefetchCount) {
+        prefetchPolicy.reset()
+        if (prefetchCount <= 0) clearComicImagePrefetches()
         var lastPage = -1
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
@@ -642,7 +648,8 @@ private fun ComicPagedCanvas(
                         else -> null
                     }
                 onProgress(item.chapterId, item.pagePos, percent)
-                prefetchComicImages(context, items, pageIdx, prefetchCount, isForward)
+                // 翻页状态变化时才更新自适应窗口，静止或慢速恢复不会误触发快翻分支。
+                prefetchComicImages(context, items, pageIdx, prefetchCount, isForward, prefetchPolicy)
                 if (lastPage != -1 && pageIdx != lastPage) {
                     onNearBoundary(pageIdx > lastPage, pageIdx, items.size)
                 }
@@ -651,7 +658,8 @@ private fun ComicPagedCanvas(
     }
 
     val zoomAxis = if (isVertical) ZoomViewportAxis.VERTICAL_PAGER else ZoomViewportAxis.HORIZONTAL_PAGER
-    val beyondCount = prefetchCount.coerceIn(1, 3)
+    // 离屏只保留 1 页完整解码，关闭预取时为 0，当前可见页不受该上限影响。
+    val beyondCount = prefetchCount.coerceIn(0, 1)
 
     if (isVertical) {
         VerticalPager(
