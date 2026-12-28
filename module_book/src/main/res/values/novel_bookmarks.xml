@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_bookmarks_title">书签</string>
+    <string name="book_bookmarks_add">添加当前位置</string>
+    <string name="book_bookmarks_loading">加载中…</string>
+    <string name="book_bookmarks_empty">暂无书签</string>
+    <string name="book_bookmarks_volume_chapter">%1$s · %2$s</string>
+    <string name="book_bookmarks_delete_item">删除书签 %1$s</string>
+    <string name="book_bookmarks_delete_title">删除书签</string>
+    <string name="book_bookmarks_delete_message">确定删除这个书签吗？</string>
+    <string name="book_bookmarks_confirm">删除</string>
+    <string name="book_bookmarks_cancel">取消</string>
+    <string name="book_bookmarks_added">已添加书签</string>
+    <string name="book_bookmarks_duplicate">当前位置已有书签</string>
+    <string name="book_bookmarks_deleted">已删除书签</string>
+    <string name="book_bookmarks_position_not_ready">当前位置尚未稳定，请稍后再试</string>
+    <string name="book_bookmarks_volume_unavailable">所属卷不可用</string>
+    <string name="book_bookmarks_invalid_location">书签位置无效</string>
+    <string name="book_bookmarks_jump_failed">跳转失败</string>
+    <string name="book_bookmarks_load_failed">书签读取失败，请重试</string>
+    <string name="book_bookmarks_save_failed">书签保存失败，请重试</string>
+    <string name="book_bookmarks_delete_failed">书签删除失败，请重试</string>
+    <string name="book_bookmarks_retry">重试</string>
+</resources>

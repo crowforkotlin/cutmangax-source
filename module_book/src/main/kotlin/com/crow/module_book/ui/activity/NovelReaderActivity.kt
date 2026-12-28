@@ -35,6 +35,9 @@ import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.reader.novel.NovelAppearance
+import com.crow.module_book.reader.novel.NovelBookmark
+import com.crow.module_book.reader.novel.NovelBookmarkJumpStatus
+import com.crow.module_book.reader.novel.NovelBookmarkSheet
 import com.crow.module_book.reader.novel.NovelChapterSheet
 import com.crow.module_book.reader.novel.NovelLocation
 import com.crow.module_book.reader.novel.NovelPalette
@@ -46,13 +49,20 @@ import com.crow.module_book.reader.novel.NovelSeekTarget
 import com.crow.module_book.reader.novel.NovelSettingsSheet
 import com.crow.module_book.reader.novel.NovelTypography
 import com.crow.module_book.reader.novel.NovelVolumeJump
+import com.crow.module_book.reader.novel.addNovelBookmark
+import com.crow.module_book.reader.novel.checkNovelBookmarkJump
 import com.crow.module_book.reader.novel.consumeNovelReturnSource
+import com.crow.module_book.reader.novel.createNovelBookmark
 import com.crow.module_book.reader.novel.isNovelJumpSamePlace
+import com.crow.module_book.reader.novel.loadNovelBookmarks
 import com.crow.module_book.reader.novel.matchesNovelReturnSource
 import com.crow.module_book.reader.novel.normalizeNovelJumpProgress
+import com.crow.module_book.reader.novel.novelBookmarkStorageKey
 import com.crow.module_book.reader.novel.novelReturnOrigin
+import com.crow.module_book.reader.novel.removeNovelBookmark
 import com.crow.module_book.reader.novel.resolveNovelJumpProgress
 import com.crow.module_book.reader.novel.resolveNovelReturnSourceAfterRender
+import com.crow.module_book.reader.novel.saveNovelBookmarks
 import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.reader.novel.updateNovelReturnSource
 import com.crow.module_book.ui.helper.NovelProgressStore
@@ -66,9 +76,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -127,6 +140,14 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     private var mSettingsVisible by mutableStateOf(false)
     private var mChaptersVisible by mutableStateOf(false)
+    private var mBookmarksVisible by mutableStateOf(false)
+    private var mBookmarks by mutableStateOf<List<NovelBookmark>>(emptyList())
+    private var mBookmarkLoading by mutableStateOf(false)
+    private var mBookmarkLoadFailed by mutableStateOf(false)
+    private var mBookmarkSaving by mutableStateOf(false)
+    private var mBookmarkLoadedKey: String? = null
+    private val mBookmarkIoMutex = Mutex()
+    private var mBookmarkJumpGuard: NovelBookmarkJumpGuard? = null
     private var mFontId by mutableStateOf(ReaderSetting.mNovelFontId)
     private var mFontSize by mutableIntStateOf(ReaderSetting.mNovelFontSize)
     private var mBackground by mutableIntStateOf(ReaderSetting.mNovelBackground)
@@ -177,6 +198,11 @@ class NovelReaderActivity : BaseActivityImpl() {
     private data class ChapterSlice(
         val mName: String,
         val mParagraphs: List<String>,
+    )
+
+    private data class NovelBookmarkJumpGuard(
+        val volumeId: String,
+        val progress: NovelProgressStore.Progress,
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -257,7 +283,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 MangaXFontCatalog.findOrSystem(mFontId),
                             )
                         }
-                    val covered = mSettingsVisible || mChaptersVisible || mLoading || mChapters.isEmpty()
+                    val covered = mSettingsVisible || mChaptersVisible || mBookmarksVisible || mLoading || mChapters.isEmpty()
                     SideEffect { readingSession.setCovered(covered) }
                     val chapter = mChapters.getOrNull(mCurrentIndex)
                     val scope = rememberCoroutineScope()
@@ -386,6 +412,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     if (volumeId == mVolumeId) returnToOriginal()
                                 },
                                 onOpenChapters = { if (volumeId == mVolumeId) mChaptersVisible = true },
+                                onOpenBookmarks = { if (volumeId == mVolumeId) openBookmarks() },
                                 onOpenSettings = { if (volumeId == mVolumeId) mSettingsVisible = true },
                                 onToggleNight = {
                                     if (volumeId == mVolumeId) {
@@ -465,6 +492,19 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     }
                                 }
                             },
+                        )
+
+                        NovelBookmarkSheet(
+                            visible = mBookmarksVisible,
+                            bookmarks = mBookmarks,
+                            loading = mBookmarkLoading,
+                            loadFailed = mBookmarkLoadFailed,
+                            saving = mBookmarkSaving,
+                            onRetry = { loadBookmarks() },
+                            onDismiss = { mBookmarksVisible = false },
+                            onAddCurrent = { addBookmarkAtCurrent() },
+                            onPick = { bookmark -> jumpToBookmark(bookmark) },
+                            onDelete = { bookmark -> deleteBookmark(bookmark) },
                         )
 
                         NovelSettingsSheet(
@@ -678,7 +718,14 @@ class NovelReaderActivity : BaseActivityImpl() {
         val code = event.keyCode
         val isVolume = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
         val canTurn = if (mPaged) mPagedKeyHandler != null else mScrollDistance > 0f
-        if (isVolume && mVolumeKeyPage && !mLoading && !mSettingsVisible && !mChaptersVisible && canTurn) {
+        if (isVolume &&
+            mVolumeKeyPage &&
+            !mLoading &&
+            !mSettingsVisible &&
+            !mChaptersVisible &&
+            !mBookmarksVisible &&
+            canTurn
+        ) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 readingSession.onUserInteraction()
                 // 上键往回翻、下键往后翻，与系统音量键的方向一致
@@ -846,6 +893,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                         mPendingTarget = null
                         mPendingJump = null
                         mActiveJump = null
+                        mBookmarkJumpGuard = null
                         mLoading = false
                         mLoadJob = null
                     }
@@ -864,6 +912,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mPendingTarget = null
         mPendingJump = null
         mActiveJump = null
+        mBookmarkJumpGuard = null
         mLoading = false
         previous?.cancel()
     }
@@ -956,6 +1005,35 @@ class NovelReaderActivity : BaseActivityImpl() {
                 }
             }
         if (isVolumeLoadStale(targetId)) return false
+        val bookmarkGuard = mBookmarkJumpGuard
+        if (bookmarkGuard != null) {
+            val guardJump = mActiveJump
+            val guardMatches =
+                guardJump != null &&
+                    guardJump.volumeId == targetId &&
+                    targetId == bookmarkGuard.volumeId &&
+                    guardJump.progress == bookmarkGuard.progress
+            if (guardMatches) {
+                // 章节为空时保留校验标记，让后续网络重试继续校验；已有正文才判定位置有效
+                if (chapters.isNotEmpty()) {
+                    mBookmarkJumpGuard = null
+                    val location = bookmarkGuard.progress.location
+                    val paragraphs = location?.let { chapters.getOrNull(it.chapterIndex)?.mParagraphs }
+                    val locationValid =
+                        location != null &&
+                            location.chapterIndex == bookmarkGuard.progress.chapterIndex &&
+                            paragraphs != null &&
+                            location.validIn(paragraphs) != null
+                    if (!locationValid) {
+                        toast(getString(R.string.book_bookmarks_invalid_location))
+                        // 返回 true 终止本次加载链，避免继续缓存/网络重试后误落到旧字段
+                        return true
+                    }
+                }
+            } else if (targetId == bookmarkGuard.volumeId) {
+                mBookmarkJumpGuard = null
+            }
+        }
         if (chapters.isEmpty() || readerAccount != MangaXPreferencesConfig.mCopyName) return false
         if (!cached) {
             // 写入失败不影响已经拿到的正文，错误的目录或空章节也不能污染已有缓存。
@@ -1240,6 +1318,223 @@ class NovelReaderActivity : BaseActivityImpl() {
             recordReturn = false,
             consumeReturn = true,
         )
+    }
+
+    private fun currentBookmarkKey(): String = novelBookmarkStorageKey(readerAccount, mPathWord)
+
+    /** 仅在面板打开时按需读取书签；同一账号与作品已加载成功后不重复读盘，失败后可重试。 */
+    private fun openBookmarks() {
+        if (!accountMatches()) return
+        if (mPathWord.isBlank()) return
+        mBookmarksVisible = true
+        val key = currentBookmarkKey()
+        if (mBookmarkLoadedKey == key && !mBookmarkLoadFailed) return
+        loadBookmarks()
+    }
+
+    /**
+     * 读取与写入共用同一互斥锁串行执行；失败时保留内存列表且不标记已加载，
+     * 防止把损坏数据当成空列表，后续新增或删除也不会覆盖旧数据。
+     */
+    private fun loadBookmarks() {
+        if (!accountMatches() || mPathWord.isBlank()) return
+        if (mBookmarkLoading || mBookmarkSaving) return
+        val key = currentBookmarkKey()
+        val account = readerAccount
+        val pathWord = mPathWord
+        mBookmarkLoading = true
+        mBookmarkLoadFailed = false
+        lifecycleScope.launch {
+            try {
+                val loaded =
+                    withContext(Dispatchers.IO) {
+                        mBookmarkIoMutex.withLock {
+                            try {
+                                loadNovelBookmarks(account, pathWord)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                // 坏数据不进入日志，只转为失败状态提示重试。
+                                null
+                            }
+                        }
+                    }
+                if (account == readerAccount && pathWord == mPathWord && key == currentBookmarkKey()) {
+                    if (loaded != null) {
+                        mBookmarks = loaded
+                        mBookmarkLoadedKey = key
+                        mBookmarkLoadFailed = false
+                    } else {
+                        mBookmarkLoadFailed = true
+                    }
+                }
+            } finally {
+                mBookmarkLoading = false
+            }
+        }
+    }
+
+    /** 写操作前统一检查：加载失败或尚未成功加载时禁止新增/删除，避免覆盖旧数据。 */
+    private fun bookmarkReadyForEdit(): Boolean =
+        !mBookmarkLoading &&
+            !mBookmarkSaving &&
+            !mBookmarkLoadFailed &&
+            mBookmarkLoadedKey == currentBookmarkKey()
+
+    /** 只用当前账号、作品、卷真实落位进度与统一位置生成书签，相同位置不重复添加。 */
+    private fun addBookmarkAtCurrent() {
+        if (!accountMatches()) return
+        if (!mBookmarksVisible) return
+        if (!bookmarkReadyForEdit()) return
+        if (mLoading || mChapters.isEmpty() || mPendingRestore != null) {
+            toast(getString(R.string.book_bookmarks_position_not_ready))
+            return
+        }
+        val settled = settledSourceProgress()
+        val location =
+            settled?.location?.takeIf { it.chapterIndex == mCurrentIndex }
+                ?: mCurrentLocation?.takeIf { it.chapterIndex == mCurrentIndex }
+        if (settled == null || location == null) {
+            toast(getString(R.string.book_bookmarks_position_not_ready))
+            return
+        }
+        val chapter = mChapters.getOrNull(location.chapterIndex)
+        if (chapter == null) {
+            toast(getString(R.string.book_bookmarks_invalid_location))
+            return
+        }
+        val bookmark =
+            createNovelBookmark(
+                volumeId = mVolumeId,
+                volumeName = currentVolumeName(),
+                chapterName = chapter.mName,
+                progress = settled,
+                location = location,
+                paragraphs = chapter.mParagraphs,
+            )
+        if (bookmark == null) {
+            toast(getString(R.string.book_bookmarks_invalid_location))
+            return
+        }
+        val result = addNovelBookmark(mBookmarks, bookmark)
+        if (!result.added) {
+            toast(getString(R.string.book_bookmarks_duplicate))
+            return
+        }
+        persistBookmarkChange(
+            updated = result.bookmarks,
+            successRes = R.string.book_bookmarks_added,
+            failureRes = R.string.book_bookmarks_save_failed,
+        )
+    }
+
+    private fun deleteBookmark(bookmark: NovelBookmark) {
+        if (!accountMatches()) return
+        if (!mBookmarksVisible) return
+        if (!bookmarkReadyForEdit()) return
+        val updated = removeNovelBookmark(mBookmarks, bookmark)
+        if (updated.size == mBookmarks.size) return
+        persistBookmarkChange(
+            updated = updated,
+            successRes = R.string.book_bookmarks_deleted,
+            failureRes = R.string.book_bookmarks_delete_failed,
+        )
+    }
+
+    /** 跳转前校验卷与位置，复用 jumpTo(recordReturn = true) 完成跨卷、返回原位与重排。 */
+    private fun jumpToBookmark(bookmark: NovelBookmark) {
+        if (!accountMatches()) return
+        if (bookmark.volumeId == mVolumeId && (mLoading || mChapters.isEmpty())) {
+            toast(getString(R.string.book_bookmarks_position_not_ready))
+            return
+        }
+        val status =
+            checkNovelBookmarkJump(
+                bookmark = bookmark,
+                currentVolumeId = mVolumeId,
+                volumeIds = mVolumeIds,
+                currentChapters = mChapters.map { it.mParagraphs },
+            )
+        when (status) {
+            NovelBookmarkJumpStatus.VOLUME_UNAVAILABLE -> {
+                toast(getString(R.string.book_bookmarks_volume_unavailable))
+                return
+            }
+            NovelBookmarkJumpStatus.INVALID_LOCATION -> {
+                toast(getString(R.string.book_bookmarks_invalid_location))
+                return
+            }
+            NovelBookmarkJumpStatus.OK -> Unit
+        }
+        val progress = bookmark.toProgress()
+        mBookmarkJumpGuard =
+            if (bookmark.volumeId == mVolumeId) {
+                null
+            } else {
+                NovelBookmarkJumpGuard(bookmark.volumeId, progress)
+            }
+        val jumped = jumpTo(bookmark.volumeId, progress, recordReturn = true)
+        if (!jumped) {
+            mBookmarkJumpGuard = null
+            toast(getString(R.string.book_bookmarks_jump_failed))
+            return
+        }
+        mBookmarksVisible = false
+    }
+
+    private fun currentVolumeName(): String {
+        val index = mVolumeIds.indexOf(mVolumeId)
+        return volumeName
+            .ifBlank { mVolumeNames.getOrNull(index).orEmpty() }
+            .ifBlank { intent.getStringExtra(EXTRA_VOLUME_NAME).orEmpty() }
+            .ifBlank { mVolumeId }
+    }
+
+    /**
+     * 新增/删除才触发写入，与读取共用互斥锁串行并放到 IO；
+     * 仅写盘成功后在主线程更新列表和成功提示，失败保留原状态并提示重试。
+     */
+    private fun persistBookmarkChange(
+        updated: List<NovelBookmark>,
+        successRes: Int,
+        failureRes: Int,
+    ) {
+        if (mBookmarkSaving) return
+        val key = currentBookmarkKey()
+        val account = readerAccount
+        val pathWord = mPathWord
+        val snapshot = updated.toList()
+        mBookmarkSaving = true
+        lifecycleScope.launch {
+            try {
+                val saved =
+                    withContext(NonCancellable) {
+                        withContext(Dispatchers.IO) {
+                            mBookmarkIoMutex.withLock {
+                                try {
+                                    saveNovelBookmarks(account, pathWord, snapshot)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (failure: Exception) {
+                                    false
+                                }
+                            }
+                        }
+                    }
+                if (account == readerAccount && pathWord == mPathWord && key == currentBookmarkKey()) {
+                    if (saved) {
+                        mBookmarks = snapshot
+                        mBookmarkLoadedKey = key
+                        mBookmarkLoadFailed = false
+                        toast(getString(successRes))
+                    } else {
+                        toast(getString(failureRes))
+                    }
+                }
+            } finally {
+                mBookmarkSaving = false
+            }
+        }
     }
 
     private fun startProgress(target: Int): NovelProgressStore.Progress =

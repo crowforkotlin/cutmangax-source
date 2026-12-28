@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_bookmarks_title">Bookmarks</string>
+    <string name="book_bookmarks_add">Add current position</string>
+    <string name="book_bookmarks_loading">Loading…</string>
+    <string name="book_bookmarks_empty">No bookmarks yet</string>
+    <string name="book_bookmarks_volume_chapter">%1$s · %2$s</string>
+    <string name="book_bookmarks_delete_item">Delete bookmark %1$s</string>
+    <string name="book_bookmarks_delete_title">Delete bookmark</string>
+    <string name="book_bookmarks_delete_message">Delete this bookmark?</string>
+    <string name="book_bookmarks_confirm">Delete</string>
+    <string name="book_bookmarks_cancel">Cancel</string>
+    <string name="book_bookmarks_added">Bookmark added</string>
+    <string name="book_bookmarks_duplicate">A bookmark already exists here</string>
+    <string name="book_bookmarks_deleted">Bookmark deleted</string>
+    <string name="book_bookmarks_position_not_ready">Current position is not ready yet</string>
+    <string name="book_bookmarks_volume_unavailable">This volume is unavailable</string>
+    <string name="book_bookmarks_invalid_location">This bookmark location is invalid</string>
+    <string name="book_bookmarks_jump_failed">Unable to jump to this bookmark</string>
+    <string name="book_bookmarks_load_failed">Failed to load bookmarks. Try again</string>
+    <string name="book_bookmarks_save_failed">Failed to save bookmark. Try again</string>
+    <string name="book_bookmarks_delete_failed">Failed to delete bookmark. Try again</string>
+    <string name="book_bookmarks_retry">Retry</string>
+</resources>

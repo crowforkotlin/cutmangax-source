@@ -133,6 +133,8 @@ fun NovelReaderScreen(
     /** 逐页模式把「翻一页」注册回 Activity（音量键复用同一条路径） */
     onRegisterKeyHandler: ((Int) -> Unit) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
+    /** 打开书签面板；仅由当前卷回调触发 */
+    onOpenBookmarks: () -> Unit = {},
 ) {
     var toolbarVisible by remember { mutableStateOf(true) }
     // 逐页显示状态由正文组件写入，顶栏只读取自己关心的那一小块
@@ -713,6 +715,13 @@ fun NovelReaderScreen(
                             icon = { tint -> Icon(Icons.Filled.Menu, null, tint = tint) },
                             label = uiString(UiR.string.base_action_contents),
                             onClick = onOpenChapters,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ReaderBarAction(
+                            icon = { tint -> NovelBookmarkGlyph(tint = tint) },
+                            label = uiString(R.string.book_bookmarks_title),
+                            onClick = onOpenBookmarks,
+                            modifier = Modifier.weight(1f),
                         )
                         ReaderBarAction(
                             icon = { tint ->
@@ -724,11 +733,13 @@ fun NovelReaderScreen(
                             },
                             label = if (isNight) uiString(UiR.string.base_ui_day) else uiString(UiR.string.base_ui_night),
                             onClick = onToggleNight,
+                            modifier = Modifier.weight(1f),
                         )
                         ReaderBarAction(
                             icon = { tint -> Icon(Icons.Filled.Settings, null, tint = tint) },
                             label = uiString(UiR.string.base_action_settings),
                             onClick = onOpenSettings,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -806,17 +817,18 @@ private fun NovelTopBarPage(
     )
 }
 
-/** 底部工具栏的一个动作：图标在上、文字在下，三个入口等宽排布。 */
+/** 底部工具栏的一个动作：图标在上、文字在下，入口按权重等宽排布以适配窄屏与大字号。 */
 @Composable
 private fun ReaderBarAction(
     icon: @Composable (Color) -> Unit,
     label: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
-            Modifier
+            modifier
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(vertical = dimensionResource(baseR.dimen.base_dp2_5)),
     ) {
@@ -827,6 +839,10 @@ private fun ReaderBarAction(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
