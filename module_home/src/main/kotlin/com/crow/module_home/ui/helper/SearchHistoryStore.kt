@@ -22,12 +22,43 @@ object SearchHistoryStore {
 
     private const val GUEST_KEY = "$LEGACY_KEY#GUEST"
     private const val ACCOUNT_KEY_PREFIX = "$LEGACY_KEY#USER:"
+
+    // 开关使用独立命名空间，避免与历史列表键或任意账号名拼接后碰撞
+    private const val OPTION_KEY_PREFIX = "$LEGACY_KEY#OPTION:RECORD_HISTORY#"
+    private const val OPTION_GUEST_KEY = "${OPTION_KEY_PREFIX}GUEST"
+    private const val OPTION_ACCOUNT_KEY_PREFIX = "${OPTION_KEY_PREFIX}USER:"
+    private const val OPTION_ENABLED = "1"
+    private const val OPTION_DISABLED = "0"
     private val serializer = ListSerializer(String.serializer())
+
+    /**
+     * 当前账号是否允许记录搜索历史，默认开启。
+     *
+     * 只认显式写入的关闭值，缺失或空值都按默认开启处理，兼容已有安装数据。
+     */
+    internal fun isHistoryEnabled(
+        account: String,
+        storage: SearchHistoryStorage = MmkvStorage,
+    ): Boolean = storage.getString(optionKeyOf(account)) != OPTION_DISABLED
+
+    /** 按账号分区持久化开关，返回写入后的状态。 */
+    internal fun setHistoryEnabled(
+        account: String,
+        enabled: Boolean,
+        storage: SearchHistoryStorage = MmkvStorage,
+    ): Boolean {
+        storage.putString(optionKeyOf(account), if (enabled) OPTION_ENABLED else OPTION_DISABLED)
+        return enabled
+    }
 
     internal fun load(
         account: String,
         storage: SearchHistoryStorage = MmkvStorage,
-    ): List<String> = loadByKey(keyOf(account), storage)
+    ): List<String> {
+        // 关闭后立即隐藏已有记录，但底层数据保留，重新开启可恢复显示
+        if (!isHistoryEnabled(account, storage)) return emptyList()
+        return loadByKey(keyOf(account), storage)
+    }
 
     internal fun add(
         account: String,
@@ -35,6 +66,8 @@ object SearchHistoryStore {
         storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> {
         val key = keyOf(account)
+        // 写入统一在存储层拦截，自动提交与旧回调都不会绕过开关
+        if (!isHistoryEnabled(account, storage)) return emptyList()
         val value = keyword.trim()
         if (value.isEmpty()) return loadByKey(key, storage)
         val previous = loadByKey(key, storage)
@@ -49,6 +82,7 @@ object SearchHistoryStore {
         storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> {
         val key = keyOf(account)
+        if (!isHistoryEnabled(account, storage)) return emptyList()
         val updated = loadByKey(key, storage).filterNot { it == keyword }
         saveByKey(key, updated, storage)
         return updated
@@ -58,11 +92,14 @@ object SearchHistoryStore {
         account: String,
         storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> {
+        // 清空只移除历史列表键，保留当前账号开关状态，关闭状态下也可清空分区
         storage.remove(keyOf(account))
         return emptyList()
     }
 
     private fun keyOf(account: String): String = if (account.isBlank()) GUEST_KEY else ACCOUNT_KEY_PREFIX + account
+
+    private fun optionKeyOf(account: String): String = if (account.isBlank()) OPTION_GUEST_KEY else OPTION_ACCOUNT_KEY_PREFIX + account
 
     private fun loadByKey(
         key: String,

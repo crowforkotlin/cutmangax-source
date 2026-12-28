@@ -1,6 +1,7 @@
 package com.crow.module_home.ui.helper
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,8 +72,90 @@ class SearchHistoryStoreTest {
         SearchHistoryStore.remove("alice", "first", storage)
         SearchHistoryStore.load("alice", storage)
 
-        assertEquals(1, storage.accessedKeys.size)
+        // 历史列表与开关各访问一个当前账号键，不触碰其他账号分区或旧公共键
+        assertEquals(2, storage.accessedKeys.size)
+        assertTrue(storage.accessedKeys.all { "USER:alice" in it })
         assertTrue(SearchHistoryStore.LEGACY_KEY !in storage.accessedKeys)
+    }
+
+    @Test
+    fun historySwitchDefaultsOnAndIsolatesAccountsAndGuest() {
+        val storage = FakeStorage()
+        assertTrue(SearchHistoryStore.isHistoryEnabled("", storage))
+        assertTrue(SearchHistoryStore.isHistoryEnabled("alice", storage))
+        assertTrue(SearchHistoryStore.isHistoryEnabled("GUEST", storage))
+
+        assertFalse(SearchHistoryStore.setHistoryEnabled("alice", false, storage))
+        assertFalse(SearchHistoryStore.isHistoryEnabled("alice", storage))
+        assertTrue(SearchHistoryStore.isHistoryEnabled("", storage))
+        assertTrue(SearchHistoryStore.isHistoryEnabled("GUEST", storage))
+
+        assertFalse(SearchHistoryStore.setHistoryEnabled("", false, storage))
+        assertFalse(SearchHistoryStore.isHistoryEnabled("", storage))
+        assertFalse(SearchHistoryStore.isHistoryEnabled("alice", storage))
+        assertTrue(SearchHistoryStore.isHistoryEnabled("GUEST", storage))
+
+        assertTrue(SearchHistoryStore.setHistoryEnabled("alice", true, storage))
+        assertTrue(SearchHistoryStore.isHistoryEnabled("alice", storage))
+        assertFalse(SearchHistoryStore.isHistoryEnabled("", storage))
+        // 命名用户 "GUEST" 未被关闭，应保持开启；游客 "" 已关闭，alice 重开不影响两者
+        assertTrue(SearchHistoryStore.isHistoryEnabled("GUEST", storage))
+    }
+
+    @Test
+    fun disabledHistoryHidesOldRecordsAndBlocksWritesUntilReenabled() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "旧词一", storage)
+        SearchHistoryStore.add("alice", "旧词二", storage)
+        SearchHistoryStore.add("", "游客词", storage)
+
+        SearchHistoryStore.setHistoryEnabled("alice", false, storage)
+        assertTrue(SearchHistoryStore.load("alice", storage).isEmpty())
+        // 关闭期间搜索（含自动提交、旧回调）不写入新词，也不覆盖已有记录
+        assertTrue(SearchHistoryStore.add("alice", "关闭期间", storage).isEmpty())
+        assertTrue(SearchHistoryStore.remove("alice", "旧词一", storage).isEmpty())
+        assertTrue(SearchHistoryStore.load("alice", storage).isEmpty())
+        assertEquals(listOf("游客词"), SearchHistoryStore.load("", storage))
+
+        SearchHistoryStore.setHistoryEnabled("alice", true, storage)
+        assertEquals(listOf("旧词二", "旧词一"), SearchHistoryStore.load("alice", storage))
+        assertTrue("关闭期间" !in SearchHistoryStore.load("alice", storage))
+    }
+
+    @Test
+    fun clearWorksWhileDisabledAndKeepsSwitchState() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "a", storage)
+        SearchHistoryStore.add("", "guest", storage)
+        SearchHistoryStore.setHistoryEnabled("alice", false, storage)
+
+        assertTrue(SearchHistoryStore.clear("alice", storage).isEmpty())
+        assertTrue(SearchHistoryStore.load("alice", storage).isEmpty())
+        assertFalse(SearchHistoryStore.isHistoryEnabled("alice", storage))
+        assertEquals(listOf("guest"), SearchHistoryStore.load("", storage))
+
+        SearchHistoryStore.setHistoryEnabled("alice", true, storage)
+        assertTrue(SearchHistoryStore.load("alice", storage).isEmpty())
+        assertEquals(listOf("guest"), SearchHistoryStore.load("", storage))
+    }
+
+    @Test
+    fun switchKeysNeverCollideWithHistoryKeysOrAccountNames() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "a", storage)
+        SearchHistoryStore.add("GUEST", "g", storage)
+        SearchHistoryStore.add("", "guest", storage)
+        val historyKeys = storage.values.keys.toSet()
+
+        SearchHistoryStore.setHistoryEnabled("alice", false, storage)
+        SearchHistoryStore.setHistoryEnabled("GUEST", false, storage)
+        SearchHistoryStore.setHistoryEnabled("", false, storage)
+        val optionKeys = storage.values.keys - historyKeys
+
+        assertEquals(3, optionKeys.size)
+        assertTrue(optionKeys.none { it in historyKeys })
+        assertTrue(historyKeys.none { it in optionKeys })
+        assertTrue(storage.values.keys.none { it == SearchHistoryStore.LEGACY_KEY })
     }
 
     private class FakeStorage(

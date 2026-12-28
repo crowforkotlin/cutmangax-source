@@ -26,13 +26,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -62,6 +66,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -134,6 +144,8 @@ fun SearchRoute(
     // 最近搜索只存本机并按账号分区；以 historyAccount 为 key，登录/登出切换账号时立即重建状态
     // 并读取新账号分区。旧组合里的回调捕获的是旧账号与旧状态对象，不会写入新账号或覆盖新界面。
     var history by remember(historyAccount) { mutableStateOf(SearchHistoryStore.load(historyAccount)) }
+    // 开关同样按账号分区读取，切换账号时与历史列表一起重建，界面立即同步
+    var historyEnabled by remember(historyAccount) { mutableStateOf(SearchHistoryStore.isHistoryEnabled(historyAccount)) }
 
     // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
     val guideTips = stringResource(R.string.home_search_tips)
@@ -397,6 +409,11 @@ fun SearchRoute(
     val clearHistory: () -> Unit = {
         history = SearchHistoryStore.clear(historyAccount)
     }
+    val changeHistoryEnabled: (Boolean) -> Unit = { enabled ->
+        historyEnabled = SearchHistoryStore.setHistoryEnabled(historyAccount, enabled)
+        // 重新读取当前分区：关闭时立即隐藏，开启时恢复保留的旧记录
+        history = SearchHistoryStore.load(historyAccount)
+    }
 
     // 收集器必须挂在标签页之外：三个标签共用一个搜索路由，切标签不换分页流，
     // 在分支内部收集会随标签离场销毁，切回来重新请求并闪一下。
@@ -420,6 +437,8 @@ fun SearchRoute(
                 onQueryChange = { keyword = it },
                 onBack = onBack,
                 onSearch = { throttleSubmit(submitCurrent) },
+                historyEnabled = historyEnabled,
+                onHistoryEnabledChange = changeHistoryEnabled,
             )
         },
     ) { paddingValues ->
@@ -471,7 +490,7 @@ fun SearchRoute(
                             }
                         },
                         tips = if (keyword.isEmpty()) guideTips else comicTips,
-                        history = if (keyword.isEmpty()) history else emptyList(),
+                        history = if (keyword.isEmpty() && historyEnabled) history else emptyList(),
                         onHistoryClick = submitHistory,
                         onHistoryRemove = removeHistory,
                         onHistoryClear = clearHistory,
@@ -505,7 +524,7 @@ fun SearchRoute(
                             }
                         },
                         tips = if (keyword.isEmpty()) guideTips else novelTips,
-                        history = if (keyword.isEmpty()) history else emptyList(),
+                        history = if (keyword.isEmpty() && historyEnabled) history else emptyList(),
                         onHistoryClick = submitHistory,
                         onHistoryRemove = removeHistory,
                         onHistoryClear = clearHistory,
@@ -533,7 +552,7 @@ fun SearchRoute(
                         selected = SearchFilter("", R.string.home_all),
                         onSelect = { },
                         tips = if (keyword.isEmpty()) guideTips else animeTips,
-                        history = if (keyword.isEmpty()) history else emptyList(),
+                        history = if (keyword.isEmpty() && historyEnabled) history else emptyList(),
                         onHistoryClick = submitHistory,
                         onHistoryRemove = removeHistory,
                         onHistoryClear = clearHistory,
@@ -613,7 +632,7 @@ private fun novelFilters(): List<SearchFilter> =
         SearchFilter("author", R.string.home_author),
     )
 
-/** 顶栏：返回键 + 搜索输入框 + 提交按钮 */
+/** 顶栏：返回键 + 搜索输入框 + 提交按钮 + 更多选项菜单 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchTopBar(
@@ -621,7 +640,11 @@ private fun SearchTopBar(
     onQueryChange: (String) -> Unit,
     onBack: () -> Unit,
     onSearch: () -> Unit,
+    historyEnabled: Boolean,
+    onHistoryEnabledChange: (Boolean) -> Unit,
 ) {
+    // 菜单展开状态留在顶栏内部，避免开关菜单时重组整页内容
+    var menuExpanded by remember { mutableStateOf(false) }
     TopAppBar(
         title = {
             SearchQueryField(
@@ -641,6 +664,42 @@ private fun SearchTopBar(
                     imageVector = Icons.Filled.Search,
                     contentDescription = stringResource(R.string.home_search),
                 )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.home_search_more),
+                    )
+                }
+                // 菜单浮层覆盖内容区，不占用搜索结果列表空间，沿用本页 MaterialTheme 动态配色
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.home_search_history_option),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
+                        onClick = { onHistoryEnabledChange(!historyEnabled) },
+                        trailingIcon = {
+                            // 开关只负责展示，整行点击统一触发一次，避免行与开关重复回调
+                            Switch(
+                                checked = historyEnabled,
+                                onCheckedChange = null,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        },
+                        modifier =
+                            Modifier.semantics {
+                                role = Role.Switch
+                                toggleableState = if (historyEnabled) ToggleableState.On else ToggleableState.Off
+                            },
+                    )
+                }
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
