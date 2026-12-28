@@ -40,6 +40,8 @@ import com.crow.module_book.reader.novel.NovelLocation
 import com.crow.module_book.reader.novel.NovelPalette
 import com.crow.module_book.reader.novel.NovelReaderScreen
 import com.crow.module_book.reader.novel.NovelRestore
+import com.crow.module_book.reader.novel.NovelSeekScope
+import com.crow.module_book.reader.novel.NovelSeekTarget
 import com.crow.module_book.reader.novel.NovelSettingsSheet
 import com.crow.module_book.reader.novel.NovelTypography
 import com.crow.module_book.reader.novel.scrollByDistance
@@ -353,6 +355,10 @@ class NovelReaderActivity : BaseActivityImpl() {
                                             }
                                         }
                                     }
+                                },
+                                // 进度拖动条松手后走统一入口；旧卷回调不得改动当前卷
+                                onSeek = { target ->
+                                    if (volumeId == mVolumeId) seekTo(target)
                                 },
                                 onOpenChapters = { if (volumeId == mVolumeId) mChaptersVisible = true },
                                 onOpenSettings = { if (volumeId == mVolumeId) mSettingsVisible = true },
@@ -979,6 +985,75 @@ class NovelReaderActivity : BaseActivityImpl() {
     }
 
     private fun currentMode(): Int = if (mPaged) NovelProgressStore.MODE_PAGED else NovelProgressStore.MODE_SCROLL
+
+    /**
+     * 进度拖动条的 Activity 统一跳转入口（后续入口复用同一套落位流程）。
+     *
+     * 先校验加载状态、当前卷回调、拖动所属章节与目标章节边界，再写入待恢复进度；
+     * 同章跳转也覆盖旧的待恢复请求，由正文组件落位并消费后再统一落盘，拖动过程不预写位置。
+     */
+    private fun seekTo(target: NovelSeekTarget) {
+        if (mLoading || mChapters.isEmpty()) return
+        if (readerAccount != MangaXPreferencesConfig.mCopyName) return
+        if (target.originChapterIndex != mCurrentIndex) return
+        val chapter = target.chapterIndex
+        if (chapter !in mChapters.indices) return
+        val progress =
+            when (target.scope) {
+                NovelSeekScope.VOLUME -> startProgress(chapter)
+                NovelSeekScope.CHAPTER -> {
+                    if (chapter != mCurrentIndex) return
+                    val pageIndex = target.pageIndex
+                    if (pageIndex != null) {
+                        // 逐页章内跳转用页号定位，location 置空避免统一位置覆盖目标页
+                        if (!mPaged || pageIndex < 0) return
+                        NovelProgressStore.Progress(
+                            chapterIndex = chapter,
+                            index = pageIndex,
+                            offset = 0,
+                            mode = NovelProgressStore.MODE_PAGED,
+                            location = null,
+                        )
+                    } else {
+                        val item = target.itemIndex ?: return
+                        if (mPaged) return
+                        val paragraphs = mChapters[chapter].mParagraphs
+                        if (paragraphs.isEmpty()) return
+                        when {
+                            item <= 0 -> startProgress(chapter)
+                            // 末停靠点复用章尾哨兵，恢复时滚动到列表底部，单段超长也能到章尾
+                            item >= paragraphs.size ->
+                                NovelProgressStore.Progress(
+                                    chapterIndex = chapter,
+                                    index = NovelProgressStore.AT_END,
+                                    offset = 0,
+                                    mode = NovelProgressStore.MODE_SCROLL,
+                                    location = null,
+                                )
+                            else -> {
+                                val paragraphIndex = item - 1
+                                NovelProgressStore.Progress(
+                                    chapterIndex = chapter,
+                                    index = item,
+                                    offset = 0,
+                                    mode = NovelProgressStore.MODE_SCROLL,
+                                    // 首段用旧条目下标定位；中间段用合法统一位置
+                                    location =
+                                        if (paragraphIndex == 0) {
+                                            null
+                                        } else {
+                                            NovelLocation(chapter, paragraphIndex, 0)
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        mCurrentIndex = chapter
+        mCurrentLocation = null
+        mPendingRestore = progress
+    }
 
     private fun startProgress(target: Int): NovelProgressStore.Progress =
         NovelProgressStore.Progress(

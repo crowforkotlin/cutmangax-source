@@ -99,6 +99,8 @@ fun NovelReaderScreen(
     onNextChapter: () -> Unit,
     onPrevChapterButton: () -> Unit,
     onNextChapterButton: () -> Unit,
+    /** 进度拖动条松手后的统一跳转目标；由 Activity 统一校验并落位 */
+    onSeek: (NovelSeekTarget) -> Unit = {},
     hasPrevVolume: Boolean,
     hasNextVolume: Boolean,
     onOpenChapters: () -> Unit,
@@ -256,30 +258,46 @@ fun NovelReaderScreen(
                 sameChapterReflow = sameChapterReflow,
                 metricsOf = { index -> metricsForParagraph(index) },
             )
+        val atEnd = pending?.atEnd == true
         listState.scrollToItem(target.itemIndex, target.offsetPx)
+        if (atEnd) {
+            // 章尾恢复对齐到列表底部，单段超长时也能真正到达章尾
+            val layout = listState.layoutInfo
+            val lastItem = layout.visibleItemsInfo.lastOrNull { it.index == paragraphs.size }
+            if (lastItem != null) {
+                val delta = lastItem.offset + lastItem.size + layout.afterContentPadding - layout.viewportEndOffset
+                if (delta > 0) listState.scroll { scrollBy((delta + 1).toFloat()) }
+            }
+        }
         // 等一帧，让 LazyColumn 真正应用新的滚动位置后再放开落盘
         withFrameNanos { }
         val pendingLocation = pending?.location?.takeIf { it.chapterIndex == chapterIndex }
-        val anchor = pendingLocation ?: target.location
+        val settledLocation =
+            if (atEnd) {
+                NovelLocation(chapterIndex, paragraphs.lastIndex, paragraphs.last().length)
+            } else {
+                target.location
+            }
+        val anchor = if (atEnd) settledLocation else pendingLocation ?: settledLocation
         scrollBinding =
             NovelScrollBinding(
                 chapterIndex = chapterIndex,
                 layoutKey = scrollLayoutKey,
                 contentKey = scrollContentKey,
-                paragraphIndex = target.location.paragraphIndex,
-                charOffset = target.location.charOffset,
+                paragraphIndex = settledLocation.paragraphIndex,
+                charOffset = settledLocation.charOffset,
             )
         scrollAnchor = anchor
         val sig =
-            "$scrollLayoutKey|$scrollContentKey|$chapterIndex|${target.location.paragraphIndex}|" +
-                "${target.location.charOffset}|${target.itemIndex}|${target.offsetPx}"
+            "$scrollLayoutKey|$scrollContentKey|$chapterIndex|${settledLocation.paragraphIndex}|" +
+                "${settledLocation.charOffset}|${target.itemIndex}|${target.offsetPx}"
         scrollSettleGate.reset()
         if (pending != null) latestOnRestoreConsumed()
         scrollRestoring = false
         if (scrollSettleGate.shouldEmit(sig)) {
             latestOnPositionSettled(
                 NovelSettledPosition(
-                    location = target.location,
+                    location = settledLocation,
                     pageIndex = 0,
                     pageTotal = 0,
                     legacyIndex = target.itemIndex,
@@ -650,6 +668,18 @@ fun NovelReaderScreen(
                             )
                         }
                     }
+                    NovelSeekBar(
+                        paged = paged,
+                        chapterIndex = chapterIndex,
+                        chapterTitle = chapterTitle,
+                        chapterCount = chapterCount,
+                        paragraphCount = paragraphs.size,
+                        pagedDisplayState = pagedDisplayState,
+                        chapterTitleFor = chapterTitleFor,
+                        listState = listState,
+                        enabled = !loading,
+                        onSeek = onSeek,
+                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceEvenly,
