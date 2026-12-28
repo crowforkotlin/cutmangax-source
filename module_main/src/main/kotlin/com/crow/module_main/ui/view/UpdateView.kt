@@ -24,7 +24,9 @@ import com.crow.module_main.databinding.MainUpdateLayoutBinding
 import com.crow.module_main.databinding.MainUpdateUrlLayoutBinding
 import com.crow.module_main.model.config.UpdateAction
 import com.crow.module_main.model.config.UpdateInfo
+import com.crow.module_main.model.config.UpdateLaunch
 import com.crow.module_main.model.config.nextUpdateAction
+import com.crow.module_main.model.config.resolveUpdateLaunch
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -285,13 +287,22 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
             response = mResponse ?: return,
             dialogHeight = mScreenHeight ?: return,
             onDismiss = { if (!(mResponse ?: return@initUpdateGoDialog).force) dismiss() },
-            onClick = { link ->
+            onClick = { position ->
                 if (pendingNode >= 0) return@initUpdateGoDialog
-                pendingNode = mResponse?.latest?.urls?.indexOfFirst { it.online && it.url == link } ?: -1
-                if (pendingNode < 0 || link.isBlank()) {
+                val node = mResponse?.latest?.urls?.getOrNull(position)
+                if (node == null) {
                     stopUpdate(R.string.main_update_cannot_start)
                 } else {
-                    continueUpdate()
+                    val link = node.url.orEmpty()
+                    when (resolveUpdateLaunch(node.online, MangaXPreferencesConfig.mInAppUpdate == true, link)) {
+                        UpdateLaunch.IN_APP -> {
+                            // 只有应用内流程记录真实节点下标，权限回调据此继续。
+                            pendingNode = position
+                            continueUpdate()
+                        }
+                        UpdateLaunch.EXTERNAL -> openExternal(link)
+                        UpdateLaunch.INVALID -> stopUpdate(R.string.main_update_cannot_start)
+                    }
                 }
             },
         )
@@ -300,7 +311,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     private fun initUpdateGoDialog(
         response: UpdateInfo,
         dialogHeight: Int,
-        onClick: (String) -> Unit,
+        onClick: (Int) -> Unit,
         onDismiss: () -> Unit,
     ) {
         mBinding.apply {
@@ -318,6 +329,20 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         toast(getString(message))
     }
 
+    private fun openExternal(link: String) {
+        try {
+            val intent =
+                Intent(Intent.ACTION_VIEW).apply {
+                    data = Uri.parse(link)
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                }
+            requireContext().startActivity(intent)
+        } catch (_: RuntimeException) {
+            // 没有可用浏览器或启动失败时保留列表并提示，用户可以重新选择。
+            stopUpdate(R.string.main_update_cannot_start)
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun canInstall(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -328,11 +353,16 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
 
     private fun continueUpdate(returnedFrom: UpdateAction? = null) {
         val latest = mResponse?.latest ?: return
-        val node = latest.urls.getOrNull(pendingNode)?.takeIf { it.online } ?: return
-        val link = node.url.takeIf { it.isNotBlank() } ?: return stopUpdate(R.string.main_update_cannot_start)
+        val inAppUpdate = MangaXPreferencesConfig.mInAppUpdate == true
+        val node = latest.urls.getOrNull(pendingNode)
+        // 权限回调期间开关关闭、节点下线或地址失效都必须中止并清理挂起状态，不能转外部。
+        if (node == null || resolveUpdateLaunch(node.online, inAppUpdate, node.url) != UpdateLaunch.IN_APP) {
+            return stopUpdate(R.string.main_update_cannot_start)
+        }
+        val link = node.url.orEmpty()
         try {
             val notifications = NotificationManagerCompat.from(app).areNotificationsEnabled()
-            when (nextUpdateAction(notifications, canInstall(), returnedFrom)) {
+            when (nextUpdateAction(notifications, canInstall(), returnedFrom, inAppUpdate)) {
                 UpdateAction.NOTIFICATIONS -> requestNotifications()
                 UpdateAction.INSTALL_PERMISSION -> {
                     val settings =
@@ -345,6 +375,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
                 }
                 UpdateAction.NOTIFICATIONS_DENIED -> stopUpdate(R.string.main_update_error_cancel_permission_update)
                 UpdateAction.INSTALL_DENIED -> stopUpdate(R.string.main_update_error_cancel_permission_install)
+                UpdateAction.IN_APP_DISABLED -> stopUpdate(R.string.main_update_cannot_start)
                 UpdateAction.DOWNLOAD -> {
                     pendingNode = -1
                     val intent =

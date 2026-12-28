@@ -1,5 +1,9 @@
 package com.crow.module_main.model.config
 
+import java.net.URI
+import java.net.URISyntaxException
+import java.util.Locale
+
 /**
  * 决定是否要把更新弹窗推到用户面前。
  *
@@ -28,15 +32,62 @@ fun shouldPromptUpdate(
     return latestVersionCode != skippedVersionCode
 }
 
-internal enum class UpdateAction { NOTIFICATIONS, INSTALL_PERMISSION, NOTIFICATIONS_DENIED, INSTALL_DENIED, DOWNLOAD }
+internal enum class UpdateAction {
+    NOTIFICATIONS,
+    INSTALL_PERMISSION,
+    NOTIFICATIONS_DENIED,
+    INSTALL_DENIED,
+    DOWNLOAD,
+    IN_APP_DISABLED,
+}
+
+internal enum class UpdateLaunch { IN_APP, EXTERNAL, INVALID }
+
+/** 仅接受带 host 且不含用户名密码的 http/https 绝对地址，外部浏览器与应用内下载共用。 */
+internal fun isValidUpdateUrl(url: String?): Boolean {
+    if (url.isNullOrBlank()) return false
+    return try {
+        val uri = URI(url)
+        if (!uri.isAbsolute) return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme != "http" && scheme != "https") return false
+        // 空用户名或 user:pass 都会进入 userInfo/authority，必须拒绝以免混淆真实主机。
+        if (uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true) return false
+        val host = uri.host
+        if (host.isNullOrBlank()) return false
+        val port = uri.port
+        if (port != -1 && port !in 1..65535) return false
+        true
+    } catch (_: URISyntaxException) {
+        false
+    }
+}
+
+/**
+ * 统一决定节点点击后的去向：只有在线节点且应用内更新开启才下载，
+ * 其余合法节点一律交给浏览器，地址不合法时拒绝启动。
+ */
+internal fun resolveUpdateLaunch(
+    online: Boolean,
+    inAppUpdate: Boolean,
+    url: String?,
+): UpdateLaunch =
+    when {
+        !isValidUpdateUrl(url) -> UpdateLaunch.INVALID
+        online && inAppUpdate -> UpdateLaunch.IN_APP
+        else -> UpdateLaunch.EXTERNAL
+    }
 
 /** 设置页的返回码无法说明是否授权。只按当前权限继续，拒绝后等待用户再次主动点击。 */
 internal fun nextUpdateAction(
     notifications: Boolean,
     canInstall: Boolean,
     returnedFrom: UpdateAction? = null,
+    inAppUpdate: Boolean = true,
 ): UpdateAction =
     when {
+        // 原应用内流程进行中开关被关闭时直接中止，不能借权限回调继续下载或转外部。
+        !inAppUpdate -> UpdateAction.IN_APP_DISABLED
         !notifications && returnedFrom != null -> UpdateAction.NOTIFICATIONS_DENIED
         !notifications -> UpdateAction.NOTIFICATIONS
         !canInstall && returnedFrom == UpdateAction.INSTALL_PERMISSION -> UpdateAction.INSTALL_DENIED

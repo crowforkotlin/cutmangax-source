@@ -13,7 +13,9 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.base.tools.extensions.getInstallIntent
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.R
+import com.crow.module_main.model.config.isValidUpdateUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,6 +64,15 @@ class UpdateForegroundService : LifecycleService() {
         startId: Int,
     ): Int {
         super.onStartCommand(intent, flags, startId)
+        if (MangaXPreferencesConfig.mInAppUpdate != true) {
+            // 开关关闭时拒绝新的下载和通知重试，且不改动已在运行的传输。
+            if (transfer == null && job == null) {
+                startForeground(PROGRESS, notification(getString(R.string.main_update_loading)).setOngoing(true).build())
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
+            return START_NOT_STICKY
+        }
         transfer?.cancel()
         job?.cancel()
         transfer = null
@@ -69,7 +80,7 @@ class UpdateForegroundService : LifecycleService() {
         startForeground(PROGRESS, notification(getString(R.string.main_update_loading)).setOngoing(true).build())
         val link = intent?.getStringExtra(LINK)
         val version = intent?.getLongExtra(VERSION, 0L) ?: 0L
-        if (link.isNullOrBlank() || version <= getCurrentVersionCode()) {
+        if (link.isNullOrBlank() || !isValidUpdateUrl(link) || version <= getCurrentVersionCode()) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -115,7 +126,7 @@ class UpdateForegroundService : LifecycleService() {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    if (transfer === task) {
+                    if (transfer === task && MangaXPreferencesConfig.mInAppUpdate == true) {
                         val retryFlags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                         val retryIntent = requireNotNull(intent)
                         val retry =
@@ -133,7 +144,7 @@ class UpdateForegroundService : LifecycleService() {
                     if (transfer === task) {
                         transfer = null
                         ServiceCompat.stopForeground(this@UpdateForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                        stopSelf(startId)
+                        stopSelf()
                     }
                 }
             }
