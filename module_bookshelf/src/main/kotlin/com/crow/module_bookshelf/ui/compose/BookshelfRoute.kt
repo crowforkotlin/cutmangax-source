@@ -55,6 +55,7 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.module_bookshelf.R
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
@@ -80,7 +81,7 @@ import com.crow.mangax.R as mangaR
  *   分页条目、刷新与错误判断都在同一个组合树里，直接读 `lazyItems` 即可；
  * - 顶栏三段文案（标题 / 总数 / 切换按钮）在组合时按当前模式算，不再写回 Fragment 状态。
  *
- * 施工说明第 6 步才处理返回键与底栏双击，这里不做「连按退出」和「双击回顶部」。
+ * 底栏双击回顶由外壳传入请求号，这里只分发给当前可见的漫画或小说网格。
  */
 @Composable
 fun BookshelfRoute(
@@ -99,6 +100,7 @@ fun BookshelfRoute(
     isLoggedIn: Boolean = false,
     readingAccount: String = MangaXPreferencesConfig.mCopyName,
     recent: @Composable (isNovel: Boolean) -> Unit = {},
+    retopRequest: Int = 0,
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
@@ -116,6 +118,9 @@ fun BookshelfRoute(
     var lastContextKey by rememberSaveable { mutableStateOf<String?>(null) }
     val comicGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
     val novelGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+
+    // 请求号直接分发给当前可见标签的网格；切换标签不改变请求号，不会重放回顶
+    RetopOnRequest(retopRequest, if (tabIndex == 0) comicGridState else novelGridState)
 
     val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()

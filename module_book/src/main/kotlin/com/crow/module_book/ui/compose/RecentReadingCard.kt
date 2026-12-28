@@ -70,13 +70,18 @@ fun RecentReadingCard(
     account: String,
     novel: Boolean,
 ) {
-    key(account, novel) { AccountRecentReading(account, novel) }
+    // 固定保留漫画和小说两个续读槽位，切换标签只改变选中状态，避免卡片销毁重建引起排序栏跳动。
+    key(account) {
+        AccountRecentReading(account = account, novel = false, selected = !novel)
+        AccountRecentReading(account = account, novel = true, selected = novel)
+    }
 }
 
 @Composable
 private fun AccountRecentReading(
     account: String,
     novel: Boolean,
+    selected: Boolean,
 ) {
     val type = if (novel) BookType.NOVEL else BookType.COMIC
     val latest = remember { appMangaXDatabase.mChapterDao.observeLatest(account, type) }
@@ -98,46 +103,54 @@ private fun AccountRecentReading(
                     }
             }
         }
-        val extra = details
-        val position =
-            extra?.number?.let {
-                stringResource(if (novel) R.string.book_recent_chapter else R.string.book_recent_page, it)
-            }
-        val offline = if (extra?.offline == true) stringResource(R.string.book_recent_offline) else null
-        val label = listOfNotNull(readingLabel(current.mChapterName).takeIf { it.isNotBlank() }, position, offline).joinToString(" · ")
-        Surface(
-            onClick = {
-                if (account == MangaXPreferencesConfig.mCopyName) current.openReader(context)
-            },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
-                Column(modifier = Modifier.weight(1f).padding(vertical = 9.dp)) {
-                    Text(
-                        stringResource(R.string.book_recent_continue, readingLabel(current.mBookName)),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (extra != null) {
+        // 详情状态先于选中判断保留，未选中的槽位继续按原生命周期收集，但不绘制旧书内容；内联 key 的 lambda 禁止 return，改用正向条件包裹文案与卡片。
+        if (selected) {
+            val extra = details
+            val position =
+                extra?.number?.let {
+                    stringResource(if (novel) R.string.book_recent_chapter else R.string.book_recent_page, it)
+                }
+            val offline = if (extra?.offline == true) stringResource(R.string.book_recent_offline) else null
+            val label = listOfNotNull(readingLabel(current.mChapterName).takeIf { it.isNotBlank() }, position, offline).joinToString(" · ")
+            Surface(
+                onClick = {
+                    if (account == MangaXPreferencesConfig.mCopyName) current.openReader(context)
+                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(vertical = 9.dp)) {
                         Text(
-                            stringResource(R.string.book_today_stats, extra.today.elapsed / 60_000L, extra.today.sections.size),
+                            stringResource(R.string.book_recent_continue, readingLabel(current.mBookName)),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (extra != null) {
+                                stringResource(R.string.book_today_stats, extra.today.elapsed / 60_000L, extra.today.sections.size)
+                            } else {
+                                // 详情未到时用空文本占位，保持统计行高度稳定。
+                                ""
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                IconButton(
-                    onClick = {
-                        dismissed = current.mUpdatedAt.time
-                        baseMMKV.putLong(hideKey, dismissed)
-                    },
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.book_recent_hide))
+                    IconButton(
+                        onClick = {
+                            dismissed = current.mUpdatedAt.time
+                            baseMMKV.putLong(hideKey, dismissed)
+                        },
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.book_recent_hide))
+                    }
                 }
             }
         }

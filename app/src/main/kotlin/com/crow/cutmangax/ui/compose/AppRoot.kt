@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import android.widget.ImageView
 import androidx.activity.ComponentActivity
@@ -61,8 +62,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -82,7 +84,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -105,11 +106,14 @@ import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
+import com.crow.mangax.ui.compose.animation.DestinationTapState
 import com.crow.mangax.ui.compose.animation.SlideDirection
+import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.pageEnterTween
 import com.crow.mangax.ui.compose.animation.pageExitTween
-import com.crow.mangax.ui.compose.animation.slideDirection
+import com.crow.mangax.ui.compose.animation.resolveDestinationTap
 import com.crow.mangax.ui.compose.animation.slideOffsetPx
+import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
@@ -255,6 +259,7 @@ fun AppRoot() {
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
+    val doubleTapTimeoutMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
 
     val homeVm: com.crow.module_home.ui.viewmodel.HomeViewModel = koinViewModel()
     val mangaXVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
@@ -263,27 +268,45 @@ fun AppRoot() {
 
     val defaultTab = remember { startRoute() }
     var selectedTopTab by rememberSaveable { mutableStateOf(defaultTab) }
-    // 一级页面切换方向：索引增大视为前进，新页从切换方向一侧进入
-    var tabDirection by remember { mutableStateOf(SlideDirection.FORWARD) }
-    // 上一页要留到动画结束：出去的那一页要往切换的反方向滑走
-    var previousTopTab by remember { mutableStateOf(defaultTab) }
+    // 一级页面首次选中时同步挂载，不能等 LaunchedEffect：否则新页会晚一帧出现空白
+    val mountedTabs = remember { mutableStateListOf(selectedTopTab) }
+    var destinationTapState by remember { mutableStateOf(DestinationTapState()) }
+    // 回顶请求号只保存在当前组合内，按路由递增，避免隐藏页收到其他页面的请求
+    val retopRequests = remember { mutableStateMapOf<String, Int>() }
+    // 横滑、返回等非点击切换要断开上一次点击，防止跨页拼成双击
     val selectTopTab: (String) -> Unit = { route ->
+        destinationTapState = DestinationTapState()
         if (route != selectedTopTab) {
-            val from = topLevelDestinations.indexOfFirst { it.route == selectedTopTab }
-            val to = topLevelDestinations.indexOfFirst { it.route == route }
-            if (from >= 0 && to >= 0) tabDirection = slideDirection(from, to)
-            previousTopTab = selectedTopTab
+            if (route !in mountedTabs) mountedTabs.add(route)
             selectedTopTab = route
         }
     }
-    val mountedTabs = remember { mutableStateListOf(selectedTopTab) }
-    LaunchedEffect(selectedTopTab) {
-        if (selectedTopTab !in mountedTabs) mountedTabs.add(selectedTopTab)
+    // 底栏与侧栏共用：单击立即选中，同项连续第二次且已选中才请求回顶
+    val onTopDestinationClick: (String) -> Unit = { route ->
+        val outcome =
+            resolveDestinationTap(
+                state = destinationTapState,
+                route = route,
+                isSelected = selectedTopTab == route,
+                nowMillis = SystemClock.uptimeMillis(),
+                doubleTapTimeoutMillis = doubleTapTimeoutMillis,
+            )
+        // 复用一级切换入口，避免重复登记 mountedTabs；再写回本次点击判定状态
+        selectTopTab(route)
+        destinationTapState = outcome.state
+        if (outcome.shouldRetop) {
+            retopRequests[route] = (retopRequests[route] ?: 0) + 1
+        }
     }
 
     val secondaryEntry by secondaryNavController.currentBackStackEntryAsState()
     val secondaryRoute = secondaryEntry?.destination?.route
     val hasSecondary = secondaryRoute != null && secondaryRoute != AppRoute.SECONDARY_EMPTY
+
+    // 出现二级页时断开上一次一级目的地点击
+    LaunchedEffect(hasSecondary) {
+        if (hasSecondary) destinationTapState = DestinationTapState()
+    }
 
     // 登录 / 退出登录改的是 DataStore 与数据库，切页或从登录页退回时重新同步账号状态
     LaunchedEffect(selectedTopTab, secondaryRoute) {
@@ -321,7 +344,7 @@ fun AppRoot() {
                             )
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { selectTopTab(destination.route) },
+                                onClick = { onTopDestinationClick(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconRes),
@@ -381,7 +404,7 @@ fun AppRoot() {
                             )
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { selectTopTab(destination.route) },
+                                onClick = { onTopDestinationClick(destination.route) },
                                 icon = {
                                     Icon(
                                         painter = painterResource(destination.iconRes),
@@ -408,129 +431,103 @@ fun AppRoot() {
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                            .tabSwipe(
+                                tabCount = topLevelDestinations.size,
+                                selectedIndex = topLevelDestinations.indexOfFirst { it.route == selectedTopTab },
+                                enabled = !hasSecondary,
+                                onTabSelect = { index ->
+                                    topLevelDestinations.getOrNull(index)?.let { selectTopTab(it.route) }
+                                },
+                            ),
                 ) {
-                    mountedTabs.forEach { tabRoute ->
-                        key(tabRoute) {
-                            val active = tabRoute == selectedTopTab
-                            // 一级页面切换：整屏 1/6 的平移 + 淡入淡出，两页朝同一方向移动，
-                            // 像把一张胶片横向拖过去；而不是"旧页原地淡出、新页原地浮现"。
-                            // 时长与缓动由共享转场定义统一。
-                            val progress by animateFloatAsState(
-                                targetValue = if (active) 1f else 0f,
-                                animationSpec = pageEnterTween(),
-                                label = "tabProgress",
-                            )
-                            val entering = tabRoute == selectedTopTab
-                            val leaving = tabRoute == previousTopTab && !entering
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .zIndex(if (active) 1f else 0f)
-                                        .graphicsLayer {
-                                            alpha = progress
-                                            // 侧栏竖排时切页方向也竖着走，底栏横排时左右走
-                                            val extent = if (useRail) size.height else size.width
-                                            val shift =
-                                                when {
-                                                    // 进来的：从切换方向一侧滑到原位
-                                                    entering ->
-                                                        (1f - progress) *
-                                                            slideOffsetPx(
-                                                                extentPx = extent,
-                                                                direction = tabDirection,
-                                                                rtl = !useRail && isRtl,
-                                                                entering = true,
-                                                            )
-                                                    // 出去的：从原位滑向切换的反方向
-                                                    leaving ->
-                                                        (1f - progress) *
-                                                            slideOffsetPx(
-                                                                extentPx = extent,
-                                                                direction = tabDirection,
-                                                                rtl = !useRail && isRtl,
-                                                                entering = false,
-                                                            )
-                                                    else -> 0f
-                                                }
-                                            if (useRail) translationY = shift else translationX = shift
+                    // 一级页面与页内标签共用整宽水平相邻推移：240ms、跳过未访问/中间页、支持反向续滑
+                    val selectedTopIndex =
+                        topLevelDestinations.indexOfFirst { it.route == selectedTopTab }
+                    val mountedTopIndices =
+                        mountedTabs.map { route -> topLevelDestinations.indexOfFirst { it.route == route } }
+                    TabSlidePager(
+                        selectedIndex = selectedTopIndex,
+                        mountedIndices = mountedTopIndices,
+                        modifier = Modifier.fillMaxSize(),
+                    ) { tabIndex ->
+                        val tabRoute = topLevelDestinations[tabIndex].route
+                        Surface(
+                            color = MangaXThemeDefaults.pageBackground,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            when (tabRoute) {
+                                AppRoute.HOME ->
+                                    HomeRoute(
+                                        vm = homeVm,
+                                        avatar = avatar,
+                                        loggedIn = account != null,
+                                        onAvatarClick = onAvatarClick,
+                                        onOpenSettings = { secondaryNavController.navigate(AppRoute.SETTINGS) },
+                                        onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
+                                        onOpenSearch = {
+                                            secondaryNavController.navigate(
+                                                AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC),
+                                            )
                                         },
-                            ) {
-                                Surface(
-                                    color = MangaXThemeDefaults.pageBackground,
-                                    modifier = Modifier.fillMaxSize(),
-                                ) {
-                                    when (tabRoute) {
-                                        AppRoute.HOME ->
-                                            HomeRoute(
-                                                vm = homeVm,
-                                                avatar = avatar,
-                                                loggedIn = account != null,
-                                                onAvatarClick = onAvatarClick,
-                                                onOpenSettings = { secondaryNavController.navigate(AppRoute.SETTINGS) },
-                                                onNotice = { mangaXVm.sendEvent(MangaXEvent.APP_NOTICE_DIALOG) },
-                                                onOpenSearch = {
-                                                    secondaryNavController.navigate(
-                                                        AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC),
-                                                    )
-                                                },
-                                                onOpenRecommend = { secondaryNavController.navigate(AppRoute.RECOMMEND) },
-                                                onComicInfo = { name, pathword ->
-                                                    secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
-                                                },
-                                                onTopic = { topic -> secondaryNavController.navigate(buildTopic(topic)) },
-                                            )
+                                        onOpenRecommend = { secondaryNavController.navigate(AppRoute.RECOMMEND) },
+                                        onComicInfo = { name, pathword ->
+                                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                                        },
+                                        onTopic = { topic -> secondaryNavController.navigate(buildTopic(topic)) },
+                                        retopRequest = retopRequests[AppRoute.HOME] ?: 0,
+                                    )
 
-                                        AppRoute.DISCOVER ->
-                                            BrowseRoute(
-                                                onComicInfo = { name, pathword ->
-                                                    secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                                AppRoute.DISCOVER ->
+                                    BrowseRoute(
+                                        onComicInfo = { name, pathword ->
+                                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                                        },
+                                        onNovelInfo = { name, pathword ->
+                                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                                        },
+                                        onOpenSearch = {
+                                            secondaryNavController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC))
+                                        },
+                                        animePane = { retopRequest ->
+                                            AnimeBrowsePane(
+                                                onAnimeInfo = { pathword, animeName ->
+                                                    secondaryNavController.navigate(buildAnimeDetail(pathword, animeName))
                                                 },
-                                                onNovelInfo = { name, pathword ->
-                                                    secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = true)
-                                                },
-                                                onOpenSearch = {
-                                                    secondaryNavController.navigate(AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC))
-                                                },
-                                                animePane = {
-                                                    AnimeBrowsePane(
-                                                        onAnimeInfo = { pathword, animeName ->
-                                                            secondaryNavController.navigate(buildAnimeDetail(pathword, animeName))
-                                                        },
-                                                    )
-                                                },
+                                                retopRequest = retopRequest,
                                             )
+                                        },
+                                        retopRequest = retopRequests[AppRoute.DISCOVER] ?: 0,
+                                    )
 
-                                        AppRoute.BOOKSHELF ->
-                                            BookshelfRoute(
-                                                onSearch = {
-                                                    secondaryNavController.navigate(
-                                                        AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC),
-                                                    )
-                                                },
-                                                avatar = avatar,
-                                                onAvatarClick = onAvatarClick,
-                                                onOpenSettings = { secondaryNavController.navigate(AppRoute.SETTINGS) },
-                                                onOpenDownload = { secondaryNavController.navigate(AppRoute.DOWNLOAD) },
-                                                onOpenHistory = { secondaryNavController.navigate(AppRoute.HISTORY) },
-                                                isLoggedIn = account != null,
-                                                readingAccount = account?.mUsername.orEmpty(),
-                                                recent = { novel ->
-                                                    com.crow.module_book.ui.compose.RecentReadingCard(
-                                                        account = account?.mUsername.orEmpty(),
-                                                        novel = novel,
-                                                    )
-                                                },
-                                                onComicInfo = { name, pathword ->
-                                                    secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
-                                                },
-                                                onNovelInfo = { name, pathword ->
-                                                    secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = true)
-                                                },
+                                AppRoute.BOOKSHELF ->
+                                    BookshelfRoute(
+                                        onSearch = {
+                                            secondaryNavController.navigate(
+                                                AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC),
                                             )
-                                    }
-                                }
+                                        },
+                                        avatar = avatar,
+                                        onAvatarClick = onAvatarClick,
+                                        onOpenSettings = { secondaryNavController.navigate(AppRoute.SETTINGS) },
+                                        onOpenDownload = { secondaryNavController.navigate(AppRoute.DOWNLOAD) },
+                                        onOpenHistory = { secondaryNavController.navigate(AppRoute.HISTORY) },
+                                        isLoggedIn = account != null,
+                                        readingAccount = account?.mUsername.orEmpty(),
+                                        recent = { novel ->
+                                            com.crow.module_book.ui.compose.RecentReadingCard(
+                                                account = account?.mUsername.orEmpty(),
+                                                novel = novel,
+                                            )
+                                        },
+                                        onComicInfo = { name, pathword ->
+                                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
+                                        },
+                                        onNovelInfo = { name, pathword ->
+                                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = true)
+                                        },
+                                        retopRequest = retopRequests[AppRoute.BOOKSHELF] ?: 0,
+                                    )
                             }
                         }
                     }

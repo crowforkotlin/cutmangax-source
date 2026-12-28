@@ -1,7 +1,5 @@
 package com.crow.module_bookshelf.ui.compose
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +24,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.crow.mangax.ui.compose.animation.TabSlidePager
+import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_bookshelf.R
 import androidx.compose.ui.res.stringResource as uiString
@@ -96,7 +92,18 @@ fun BookshelfScreen(
     comicContent: @Composable () -> Unit,
     novelContent: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 横滑挂到根 Column：续读卡、排序与标签等非列表区域起滑也先由本页识别；
+    // 列表消费横滑/竖滚时退出，首尾向外滑不消费，才交给外层主页。
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .tabSwipe(
+                    tabCount = 2,
+                    selectedIndex = tabIndex,
+                    onTabSelect = onTabSelect,
+                ),
+    ) {
         TopAppBar(
             title = {
                 Text(
@@ -213,33 +220,19 @@ fun BookshelfScreen(
             }
         }
 
-        val progress by animateFloatAsState(
-            targetValue = tabIndex.toFloat(),
-            animationSpec = tween(240),
-            label = "shelfTab",
-        )
-        val widthPx =
-            with(LocalDensity.current) {
-                LocalConfiguration.current.screenWidthDp.dp
-                    .toPx()
-            }
-
-        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationX = -progress * widthPx },
-            ) {
-                comicContent()
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationX = (1f - progress) * widthPx },
-            ) {
-                novelContent()
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .clipToBounds(),
+        ) {
+            // 漫画/小说两页始终常驻，交给共享容器做整宽相邻推移与 RTL 镜像
+            TabSlidePager(
+                selectedIndex = tabIndex,
+                mountedIndices = listOf(0, 1),
+                modifier = Modifier.fillMaxSize(),
+            ) { index ->
+                if (index == 0) comicContent() else novelContent()
             }
             // 空态与错误态叠在列表上，而不是替换列表：两个列表都要留在视图树里，
             // 否则切回漫画 / 小说时滚动位置和分页数据都会丢。

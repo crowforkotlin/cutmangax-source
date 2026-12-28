@@ -80,6 +80,7 @@ import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.appDp10
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.search.SearchResult
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -420,11 +421,17 @@ fun SearchRoute(
             )
         },
     ) { paddingValues ->
+        // 横滑覆盖标签栏与内容区，排除顶部输入框；复用 switchTab 保留自动搜索逻辑。
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .tabSwipe(
+                        tabCount = 3,
+                        selectedIndex = tab,
+                        onTabSelect = { switchTab(it) },
+                    ),
         ) {
             TabRow(selectedTabIndex = tab) {
                 Tab(
@@ -445,7 +452,10 @@ fun SearchRoute(
             }
 
             // 漫画 / 小说两页按左右滑动的标签页切换（TabSlideContent），方向随标签下标
-            TabSlideContent(selectedIndex = tab, modifier = Modifier.fillMaxSize()) { index ->
+            TabSlideContent(
+                selectedIndex = tab,
+                modifier = Modifier.fillMaxSize(),
+            ) { index ->
                 // 退场列表仍可命中触摸，点击时读取最新选中项，避免打开上个标签的详情。
                 if (index == 0) {
                     SearchScreen(

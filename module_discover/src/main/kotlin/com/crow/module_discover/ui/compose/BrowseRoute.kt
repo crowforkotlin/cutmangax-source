@@ -1,8 +1,6 @@
 package com.crow.module_discover.ui.compose
 
 import android.os.SystemClock
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,12 +46,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +64,9 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.animation.RetopOnRequest
+import com.crow.mangax.ui.compose.animation.TabSlidePager
+import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
@@ -106,11 +104,23 @@ fun BrowseRoute(
     onNovelInfo: (name: String, pathword: String) -> Unit,
     onOpenSearch: () -> Unit,
     /** 番剧 tab 的内容由 module_anime 提供：两个模块互不依赖，由外壳注入 */
-    animePane: (@Composable () -> Unit)? = null,
+    animePane: (@Composable (Int?) -> Unit)? = null,
+    retopRequest: Int = 0,
 ) {
     val vm: DiscoverViewModel = koinViewModel()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-
+    // 三个标签页访问过就常驻组合：数据各加载一次，切换只是横向平移。
+    // 但不能一进来就把三个 pane 全组合起来 —— 每个 pane 都有自己的分页流、三行筛选和网格，
+    // 首次进入会同时布局三份列表（番剧 pane 还会拉类别、检查番剧账号），切页那一帧就卡。
+    // 所以用位掩码记录"访问过哪些 tab"，只组合访问过的：切回来仍是原来的组合，不会重建。
+    // 选择时同步登记，首次选中的新页当帧就挂载，不能等 LaunchedEffect 晚一帧。
+    var visitedMask by rememberSaveable { mutableIntStateOf(1 shl tab) }
+    val selectTab: (Int) -> Unit = { index ->
+        if (index != tab) {
+            visitedMask = visitedMask or (1 shl index)
+            tab = index
+        }
+    }
     // 分类标签与首屏数据：VM 里已经有了就不重复请求（从详情返回时不要重拉）
     LaunchedEffect(vm) {
         if (vm.mComicTagResp == null) vm.input(DiscoverIntent.GetComicTag())
@@ -119,7 +129,18 @@ fun BrowseRoute(
         if (vm.mDiscoverNovelHomeFlowPager == null) vm.input(DiscoverIntent.GetNovelHome())
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 横滑挂到根 Column：标签与筛选区起滑也先由本页识别；
+    // 列表消费横滑/竖滚时退出，首尾向外滑不消费，才交给外层主页。
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .tabSwipe(
+                    tabCount = if (animePane != null) 3 else 2,
+                    selectedIndex = tab,
+                    onTabSelect = selectTab,
+                ),
+    ) {
         TopAppBar(
             title = {
                 Text(
@@ -145,68 +166,42 @@ fun BrowseRoute(
         TabRow(selectedTabIndex = tab) {
             Tab(
                 selected = tab == 0,
-                onClick = { tab = 0 },
+                onClick = { selectTab(0) },
                 text = { Text(stringResource(R.string.discover_comic), fontWeight = FontWeight.Bold) },
             )
             Tab(
                 selected = tab == 1,
-                onClick = { tab = 1 },
+                onClick = { selectTab(1) },
                 text = { Text(stringResource(R.string.discover_novel), fontWeight = FontWeight.Bold) },
             )
             if (animePane != null) {
                 Tab(
                     selected = tab == 2,
-                    onClick = { tab = 2 },
+                    onClick = { selectTab(2) },
                     text = { Text(stringResource(R.string.discover_anime), fontWeight = FontWeight.Bold) },
                 )
             }
         }
-        // 三个标签页**访问过就常驻组合**：数据各加载一次，切换只是横向平移。
-        // 但不能一进来就把三个 pane 全组合起来 —— 每个 pane 都有自己的分页流、三行筛选和网格，
-        // 首次进入会同时布局三份列表（番剧 pane 还会拉类别、检查番剧账号），切页那一帧就卡。
-        // 所以用位掩码记录"访问过哪些 tab"，只组合访问过的：切回来仍是原来的组合，不会重建。
-        var visitedMask by rememberSaveable { mutableIntStateOf(1) }
-        LaunchedEffect(tab) { visitedMask = visitedMask or (1 shl tab) }
-        val progress by animateFloatAsState(
-            targetValue = tab.toFloat(),
-            animationSpec = tween(240),
-            label = "browseTab",
-        )
-        val widthPx =
-            with(LocalDensity.current) {
-                LocalConfiguration.current.screenWidthDp.dp
-                    .toPx()
+        // 选中页的位一定并入挂载集合，避免状态恢复或登记慢一拍时出现空白帧
+        val mountedMask = visitedMask or (1 shl tab)
+        val mountedIndices =
+            buildList {
+                if (mountedMask and 1 != 0) add(0)
+                if (mountedMask and 2 != 0) add(1)
+                if (animePane != null && mountedMask and 4 != 0) add(2)
             }
-        Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
-            if (visitedMask and 1 != 0) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { translationX = -progress * widthPx },
-                ) {
-                    ComicPane(vm, onComicInfo)
-                }
-            }
-            if (visitedMask and 2 != 0) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { translationX = (1f - progress) * widthPx },
-                ) {
-                    NovelPane(vm, onNovelInfo)
-                }
-            }
-            if (animePane != null && visitedMask and 4 != 0) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { translationX = (2f - progress) * widthPx },
-                ) {
-                    animePane()
-                }
+        TabSlidePager(
+            selectedIndex = tab,
+            mountedIndices = mountedIndices,
+            modifier = Modifier.fillMaxSize(),
+        ) { index ->
+            if (index == 0) {
+                // 仅当前可见标签拿到请求号，隐藏标签传 null 不挂载回顶监听
+                ComicPane(vm, onComicInfo, retopRequest.takeIf { tab == 0 })
+            } else if (index == 1) {
+                NovelPane(vm, onNovelInfo, retopRequest.takeIf { tab == 1 })
+            } else if (animePane != null) {
+                animePane(retopRequest.takeIf { tab == 2 })
             }
         }
     }
@@ -217,6 +212,7 @@ fun BrowseRoute(
 private fun ComicPane(
     vm: DiscoverViewModel,
     onComicInfo: (name: String, pathword: String) -> Unit,
+    retopRequest: Int?,
 ) {
     val tag = vm.mComicTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
@@ -240,6 +236,10 @@ private fun ComicPane(
     var ascending by rememberSaveable { mutableStateOf(false) }
     // 网格滚动位置随返回栈保存：从详情返回不再回到顶部
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    // 仅当前可见时传入请求号才挂载回顶监听；隐藏即取消并移除，重进以当前请求号初始化不重放
+    if (retopRequest != null) {
+        RetopOnRequest(retopRequest, gridState)
+    }
     val scope = rememberCoroutineScope()
 
     fun apply() {
@@ -314,6 +314,7 @@ private fun ComicPane(
 private fun NovelPane(
     vm: DiscoverViewModel,
     onNovelInfo: (name: String, pathword: String) -> Unit,
+    retopRequest: Int?,
 ) {
     val tag = vm.mNovelTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
@@ -328,6 +329,10 @@ private fun NovelPane(
     var sortByHot by rememberSaveable { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    // 仅当前可见时传入请求号才挂载回顶监听；隐藏即取消并移除，重进以当前请求号初始化不重放
+    if (retopRequest != null) {
+        RetopOnRequest(retopRequest, gridState)
+    }
     val scope = rememberCoroutineScope()
 
     fun apply() {

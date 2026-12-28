@@ -24,6 +24,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_main.R
 import com.crow.base.R as baseR
@@ -106,7 +107,16 @@ fun HistoryScreen(
             )
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .tabSwipe(
+                        tabCount = 2,
+                        selectedIndex = state.selectedTab,
+                        onTabSelect = onTabSelected,
+                    ),
+        ) {
             list()
             // 提示叠在列表上而不是替换列表：列表节点一旦被移除，滚动位置与已加载的分页都丢了
             if (state.isError) {

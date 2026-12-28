@@ -2,21 +2,27 @@ package com.crow.mangax.ui.compose.animation
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -25,12 +31,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.launch
 
 /**
  * 标签页式的左右滑动：切换标签时新页从标签序号的增减方向滑入。
  *
- * 与外壳的一级页面、设置子页共用同一套转场参数：位移为整屏 1/6、
+ * 与设置子页共用同一套转场参数：位移为整屏 1/6、
  * 进入 260ms、退出 200ms，切 Tab 仍保留明确的左右节奏。
  *
  * @param selectedIndex 当前选中的标签下标；内容按它切换
@@ -66,19 +73,225 @@ fun TabSlideContent(
             if (index == activeIndex) {
                 Modifier
             } else {
-                Modifier
-                    .clearAndSetSemantics { }
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                event.changes.forEach { it.consume() }
-                            }
-                        }
-                    }
+                Modifier.tabSlideInactiveInteraction()
             }
         Box(modifier = interaction, propagateMinConstraints = true) {
             content(index)
+        }
+    }
+}
+
+/** 非当前页拦截触摸并清掉无障碍语义，避免退场/离屏页面接收点击 */
+private fun Modifier.tabSlideInactiveInteraction(): Modifier =
+    clearAndSetSemantics { }
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        }
+
+/** 标签切换动画时长：与书架/浏览页内原有的 240ms 保持一致 */
+internal const val TAB_SLIDE_DURATION_MS = 240
+
+/** 完全离屏页面的隐藏偏移（单位：容器宽度），保证不会停在可视区边缘 */
+private const val TAB_SLIDE_HIDDEN_OFFSET = 2f
+
+/** 判断页面是否仍在可视区内的边缘容差，避免浮点误差把刚好离屏的页面重新拉回 */
+private const val TAB_SLIDE_EDGE_EPSILON = 1e-4f
+
+/**
+ * 相邻标签的推进方向：下标增大为 1，减小为 -1，相同为 0。
+ *
+ * 只描述逻辑顺序；RTL 镜像交给 [tabSlideTranslationX] 统一处理。
+ */
+internal fun tabSlideDirection(
+    fromIndex: Int,
+    toIndex: Int,
+): Int =
+    when {
+        toIndex > fromIndex -> 1
+        toIndex < fromIndex -> -1
+        else -> 0
+    }
+
+/** 把逻辑偏移（单位：容器宽度）换算成 graphicsLayer 的 translationX 像素 */
+internal fun tabSlideTranslationX(
+    offsetUnits: Float,
+    widthPx: Float,
+    isRtl: Boolean,
+): Float = offsetUnits * widthPx * if (isRtl) -1f else 1f
+
+/** 一次切换期间，参与动画的页面在起止时刻的偏移（单位：容器宽度） */
+internal data class TabSlideTransition(
+    val startOffsets: Map<Int, Float>,
+    val targetOffsets: Map<Int, Float>,
+) {
+    /** 按当前动画进度取页面偏移；不在本次过渡里的页面返回 null */
+    fun offsetAt(
+        index: Int,
+        progress: Float,
+    ): Float? {
+        val start = startOffsets[index] ?: return null
+        val target = targetOffsets[index] ?: return start
+        return start + (target - start) * progress
+    }
+}
+
+/**
+ * 计算下一次切换的过渡布局。
+ *
+ * 只保留当前仍可见的页面，并把它们视为一条相邻的整宽横带：
+ * - 目标页已在横带中（快速反向/来回切换）：整条横带平移，让目标页归位，位置从当前偏移继续；
+ * - 目标页不在横带中（首次访问或非相邻点击）：只把它接在前进方向的端点外侧一屏处，
+ *   跳过中间页，因此不会闪出中间页，也不会出现空白；
+ * - 所有页面共用同一进度和同一位移量，切入与退出始终同步、保持整宽相邻。
+ */
+internal fun nextTabSlideTransition(
+    currentOffsets: Map<Int, Float>,
+    oldSelected: Int,
+    newSelected: Int,
+): TabSlideTransition {
+    if (newSelected == oldSelected) {
+        val same = currentOffsets.ifEmpty { mapOf(oldSelected to 0f) }
+        return TabSlideTransition(same, same)
+    }
+    // 只把仍可能出现在屏幕上的页面纳入横带；已经离屏的已访问页不参与，避免被拉回来穿过屏幕
+    val active =
+        currentOffsets
+            .filter { (index, offset) ->
+                index == oldSelected ||
+                    (offset > -1f + TAB_SLIDE_EDGE_EPSILON && offset < 1f - TAB_SLIDE_EDGE_EPSILON)
+            }.toMutableMap()
+    if (oldSelected !in active) active[oldSelected] = 0f
+
+    val direction = tabSlideDirection(oldSelected, newSelected)
+    val newStart =
+        if (newSelected in active) {
+            active.getValue(newSelected)
+        } else {
+            // 非相邻点击时按可见横带端点追加，而不是按索引差拉长，避免中间页/空白
+            val start =
+                if (direction > 0) {
+                    active.values.max() + 1f
+                } else {
+                    active.values.min() - 1f
+                }
+            active[newSelected] = start
+            start
+        }
+
+    val delta = -newStart
+    val start = active.toMap()
+    val target = active.mapValues { (_, offset) -> offset + delta }
+    return TabSlideTransition(startOffsets = start, targetOffsets = target)
+}
+
+@Stable
+private class TabSlideLayout(
+    val selectedIndex: Int,
+    val transition: TabSlideTransition,
+    val progress: Animatable<Float, AnimationVector1D>,
+) {
+    fun currentOffsets(): Map<Int, Float> {
+        val value = progress.value
+        return transition.startOffsets.mapValues { (index, start) ->
+            val target = transition.targetOffsets[index] ?: start
+            start + (target - start) * value
+        }
+    }
+
+    fun moveTo(index: Int): TabSlideLayout {
+        if (index == selectedIndex) return this
+        val next = nextTabSlideTransition(currentOffsets(), selectedIndex, index)
+        return TabSlideLayout(
+            selectedIndex = index,
+            transition = next,
+            progress = Animatable(0f),
+        )
+    }
+
+    companion object {
+        fun initial(index: Int): TabSlideLayout {
+            val only =
+                TabSlideTransition(
+                    startOffsets = mapOf(index to 0f),
+                    targetOffsets = mapOf(index to 0f),
+                )
+            return TabSlideLayout(selectedIndex = index, transition = only, progress = Animatable(1f))
+        }
+    }
+}
+
+@Stable
+private class TabSlidePagerState(
+    initialIndex: Int,
+) {
+    var layout: TabSlideLayout = TabSlideLayout.initial(initialIndex)
+        private set
+
+    fun moveTo(index: Int): TabSlideLayout {
+        val next = layout.moveTo(index)
+        layout = next
+        return next
+    }
+}
+
+/**
+ * 一级页面与页内标签共用的整宽水平相邻切换容器。
+ *
+ * 已访问页面由调用方通过 [mountedIndices] 传入并常驻组合；本容器只负责布局与动画：
+ * - 用 graphicsLayer 的 size.width 取实际容器宽，适配侧栏、分屏和 RTL；
+ * - 位移只写在 graphicsLayer 的 lambda 里，进度读取不进入组合，避免每帧重组；
+ * - 父容器裁剪，非当前页禁用点击与无障碍语义，避免离屏页命中。
+ */
+@Composable
+fun TabSlidePager(
+    selectedIndex: Int,
+    mountedIndices: List<Int>,
+    modifier: Modifier = Modifier,
+    content: @Composable (Int) -> Unit,
+) {
+    val state = remember { TabSlidePagerState(selectedIndex) }
+    val layout = remember(selectedIndex) { state.moveTo(selectedIndex) }
+    LaunchedEffect(layout) {
+        if (layout.transition.startOffsets != layout.transition.targetOffsets) {
+            layout.progress.animateTo(1f, tween(TAB_SLIDE_DURATION_MS))
+        }
+    }
+    // 选中页必须在当帧挂载：即使调用方的已访问集合更新慢一拍，也不会出现空白帧
+    val pageIndices =
+        if (selectedIndex in mountedIndices) {
+            mountedIndices
+        } else {
+            mountedIndices + selectedIndex
+        }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(modifier = modifier.clipToBounds()) {
+        pageIndices.forEach { index ->
+            key(index) {
+                val active = index == selectedIndex
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .zIndex(if (active) 1f else 0f)
+                            .graphicsLayer {
+                                val offset =
+                                    layout.transition.offsetAt(index, layout.progress.value)
+                                        ?: if (index < selectedIndex) {
+                                            -TAB_SLIDE_HIDDEN_OFFSET
+                                        } else {
+                                            TAB_SLIDE_HIDDEN_OFFSET
+                                        }
+                                translationX = tabSlideTranslationX(offset, size.width, isRtl)
+                            }.then(if (active) Modifier else Modifier.tabSlideInactiveInteraction()),
+                ) {
+                    content(index)
+                }
+            }
         }
     }
 }

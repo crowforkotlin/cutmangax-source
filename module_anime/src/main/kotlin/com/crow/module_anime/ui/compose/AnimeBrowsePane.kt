@@ -65,6 +65,7 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.module_anime.R
@@ -104,6 +105,7 @@ private const val MAX_TOKEN_RETRY = 2
 @Composable
 fun AnimeBrowsePane(
     onAnimeInfo: (pathword: String, name: String) -> Unit,
+    retopRequest: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     val vm: AnimeViewModel = koinViewModel()
@@ -131,6 +133,10 @@ fun AnimeBrowsePane(
     var itemCount by remember { mutableStateOf(0) }
     val pagingRef = remember { mutableStateOf<LazyPagingItems<DiscoverPageResult>?>(null) }
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    // 仅当前可见时传入请求号才挂载回顶监听；隐藏即移除，重进以当前请求号初始化不重放
+    if (retopRequest != null) {
+        RetopOnRequest(retopRequest, gridState)
+    }
 
     val allLabel = stringResource(mangaR.string.mangax_all)
     val categories = vm.mCategories

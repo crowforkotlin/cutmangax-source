@@ -24,6 +24,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
 import com.crow.base.R as baseR
@@ -116,7 +117,17 @@ fun DownloadManagerScreen(
 
         header()
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .tabSwipe(
+                        tabCount = 3,
+                        selectedIndex = tab,
+                        onTabSelect = onTabChange,
+                    ),
+        ) {
             list()
             // 空状态叠在列表上方而不是替换它：列表本身要保持可滚动，避免切换分栏后重建
             if (isEmpty) {
