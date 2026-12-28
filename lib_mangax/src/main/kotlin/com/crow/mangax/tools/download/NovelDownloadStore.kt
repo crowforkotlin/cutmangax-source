@@ -162,11 +162,10 @@ object NovelDownloadStore {
         context: Context,
         pathword: String,
         volumeId: String,
-    ): Boolean {
-        val dir = volumeDir(context, pathword, volumeId)
-        // 只认「用户主动下载」：阅读器在线阅读也会落盘正文，那种不该显示成已下载
-        return recover(dir) && hasPair(dir) && File(dir, DOWNLOADED).isFile
-    }
+    ): Boolean = isDownloadedDir(volumeDir(context, pathword, volumeId))
+
+    // 只认「用户主动下载」：阅读器在线阅读也会落盘正文，那种不该显示成已下载
+    private fun isDownloadedDir(dir: File): Boolean = recover(dir) && hasPair(dir) && File(dir, DOWNLOADED).isFile
 
     /** 磁盘上是否有可离线阅读的正文（含在线阅读顺手落盘的那份）。 */
     @Synchronized
@@ -174,10 +173,9 @@ object NovelDownloadStore {
         context: Context,
         pathword: String,
         volumeId: String,
-    ): Boolean {
-        val dir = volumeDir(context, pathword, volumeId)
-        return recover(dir) && hasPair(dir)
-    }
+    ): Boolean = hasCachedTextDir(volumeDir(context, pathword, volumeId))
+
+    private fun hasCachedTextDir(dir: File): Boolean = recover(dir) && hasPair(dir)
 
     /** 读取已缓存的正文；未缓存时返回 null。 */
     @Synchronized
@@ -200,9 +198,11 @@ object NovelDownloadStore {
         context: Context,
         pathword: String,
         volumeId: String,
-    ): String? {
-        if (!hasCachedText(context, pathword, volumeId)) return null
-        val file = metaFile(context, pathword, volumeId)
+    ): String? = readVolumeMeta(volumeDir(context, pathword, volumeId))
+
+    private fun readVolumeMeta(dir: File): String? {
+        if (!hasCachedTextDir(dir)) return null
+        val file = File(dir, META)
         return runCatching { file.readText() }.getOrNull()
     }
 
@@ -434,20 +434,54 @@ object NovelDownloadStore {
 
     /** 汇总所有已主动下载的轻小说（按作品聚合，不含仅在线阅读落盘的临时缓存）。 */
     @Synchronized
-    fun listBookSummaries(context: Context): List<BookSummary> {
-        val volumes = listVolumes(context)
-        if (volumes.isEmpty()) return emptyList()
-        return volumes.groupBy { it.mPathword }.map { (pathword, items) ->
-            val firstWithName = items.firstOrNull { !it.mBookName.isNullOrBlank() }
-            val firstWithCover = items.firstOrNull { !it.mCover.isNullOrBlank() }
-            BookSummary(
-                mPathword = pathword,
-                mBookName = firstWithName?.mBookName,
-                mCover = firstWithCover?.mCover,
-                mVolumeCount = items.size,
-                mTotalBytes = items.sumOf { it.mBytes },
-            )
+    fun listBookSummaries(context: Context): List<BookSummary> =
+        root(context)
+            .listFiles()
+            .orEmpty()
+            .filter { it.isDirectory }
+            .mapNotNull { bookDir -> bookSummary(bookDir) }
+
+    private fun bookSummary(bookDir: File): BookSummary? {
+        val volumes = downloadedVolumes(bookDir)
+        if (volumes.isEmpty()) return null
+        val firstWithName = volumes.firstOrNull { !it.mBookName.isNullOrBlank() }
+        val firstWithCover = volumes.firstOrNull { !it.mCover.isNullOrBlank() }
+        return BookSummary(
+            mPathword = bookDir.name,
+            mBookName = firstWithName?.mBookName,
+            mCover = firstWithCover?.mCover,
+            mVolumeCount = volumes.size,
+            mTotalBytes = volumes.sumOf { it.mBytes },
+        )
+    }
+
+    /**
+     * 读取单本已下载轻小说摘要。
+     *
+     * 只检查该作品目录下的卷，不枚举根目录；仅阅读缓存没有下载标记，不会计入，
+     * 整本只有阅读缓存时返回 null，由调用方移除无效条目。
+     */
+    @Synchronized
+    fun readBookSummary(
+        context: Context,
+        pathword: String,
+    ): BookSummary? = readBookSummary(root(context), pathword)
+
+    internal fun readBookSummary(
+        root: File,
+        pathword: String,
+    ): BookSummary? {
+        if (pathword.isBlank() || pathword == "." || pathword == ".." ||
+            pathword.any { it == '/' || it == '\\' || it == '\u0000' }
+        ) {
+            return null
         }
+        return runCatching {
+            val bookDir = File(root, sanitise(pathword))
+            if (bookDir.canonicalFile != root.canonicalFile.resolve(bookDir.name)) return null
+            if (!bookDir.isDirectory) return null
+            bookSummary(bookDir)
+        }.getOrNull()
     }
 
     /** 该书已缓存的卷数量，用于详情页显示下载状态。 */
@@ -491,27 +525,34 @@ object NovelDownloadStore {
     @Synchronized
     fun listVolumes(context: Context): List<DownloadedVolume> {
         val bookDirs = root(context).listFiles()?.filter { it.isDirectory } ?: return emptyList()
-        return bookDirs.flatMap { bookDir ->
-            val pathword = bookDir.name
-            val bookInfo = readBookInfo(bookDir)
-            bookDir
-                .listFiles()
-                ?.filter { it.isDirectory }
-                ?.mapNotNull { volumeDir ->
-                    val volumeId = volumeDir.name
-                    if (!isDownloaded(context, pathword, volumeId)) return@mapNotNull null
-                    val meta = readMeta(context, pathword, volumeId)
-                    DownloadedVolume(
-                        mPathword = pathword,
-                        mVolumeId = volumeId,
-                        mVolumeName = meta?.volumeName().orEmpty().ifBlank { volumeId },
-                        mChapterCount = meta?.chapterCount() ?: 0,
-                        mBytes = DownloadStorage.directoryBytes(volumeDir),
-                        mBookName = bookInfo?.first,
-                        mCover = bookInfo?.second,
-                    )
-                }.orEmpty()
-        }
+        return bookDirs.flatMap { bookDir -> downloadedVolumes(bookDir) }
+    }
+
+    private fun downloadedVolumes(bookDir: File): List<DownloadedVolume> {
+        val bookInfo = readBookInfo(bookDir)
+        // 作品目录规范路径解析失败时跳过该作品，避免损坏目录中断整页扫描。
+        val canonicalBook = runCatching { bookDir.canonicalFile }.getOrNull() ?: return emptyList()
+        return bookDir
+            .listFiles()
+            .orEmpty()
+            .filter { dir ->
+                // 单个卷目录解析异常时只跳过该卷，保持原有路径边界校验不放宽且不影响其它目录。
+                dir.isDirectory &&
+                    runCatching { dir.canonicalFile == canonicalBook.resolve(dir.name) }.getOrDefault(false)
+            }.mapNotNull { volumeDir ->
+                val volumeId = volumeDir.name
+                if (!isDownloadedDir(volumeDir)) return@mapNotNull null
+                val meta = readVolumeMeta(volumeDir)
+                DownloadedVolume(
+                    mPathword = bookDir.name,
+                    mVolumeId = volumeId,
+                    mVolumeName = meta?.volumeName().orEmpty().ifBlank { volumeId },
+                    mChapterCount = meta?.chapterCount() ?: 0,
+                    mBytes = DownloadStorage.directoryBytes(volumeDir),
+                    mBookName = bookInfo?.first,
+                    mCover = bookInfo?.second,
+                )
+            }
     }
 
     /** 下载页需要的最小信息集。 */

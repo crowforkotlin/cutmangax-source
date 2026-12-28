@@ -71,6 +71,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,6 +87,9 @@ import com.crow.base.R as baseR
  * 所以它必须和抽屉里的常量是同一个字面量，不能各写一份。
  */
 const val BASE = "download"
+
+/** 短时批量合并窗口：把连续完成或删除事件并入同一次串行增量读取。 */
+private const val REFRESH_BATCH_DELAY_MS = 80L
 
 /**
  * 下载管理页的 Compose Route：磁盘上已经存了什么。
@@ -117,6 +121,7 @@ fun DownloadManagerRoute(
     val novelGrid = rememberLazyGridState()
     val queueScroll = rememberLazyListState()
     var scanVersion by remember { mutableStateOf(0) }
+    var novelVersion by remember { mutableStateOf(0) }
     var comicCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var novelCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var comicTotalBytes by remember { mutableStateOf(0L) }
@@ -147,94 +152,178 @@ fun DownloadManagerRoute(
     var pendingDelete by remember { mutableStateOf<DownloadRow?>(null) }
     val deletingKeys = remember { mutableSetOf<String>() }
 
-    /** 书目扫描与当前分栏无关，只有更新的扫描可以取代它。 */
+    /** 全扫与增量共用一条串行任务和待办集合，避免并发全扫与过期结果覆盖。 */
+    val pendingRefresh = remember { DownloadRefreshPending() }
     var refreshJob by remember { mutableStateOf<Job?>(null) }
 
+    fun comicRow(
+        appContext: Context,
+        book: ComicDownloadStore.BookSummary,
+    ): DownloadRow =
+        DownloadRow(
+            key = book.bookUuid,
+            title = book.name.orEmpty().ifBlank { book.bookUuid },
+            cover = book.cover,
+            pathword = book.pathWord.orEmpty(),
+            isComic = true,
+            subtitle =
+                appContext.getString(
+                    R.string.book_download_comic_summary,
+                    book.chapterCount,
+                    formatDownloadBytes(book.totalBytes),
+                ),
+            totalBytes = book.totalBytes,
+        )
+
     fun comicRows(appContext: Context): Pair<List<DownloadRow>, Long> {
-        val summaries = ComicDownloadStore.listBookSummaries(appContext)
-        val total = summaries.sumOf { it.totalBytes }
-        val list =
-            summaries.map { book ->
-                DownloadRow(
-                    key = book.bookUuid,
-                    title = book.name.orEmpty().ifBlank { book.bookUuid },
-                    cover = book.cover,
-                    pathword = book.pathWord.orEmpty(),
-                    isComic = true,
-                    subtitle =
-                        appContext.getString(
-                            R.string.book_download_comic_summary,
-                            book.chapterCount,
-                            formatDownloadBytes(book.totalBytes),
-                        ),
-                )
-            }
-        return list to total
+        val list = ComicDownloadStore.listBookSummaries(appContext).map { book -> comicRow(appContext, book) }
+        return list to list.sumOf { it.totalBytes }
     }
+
+    fun novelRow(
+        appContext: Context,
+        book: NovelDownloadStore.BookSummary,
+    ): DownloadRow =
+        DownloadRow(
+            key = book.mPathword,
+            title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
+            needsMetadata = book.mBookName.isNullOrBlank() || book.mCover.isNullOrBlank(),
+            cover = book.mCover,
+            pathword = book.mPathword,
+            isComic = false,
+            subtitle =
+                appContext.getString(
+                    R.string.book_download_novel_summary,
+                    book.mVolumeCount,
+                    formatDownloadBytes(book.mTotalBytes),
+                ),
+            totalBytes = book.mTotalBytes,
+        )
 
     fun novelRows(appContext: Context): Pair<List<DownloadRow>, Long> {
-        val summaries = NovelDownloadStore.listBookSummaries(appContext)
-        val total = summaries.sumOf { it.mTotalBytes }
-        val list =
-            summaries.map { book ->
-                DownloadRow(
-                    key = book.mPathword,
-                    title = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
-                    needsMetadata = book.mBookName.isNullOrBlank() || book.mCover.isNullOrBlank(),
-                    cover = book.mCover,
-                    pathword = book.mPathword,
-                    isComic = false,
-                    subtitle =
-                        appContext.getString(
-                            R.string.book_download_novel_summary,
-                            book.mVolumeCount,
-                            formatDownloadBytes(book.mTotalBytes),
-                        ),
-                )
-            }
-        return list to total
+        val list = NovelDownloadStore.listBookSummaries(appContext).map { book -> novelRow(appContext, book) }
+        return list to list.sumOf { it.totalBytes }
     }
 
-    fun refresh() {
+    fun readUpdates(
+        appContext: Context,
+        targets: Set<DownloadRefreshTarget>,
+    ): DownloadIncrementalUpdates {
+        val comic = LinkedHashMap<String, ComicDownloadStore.BookSummary?>()
+        val novel = LinkedHashMap<String, NovelDownloadStore.BookSummary?>()
+        for (target in targets) {
+            if (target.bookKey.isBlank()) continue
+            if (target.kind == DownloadKind.COMIC) {
+                val summary = runCatching { ComicDownloadStore.readBookSummary(appContext, target.bookKey) }.getOrNull()
+                comic[summary?.bookUuid ?: target.bookKey] = summary
+            } else if (target.kind == DownloadKind.NOVEL) {
+                val summary = runCatching { NovelDownloadStore.readBookSummary(appContext, target.bookKey) }.getOrNull()
+                novel[summary?.mPathword ?: target.bookKey] = summary
+            }
+        }
+        return DownloadIncrementalUpdates(comic, novel)
+    }
+
+    fun ensureRefreshWorker() {
+        if (refreshJob?.isActive == true) return
         val appContext = context.applicationContext
-        refreshJob?.cancel()
         refreshJob =
             scope.launch {
-                val (comicResult, novelResult) =
-                    withContext(Dispatchers.IO) {
-                        comicRows(appContext) to novelRows(appContext)
+                while (true) {
+                    if (pendingRefresh.isEmpty()) break
+                    // 全扫立即执行；增量先等一个短窗口，把同一批事件合并后再读盘。
+                    if (!pendingRefresh.hasFull()) delay(REFRESH_BATCH_DELAY_MS)
+                    val batch = pendingRefresh.drain() ?: break
+                    if (batch.full) {
+                        val scan =
+                            withContext(Dispatchers.IO) {
+                                val comic = comicRows(appContext)
+                                val novel = novelRows(appContext)
+                                DownloadFullScan(
+                                    comic = comic.first,
+                                    comicTotalBytes = comic.second,
+                                    novel = novel.first,
+                                    novelTotalBytes = novel.second,
+                                )
+                            }
+                        comicCache = scan.comic
+                        comicTotalBytes = scan.comicTotalBytes
+                        val novelChanged = scan.novel != novelCache
+                        novelTotalBytes = scan.novelTotalBytes
+                        if (novelChanged) {
+                            novelCache = scan.novel
+                            novelVersion++
+                        }
+                        scanVersion++
+                    } else {
+                        val updates =
+                            withContext(Dispatchers.IO) {
+                                readUpdates(appContext, batch.targets)
+                            }
+                        if (updates.comic.isNotEmpty()) {
+                            val (rows, total) =
+                                mergeComicRows(comicCache, updates.comic) { book ->
+                                    comicRow(appContext, book)
+                                }
+                            comicCache = rows
+                            comicTotalBytes = total
+                        }
+                        if (updates.novel.isNotEmpty()) {
+                            val (rows, total) =
+                                mergeNovelRows(novelCache, updates.novel) { book ->
+                                    novelRow(appContext, book)
+                                }
+                            val novelChanged = rows != novelCache
+                            novelTotalBytes = total
+                            if (novelChanged) {
+                                novelCache = rows
+                                novelVersion++
+                            }
+                        }
                     }
-                val (comicList, comicBytes) = comicResult
-                val (novelList, novelBytes) = novelResult
-                comicCache = comicList
-                novelCache = novelList
-                comicTotalBytes = comicBytes
-                novelTotalBytes = novelBytes
-
-                scanVersion++
+                }
             }
     }
 
-    // 只在小说页补齐旧下载的元数据。用首次扫描的结果，避免每本书都重扫整个目录。
+    fun requestIncremental(targets: Collection<DownloadRefreshTarget>) {
+        val valid = targets.filter { it.bookKey.isNotBlank() }
+        if (valid.isEmpty()) return
+        pendingRefresh.add(valid)
+        ensureRefreshWorker()
+    }
+
+    /** 初次进入、ON_RESUME 与修复后走全扫；未开始的旧待办会被这次全扫覆盖。 */
+    fun refresh() {
+        pendingRefresh.requestFull()
+        ensureRefreshWorker()
+    }
+
+    fun cancelRefresh() {
+        refreshJob?.cancel()
+        refreshJob = null
+        pendingRefresh.clear()
+    }
+
+    // 只在小说页补齐旧下载的元数据。依赖 novelVersion，漫画增量刷新不会重启本流程。
     if (preferences) DownloadPreferences(onRepaired = ::refresh, onDismiss = { preferences = false })
 
-    LaunchedEffect(tabIndex == 1, scanVersion) {
+    LaunchedEffect(tabIndex == 1, novelVersion) {
         if (tabIndex != 1) return@LaunchedEffect
         val appContext = context.applicationContext
-        val version = scanVersion
+        val version = novelVersion
         for (row in novelCache.filter { it.needsMetadata }) {
             val pathword = row.pathword
             try {
                 val response = withTimeout(12_000L) { vm.repository.getNovelInfo(pathword).first() }
                 if (response.mCode != 200) continue
                 val book = response.mResults.mNovel ?: continue
-                if (version != scanVersion || tabIndex != 1) break
+                if (version != novelVersion || tabIndex != 1) break
                 if (row.deleteKey in deletingKeys) continue
                 val saved =
                     withContext(Dispatchers.IO) {
                         NovelDownloadStore.writeBookInfo(appContext, pathword, book.mName, book.mCover)
                     }
-                if (saved && version == scanVersion) {
+                if (saved && version == novelVersion) {
                     novelCache =
                         novelCache.map {
                             if (it.key != row.key) {
@@ -283,6 +372,7 @@ fun DownloadManagerRoute(
     fun delete(row: DownloadRow) {
         val key = row.deleteKey
         if (!deletingKeys.add(key)) return
+        val target = row.refreshTarget()
         val appContext = context.applicationContext
         scope.launch {
             try {
@@ -306,7 +396,7 @@ fun DownloadManagerRoute(
                     }
                 val message = if (deleted) R.string.book_download_deleted else R.string.book_download_delete_failed
                 toast(context.getString(message, row.title))
-                refresh()
+                if (target != null) requestIncremental(listOf(target))
             } finally {
                 deletingKeys.remove(key)
             }
@@ -316,9 +406,9 @@ fun DownloadManagerRoute(
     // 首次进入由生命周期触发扫描。完成数相同时也可能有新任务替换了旧任务。
     var previousCompleted by remember { mutableStateOf(completed) }
     LaunchedEffect(completed) {
-        val added = completed.any { it !in previousCompleted }
+        val targets = newCompletedTargets(queueMap.values, previousCompleted)
         previousCompleted = completed
-        if (added) refresh()
+        if (targets.isNotEmpty()) requestIncremental(targets)
     }
 
     // onResume 等价：从详情页返回、或有别的页面写入了新下载后回来，磁盘内容可能已经变了。
@@ -328,15 +418,18 @@ fun DownloadManagerRoute(
     DisposableEffect(activity) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) refresh()
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> refresh()
+                    Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> cancelRefresh()
+                    else -> Unit
+                }
             }
         // 注册观察者会同步当前生命周期，已恢复的 Activity 会立即收到 ON_RESUME。
         if (activity == null) refresh() else activity.lifecycle.addObserver(observer)
         onDispose {
             activity?.lifecycle?.removeObserver(observer)
             // 页面已销毁，扫描与补齐都没有接收者了；不取消会继续占用网络与磁盘
-            refreshJob?.cancel()
-            refreshJob = null
+            cancelRefresh()
         }
     }
 
@@ -641,8 +734,9 @@ private fun QueueTaskRow(
  * @param isComic 条目自身的类型，避免切换分栏期间按新分栏解释旧卡片。
  * @param cover 封面 URL，取自详情缓存；为 null 时卡片显示占位色块。
  * @param subtitle 副标题；按作品聚合展示时一般为 null。
+ * @param totalBytes 该作品当前占用的磁盘字节数，增量合并后据此重算总字节。
  */
-private data class DownloadRow(
+internal data class DownloadRow(
     val key: String,
     val title: String,
     val cover: String?,
@@ -650,9 +744,161 @@ private data class DownloadRow(
     val isComic: Boolean,
     val subtitle: String? = null,
     val needsMetadata: Boolean = false,
+    val totalBytes: Long = 0L,
 ) {
     val deleteKey: String get() = "$isComic:$key"
 }
+
+private fun DownloadRow.refreshTarget(): DownloadRefreshTarget? {
+    val bookKey = if (isComic) key else pathword
+    if (bookKey.isBlank()) return null
+    return DownloadRefreshTarget(if (isComic) DownloadKind.COMIC else DownloadKind.NOVEL, bookKey)
+}
+
+internal data class DownloadRefreshTarget(
+    val kind: DownloadKind,
+    val bookKey: String,
+)
+
+internal fun DownloadQueueItem.refreshTarget(): DownloadRefreshTarget? {
+    if (bookKey.isBlank()) return null
+    val downloadKind = kind
+    if (downloadKind != DownloadKind.COMIC && downloadKind != DownloadKind.NOVEL) return null
+    return DownloadRefreshTarget(downloadKind, bookKey)
+}
+
+/** 只提取本次新完成的队列项，保持 key + enqueuedAt 的完成判定语义。 */
+internal fun newCompletedTargets(
+    items: Collection<DownloadQueueItem>,
+    previous: Set<Pair<String, Long>>,
+): Set<DownloadRefreshTarget> =
+    items
+        .asSequence()
+        .filter { it.status == DownloadStatus.COMPLETED && (it.key to it.enqueuedAt) !in previous }
+        .mapNotNull { it.refreshTarget() }
+        .toSet()
+
+internal data class DownloadRefreshBatch(
+    val full: Boolean,
+    val targets: Set<DownloadRefreshTarget>,
+)
+
+/**
+ * 刷新待办：全扫标记与增量目标集合分开保存，目标按 kind + bookKey 去重。
+ *
+ * 全扫一旦开始，期间新增的目标仍留在集合里等下一轮；尚未开始的全扫则覆盖旧待办，
+ * 因为它会在这些事件之后重新读取磁盘。
+ */
+internal class DownloadRefreshPending {
+    private var fullScan = false
+    private val targets = LinkedHashSet<DownloadRefreshTarget>()
+
+    fun requestFull() {
+        fullScan = true
+        targets.clear()
+    }
+
+    fun add(items: Collection<DownloadRefreshTarget>) {
+        items.forEach { if (it.bookKey.isNotBlank()) targets.add(it) }
+    }
+
+    fun hasFull(): Boolean = fullScan
+
+    fun isEmpty(): Boolean = !fullScan && targets.isEmpty()
+
+    fun clear() {
+        fullScan = false
+        targets.clear()
+    }
+
+    fun drain(): DownloadRefreshBatch? {
+        if (!fullScan && targets.isEmpty()) return null
+        if (fullScan) {
+            fullScan = false
+            targets.clear()
+            return DownloadRefreshBatch(full = true, targets = emptySet())
+        }
+        val batch = DownloadRefreshBatch(full = false, targets = targets.toSet())
+        targets.clear()
+        return batch
+    }
+}
+
+/** 按键合并更新；null 表示该作品已无有效内容需要移除，未出现的旧条目原样保留。 */
+internal fun <T> mergeKeyed(
+    existing: List<T>,
+    updates: Map<String, T?>,
+    keyOf: (T) -> String,
+    compare: Comparator<T>? = null,
+): List<T> {
+    if (updates.isEmpty()) return existing
+    val result = ArrayList<T>(existing.size + updates.size)
+    val handled = HashSet<String>(updates.size)
+    for (item in existing) {
+        val key = keyOf(item)
+        if (key in updates) {
+            if (handled.add(key)) {
+                updates[key]?.let { result.add(it) }
+            }
+        } else {
+            result.add(item)
+        }
+    }
+    var added = false
+    for ((key, value) in updates) {
+        if (key !in handled && value != null) {
+            result.add(value)
+            added = true
+        }
+    }
+    // 新增项先统一追加再整体排序，避免逐条 indexOfFirst 插入退化为二次复杂度；
+    // 小说无比较器时保持原有追加顺序不变。
+    if (added && compare != null) result.sortWith(compare)
+    return result
+}
+
+internal fun mergeComicRows(
+    existing: List<DownloadRow>,
+    updates: Map<String, ComicDownloadStore.BookSummary?>,
+    toRow: (ComicDownloadStore.BookSummary) -> DownloadRow,
+): Pair<List<DownloadRow>, Long> {
+    val mapped = updates.mapValues { (_, summary) -> summary?.let(toRow) }
+    val rows =
+        mergeKeyed<DownloadRow>(
+            existing = existing,
+            updates = mapped,
+            keyOf = { it.key },
+            compare = compareBy<DownloadRow> { it.key },
+        )
+    return rows to rows.sumOf { it.totalBytes }
+}
+
+internal fun mergeNovelRows(
+    existing: List<DownloadRow>,
+    updates: Map<String, NovelDownloadStore.BookSummary?>,
+    toRow: (NovelDownloadStore.BookSummary) -> DownloadRow,
+): Pair<List<DownloadRow>, Long> {
+    val mapped = updates.toSortedMap().mapValues { (_, summary) -> summary?.let(toRow) }
+    val rows =
+        mergeKeyed<DownloadRow>(
+            existing = existing,
+            updates = mapped,
+            keyOf = { it.key },
+        )
+    return rows to rows.sumOf { it.totalBytes }
+}
+
+private data class DownloadIncrementalUpdates(
+    val comic: Map<String, ComicDownloadStore.BookSummary?>,
+    val novel: Map<String, NovelDownloadStore.BookSummary?>,
+)
+
+private data class DownloadFullScan(
+    val comic: List<DownloadRow>,
+    val comicTotalBytes: Long,
+    val novel: List<DownloadRow>,
+    val novelTotalBytes: Long,
+)
 
 internal fun completedDownloads(items: Collection<DownloadQueueItem>): Set<Pair<String, Long>> =
     items

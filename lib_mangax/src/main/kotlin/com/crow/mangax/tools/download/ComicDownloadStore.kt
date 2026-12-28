@@ -257,8 +257,10 @@ object ComicDownloadStore {
     fun readCover(
         context: Context,
         bookUuid: String,
-    ): String? {
-        val info = readJson(infoFile(context, bookUuid)) ?: return null
+    ): String? = readCover(bookDir(context, bookUuid))
+
+    private fun readCover(book: File): String? {
+        val info = readJson(File(book, INFO)) ?: return null
         val comic = info["comic"] as? JsonObject
         return (comic?.string("cover") ?: info.string("cover"))?.takeIf { it.isNotBlank() }
     }
@@ -439,29 +441,58 @@ object ComicDownloadStore {
         val totalBytes: Long = 0L,
     )
 
+    private fun bookSummary(book: File): BookSummary? {
+        if (!book.isDirectory) return null
+        val completeChapters =
+            book.listFiles().orEmpty().filter {
+                it.isDirectory && completePages(it).isNotEmpty()
+            }
+        val firstChapter = completeChapters.firstOrNull() ?: return null
+        val manifest = readJson(File(firstChapter, MANIFEST)) ?: return null
+        return BookSummary(
+            bookUuid = book.name,
+            name = manifest.string("book_name"),
+            pathWord = manifest.string("path_word"),
+            cover = readCover(book),
+            chapterCount = completeChapters.size,
+            totalBytes = DownloadStorage.directoryBytes(book),
+        )
+    }
+
     /** 下载卡片只需要一份完整章节的元信息，不必反复扫描每章图片。 */
-    fun listBookSummaries(context: Context): List<BookSummary> {
-        return root(context)
+    fun listBookSummaries(context: Context): List<BookSummary> =
+        root(context)
             .listFiles()
             .orEmpty()
             .filter { it.isDirectory }
             .sortedBy { it.name }
-            .mapNotNull { book ->
-                val completeChapters =
-                    book.listFiles().orEmpty().filter {
-                        it.isDirectory && completePages(it).isNotEmpty()
-                    }
-                val firstChapter = completeChapters.firstOrNull() ?: return@mapNotNull null
-                val manifest = readJson(File(firstChapter, MANIFEST)) ?: return@mapNotNull null
-                BookSummary(
-                    bookUuid = book.name,
-                    name = manifest.string("book_name"),
-                    pathWord = manifest.string("path_word"),
-                    cover = readCover(context, book.name),
-                    chapterCount = completeChapters.size,
-                    totalBytes = DownloadStorage.directoryBytes(book),
-                )
-            }
+            .mapNotNull { book -> bookSummary(book) }
+
+    /**
+     * 读取单本已下载漫画摘要。
+     *
+     * 只解析这一本书的目录，不枚举根目录也不重算其他作品；空、路径穿越或异常 key
+     * 直接返回 null，由调用方按「无有效内容」移除旧条目。
+     */
+    fun readBookSummary(
+        context: Context,
+        bookUuid: String,
+    ): BookSummary? = readBookSummary(root(context), bookUuid)
+
+    internal fun readBookSummary(
+        root: File,
+        bookUuid: String,
+    ): BookSummary? {
+        if (bookUuid.isBlank() || bookUuid == "." || bookUuid == ".." ||
+            bookUuid.any { it == '/' || it == '\\' || it == '\u0000' }
+        ) {
+            return null
+        }
+        return runCatching {
+            val book = File(root, sanitise(bookUuid))
+            if (book.canonicalFile != root.canonicalFile.resolve(book.name)) return null
+            bookSummary(book)
+        }.getOrNull()
     }
 
     fun listBooks(context: Context): List<String> {
