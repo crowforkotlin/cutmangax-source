@@ -195,14 +195,33 @@ class ComicDownloader(
                 try {
                     if (!response.isSuccessful) return@requestResult "HTTP ${response.code}"
                     val body = response.body
+                    val contentLength = body.contentLength()
+                    val requiredBytes = if (contentLength >= 0L) contentLength else 0L
+                    // 已知 Content-Length 在打开临时文件前检查；未知大小保留 32MiB 余量，探测失败则降级放行。
+                    val spaceError = DownloadSpace.lowSpaceMessage(appContext, requiredBytes)
+                    if (spaceError != null) return@requestResult spaceError
                     body.byteStream().use { input ->
                         temp.outputStream().use { output ->
                             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var bytesSinceCheck = 0L
                             while (true) {
                                 context.ensureActive()
                                 val count = input.read(buffer)
                                 if (count == -1) break
+                                if (contentLength < 0L &&
+                                    DownloadSpace.shouldCheckStreamSpace(bytesSinceCheck)
+                                ) {
+                                    // 未知长度长响应按 MiB 分段复核，避免每个 buffer 都探测分区。
+                                    val streamSpaceError =
+                                        DownloadSpace.lowSpaceMessage(
+                                            appContext,
+                                            DownloadSpace.STREAM_CHECK_STEP_BYTES,
+                                        )
+                                    if (streamSpaceError != null) return@requestResult streamSpaceError
+                                    bytesSinceCheck = 0L
+                                }
                                 output.write(buffer, 0, count)
+                                bytesSinceCheck += count
                             }
                         }
                     }

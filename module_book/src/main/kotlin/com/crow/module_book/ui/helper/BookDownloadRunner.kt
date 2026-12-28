@@ -12,11 +12,14 @@ import com.crow.mangax.tools.download.DownloadExecutor
 import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
+import com.crow.mangax.tools.download.DownloadSpace
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.ComicPageResp
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.network.BookRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import com.crow.mangax.R as mangaR
 
@@ -91,7 +94,11 @@ object BookDownloadRunner {
         val loadErrorText = appContext.getString(mangaR.string.mangax_loading_error)
         val client = downloader(appContext)
         return when (item.kind) {
-            DownloadKind.COMIC -> { report ->
+            DownloadKind.COMIC -> comic@{ report ->
+                val spaceError = withContext(Dispatchers.IO) { DownloadSpace.lowSpaceMessage(appContext) }
+                if (spaceError != null) {
+                    return@comic spaceError
+                }
                 val resolvedPathword =
                     item.pathword.ifBlank {
                         ComicDownloadStore.readPathWord(appContext, item.bookKey).orEmpty()
@@ -147,7 +154,11 @@ object BookDownloadRunner {
                     }
                 }
             }
-            DownloadKind.NOVEL -> { report ->
+            DownloadKind.NOVEL -> novel@{ report ->
+                val spaceError = withContext(Dispatchers.IO) { DownloadSpace.lowSpaceMessage(appContext) }
+                if (spaceError != null) {
+                    return@novel spaceError
+                }
                 val pathword = item.pathword.ifBlank { item.bookKey }
                 report(0, 100, 0f)
                 val catalogue =
@@ -164,8 +175,18 @@ object BookDownloadRunner {
                     if (text.isNullOrEmpty()) {
                         reason.ifBlank { loadErrorText }
                     } else {
-                        report(90, 100, 0.9f)
                         val meta = json.encodeToString(Volume.serializer(), catalogueVolume)
+                        val writeSpaceError =
+                            withContext(Dispatchers.IO) {
+                                DownloadSpace.lowSpaceMessage(
+                                    appContext,
+                                    DownloadSpace.novelRequiredBytes(text, meta),
+                                )
+                            }
+                        if (writeSpaceError != null) {
+                            return@novel writeSpaceError
+                        }
+                        report(90, 100, 0.9f)
                         NovelDownloadStore.writeBookInfo(appContext, pathword, item.bookName, null)
                         val ok =
                             NovelDownloadStore.save(

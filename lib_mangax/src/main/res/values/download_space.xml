@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_space_insufficient">存储空间不足，请释放空间后重试</string>
+</resources>
