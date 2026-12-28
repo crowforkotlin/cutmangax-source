@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_backup_too_large">备份文件大小超过 32 MiB 上限</string>
+    <string name="main_backup_background">小说背景图</string>
+    <string name="main_backup_missing">资源文件不存在，已跳过：%1$s</string>
+    <string name="main_backup_invalid">资源文件无效，已跳过：%1$s</string>
+    <string name="main_backup_unreadable">资源文件无法读取，已跳过：%1$s</string>
+    <string name="main_backup_single_limit">资源超过单个资源大小上限，已跳过：%1$s</string>
+    <string name="main_backup_total_limit">资源大小超出共享 16 MiB 总预算的剩余额度，已跳过：%1$s</string>
+    <string name="main_backup_partial_title">导出成功，部分资源已省略</string>
+    <string name="main_backup_partial_status">已导出 %1$d 条章节记录，%2$d 项资源被省略</string>
+    <string name="main_backup_dialog_chapters">章节记录：%1$d 条</string>
+    <string name="main_backup_dialog_omitted">已省略资源：%1$d 项</string>
+    <string name="main_backup_dialog_confirm">知道了</string>
+</resources>

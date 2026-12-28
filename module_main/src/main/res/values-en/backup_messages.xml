@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_backup_too_large">Backup file exceeds the 32 MiB limit</string>
+    <string name="main_backup_background">Novel background image</string>
+    <string name="main_backup_missing">Resource file is missing and was skipped: %1$s</string>
+    <string name="main_backup_invalid">Resource file is invalid and was skipped: %1$s</string>
+    <string name="main_backup_unreadable">Resource file could not be read and was skipped: %1$s</string>
+    <string name="main_backup_single_limit">Resource exceeds the per-resource size limit and was skipped: %1$s</string>
+    <string name="main_backup_total_limit">Resource size exceeds the remaining shared 16 MiB budget and was skipped: %1$s</string>
+    <string name="main_backup_partial_title">Export succeeded with some resources omitted</string>
+    <string name="main_backup_partial_status">Exported %1$d chapter records; %2$d resources omitted</string>
+    <string name="main_backup_dialog_chapters">Chapter records: %1$d</string>
+    <string name="main_backup_dialog_omitted">Omitted resources: %1$d</string>
+    <string name="main_backup_dialog_confirm">OK</string>
+</resources>

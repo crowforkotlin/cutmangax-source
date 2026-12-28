@@ -18,6 +18,7 @@ import com.crow.module_book.reader.novel.NovelLocation
 import com.crow.module_book.reader.novel.NovelTapZones
 import com.crow.module_book.ui.helper.NovelBackgroundStore
 import com.crow.module_book.ui.helper.NovelProgressStore
+import com.crow.module_main.R
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,6 +32,42 @@ import java.util.Locale
 private const val MAX_FONT_BYTES = 16L * 1024 * 1024
 private const val MAX_BACKGROUND_BYTES = 8L * 1024 * 1024
 private const val MAX_TOTAL_ASSET_BYTES = 16L * 1024 * 1024
+private const val BACKGROUND_DIR_NAME = "novel_bg"
+
+private enum class AssetOmissionReason {
+    MISSING,
+    INVALID,
+    UNREADABLE,
+    SINGLE_LIMIT,
+    TOTAL_LIMIT,
+}
+
+private data class AssetOmission(
+    val label: String,
+    val reason: AssetOmissionReason,
+    val size: Long = 0L,
+    val limit: Long = 0L,
+)
+
+private data class BackgroundCapture(
+    val backup: NovelBackgroundBackup?,
+    val usedBytes: Long,
+    val omission: AssetOmission?,
+)
+
+private data class FontCandidate(
+    val index: Int,
+    val record: MangaXFontImport,
+    val label: String,
+    val file: File,
+    val length: Long,
+    val active: Boolean,
+)
+
+private data class FontsCapture(
+    val fonts: List<ImportedFontBackup>,
+    val omissions: List<AssetOmission>,
+)
 
 data class RestoreResult(
     val appliedPrefs: Boolean,
@@ -53,7 +90,10 @@ object BackupManager {
         return "cutmangax-backup-$stamp.json"
     }
 
-    fun captureSnapshot(context: Context): BackupSnapshot {
+    fun captureSnapshot(
+        context: Context,
+        report: (String) -> Unit = {},
+    ): BackupSnapshot {
         val appContext = context.applicationContext
         val chapters =
             appMangaXDatabase.mChapterDao.getAll().map {
@@ -106,23 +146,14 @@ object BackupManager {
         // 冷启动可能直接导出。先加载本机偏好，背景图和阅读设置必须来自同一次读取。
         ReaderSetting.sync()
         val readerPrefs = captureReaderPrefs()
-        val (importedFonts, omittedFonts, remainingAssetBytes) = captureImportedFonts(appContext)
         val backgroundPath = ReaderSetting.mNovelBackgroundUri
-        val backgroundBytes =
-            NovelBackgroundStore.readBytes(
-                appContext,
-                backgroundPath,
-                minOf(MAX_BACKGROUND_BYTES, remainingAssetBytes),
-            )
-        val novelBackground =
-            if (backgroundBytes != null && backgroundBytes.isNotEmpty()) {
-                NovelBackgroundBackup(
-                    fileName = File(backgroundPath).name,
-                    dataBase64 = BackupAssets.encode(backgroundBytes),
-                )
-            } else {
-                null
-            }
+        // 先处理当前生效的背景图并为其预留空间，避免字体先占满总配额导致背景图被不必要地丢弃。
+        val background = captureNovelBackground(appContext, backgroundPath)
+        val remainingAssetBytes = MAX_TOTAL_ASSET_BYTES - background.usedBytes
+        val activeFontIds = setOf(MangaXPreferencesConfig.mFontFamilyId, ReaderSetting.mNovelFontId)
+        val fonts = captureImportedFonts(appContext, remainingAssetBytes, activeFontIds)
+        background.omission?.let { reportAssetOmission(appContext, report, it) }
+        fonts.omissions.forEach { reportAssetOmission(appContext, report, it) }
 
         val guestVolumes =
             chapters
@@ -149,10 +180,10 @@ object BackupManager {
                     )
                 },
             downloadedBooks = downloadedComics + downloadedNovels,
-            importedFonts = importedFonts,
-            novelBackground = novelBackground,
-            omittedFonts = omittedFonts,
-            omittedBackground = backgroundPath.isNotBlank() && novelBackground == null,
+            importedFonts = fonts.fonts,
+            novelBackground = background.backup,
+            omittedFonts = fonts.omissions.size,
+            omittedBackground = backgroundPath.isNotBlank() && background.backup == null,
         )
     }
 
@@ -168,13 +199,18 @@ object BackupManager {
         var skippedAssets = 0
         if (restorePrefs) {
             ReaderSetting.sync()
-            applyAppPrefs(snapshot.appPrefs)
-            applyReaderPrefs(snapshot.readerPrefs)
+            // 旧版部分备份可能缺少设置段，不能用默认值覆盖本机真实设置。
+            if (snapshot.hasAppPrefs) applyAppPrefs(snapshot.appPrefs)
+            if (snapshot.hasReaderPrefs) applyReaderPrefs(snapshot.readerPrefs)
             val (fonts, skippedFonts, remainingAssetBytes) = restoreImportedFonts(appContext, snapshot.importedFonts)
             restoredFonts = fonts
             skippedAssets += skippedFonts
             snapshot.novelBackground?.let { background ->
-                val bytes = BackupAssets.decode(background.dataBase64)
+                val bytes =
+                    BackupAssets.decode(
+                        background.dataBase64,
+                        minOf(remainingAssetBytes, MAX_BACKGROUND_BYTES),
+                    )
                 if (bytes == null || bytes.size > MAX_BACKGROUND_BYTES || bytes.size > remainingAssetBytes) {
                     skippedAssets++
                 } else {
@@ -291,39 +327,187 @@ object BackupManager {
         )
     }
 
-    /** 返回（备份里的字体，未包含的字体数，剩余可分配给背景图的字节数）。 */
-    private fun captureImportedFonts(context: Context): Triple<List<ImportedFontBackup>, Int, Long> {
-        var remaining = MAX_TOTAL_ASSET_BYTES
-        var omitted = 0
-        val result = mutableListOf<ImportedFontBackup>()
-        for (record in MangaXFontImports.records()) {
+    private fun captureNovelBackground(
+        context: Context,
+        path: String,
+    ): BackgroundCapture {
+        if (path.isBlank()) return BackgroundCapture(null, 0L, null)
+
+        fun omitted(
+            reason: AssetOmissionReason,
+            size: Long = 0L,
+            limit: Long = 0L,
+        ): BackgroundCapture =
+            BackgroundCapture(
+                null,
+                0L,
+                AssetOmission(
+                    context.getString(R.string.main_backup_background),
+                    reason,
+                    size,
+                    limit,
+                ),
+            )
+
+        val file = File(path)
+        // 与 NovelBackgroundStore 的目录限制保持一致，实际读取仍走该 Store，避免绕过既有安全校验。
+        val safe =
+            runCatching {
+                file.parentFile?.canonicalFile == File(context.filesDir, BACKGROUND_DIR_NAME).canonicalFile
+            }.getOrDefault(false)
+        if (!safe) return omitted(AssetOmissionReason.INVALID)
+        if (!file.exists()) return omitted(AssetOmissionReason.MISSING)
+        if (!file.isFile) return omitted(AssetOmissionReason.UNREADABLE)
+        val length = file.length()
+        if (length <= 0L) return omitted(AssetOmissionReason.INVALID)
+        if (length > MAX_BACKGROUND_BYTES) {
+            return omitted(AssetOmissionReason.SINGLE_LIMIT, size = length, limit = MAX_BACKGROUND_BYTES)
+        }
+        if (length > MAX_TOTAL_ASSET_BYTES) {
+            return omitted(AssetOmissionReason.TOTAL_LIMIT, size = length, limit = MAX_TOTAL_ASSET_BYTES)
+        }
+        val bytes =
+            NovelBackgroundStore.readBytes(
+                context,
+                path,
+                minOf(MAX_BACKGROUND_BYTES, MAX_TOTAL_ASSET_BYTES),
+            )
+        if (bytes == null || bytes.isEmpty()) return omitted(AssetOmissionReason.UNREADABLE)
+        val actualSize = bytes.size.toLong()
+        if (actualSize > MAX_BACKGROUND_BYTES) {
+            return omitted(AssetOmissionReason.SINGLE_LIMIT, size = actualSize, limit = MAX_BACKGROUND_BYTES)
+        }
+        if (actualSize > MAX_TOTAL_ASSET_BYTES) {
+            return omitted(AssetOmissionReason.TOTAL_LIMIT, size = actualSize, limit = MAX_TOTAL_ASSET_BYTES)
+        }
+        val backup =
+            NovelBackgroundBackup(
+                fileName = file.name,
+                dataBase64 = BackupAssets.encode(bytes),
+            )
+        return BackgroundCapture(backup, actualSize, null)
+    }
+
+    /**
+     * 采集自导入字体。
+     *
+     * 先选当前生效的字体，再按体积从小到大尝试，尽量多保留可备份字体；最终输出仍按原始记录顺序排列。
+     * 单个文件读取失败不扣减剩余配额，也不影响后续有效文件入选。
+     */
+    private fun captureImportedFonts(
+        context: Context,
+        totalAvailableBytes: Long,
+        activeFontIds: Set<String>,
+    ): FontsCapture {
+        val records = MangaXFontImports.records()
+        val omissions = mutableMapOf<Int, AssetOmission>()
+        val candidates = mutableListOf<FontCandidate>()
+        records.forEachIndexed { index, record ->
+            val label = sanitizeBackupFontLabel(record.name, record.fileName)
             if (!backupFontTargetIsSafe(record.id, record.fileName)) {
-                omitted++
-                continue
+                omissions[index] = AssetOmission(label, AssetOmissionReason.INVALID)
+                return@forEachIndexed
             }
             val file = MangaXFontStore.fileOf(context, record.id, record.fileName)
+            if (!file.exists()) {
+                omissions[index] = AssetOmission(label, AssetOmissionReason.MISSING)
+                return@forEachIndexed
+            }
+            if (!file.isFile) {
+                omissions[index] = AssetOmission(label, AssetOmissionReason.UNREADABLE)
+                return@forEachIndexed
+            }
             val length = file.length()
-            if (!file.isFile || length <= 0L || length > MAX_FONT_BYTES || length > remaining) {
-                omitted++
+            if (length <= 0L) {
+                omissions[index] = AssetOmission(label, AssetOmissionReason.INVALID)
+                return@forEachIndexed
+            }
+            if (length > MAX_FONT_BYTES) {
+                omissions[index] =
+                    AssetOmission(
+                        label,
+                        AssetOmissionReason.SINGLE_LIMIT,
+                        size = length,
+                        limit = MAX_FONT_BYTES,
+                    )
+                return@forEachIndexed
+            }
+            candidates +=
+                FontCandidate(
+                    index = index,
+                    record = record,
+                    label = label,
+                    file = file,
+                    length = length,
+                    active = record.id in activeFontIds,
+                )
+        }
+
+        var remaining = totalAvailableBytes
+        val selected = arrayOfNulls<ImportedFontBackup>(records.size)
+        val ordered =
+            candidates.sortedWith(
+                compareByDescending<FontCandidate> { it.active }
+                    .thenBy { it.length }
+                    .thenBy { it.index },
+            )
+        for (candidate in ordered) {
+            if (candidate.length > remaining) {
+                omissions[candidate.index] =
+                    AssetOmission(
+                        candidate.label,
+                        AssetOmissionReason.TOTAL_LIMIT,
+                        size = candidate.length,
+                        limit = remaining,
+                    )
                 continue
             }
-            val bytes = runCatching { file.readBytes() }.getOrNull()
-            if (bytes == null || bytes.size.toLong() != length) {
-                omitted++
+            val bytes = runCatching { candidate.file.readBytes() }.getOrNull()
+            if (bytes == null || bytes.size.toLong() != candidate.length) {
+                omissions[candidate.index] = AssetOmission(candidate.label, AssetOmissionReason.UNREADABLE)
                 continue
             }
-            result +=
+            selected[candidate.index] =
                 ImportedFontBackup(
-                    id = record.id,
-                    name = record.name,
-                    fileName = record.fileName,
-                    size = length,
-                    importedAt = record.importedAt,
+                    id = candidate.record.id,
+                    name = candidate.record.name,
+                    fileName = candidate.record.fileName,
+                    size = candidate.length,
+                    importedAt = candidate.record.importedAt,
                     dataBase64 = BackupAssets.encode(bytes),
                 )
-            remaining -= length
+            remaining -= candidate.length
         }
-        return Triple(result, omitted, remaining)
+        return FontsCapture(
+            fonts = selected.filterNotNull(),
+            omissions = omissions.entries.sortedBy { it.key }.map { it.value },
+        )
+    }
+
+    private fun reportAssetOmission(
+        context: Context,
+        report: (String) -> Unit,
+        omission: AssetOmission,
+    ) {
+        val resourceId =
+            when (omission.reason) {
+                AssetOmissionReason.MISSING -> R.string.main_backup_missing
+                AssetOmissionReason.INVALID -> R.string.main_backup_invalid
+                AssetOmissionReason.UNREADABLE -> R.string.main_backup_unreadable
+                AssetOmissionReason.SINGLE_LIMIT -> R.string.main_backup_single_limit
+                AssetOmissionReason.TOTAL_LIMIT -> R.string.main_backup_total_limit
+            }
+        val label =
+            if (omission.reason == AssetOmissionReason.SINGLE_LIMIT ||
+                omission.reason == AssetOmissionReason.TOTAL_LIMIT
+            ) {
+                val size = formatBackupMiB(omission.size)
+                val limit = formatBackupMiB(omission.limit)
+                "${omission.label} ($size > $limit)"
+            } else {
+                omission.label
+            }
+        report(context.getString(resourceId, label))
     }
 
     /** 返回（恢复成功的字体数，跳过的字体数，剩余可分配给背景图的字节数）。 */
@@ -340,7 +524,11 @@ object BackupManager {
                 skipped++
                 continue
             }
-            val bytes = BackupAssets.decode(item.dataBase64)
+            val bytes =
+                BackupAssets.decode(
+                    item.dataBase64,
+                    minOf(remaining, MAX_FONT_BYTES),
+                )
             if (bytes == null || bytes.isEmpty() || bytes.size > MAX_FONT_BYTES || bytes.size > remaining) {
                 skipped++
                 continue
@@ -552,6 +740,42 @@ internal fun backupFontTargetIsSafe(
     if (fileName == "." || fileName == "..") return false
     return fileName.none { it == '/' || it == '\\' || it.isISOControl() }
 }
+
+/** 字体提示只展示去掉目录与控制字符后的短标签，不能泄露完整路径。 */
+internal fun sanitizeBackupFontLabel(
+    name: String?,
+    fileName: String?,
+): String {
+    val display = sanitizeBackupLabelPart(name)
+    if (display.isNotEmpty()) return display
+    val file = sanitizeBackupLabelPart(fileName)
+    return file.ifEmpty { "font" }
+}
+
+private fun sanitizeBackupLabelPart(raw: String?): String {
+    if (raw.isNullOrEmpty()) return ""
+    val base = raw.replace('\\', '/').substringAfterLast('/')
+    val builder = StringBuilder(base.length.coerceAtMost(64))
+    var pendingSpace = false
+    for (char in base) {
+        if (char.isISOControl()) continue
+        if (char.isWhitespace()) {
+            if (builder.isNotEmpty()) pendingSpace = true
+            continue
+        }
+        if (builder.length >= 64) break
+        if (pendingSpace) {
+            if (builder.length < 64) builder.append(' ')
+            pendingSpace = false
+        }
+        if (builder.length < 64) builder.append(char)
+    }
+    val cleaned = builder.toString().trim()
+    if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") return ""
+    return cleaned
+}
+
+private fun formatBackupMiB(bytes: Long): String = String.format(Locale.US, "%.1f MiB", bytes.toDouble() / (1024.0 * 1024.0))
 
 /** 同一备份有重复项时先按数据库主键去重，避免后面的旧记录覆盖前面刚恢复的新位置。 */
 internal fun <T : Any, K> List<T>.newestByKey(

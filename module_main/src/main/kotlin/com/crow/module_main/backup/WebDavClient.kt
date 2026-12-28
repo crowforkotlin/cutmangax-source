@@ -158,7 +158,9 @@ object WebDavClient {
                 client.newCall(get).execute().use { resp ->
                     if (resp.code == 404) error(AppMessage.DAV_MISSING())
                     ensureHttpOk(resp.code, allowMultiStatus = false)
-                    resp.body?.string()?.takeIf { it.isNotBlank() } ?: error(AppMessage.DAV_EMPTY())
+                    val body = resp.body ?: error(AppMessage.DAV_EMPTY())
+                    val text = body.byteStream().use { BackupCodec.readText(it, body.contentLength()) }
+                    text.takeIf { it.isNotBlank() } ?: error(AppMessage.DAV_EMPTY())
                 }
             }
         }

@@ -2,7 +2,19 @@ package com.crow.module_main.backup
 
 import com.crow.base.application.AppMessage
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+
+/** 备份文本超过字节上限；异常不携带原始备份内容，由调用方转换为本地化提示。 */
+class BackupTooLargeException(
+    message: String? = "backup exceeds maximum size",
+) : IllegalArgumentException(message)
 
 /**
  * 本机可迁移数据快照。
@@ -28,6 +40,14 @@ data class BackupSnapshot(
     val omittedFonts: Int = 0,
     val omittedBackground: Boolean = false,
 ) {
+    /** 备份原文是否包含可恢复的应用设置；旧版部分备份缺失该段时不能写入默认值覆盖本机设置。 */
+    @Transient
+    var hasAppPrefs: Boolean = true
+
+    /** 备份原文是否包含可恢复的阅读设置；旧版部分备份缺失该段时不能写入默认值覆盖本机设置。 */
+    @Transient
+    var hasReaderPrefs: Boolean = true
+
     companion object {
         const val FORMAT = "cutmangax-backup"
         const val CURRENT_VERSION = 2
@@ -181,9 +201,12 @@ data class NovelBackgroundBackup(
 /**
  * 备份 JSON 编解码器。
  *
- * 读取时校验格式标识与版本号，拒绝把无关 JSON 或高于当前版本 Schema 的文件直接写进数据库。
+ * 读取时校验格式标识、版本号与数据字段，拒绝把无关 JSON、空头部或高于当前版本 Schema 的文件写进数据库。
  */
 object BackupCodec {
+    /** 编解码与流式读取共用的 UTF-8 字节上限。 */
+    const val MAX_BYTES: Long = 32L * 1024 * 1024
+
     private val json =
         Json {
             prettyPrint = true
@@ -191,23 +214,511 @@ object BackupCodec {
             encodeDefaults = true
         }
 
-    fun encode(snapshot: BackupSnapshot): String = json.encodeToString(BackupSnapshot.serializer(), snapshot)
+    @JvmOverloads
+    fun encode(
+        snapshot: BackupSnapshot,
+        maxBytes: Long = MAX_BYTES,
+    ): String {
+        val text = json.encodeToString(BackupSnapshot.serializer(), snapshot)
+        if (utf8ExceedsLimit(text, maxBytes)) throw BackupTooLargeException()
+        return text
+    }
 
-    fun decode(raw: String): Result<BackupSnapshot> =
+    @JvmOverloads
+    fun decode(
+        raw: String,
+        maxBytes: Long = MAX_BYTES,
+    ): Result<BackupSnapshot> =
         runCatching {
+            if (utf8ExceedsLimit(raw, maxBytes)) throw BackupTooLargeException()
+            val presence = BackupEnvelopeScanner(raw).validate()
             val parsed =
                 try {
                     json.decodeFromString(BackupSnapshot.serializer(), raw)
-                } catch (e: kotlinx.serialization.SerializationException) {
+                } catch (e: SerializationException) {
                     // 解析异常可能附带原始备份片段，不能直接显示在界面上。
                     throw IllegalArgumentException(AppMessage.BACKUP_INVALID(), e)
+                } catch (e: IllegalArgumentException) {
+                    throw IllegalArgumentException(AppMessage.BACKUP_INVALID(), e)
                 }
-            require(parsed.format == BackupSnapshot.FORMAT) {
-                AppMessage.BACKUP_FORMAT(parsed.format)
+            if (parsed.format != BackupSnapshot.FORMAT ||
+                parsed.version !in 1..BackupSnapshot.CURRENT_VERSION
+            ) {
+                throw IllegalArgumentException(AppMessage.BACKUP_INVALID())
             }
-            require(parsed.version in 1..BackupSnapshot.CURRENT_VERSION) {
-                AppMessage.BACKUP_VERSION(parsed.version)
-            }
+            parsed.hasAppPrefs = presence.hasAppPrefs
+            parsed.hasReaderPrefs = presence.hasReaderPrefs
             parsed
         }
+
+    /**
+     * 从输入流读取 UTF-8 备份文本。
+     *
+     * 声明的长度只用于提前拒绝，实际读取始终按字节上限截断；不信任未知或偏小的长度。
+     */
+    @JvmOverloads
+    fun readText(
+        input: InputStream,
+        declaredLength: Long = -1L,
+        maxBytes: Long = MAX_BYTES,
+    ): String {
+        if (maxBytes < 0L || declaredLength > maxBytes) throw BackupTooLargeException()
+        // 用有界输入流边读边严格解码，避免整份备份在字节数组、解码缓冲和字符串之间多次复制。
+        val bounded = BoundedBackupInputStream(input, maxBytes)
+        val decoder =
+            Charsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+        val reader = InputStreamReader(bounded, decoder)
+        val buffer = CharArray(8192)
+        val output = StringBuilder()
+        try {
+            while (true) {
+                val read = reader.read(buffer)
+                if (read < 0) break
+                if (read > 0) output.append(buffer, 0, read)
+            }
+        } catch (e: CharacterCodingException) {
+            throw IllegalArgumentException("invalid UTF-8", e)
+        }
+        return output.toString()
+    }
+
+    private fun utf8ExceedsLimit(
+        text: String,
+        maxBytes: Long,
+    ): Boolean {
+        if (maxBytes < 0L) return true
+        // 每个 UTF-16 码元至少对应 1 个 UTF-8 字节，字符数超过上限即可直接拒绝。
+        if (text.length.toLong() > maxBytes) return true
+        // 单个码元最多 3 个 UTF-8 字节，必然放得下时不再逐字符扫描。
+        if (text.length.toLong() * 3L <= maxBytes) return false
+        var bytes = 0L
+        var index = 0
+        while (index < text.length) {
+            val code = text[index].code
+            when {
+                code < 0x80 -> bytes += 1
+                code < 0x800 -> bytes += 2
+                isSurrogatePairAt(text, index) -> {
+                    bytes += 4
+                    index++
+                }
+                else -> bytes += 3
+            }
+            if (bytes > maxBytes) return true
+            index++
+        }
+        return false
+    }
+
+    private fun isSurrogatePairAt(
+        text: String,
+        index: Int,
+    ): Boolean = Character.isHighSurrogate(text[index]) && index + 1 < text.length && Character.isLowSurrogate(text[index + 1])
 }
+
+/** 按实际读取字节数强制上限，不信任声明长度，并限制单次底层读取量。 */
+private class BoundedBackupInputStream(
+    source: InputStream,
+    private val maxBytes: Long,
+) : FilterInputStream(source) {
+    private var total = 0L
+
+    override fun read(): Int {
+        val value = super.read()
+        if (value >= 0) {
+            total += 1L
+            if (total > maxBytes) throw BackupTooLargeException()
+        }
+        return value
+    }
+
+    override fun read(
+        b: ByteArray,
+        off: Int,
+        len: Int,
+    ): Int {
+        if (len == 0) return 0
+        val remaining = maxBytes - total
+        val cap = if (remaining >= Int.MAX_VALUE - 1L) len else minOf(len.toLong(), remaining + 1L).toInt()
+        val read = super.read(b, off, cap)
+        if (read > 0) {
+            total += read
+            if (total > maxBytes) throw BackupTooLargeException()
+        } else if (read == 0) {
+            // 底层流返回 0 时主动读 1 字节，避免解码器空转且仍受字节上限约束。
+            val single = super.read()
+            if (single < 0) return -1
+            b[off] = single.toByte()
+            total += 1L
+            if (total > maxBytes) throw BackupTooLargeException()
+            return 1
+        }
+        return read
+    }
+}
+
+private const val MAX_JSON_DEPTH = 512
+
+private val backupDataKeys =
+    setOf(
+        "appPrefs",
+        "readerPrefs",
+        "chapters",
+        "comicPages",
+        "novelPositions",
+        "downloadedBooks",
+        "importedFonts",
+        "novelBackground",
+        "omittedFonts",
+        "omittedBackground",
+    )
+
+/**
+ * 流式扫描顶层字段，只确认格式/版本标记与至少一项已知数据，避免为校验再构建一棵 JSON 树。
+ */
+private class BackupEnvelopeScanner(
+    private val raw: String,
+) {
+    private var index = 0
+
+    fun validate(): BackupPresence {
+        skipWhitespace()
+        if (!consume('{')) invalid()
+        skipWhitespace()
+        if (consume('}')) invalid()
+        var seenFormat = false
+        var seenVersion = false
+        var hasAppPrefs = false
+        var hasReaderPrefs = false
+        var hasRestorableData = false
+        val seenDataKeys = HashSet<String>()
+        while (true) {
+            skipWhitespace()
+            val key = readString()
+            skipWhitespace()
+            if (!consume(':')) invalid()
+            skipWhitespace()
+            when (key) {
+                "format" -> {
+                    if (seenFormat) invalid()
+                    seenFormat = true
+                    if (readString() != BackupSnapshot.FORMAT) invalid()
+                }
+                "version" -> {
+                    if (seenVersion) invalid()
+                    seenVersion = true
+                    val version = readInteger()
+                    if (version !in 1L..BackupSnapshot.CURRENT_VERSION.toLong()) invalid()
+                }
+                else -> {
+                    if (key in backupDataKeys) {
+                        if (!seenDataKeys.add(key)) invalid()
+                        val value = skipValueSummary(0)
+                        when (key) {
+                            "appPrefs" -> {
+                                if (value.kind == ScannedValueKind.OBJECT && value.nonEmpty) {
+                                    hasAppPrefs = true
+                                    hasRestorableData = true
+                                }
+                            }
+                            "readerPrefs" -> {
+                                if (value.kind == ScannedValueKind.OBJECT && value.nonEmpty) {
+                                    hasReaderPrefs = true
+                                    hasRestorableData = true
+                                }
+                            }
+                            "chapters", "comicPages", "novelPositions", "downloadedBooks", "importedFonts" -> {
+                                if (value.kind == ScannedValueKind.ARRAY && value.nonEmpty) {
+                                    hasRestorableData = true
+                                }
+                            }
+                            "novelBackground" -> {
+                                if (value.kind != ScannedValueKind.NULL) {
+                                    hasRestorableData = true
+                                }
+                            }
+                            else -> Unit
+                        }
+                    } else {
+                        skipValue(0)
+                    }
+                }
+            }
+            skipWhitespace()
+            when {
+                consume(',') -> {
+                    skipWhitespace()
+                    if (peek() == '}') invalid()
+                }
+                consume('}') -> break
+                else -> invalid()
+            }
+        }
+        skipWhitespace()
+        if (index != raw.length) invalid()
+        if (!seenFormat || !seenVersion || !hasRestorableData) invalid()
+        return BackupPresence(hasAppPrefs = hasAppPrefs, hasReaderPrefs = hasReaderPrefs)
+    }
+
+    private fun skipValue(depth: Int) {
+        skipValueSummary(depth)
+    }
+
+    private fun skipValueSummary(depth: Int): ScannedValue {
+        if (depth > MAX_JSON_DEPTH) invalid()
+        skipWhitespace()
+        if (index >= raw.length) invalid()
+        return when (raw[index]) {
+            '{' -> ScannedValue(ScannedValueKind.OBJECT, skipObject(depth))
+            '[' -> ScannedValue(ScannedValueKind.ARRAY, skipArray(depth))
+            '"' -> {
+                skipString()
+                ScannedValue(ScannedValueKind.OTHER)
+            }
+            't' -> {
+                consumeLiteral("true")
+                ScannedValue(ScannedValueKind.OTHER)
+            }
+            'f' -> {
+                consumeLiteral("false")
+                ScannedValue(ScannedValueKind.OTHER)
+            }
+            'n' -> {
+                consumeLiteral("null")
+                ScannedValue(ScannedValueKind.NULL)
+            }
+            '-', in '0'..'9' -> {
+                skipNumber()
+                ScannedValue(ScannedValueKind.OTHER)
+            }
+            else -> invalid()
+        }
+    }
+
+    private fun skipObject(depth: Int): Boolean {
+        index++
+        skipWhitespace()
+        if (consume('}')) return false
+        while (true) {
+            skipWhitespace()
+            skipString()
+            skipWhitespace()
+            if (!consume(':')) invalid()
+            skipValue(depth + 1)
+            skipWhitespace()
+            when {
+                consume(',') -> {
+                    skipWhitespace()
+                    if (peek() == '}') invalid()
+                }
+                consume('}') -> return true
+                else -> invalid()
+            }
+        }
+    }
+
+    private fun skipArray(depth: Int): Boolean {
+        index++
+        skipWhitespace()
+        if (consume(']')) return false
+        while (true) {
+            skipValue(depth + 1)
+            skipWhitespace()
+            when {
+                consume(',') -> {
+                    skipWhitespace()
+                    if (peek() == ']') invalid()
+                }
+                consume(']') -> return true
+                else -> invalid()
+            }
+        }
+    }
+
+    private fun skipNumber() {
+        if (peek() == '-') index++
+        if (index >= raw.length) invalid()
+        val first = raw[index]
+        if (first == '0') {
+            index++
+            if (index < raw.length && raw[index] in '0'..'9') invalid()
+        } else if (first in '1'..'9') {
+            index++
+            while (index < raw.length && raw[index] in '0'..'9') index++
+        } else {
+            invalid()
+        }
+        if (index < raw.length && raw[index] == '.') {
+            index++
+            if (index >= raw.length || raw[index] !in '0'..'9') invalid()
+            while (index < raw.length && raw[index] in '0'..'9') index++
+        }
+        if (index < raw.length && (raw[index] == 'e' || raw[index] == 'E')) {
+            index++
+            if (index < raw.length && (raw[index] == '+' || raw[index] == '-')) index++
+            if (index >= raw.length || raw[index] !in '0'..'9') invalid()
+            while (index < raw.length && raw[index] in '0'..'9') index++
+        }
+    }
+
+    private fun readInteger(): Long {
+        val start = index
+        if (peek() == '-') index++
+        if (index >= raw.length) invalid()
+        val first = raw[index]
+        if (first == '0') {
+            index++
+            if (index < raw.length && raw[index] in '0'..'9') invalid()
+        } else if (first in '1'..'9') {
+            index++
+            while (index < raw.length && raw[index] in '0'..'9') index++
+        } else {
+            invalid()
+        }
+        if (index < raw.length && (raw[index] == '.' || raw[index] == 'e' || raw[index] == 'E')) invalid()
+        if (index - start > 18) invalid()
+        return raw.substring(start, index).toLongOrNull() ?: invalid()
+    }
+
+    private fun readString(): String {
+        if (!consume('"')) invalid()
+        val builder = StringBuilder()
+        while (index < raw.length) {
+            val char = raw[index]
+            when (char) {
+                '"' -> {
+                    index++
+                    return builder.toString()
+                }
+                '\\' -> {
+                    index++
+                    if (index >= raw.length) invalid()
+                    when (val escaped = raw[index]) {
+                        '"', '\\', '/' -> {
+                            builder.append(escaped)
+                            index++
+                        }
+                        'b' -> {
+                            builder.append('\b')
+                            index++
+                        }
+                        'f' -> {
+                            builder.append('\u000C')
+                            index++
+                        }
+                        'n' -> {
+                            builder.append('\n')
+                            index++
+                        }
+                        'r' -> {
+                            builder.append('\r')
+                            index++
+                        }
+                        't' -> {
+                            builder.append('\t')
+                            index++
+                        }
+                        'u' -> {
+                            if (index + 4 >= raw.length) invalid()
+                            var code = 0
+                            for (offset in 1..4) {
+                                val digit = hexValue(raw[index + offset])
+                                if (digit < 0) invalid()
+                                code = (code shl 4) or digit
+                            }
+                            builder.append(code.toChar())
+                            index += 5
+                        }
+                        else -> invalid()
+                    }
+                }
+                else -> {
+                    if (char.code < 0x20) invalid()
+                    builder.append(char)
+                    index++
+                }
+            }
+        }
+        invalid()
+    }
+
+    private fun skipString() {
+        if (!consume('"')) invalid()
+        while (index < raw.length) {
+            val char = raw[index]
+            when {
+                char == '"' -> {
+                    index++
+                    return
+                }
+                char == '\\' -> {
+                    index++
+                    if (index >= raw.length) invalid()
+                    when (raw[index]) {
+                        '"', '\\', '/', 'b', 'f', 'n', 'r', 't' -> index++
+                        'u' -> {
+                            if (index + 4 >= raw.length) invalid()
+                            for (offset in 1..4) {
+                                if (hexValue(raw[index + offset]) < 0) invalid()
+                            }
+                            index += 5
+                        }
+                        else -> invalid()
+                    }
+                }
+                char.code < 0x20 -> invalid()
+                else -> index++
+            }
+        }
+        invalid()
+    }
+
+    private fun consumeLiteral(literal: String) {
+        if (!raw.startsWith(literal, index)) invalid()
+        index += literal.length
+    }
+
+    private fun skipWhitespace() {
+        while (index < raw.length) {
+            when (raw[index]) {
+                ' ', '\t', '\n', '\r' -> index++
+                else -> return
+            }
+        }
+    }
+
+    private fun consume(expected: Char): Boolean {
+        if (index < raw.length && raw[index] == expected) {
+            index++
+            return true
+        }
+        return false
+    }
+
+    private fun peek(): Char = if (index < raw.length) raw[index] else '\u0000'
+
+    private fun hexValue(char: Char): Int =
+        when (char) {
+            in '0'..'9' -> char - '0'
+            in 'a'..'f' -> char - 'a' + 10
+            in 'A'..'F' -> char - 'A' + 10
+            else -> -1
+        }
+
+    private fun invalid(): Nothing = throw IllegalArgumentException(AppMessage.BACKUP_INVALID())
+}
+
+private data class BackupPresence(
+    val hasAppPrefs: Boolean,
+    val hasReaderPrefs: Boolean,
+)
+
+private enum class ScannedValueKind { OBJECT, ARRAY, NULL, OTHER }
+
+private data class ScannedValue(
+    val kind: ScannedValueKind,
+    val nonEmpty: Boolean = false,
+)

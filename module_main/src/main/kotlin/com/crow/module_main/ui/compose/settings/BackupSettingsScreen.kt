@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -47,6 +49,7 @@ import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.module_main.backup.BackupCodec
 import com.crow.module_main.backup.BackupManager
 import com.crow.module_main.backup.BackupSnapshot
+import com.crow.module_main.backup.BackupTooLargeException
 import com.crow.module_main.backup.WebDavClient
 import com.crow.module_main.backup.WebDavConfig
 import com.crow.module_main.backup.WebDavPrefs
@@ -57,6 +60,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.crow.base.R as UiR
+import com.crow.module_main.R as MainR
 
 /**
  * 本地配置与阅读记录的备份与恢复页。
@@ -84,6 +88,7 @@ fun BackupSettingsScreen(
     var isBusy by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var pendingRestore by remember { mutableStateOf<BackupSnapshot?>(null) }
+    var exportReport by remember { mutableStateOf<BackupExportOutcome?>(null) }
     var restorePrefs by remember { mutableStateOf(true) }
     var restoreHistory by remember { mutableStateOf(true) }
 
@@ -101,11 +106,6 @@ fun BackupSettingsScreen(
         return cfg
     }
 
-    fun omittedNotice(snapshot: BackupSnapshot): String? {
-        val count = snapshot.omittedFonts + if (snapshot.omittedBackground) 1 else 0
-        return if (count > 0) context.getString(UiR.string.base_ui_backup_assets_omitted, count) else null
-    }
-
     val exportLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -117,27 +117,47 @@ fun BackupSettingsScreen(
                 val outcome =
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            val snapshot = BackupManager.captureSnapshot(appContext)
+                            // captureSnapshot 在同一 IO 协程内同步回调，普通可变列表即可
+                            val omittedLines = mutableListOf<String>()
+                            val snapshot =
+                                BackupManager.captureSnapshot(appContext) { line ->
+                                    omittedLines.add(line)
+                                }
                             val encoded = BackupCodec.encode(snapshot)
                             val output =
                                 appContext.contentResolver.openOutputStream(uri)
                                     ?: error(context.getString(UiR.string.base_ui_write_error))
                             output.use { it.write(encoded.toByteArray(Charsets.UTF_8)) }
-                            snapshot
+                            BackupExportOutcome(snapshot.chapters.size, omittedLines.toList())
                         }
                     }
                 isBusy = false
                 outcome
-                    .onSuccess { snapshot ->
-                        val msg =
-                            buildString {
-                                append(context.getString(UiR.string.base_ui_exported, snapshot.chapters.size))
-                                omittedNotice(snapshot)?.let { append(' ').append(it) }
-                            }
-                        statusMessage = msg
-                        toast(msg)
+                    .onSuccess { result ->
+                        if (result.omittedLines.isNotEmpty()) {
+                            val summary =
+                                context.getString(
+                                    MainR.string.main_backup_partial_status,
+                                    result.chapterCount,
+                                    result.omittedLines.size,
+                                )
+                            statusMessage = summary
+                            exportReport = result
+                        } else {
+                            val msg = context.getString(UiR.string.base_ui_exported, result.chapterCount)
+                            statusMessage = msg
+                            toast(msg)
+                        }
                     }.onFailure { err ->
-                        val msg = context.getString(UiR.string.base_ui_export_error, err.message ?: err.javaClass.simpleName)
+                        val msg =
+                            if (err is BackupTooLargeException) {
+                                context.getString(MainR.string.main_backup_too_large)
+                            } else {
+                                context.getString(
+                                    UiR.string.base_ui_export_error,
+                                    err.message ?: err.javaClass.simpleName,
+                                )
+                            }
                         statusMessage = msg
                         toast(msg)
                     }
@@ -158,7 +178,7 @@ fun BackupSettingsScreen(
                             val input =
                                 appContext.contentResolver.openInputStream(uri)
                                     ?: error(context.getString(UiR.string.base_ui_read_error))
-                            val text = input.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            val text = input.use { BackupCodec.readText(it) }
                             BackupCodec.decode(text).getOrThrow()
                         }
                     }
@@ -170,7 +190,12 @@ fun BackupSettingsScreen(
                         restoreHistory = true
                         pendingRestore = snapshot
                     }.onFailure { err ->
-                        val msg = err.message ?: context.getString(UiR.string.base_ui_invalid)
+                        val msg =
+                            if (err is BackupTooLargeException) {
+                                context.getString(MainR.string.main_backup_too_large)
+                            } else {
+                                err.networkHint() ?: context.getString(UiR.string.base_ui_invalid)
+                            }
                         statusMessage = msg
                         toast(msg)
                     }
@@ -312,27 +337,53 @@ fun BackupSettingsScreen(
                                     val prepared =
                                         withContext(Dispatchers.IO) {
                                             runCatching {
-                                                val snapshot = BackupManager.captureSnapshot(appContext)
-                                                BackupCodec.encode(snapshot) to snapshot
+                                                // captureSnapshot 在同一 IO 协程内同步回调，普通可变列表即可
+                                                val omittedLines = mutableListOf<String>()
+                                                val snapshot =
+                                                    BackupManager.captureSnapshot(appContext) { line ->
+                                                        omittedLines.add(line)
+                                                    }
+                                                val json = BackupCodec.encode(snapshot)
+                                                val exportOutcome =
+                                                    BackupExportOutcome(snapshot.chapters.size, omittedLines.toList())
+                                                json to exportOutcome
                                             }
                                         }
                                     val res =
                                         prepared.fold(
-                                            onSuccess = { (json, snapshot) ->
-                                                WebDavClient.upload(cfg, json).map { msg ->
-                                                    omittedNotice(snapshot)?.let { "$msg $it" } ?: msg
-                                                }
+                                            onSuccess = { (json, result) ->
+                                                WebDavClient.upload(cfg, json).map { msg -> msg to result }
                                             },
                                             onFailure = { Result.failure(it) },
                                         )
                                     isBusy = false
-                                    val msg =
-                                        res.getOrElse {
-                                            it.networkHint() ?: it.message
-                                                ?: context.getString(UiR.string.base_ui_upload_error)
+                                    res
+                                        .onSuccess { (msg, result) ->
+                                            if (result.omittedLines.isNotEmpty()) {
+                                                val summary =
+                                                    context.getString(
+                                                        MainR.string.main_backup_partial_status,
+                                                        result.chapterCount,
+                                                        result.omittedLines.size,
+                                                    )
+                                                statusMessage = summary
+                                                exportReport = result
+                                            } else {
+                                                statusMessage = msg
+                                                toast(msg)
+                                            }
+                                        }.onFailure { err ->
+                                            val msg =
+                                                if (err is BackupTooLargeException) {
+                                                    context.getString(MainR.string.main_backup_too_large)
+                                                } else {
+                                                    err.networkHint() ?: err.message ?: context.getString(
+                                                        UiR.string.base_ui_upload_error,
+                                                    )
+                                                }
+                                            statusMessage = msg
+                                            toast(msg)
                                         }
-                                    statusMessage = msg
-                                    toast(msg)
                                 }
                             },
                             modifier = buttonModifier,
@@ -350,12 +401,15 @@ fun BackupSettingsScreen(
                     scope.launch {
                         isBusy = true
                         statusMessage = context.getString(UiR.string.base_ui_downloading)
-                        val downloaded = WebDavClient.download(cfg)
                         val decoded =
-                            downloaded.fold(
-                                onSuccess = { BackupCodec.decode(it) },
-                                onFailure = { Result.failure(it) },
-                            )
+                            withContext(Dispatchers.IO) {
+                                WebDavClient.download(cfg).fold(
+                                    onSuccess = { downloaded ->
+                                        runCatching { BackupCodec.decode(downloaded).getOrThrow() }
+                                    },
+                                    onFailure = { Result.failure(it) },
+                                )
+                            }
                         isBusy = false
                         decoded
                             .onSuccess { snapshot ->
@@ -364,7 +418,12 @@ fun BackupSettingsScreen(
                                 restoreHistory = true
                                 pendingRestore = snapshot
                             }.onFailure { err ->
-                                val msg = err.networkHint() ?: err.message ?: context.getString(UiR.string.base_ui_parse_error)
+                                val msg =
+                                    if (err is BackupTooLargeException) {
+                                        context.getString(MainR.string.main_backup_too_large)
+                                    } else {
+                                        err.networkHint() ?: context.getString(UiR.string.base_ui_invalid)
+                                    }
                                 statusMessage = msg
                                 toast(msg)
                             }
@@ -484,6 +543,58 @@ fun BackupSettingsScreen(
             },
         )
     }
+
+    val report = exportReport
+    if (report != null) {
+        AlertDialog(
+            onDismissRequest = { exportReport = null },
+            title = {
+                Text(
+                    text = context.getString(MainR.string.main_backup_partial_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text =
+                            context.getString(
+                                MainR.string.main_backup_dialog_chapters,
+                                report.chapterCount,
+                            ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text =
+                            context.getString(
+                                MainR.string.main_backup_dialog_omitted,
+                                report.omittedLines.size,
+                            ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    report.omittedLines.forEach { line ->
+                        Text(
+                            text = "• $line",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { exportReport = null }) {
+                    Text(context.getString(MainR.string.main_backup_dialog_confirm))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -510,6 +621,11 @@ private fun WebDavActionLayout(
         }
     }
 }
+
+private data class BackupExportOutcome(
+    val chapterCount: Int,
+    val omittedLines: List<String>,
+)
 
 @Composable
 private fun RestoreOptionRow(
