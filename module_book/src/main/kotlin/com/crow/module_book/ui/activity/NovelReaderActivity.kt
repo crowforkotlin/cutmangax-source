@@ -1,5 +1,9 @@
 package com.crow.module_book.ui.activity
 
+import android.app.ActivityManager
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -123,6 +127,27 @@ class NovelReaderActivity : BaseActivityImpl() {
     /** Plain HTTP for the volume text file; the API client cannot reach CDN hosts. */
     private val textFetcher by lazy { ComicDownloader(applicationContext) }
 
+    /** 下一卷预取只保留一个内存候选，网络/读盘在 IO，状态回调均回到主线程。 */
+    private val nextVolumePrefetcher by lazy {
+        NovelNextVolumePrefetcher(
+            scope = lifecycleScope,
+            isAccountCurrent = { accountMatches() },
+            fetchCatalogue = { pathword, volumeId ->
+                val response = mVm.getBackgroundNovelVolume(pathword, volumeId).toDataNullable()
+                if (response != null && response.mCode == 200) response.mResults.volume else null
+            },
+            fetchText = { address -> textFetcher.fetchTextBounded(address) },
+            hasCachedText = { pathword, volumeId ->
+                NovelDownloadStore.hasCachedText(applicationContext, pathword, volumeId)
+            },
+            canUseNetwork = { isNonMeteredNetwork() },
+            hasMemoryHeadroom = { hasPrefetchMemoryHeadroom() },
+        )
+    }
+
+    /** 仅在 Activity 处于前台时允许下一卷预取；退后台立即取消释放。 */
+    private var prefetchForeground = false
+
     // ---- Compose 状态 ----
     private var mChapters by mutableStateOf<List<ChapterSlice>>(emptyList())
     private var mCurrentIndex by mutableIntStateOf(0)
@@ -226,9 +251,13 @@ class NovelReaderActivity : BaseActivityImpl() {
     override fun onResume() {
         super.onResume()
         syncReaderKeepScreenOn()
+        prefetchForeground = true
+        refreshNextVolumePrefetch()
     }
 
     override fun onPause() {
+        prefetchForeground = false
+        nextVolumePrefetcher.onTargetChanged()
         clearReaderKeepScreenOn()
         super.onPause()
     }
@@ -375,6 +404,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                             val target = mCurrentIndex - 1
                                             mCurrentIndex = target
                                             mCurrentLocation = null
+                                            nextVolumePrefetcher.onTargetChanged()
                                             mPendingRestore = startProgress(target)
                                         } else {
                                             // 基于待切或在切目标递进，反向时允许回到当前卷撤销切换
@@ -392,6 +422,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                             val target = mCurrentIndex + 1
                                             mCurrentIndex = target
                                             mCurrentLocation = null
+                                            nextVolumePrefetcher.onTargetChanged()
                                             mPendingRestore = startProgress(target)
                                         } else {
                                             // 连续点下一卷时以最新待切/在切目标为基准继续递进
@@ -407,7 +438,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     if (volumeId == mVolumeId) seekTo(target)
                                 },
                                 returnOriginalAvailable =
-                                    mReturnSource != null && readerAccount == MangaXPreferencesConfig.mCopyName,
+                                    mReturnSource != null && accountMatches(),
                                 onReturnOriginal = {
                                     if (volumeId == mVolumeId) returnToOriginal()
                                 },
@@ -435,7 +466,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 },
                                 onPositionSettled = settled@{ position ->
                                     // 旧卷迟到的落位回调不得写入当前卷
-                                    if (volumeId != mVolumeId || readerAccount != MangaXPreferencesConfig.mCopyName) return@settled
+                                    if (volumeId != mVolumeId || !accountMatches()) return@settled
                                     // 恢复期间与正文未就绪时不落盘；正文组件也会抑制中间态
                                     if (mLoading || mChapters.isEmpty() || mPendingRestore != null) {
                                         return@settled
@@ -461,6 +492,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                         account = readerAccount,
                                     )
                                     recordVisibleVolume()
+                                    evaluateNextVolumePrefetch(progress)
                                 },
                                 listState = listState,
                             )
@@ -672,6 +704,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                 if (pairs.any { it.first == mVolumeId }) {
                     mVolumeIds = pairs.map { it.first }
                     mVolumeNames = pairs.map { it.second }
+                    nextVolumePrefetcher.onTargetChanged()
+                    refreshNextVolumePrefetch()
                 }
                 // 缓存恢复后再拉取一次在线目录；离线、空路径或页面结束时跳过，失败保留已有缓存
                 if (offlineOnly || mPathWord.isBlank() || isFinishing || isDestroyed) return@launch
@@ -699,6 +733,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                 if (remotePairs != null && !isFinishing && !isDestroyed && remotePairs.any { it.first == mVolumeId }) {
                     mVolumeIds = remotePairs.map { it.first }
                     mVolumeNames = remotePairs.map { it.second }
+                    nextVolumePrefetcher.onTargetChanged()
+                    refreshNextVolumePrefetch()
                 }
             }
         }
@@ -762,6 +798,64 @@ class NovelReaderActivity : BaseActivityImpl() {
     private fun isSystemDark(): Boolean =
         (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    /** 系统确认当前网络非计费且可用，避免在计费连接上后台消耗流量。 */
+    private fun isNonMeteredNetwork(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    private fun hasPrefetchMemoryHeadroom(): Boolean {
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        return hasNovelPrefetchMemoryHeadroom(info.availMem, info.totalMem, info.lowMemory)
+    }
+
+    /** 回到前台或目录更新后按最近一次稳定落位重算预取边界。 */
+    private fun refreshNextVolumePrefetch() {
+        if (!prefetchForeground) return
+        val progress =
+            mLastSettledSource
+                ?.takeIf { it.volumeId == mVolumeId && mPendingRestore == null && !mLoading }
+                ?.progress ?: return
+        evaluateNextVolumePrefetch(progress)
+    }
+
+    /** 汇总前台落位信号，交给纯策略判断是否开始或取消下一卷预取。 */
+    private fun evaluateNextVolumePrefetch(progress: NovelProgressStore.Progress) {
+        val chapterCount = mChapters.size
+        val singleChapterTail =
+            chapterCount == 1 &&
+                isNovelSingleChapterTail(
+                    paragraphCount = mChapters.firstOrNull()?.mParagraphs?.size ?: 0,
+                    paragraphIndex = progress.location?.paragraphIndex,
+                    legacyIndex = progress.index,
+                    paged = progress.mode == NovelProgressStore.MODE_PAGED,
+                )
+        nextVolumePrefetcher.evaluate(
+            NovelPrefetchRequest(
+                account = readerAccount,
+                pathword = mPathWord,
+                volumeId = mVolumeId,
+                volumeIds = mVolumeIds,
+                chapterIndex = progress.chapterIndex,
+                chapterCount = chapterCount,
+                singleChapterTail = singleChapterTail,
+                foreground = prefetchForeground,
+                offlineOnly = offlineOnly,
+                busy =
+                    mLoading ||
+                        mLoadJob?.isActive == true ||
+                        mLoadTarget != null ||
+                        mPendingTarget != null,
+            ),
+        )
+    }
 
     /** 夜间快捷按钮：跟随系统时按当前实际明暗取反，已明确指定时直接切换。 */
     private fun toggleNight(
@@ -835,6 +929,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             NovelVolumeLoadAction.LOAD_NOW -> startVolumeLoad(targetId, jump)
             NovelVolumeLoadAction.QUEUE_PENDING -> {
                 if (mLoadJob?.isActive == true) {
+                    nextVolumePrefetcher.onLoadTarget(targetId)
                     // 单槽覆盖，只保留最后目标，避免连续换卷堆积请求
                     mPendingTarget = targetId
                     mPendingJump = jump?.takeIf { it.volumeId == targetId }
@@ -851,6 +946,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         targetId: String,
         jump: NovelVolumeJump? = null,
     ) {
+        nextVolumePrefetcher.onLoadTarget(targetId)
         if (mLoadJob?.isActive == true) {
             mPendingTarget = targetId
             mPendingJump = jump?.takeIf { it.volumeId == targetId }
@@ -905,6 +1001,7 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     /** 取消在切/待切目标并清空状态，避免取消后遗留 loading 或旧目标。 */
     private fun cancelVolumeLoad() {
+        nextVolumePrefetcher.onLoadTarget(null)
         mLoadGeneration++
         val previous = mLoadJob
         mLoadJob = null
@@ -967,6 +1064,21 @@ class NovelReaderActivity : BaseActivityImpl() {
         }
         if (offlineOnly) return false
         if (isVolumeLoadStale(targetId)) return false
+        // 本地缓存未命中才消费内存候选；命中按缓存路径渲染，不重复请求也不覆盖本机下载。
+        val prefetched =
+            nextVolumePrefetcher.consume(
+                account = readerAccount,
+                pathword = mPathWord,
+                volumeId = targetId,
+                offlineOnly = offlineOnly,
+                accountCurrent = accountMatches(),
+                localCachePresent = cachedText != null,
+            )
+        if (isVolumeLoadStale(targetId)) return false
+        if (prefetched != null) {
+            if (renderVolume(prefetched.volume, prefetched.text, targetId, cached = true)) return true
+            if (isVolumeLoadStale(targetId)) return false
+        }
         val response = mVm.getCatalogueOnce(mPathWord, targetId).toDataNullable()
         if (isVolumeLoadStale(targetId)) return false
         if (response == null) return false
@@ -1034,7 +1146,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                 mBookmarkJumpGuard = null
             }
         }
-        if (chapters.isEmpty() || readerAccount != MangaXPreferencesConfig.mCopyName) return false
+        if (chapters.isEmpty() || !accountMatches()) return false
         if (!cached) {
             // 写入失败不影响已经拿到的正文，错误的目录或空章节也不能污染已有缓存。
             withContext(Dispatchers.IO) {
@@ -1054,7 +1166,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             }
             if (isVolumeLoadStale(targetId)) return false
         }
-        if (readerAccount != MangaXPreferencesConfig.mCopyName) return false
+        if (!accountMatches()) return false
         if (bookUuid.isBlank()) bookUuid = volume.bookId.orEmpty()
         val index = mVolumeIds.indexOf(targetId)
         volumeName =
@@ -1072,6 +1184,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             intent.putExtra(EXTRA_VOLUME_ID, targetId)
             intent.putExtra(EXTRA_CHAPTER_INDEX, 0)
         }
+        nextVolumePrefetcher.onTargetChanged()
         // 跳转请求命中目标卷时优先用内存进度；主动切卷从卷首读起，否则按当前卷原文位置续读。
         val jump = mActiveJump
         val saved =
@@ -1130,6 +1243,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         }
         mCurrentIndex = target
         mCurrentLocation = null
+        nextVolumePrefetcher.onTargetChanged()
         // 往回翻落在上一章末尾：读者是从下一章开头退回来的，接着读的应该是上一章的结尾。
         // 往后翻则从头开始；两者都显式给恢复请求，恢复消费前不落盘，避免旧章节回调覆盖。
         mPendingRestore =
@@ -1272,6 +1386,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             }
             mCurrentIndex = chapter
             mCurrentLocation = null
+            nextVolumePrefetcher.onTargetChanged()
             mPendingRestore = normalized
             return true
         }

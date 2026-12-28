@@ -218,6 +218,12 @@ class BookViewModel(
         volumeId: String,
     ): Flow<MangaXResultResp<NovelCatelogueResp>> = repository.getNovelCatelogueByVolume(pathword, volumeId)
 
+    /** 小说下一卷后台预取入口：复用仓库匿名目录流，不经过阅读同步。 */
+    fun getBackgroundNovelVolume(
+        pathword: String,
+        volumeId: String,
+    ): Flow<MangaXResultResp<NovelCatelogueResp>> = repository.getBackgroundNovelVolume(pathword, volumeId)
+
     /** 离线/缓存阅读轻小说时补发一次卷接口以同步服务端阅读记录（失败静默忽略） */
     fun syncNovelReadProgress(
         pathword: String,

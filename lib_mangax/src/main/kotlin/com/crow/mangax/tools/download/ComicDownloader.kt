@@ -22,6 +22,7 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -385,6 +386,55 @@ class ComicDownloader(
                 if (failure is CancellationException) throw failure
                 currentCoroutineContext().ensureActive()
                 null to (failure.networkHint() ?: AppMessage.DOWNLOAD_FAILED())
+            }
+        }
+
+    /** 后台预取正文：不落盘，复用现有取消与解码，仅限制实际读入量后返回文本。 */
+    suspend fun fetchTextBounded(
+        address: String,
+        maxBytes: Int = NOVEL_PREFETCH_TEXT_MAX_BYTES,
+    ): String? =
+        withContext(Dispatchers.IO) {
+            if (maxBytes <= 0) return@withContext null
+            try {
+                val request =
+                    Request
+                        .Builder()
+                        .url(address)
+                        .get()
+                        .build()
+                val context = currentCoroutineContext()
+                requestResult(request) { response ->
+                    if (!response.isSuccessful) return@requestResult null
+                    val body = response.body
+                    if (!canAcceptNovelPrefetchContentLength(body.contentLength(), maxBytes)) {
+                        return@requestResult null
+                    }
+                    val output = ByteArrayOutputStream()
+                    body.byteStream().use { input ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var total = 0L
+                        while (true) {
+                            context.ensureActive()
+                            val toRead = nextNovelPrefetchReadSize(total, buffer.size, maxBytes)
+                            if (toRead <= 0) return@requestResult null
+                            val count = input.read(buffer, 0, toRead)
+                            if (count == -1) break
+                            if (count == 0) return@requestResult null
+                            total += count
+                            if (exceedsNovelPrefetchLimit(total, maxBytes)) return@requestResult null
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    context.ensureActive()
+                    val bytes = output.toByteArray()
+                    if (bytes.isEmpty()) return@requestResult null
+                    decode(bytes)
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                currentCoroutineContext().ensureActive()
+                null
             }
         }
 
