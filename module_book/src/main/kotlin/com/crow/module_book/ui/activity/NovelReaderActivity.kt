@@ -40,11 +40,21 @@ import com.crow.module_book.reader.novel.NovelLocation
 import com.crow.module_book.reader.novel.NovelPalette
 import com.crow.module_book.reader.novel.NovelReaderScreen
 import com.crow.module_book.reader.novel.NovelRestore
+import com.crow.module_book.reader.novel.NovelReturnSource
 import com.crow.module_book.reader.novel.NovelSeekScope
 import com.crow.module_book.reader.novel.NovelSeekTarget
 import com.crow.module_book.reader.novel.NovelSettingsSheet
 import com.crow.module_book.reader.novel.NovelTypography
+import com.crow.module_book.reader.novel.NovelVolumeJump
+import com.crow.module_book.reader.novel.consumeNovelReturnSource
+import com.crow.module_book.reader.novel.isNovelJumpSamePlace
+import com.crow.module_book.reader.novel.matchesNovelReturnSource
+import com.crow.module_book.reader.novel.normalizeNovelJumpProgress
+import com.crow.module_book.reader.novel.novelReturnOrigin
+import com.crow.module_book.reader.novel.resolveNovelJumpProgress
+import com.crow.module_book.reader.novel.resolveNovelReturnSourceAfterRender
 import com.crow.module_book.reader.novel.scrollByDistance
+import com.crow.module_book.reader.novel.updateNovelReturnSource
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.helper.ReadingJournal
 import com.crow.module_book.ui.helper.ReadingSession
@@ -153,6 +163,16 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     /** 最近一次稳定落位后的统一位置；切换阅读模式时用它跨模式恢复。 */
     private var mCurrentLocation: NovelLocation? = null
+
+    /** 最近一次实际落位的进度快照，返回来源直接取内存，不等待异步落盘或重组。 */
+    private var mLastSettledSource: NovelReturnSource? = null
+
+    /** 当前阅读会话唯一的返回点；跳转前记录来源，成功消费后清空。 */
+    private var mReturnSource by mutableStateOf<NovelReturnSource?>(null)
+
+    /** 在切/待切卷跳转携带的恢复请求，只有目标卷匹配且未被取消时才应用。 */
+    private var mActiveJump: NovelVolumeJump? = null
+    private var mPendingJump: NovelVolumeJump? = null
 
     private data class ChapterSlice(
         val mName: String,
@@ -360,6 +380,11 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 onSeek = { target ->
                                     if (volumeId == mVolumeId) seekTo(target)
                                 },
+                                returnOriginalAvailable =
+                                    mReturnSource != null && readerAccount == MangaXPreferencesConfig.mCopyName,
+                                onReturnOriginal = {
+                                    if (volumeId == mVolumeId) returnToOriginal()
+                                },
                                 onOpenChapters = { if (volumeId == mVolumeId) mChaptersVisible = true },
                                 onOpenSettings = { if (volumeId == mVolumeId) mSettingsVisible = true },
                                 onToggleNight = {
@@ -393,16 +418,19 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     if (chapter != mCurrentIndex) mCurrentIndex = chapter
                                     mCurrentLocation = position.location
                                     readingSession.show("novel:$mPathWord:$volumeId:$chapter")
-                                    NovelProgressStore.save(
-                                        mPathWord,
-                                        mVolumeId,
+                                    val progress =
                                         NovelProgressStore.Progress(
                                             chapterIndex = chapter,
                                             index = position.legacyIndex,
                                             offset = position.legacyOffset,
                                             mode = currentMode(),
                                             location = position.location,
-                                        ),
+                                        )
+                                    mLastSettledSource = NovelReturnSource(mVolumeId, progress)
+                                    NovelProgressStore.save(
+                                        mPathWord,
+                                        mVolumeId,
+                                        progress,
                                         account = readerAccount,
                                     )
                                     recordVisibleVolume()
@@ -421,9 +449,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             onPick = { index ->
                                 val target = index.coerceIn(0, mChapters.lastIndex.coerceAtLeast(0))
                                 if (target != mCurrentIndex) {
-                                    mCurrentIndex = target
-                                    mCurrentLocation = null
-                                    mPendingRestore = startProgress(target)
+                                    jumpTo(mVolumeId, startProgress(target), recordReturn = true)
                                 }
                             },
                             onVolumePick = { index ->
@@ -431,7 +457,12 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 // 目录指定卷优先：包含选回当前卷，由 load 取消在切/待切目标，不能按当前卷直接吞掉
                                 if (targetId != null) {
                                     mChaptersVisible = false
-                                    load(targetId)
+                                    if (targetId == mVolumeId) {
+                                        // 选回当前卷只用于撤销在切/待切目标，属于原地操作，不覆盖来源
+                                        load(targetId)
+                                    } else {
+                                        jumpTo(targetId, startProgress(0), recordReturn = true)
+                                    }
                                 }
                             },
                         )
@@ -721,7 +752,10 @@ class NovelReaderActivity : BaseActivityImpl() {
         )
     }
 
-    private fun load(targetId: String = mVolumeId) {
+    private fun load(
+        targetId: String = mVolumeId,
+        jump: NovelVolumeJump? = null,
+    ) {
         val action =
             decideNovelVolumeLoadAction(
                 targetId = targetId,
@@ -732,46 +766,64 @@ class NovelReaderActivity : BaseActivityImpl() {
             )
         when (action) {
             NovelVolumeLoadAction.IGNORE -> {
-                if (targetId.isBlank() && mLoadJob?.isActive != true) mLoading = false
+                if (targetId.isBlank() && mLoadJob?.isActive != true) {
+                    mLoading = false
+                } else if (jump != null && targetId == mLoadTarget) {
+                    mActiveJump = jump
+                } else if (jump != null && targetId == mPendingTarget) {
+                    mPendingJump = jump
+                }
             }
             NovelVolumeLoadAction.CLEAR_PENDING -> {
                 // 目录选中正在加载的目标时撤销其后的待切目标，让在切目标继续完成
                 mPendingTarget = null
+                mPendingJump = null
+                if (jump != null && targetId == mLoadTarget) mActiveJump = jump
             }
             NovelVolumeLoadAction.CANCEL_SWITCH -> cancelVolumeLoad()
             NovelVolumeLoadAction.CANCEL_AND_LOAD -> {
                 cancelVolumeLoad()
-                startVolumeLoad(targetId)
+                startVolumeLoad(targetId, jump)
             }
-            NovelVolumeLoadAction.LOAD_NOW -> startVolumeLoad(targetId)
+            NovelVolumeLoadAction.LOAD_NOW -> startVolumeLoad(targetId, jump)
             NovelVolumeLoadAction.QUEUE_PENDING -> {
                 if (mLoadJob?.isActive == true) {
                     // 单槽覆盖，只保留最后目标，避免连续换卷堆积请求
                     mPendingTarget = targetId
+                    mPendingJump = jump?.takeIf { it.volumeId == targetId }
                 } else {
                     cancelVolumeLoad()
-                    startVolumeLoad(targetId)
+                    startVolumeLoad(targetId, jump)
                 }
             }
         }
     }
 
     /** 仅保留一个加载协程，按最新待切目标串行加载；新目标会覆盖旧待切目标并丢弃旧在切结果。 */
-    private fun startVolumeLoad(targetId: String) {
+    private fun startVolumeLoad(
+        targetId: String,
+        jump: NovelVolumeJump? = null,
+    ) {
         if (mLoadJob?.isActive == true) {
             mPendingTarget = targetId
+            mPendingJump = jump?.takeIf { it.volumeId == targetId }
             return
         }
         mPendingTarget = targetId
+        mPendingJump = jump?.takeIf { it.volumeId == targetId }
         mLoadTarget = null
+        mActiveJump = null
         val generation = ++mLoadGeneration
         val job =
             lifecycleScope.launch(start = CoroutineStart.LAZY) {
                 try {
                     while (true) {
                         val target = mPendingTarget ?: break
+                        val targetJump = mPendingJump
                         mPendingTarget = null
+                        mPendingJump = null
                         mLoadTarget = target
+                        mActiveJump = targetJump?.takeIf { it.volumeId == target }
                         mLoading = true
                         val loaded =
                             try {
@@ -792,6 +844,8 @@ class NovelReaderActivity : BaseActivityImpl() {
                     if (generation == mLoadGeneration) {
                         mLoadTarget = null
                         mPendingTarget = null
+                        mPendingJump = null
+                        mActiveJump = null
                         mLoading = false
                         mLoadJob = null
                     }
@@ -808,6 +862,8 @@ class NovelReaderActivity : BaseActivityImpl() {
         mLoadJob = null
         mLoadTarget = null
         mPendingTarget = null
+        mPendingJump = null
+        mActiveJump = null
         mLoading = false
         previous?.cancel()
     }
@@ -825,7 +881,12 @@ class NovelReaderActivity : BaseActivityImpl() {
     /** 取消优先抛出，被新目标覆盖时返回 true，让串行协程跳过旧结果继续加载最后目标。 */
     private suspend fun isVolumeLoadStale(targetId: String): Boolean {
         currentCoroutineContext().ensureActive()
-        return isNovelVolumeLoadSuperseded(targetId, mPendingTarget)
+        if (isNovelVolumeLoadSuperseded(targetId, mPendingTarget)) return true
+        val jump = mActiveJump
+        return jump != null &&
+            jump.volumeId == targetId &&
+            jump.consumeReturn &&
+            !matchesNovelReturnSource(mReturnSource, targetId, jump.progress)
     }
 
     private suspend fun readVolume(targetId: String): Boolean {
@@ -933,18 +994,40 @@ class NovelReaderActivity : BaseActivityImpl() {
             intent.putExtra(EXTRA_VOLUME_ID, targetId)
             intent.putExtra(EXTRA_CHAPTER_INDEX, 0)
         }
-        // 主动切卷从卷首读起，重新进入阅读器则按当前卷的原文位置续读。
-        val saved = if (switching) null else NovelProgressStore.load(mPathWord, targetId, readerAccount)
+        // 跳转请求命中目标卷时优先用内存进度；主动切卷从卷首读起，否则按当前卷原文位置续读。
+        val jump = mActiveJump
+        val saved =
+            resolveNovelJumpProgress(
+                jump = jump,
+                targetVolumeId = targetId,
+                switching = switching,
+            ) {
+                NovelProgressStore.load(mPathWord, targetId, readerAccount)
+            }
         val target = (saved?.chapterIndex ?: mInitialIndex).coerceIn(0, chapters.lastIndex)
         mChapters = chapters
         mCurrentIndex = target
+        mLastSettledSource = null
         mCurrentLocation = saved?.location?.takeIf { it.chapterIndex == target }?.validIn(chapters[target].mParagraphs)
+        val restoreProgress =
+            saved
+                ?.takeIf { it.chapterIndex == target }
+                ?.copy(location = mCurrentLocation)
+        val jumped = jump != null && jump.volumeId == targetId && jump.progress != null
         mPendingRestore =
-            if (switching) {
-                startProgress(target)
-            } else {
-                saved?.takeIf { it.chapterIndex == target }?.copy(location = mCurrentLocation)
+            when {
+                restoreProgress != null -> restoreProgress
+                switching || jumped -> startProgress(target)
+                else -> null
             }
+        // 只有真正落到目标卷后才写入记录来源或消费返回点，取消、失败、无效进度或被覆盖时保留旧来源
+        mReturnSource =
+            resolveNovelReturnSourceAfterRender(
+                current = mReturnSource,
+                jump = jump,
+                targetVolumeId = targetId,
+                progressValid = restoreProgress != null,
+            )
         setResult(RESULT_OK, android.content.Intent().putExtra(EXTRA_VOLUME_ID, targetId))
         return true
     }
@@ -994,7 +1077,7 @@ class NovelReaderActivity : BaseActivityImpl() {
      */
     private fun seekTo(target: NovelSeekTarget) {
         if (mLoading || mChapters.isEmpty()) return
-        if (readerAccount != MangaXPreferencesConfig.mCopyName) return
+        if (!accountMatches()) return
         if (target.originChapterIndex != mCurrentIndex) return
         val chapter = target.chapterIndex
         if (chapter !in mChapters.indices) return
@@ -1050,9 +1133,113 @@ class NovelReaderActivity : BaseActivityImpl() {
                     }
                 }
             }
-        mCurrentIndex = chapter
-        mCurrentLocation = null
-        mPendingRestore = progress
+        jumpTo(mVolumeId, progress, recordReturn = true)
+    }
+
+    private fun accountMatches(): Boolean = readerAccount == MangaXPreferencesConfig.mCopyName
+
+    /** 待落位期间旧落位快照已不代表当前位置，返回 null 避免据此覆盖已有来源。 */
+    private fun settledSourceProgress(): NovelProgressStore.Progress? =
+        if (mPendingRestore == null) {
+            mLastSettledSource?.takeIf { it.volumeId == mVolumeId }?.progress
+        } else {
+            null
+        }
+
+    /**
+     * 统一跳转入口：同卷直接写入待恢复进度，跨卷交给现有串行 load 与 renderVolume。
+     *
+     * 仅有效且位置变化的跳转记录来源；返回操作传 [consumeReturn] 为 true，自身不再记录，
+     * 同卷成功落位即消费，跨卷等目标卷匹配并真正恢复时才消费。后续书签跨卷跳转复用此入口。
+     */
+    private fun jumpTo(
+        targetVolumeId: String,
+        progress: NovelProgressStore.Progress,
+        recordReturn: Boolean,
+        consumeReturn: Boolean = false,
+    ): Boolean {
+        if (!accountMatches()) return false
+        if (targetVolumeId.isBlank() || progress.chapterIndex < 0) return false
+        if (targetVolumeId == mVolumeId) {
+            if (mChapters.isEmpty()) return false
+            val chapter = progress.chapterIndex
+            if (chapter !in mChapters.indices) return false
+            val paragraphs = mChapters[chapter].mParagraphs
+            val normalized = normalizeNovelJumpProgress(progress, paragraphs)
+            val settled = settledSourceProgress()
+            val samePlace =
+                isNovelJumpSamePlace(
+                    current = settled,
+                    target = normalized,
+                    sameVolume = true,
+                    paragraphCount = paragraphs.size,
+                    lastParagraphLength = paragraphs.lastOrNull()?.length ?: 0,
+                )
+            if (recordReturn) {
+                mReturnSource =
+                    updateNovelReturnSource(
+                        current = mReturnSource,
+                        settled = settled,
+                        volumeId = mVolumeId,
+                        accountMatches = true,
+                        samePlace = samePlace,
+                    )
+            }
+            // 新的同卷跳转取消仍在进行的返回切卷，避免旧返回请求稍后覆盖当前阅读位置
+            if (mActiveJump?.consumeReturn == true || mPendingJump?.consumeReturn == true) {
+                cancelVolumeLoad()
+            }
+            if (consumeReturn) {
+                mReturnSource = consumeNovelReturnSource(mReturnSource, targetVolumeId, progress)
+            }
+            mCurrentIndex = chapter
+            mCurrentLocation = null
+            mPendingRestore = normalized
+            return true
+        }
+        if (mVolumeIds.isNotEmpty() && targetVolumeId !in mVolumeIds) return false
+        // 来源随请求携带，等 renderVolume 真正切到目标卷才写入
+        val origin =
+            if (recordReturn && mPendingRestore == null) {
+                novelReturnOrigin(
+                    settled = settledSourceProgress(),
+                    volumeId = mVolumeId,
+                    accountMatches = true,
+                    samePlace = false,
+                )
+            } else {
+                null
+            }
+        load(
+            targetVolumeId,
+            NovelVolumeJump(
+                volumeId = targetVolumeId,
+                progress = progress,
+                consumeReturn = consumeReturn,
+                origin = origin,
+            ),
+        )
+        return true
+    }
+
+    /** 返回会话保存的最近一次跳转来源；失败或取消后来源保留，可再次点击重试。 */
+    private fun returnToOriginal() {
+        if (!accountMatches()) return
+        val source = mReturnSource ?: return
+        val targetVolumeId = source.volumeId
+        if (targetVolumeId.isBlank()) return
+        if (targetVolumeId == mVolumeId) {
+            if (mLoading || mChapters.isEmpty()) return
+            if (source.progress.chapterIndex !in mChapters.indices) return
+        } else if (mVolumeIds.isNotEmpty() && targetVolumeId !in mVolumeIds) {
+            return
+        }
+        jumpTo(
+            targetVolumeId = targetVolumeId,
+            progress = source.progress,
+            recordReturn = false,
+            consumeReturn = true,
+        )
     }
 
     private fun startProgress(target: Int): NovelProgressStore.Progress =

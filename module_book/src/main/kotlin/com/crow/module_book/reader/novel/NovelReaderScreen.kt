@@ -101,6 +101,10 @@ fun NovelReaderScreen(
     onNextChapterButton: () -> Unit,
     /** 进度拖动条松手后的统一跳转目标；由 Activity 统一校验并落位 */
     onSeek: (NovelSeekTarget) -> Unit = {},
+    /** 是否有可返回的跳转来源；仅跳转后显示顶栏入口，消费后隐藏 */
+    returnOriginalAvailable: Boolean = false,
+    /** 返回最近一次跳转来源；跨卷加载由 Activity 复用串行链路 */
+    onReturnOriginal: () -> Unit = {},
     hasPrevVolume: Boolean,
     hasNextVolume: Boolean,
     onOpenChapters: () -> Unit,
@@ -646,6 +650,23 @@ fun NovelReaderScreen(
                                     },
                                 fontWeight = FontWeight.Bold,
                             )
+                        }
+                        if (returnOriginalAvailable) {
+                            // 放在上一章/下一章之间并带权重，窄屏与英文大字下由单行省略收缩，不挤占顶栏页码
+                            TextButton(
+                                onClick = onReturnOriginal,
+                                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(
+                                    text = uiString(R.string.book_return_original_position),
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                         TextButton(
                             onClick = onNextChapterButton,
