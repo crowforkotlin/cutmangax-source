@@ -192,8 +192,8 @@ class ComicActivity : BaseActivityImpl() {
                             initialRestore = mInitialRestore,
                             actions = mCanvasActions,
                             onToggleChrome = { toggleChrome() },
-                            onProgressChanged = { chapterId, pagePos, offsetPx ->
-                                handleProgressChanged(chapterId, pagePos, offsetPx)
+                            onProgressChanged = { chapterId, pagePos, offsetPx, percent ->
+                                handleProgressChanged(chapterId, pagePos, offsetPx, percent)
                             },
                             onNearBoundary = { isForward, itemIndex, totalItems ->
                                 mComicVm.onCanvasPositionChanged(isForward, itemIndex, totalItems)
@@ -510,6 +510,7 @@ class ComicActivity : BaseActivityImpl() {
         chapterId: Int,
         pagePos: Int,
         offsetPx: Int,
+        percent: Int?,
     ) {
         val reader = mComicVm.mChapterPageMapper[chapterId] ?: return
         mActiveChapterId = chapterId
@@ -534,20 +535,18 @@ class ComicActivity : BaseActivityImpl() {
         if (chapterChanged || safePage != mLastChromePage || totalPage != mLastChromeTotalPages) {
             mLastChromePage = safePage
             mLastChromeTotalPages = totalPage
-            val percent =
-                mComicVm.computePercent(
-                    pageIndex = safePage,
-                    totalPage = totalPage,
-                    info = reader.mChapterInfo,
-                )
             mChrome.updateInfoValues(
                 page = safePage,
                 total = totalPage,
-                percent = (percent * 100).toInt(),
                 chapterIndex = reader.mChapterInfo.mChapterIndex,
                 chapterCount = reader.mChapterInfo.mChapterCount,
             )
             mChrome.setPage(safePage, totalPage)
+        }
+
+        // 百分比随页内滚动连续变化，独立于页码更新，去重统一由控件层负责。
+        if (percent != null) {
+            mChrome.updateInfoPercent(percent)
         }
 
         if (chapterChanged) {

@@ -66,6 +66,8 @@ class ReaderChromeController {
         private set
     var infoTotal by mutableStateOf(0)
         private set
+
+    /** 信息栏百分比（0..100），由当前章节阅读位置换算后独立写入。 */
     var infoPercent by mutableStateOf(0)
         private set
     var infoChapterIndex by mutableStateOf(0)
@@ -236,15 +238,19 @@ class ReaderChromeController {
     fun updateInfoValues(
         page: Int,
         total: Int,
-        percent: Int,
         chapterIndex: Int,
         chapterCount: Int,
     ) {
         infoPage = page
         infoTotal = total
-        infoPercent = percent
         infoChapterIndex = chapterIndex
         infoChapterCount = chapterCount
+    }
+
+    /** 独立更新百分比并去重，避免同页滚动重复写入触发额外重组。 */
+    fun updateInfoPercent(percent: Int) {
+        val value = percent.coerceIn(0, 100)
+        if (infoPercent != value) infoPercent = value
     }
 
     fun updateScrollMode(value: Int) {
@@ -283,5 +289,69 @@ class ReaderChromeController {
         if (!visible) return false
         val point = Offset(x, y)
         return topRect?.contains(point) == true || bottomRect?.contains(point) == true
+    }
+}
+
+/**
+ * 条漫/经典连续阅读的章节百分比。
+ *
+ * [pagePos] 为当前页 1 基页码；[pageOffset]、[pageSize] 与 [viewportEndOffset]
+ * 取自 LazyColumn 实际布局，按视口下沿已看到的页内进度向下取整。
+ * 页高非正时退化为已完成页数，末页底部可见才返回 100。
+ */
+internal fun stripReadPercent(
+    pagePos: Int,
+    pageOffset: Int,
+    pageSize: Int,
+    viewportEndOffset: Int,
+    totalPages: Int,
+): Int {
+    if (totalPages <= 0 || pagePos <= 0) return 0
+    if (pagePos > totalPages) return 100
+    val size = pageSize.toLong()
+    if (size <= 0L) return chapterPagePercent(pagePos - 1, totalPages)
+    val visible = (viewportEndOffset.toLong() - pageOffset.toLong()).coerceIn(0L, size)
+    val numerator = (pagePos - 1).toLong() * size + visible
+    val denominator = totalPages.toLong() * size
+    return scaledPercent(numerator, denominator)
+}
+
+/**
+ * 分页模式的章节百分比。
+ *
+ * 单页用 [pagePos]；双页传入当前展开的最后实际页 [lastActualPagePos]，
+ * 传 0 表示按单页处理。页码 1 基，向下取整且末页读完才为 100。
+ */
+internal fun pagedReadPercent(
+    pagePos: Int,
+    lastActualPagePos: Int,
+    totalPages: Int,
+): Int {
+    val actualPage = if (lastActualPagePos > 0) lastActualPagePos else pagePos
+    return chapterPagePercent(actualPage, totalPages)
+}
+
+private fun chapterPagePercent(
+    pagePos: Int,
+    totalPages: Int,
+): Int {
+    if (totalPages <= 0 || pagePos <= 0) return 0
+    if (pagePos >= totalPages) return 100
+    return scaledPercent(pagePos.toLong(), totalPages.toLong())
+}
+
+/** 用 Long 安全乘 100 做整数计算；仅极端尺寸溢出时才用 Double，未到末尾最多 99。 */
+private fun scaledPercent(
+    numerator: Long,
+    denominator: Long,
+): Int {
+    if (denominator <= 0L || numerator <= 0L) return 0
+    if (numerator >= denominator) return 100
+    return if (numerator <= Long.MAX_VALUE / 100L) {
+        (numerator * 100L / denominator).toInt()
+    } else {
+        (numerator.toDouble() * 100.0 / denominator.toDouble())
+            .toInt()
+            .coerceAtMost(99)
     }
 }

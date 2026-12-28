@@ -316,20 +316,6 @@ class ComicViewModel(
     }
 
     /**
-     * 计算章节、页数累计和 的 百分比
-     *
-     * 2023-09-02 21:49:09 周六 下午
-     */
-    fun computePercent(
-        pageIndex: Int,
-        totalPage: Int,
-        info: ReaderInfo,
-    ): Float {
-        val ppc = 1f / info.mChapterCount.coerceAtLeast(1)
-        return (ppc * info.mChapterIndex + ppc * (pageIndex / totalPage.coerceAtLeast(1).toFloat())).coerceIn(0f, 1f)
-    }
-
-    /**
      * 更新UiState同时设置当前章节的KEY ID，当阅读模式切换时能起到作用
      *
      * 2024-03-10 22:48:44 周日 下午
