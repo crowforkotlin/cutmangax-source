@@ -54,6 +54,7 @@ import com.crow.base.tools.extensions.BASE_ANIM_100L
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_main.R
 import com.crow.module_main.model.config.Release
+import com.crow.module_main.model.config.releaseContentOrNull
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -176,13 +177,10 @@ private fun ReleaseList(releases: List<Release>) {
 
 @Composable
 private fun ReleaseCard(release: Release) {
-    // 展开状态按 versionCode 记住：刷新后同一版本的卡片保持用户离开时的样子。
-    var expanded by rememberSaveable(release.versionCode) { mutableStateOf(false) }
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 300),
-        label = "release_arrow",
-    )
+    // 统一判定正文是否可展示：null、空串与纯空白都按无正文处理，避免留下空白占位。
+    val content = releaseContentOrNull(release.content)
+    // 展开状态按 versionCode 记住；正文由非空变空时输入变化会重置为收起，移除旧展开状态。
+    var expanded by rememberSaveable(release.versionCode, content != null) { mutableStateOf(false) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -207,16 +205,31 @@ private fun ReleaseCard(release: Release) {
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.rotate(arrowRotation),
+                // 无正文时不构造展开按钮与箭头图标，版本号与时间仍完整展示。
+                if (content != null) {
+                    val arrowRotation by animateFloatAsState(
+                        targetValue = if (expanded) 180f else 0f,
+                        animationSpec = tween(durationMillis = 300),
+                        label = "release_arrow",
                     )
+                    IconButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.KeyboardArrowUp,
+                            contentDescription =
+                                if (expanded) {
+                                    uiString(
+                                        UiR.string.base_ui_collapse,
+                                    )
+                                } else {
+                                    uiString(UiR.string.base_ui_expand)
+                                },
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.rotate(arrowRotation),
+                        )
+                    }
                 }
             }
             release.time?.let { time ->
@@ -228,17 +241,20 @@ private fun ReleaseCard(release: Release) {
                     modifier = Modifier.padding(top = 10.dp),
                 )
             }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Text(
-                    text = release.content.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
-                )
+            // 无正文时不构造正文与展开动画，避免出现空白区域。
+            if (content != null) {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Text(
+                        text = content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 20.dp, bottom = 10.dp),
+                    )
+                }
             }
         }
     }

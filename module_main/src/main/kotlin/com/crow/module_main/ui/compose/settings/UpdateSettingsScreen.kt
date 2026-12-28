@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.module_main.model.config.Release
+import com.crow.module_main.model.config.releaseContentOrNull
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 
@@ -148,7 +149,8 @@ private fun UpdateContent(
 ) {
     // 更新内容默认收起：这一页的主线是"看版本 → 决定要不要查新版本"，
     // 一进来就铺满历史版本会把检查更新挤到屏幕外
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    // 列表刷新为空时重置展开状态，避免下次有版本时沿用旧的展开状态
+    var expanded by rememberSaveable(releases.isNotEmpty()) { mutableStateOf(false) }
 
     SettingRow(
         title =
@@ -198,8 +200,6 @@ private fun UpdateContent(
         title =
             androidx.compose.ui.res
                 .stringResource(com.crow.base.R.string.base_action_in_app_update),
-        // 当前只有 GitHub 发布一条源；以后加镜像站时，源列表随 update.json 一起下发，
-        // 这个开关的语义不变：关掉就只给浏览器跳转，不在应用里下载
         description = uiString(UiR.string.base_ui_update_hint),
         checked = inAppUpdate,
         onCheckedChange = onInAppUpdateChange,
@@ -219,21 +219,31 @@ private fun UpdateHistorySection(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    val hasReleases = releases.isNotEmpty()
     SettingRow(
         title =
             androidx.compose.ui.res
                 .stringResource(com.crow.base.R.string.base_action_changes),
         description =
-            if (releases.isEmpty()) {
+            if (!hasReleases) {
                 if (isLoading) uiString(UiR.string.base_ui_fetching) else uiString(UiR.string.base_ui_no_releases)
             } else {
                 uiString(UiR.string.base_ui_release_count, releases.size)
             },
-        value = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
+        // 总列表为空或加载中时没有可展开内容，隐藏无效的展开/收起值，只保留加载或空说明。
+        value =
+            if (!hasReleases) {
+                null
+            } else if (expanded) {
+                uiString(UiR.string.base_ui_collapse)
+            } else {
+                uiString(UiR.string.base_ui_expand)
+            },
         showArrow = false,
-        onClick = if (releases.isEmpty()) null else onToggle,
+        onClick = if (hasReleases) onToggle else null,
     )
-    if (expanded && releases.isNotEmpty()) {
+    // 有版本就允许打开总列表，即使全部版本都没有正文，也能查看版本号与时间。
+    if (expanded && hasReleases) {
         Column(
             modifier =
                 Modifier
@@ -256,7 +266,10 @@ private fun UpdateHistorySection(
  */
 @Composable
 private fun ReleaseCardForSettings(release: Release) {
-    var expanded by rememberSaveable(release.versionCode) { mutableStateOf(false) }
+    // 与版本历史页共用同一正文判定：无正文时不构造展开操作与正文。
+    val content = releaseContentOrNull(release.content)
+    // 正文由非空变空时重置展开状态，避免残留旧的展开状态。
+    var expanded by rememberSaveable(release.versionCode, content != null) { mutableStateOf(false) }
     Column(
         modifier =
             Modifier
@@ -278,17 +291,21 @@ private fun ReleaseCardForSettings(release: Release) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(
-                    text = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+            // 无正文时隐藏展开按钮，保留版本与日期。
+            if (content != null) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(
+                        text = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
-        if (expanded) {
+        // 仅在有正文且展开时构造正文，避免无正文时留下底部空白。
+        if (content != null && expanded) {
             Text(
-                text = release.content.orEmpty(),
+                text = content,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
