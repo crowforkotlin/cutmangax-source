@@ -806,6 +806,7 @@ fun AppRoot() {
                 SecondaryPageHost {
                     SearchRoute(
                         initialTab = initialTab,
+                        historyAccount = account?.mUsername.orEmpty(),
                         onBack = { secondaryNavController.popBackStack() },
                         onComicInfo = { name, pathword ->
                             secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)

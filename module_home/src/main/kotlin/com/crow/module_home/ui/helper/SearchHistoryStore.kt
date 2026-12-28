@@ -2,7 +2,6 @@ package com.crow.module_home.ui.helper
 
 import com.crow.base.tools.extensions.baseJson
 import com.crow.base.tools.extensions.baseMMKV
-import com.crow.mangax.model.MangaXPreferencesConfig
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 
@@ -12,8 +11,8 @@ import kotlinx.serialization.builtins.serializer
  * 只存本机，最多 [MAX] 条、最新的在前；同一关键词忽略大小写去重。
  * 用 MMKV 一段 JSON 保存：条数少、每次搜索整表重写，不值得为它建 Room 表。
  *
- * 历史按账号分区存储：账号名取自 [MangaXPreferencesConfig.mCopyName]，
- * 空值归入游客分区；旧公共键归属不明，保留旧数据但不再读取或写入。
+ * 历史按调用方显式传入的账号分区存储，空账号归入游客分区；
+ * 旧公共键归属不明，保留旧数据但不再读取或写入。
  */
 object SearchHistoryStore {
     const val MAX = 10
@@ -25,24 +24,15 @@ object SearchHistoryStore {
     private const val ACCOUNT_KEY_PREFIX = "$LEGACY_KEY#USER:"
     private val serializer = ListSerializer(String.serializer())
 
-    fun load(): List<String> = load(MangaXPreferencesConfig.mCopyName, MmkvStorage)
-
-    /** 记录一次实际提交的关键词，返回更新后的列表。 */
-    fun add(keyword: String): List<String> = add(MangaXPreferencesConfig.mCopyName, keyword, MmkvStorage)
-
-    fun remove(keyword: String): List<String> = remove(MangaXPreferencesConfig.mCopyName, keyword, MmkvStorage)
-
-    fun clear(): List<String> = clear(MangaXPreferencesConfig.mCopyName, MmkvStorage)
-
     internal fun load(
         account: String,
-        storage: SearchHistoryStorage,
+        storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> = loadByKey(keyOf(account), storage)
 
     internal fun add(
         account: String,
         keyword: String,
-        storage: SearchHistoryStorage,
+        storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> {
         val key = keyOf(account)
         val value = keyword.trim()
@@ -56,7 +46,7 @@ object SearchHistoryStore {
     internal fun remove(
         account: String,
         keyword: String,
-        storage: SearchHistoryStorage,
+        storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> {
         val key = keyOf(account)
         val updated = loadByKey(key, storage).filterNot { it == keyword }
@@ -66,7 +56,7 @@ object SearchHistoryStore {
 
     internal fun clear(
         account: String,
-        storage: SearchHistoryStorage,
+        storage: SearchHistoryStorage = MmkvStorage,
     ): List<String> {
         storage.remove(keyOf(account))
         return emptyList()

@@ -112,6 +112,7 @@ import com.crow.module_anime.R as animeR
 @Composable
 fun SearchRoute(
     initialTab: Int = 0,
+    historyAccount: String,
     onBack: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
@@ -130,8 +131,9 @@ fun SearchRoute(
     var novelFilterIndex by rememberSaveable { mutableIntStateOf(0) }
     val comicSelected = comicFilters()[comicFilterIndex.coerceIn(0, comicFilters().lastIndex)]
     val novelSelected = novelFilters()[novelFilterIndex.coerceIn(0, novelFilters().lastIndex)]
-    // 最近搜索只存本机；清空关键词时展示，点一条直接按当前标签提交
-    var history by remember { mutableStateOf(SearchHistoryStore.load()) }
+    // 最近搜索只存本机并按账号分区；以 historyAccount 为 key，登录/登出切换账号时立即重建状态
+    // 并读取新账号分区。旧组合里的回调捕获的是旧账号与旧状态对象，不会写入新账号或覆盖新界面。
+    var history by remember(historyAccount) { mutableStateOf(SearchHistoryStore.load(historyAccount)) }
 
     // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
     val guideTips = stringResource(R.string.home_search_tips)
@@ -282,7 +284,7 @@ fun SearchRoute(
      */
     fun runComicSearch(type: String) {
         if (keyword.isEmpty()) return
-        history = SearchHistoryStore.add(keyword)
+        history = SearchHistoryStore.add(historyAccount, keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedSignature = "0|$keyword|$type"
         comicSearched = true
@@ -299,7 +301,7 @@ fun SearchRoute(
     /** 轻小说搜索：同漫画，筛选条件显式传入 */
     fun runNovelSearch(type: String) {
         if (keyword.isEmpty()) return
-        history = SearchHistoryStore.add(keyword)
+        history = SearchHistoryStore.add(historyAccount, keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedSignature = "1|$keyword|$type"
         novelSearched = true
@@ -313,7 +315,7 @@ fun SearchRoute(
     /** 番剧搜索：接口只有关键词，没有字段筛选 */
     fun runAnimeSearch() {
         if (keyword.isEmpty()) return
-        history = SearchHistoryStore.add(keyword)
+        history = SearchHistoryStore.add(historyAccount, keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedSignature = "2|$keyword|"
         animeSearched = true
@@ -390,10 +392,10 @@ fun SearchRoute(
         throttleSubmit(submitCurrent)
     }
     val removeHistory: (String) -> Unit = { entry ->
-        history = SearchHistoryStore.remove(entry)
+        history = SearchHistoryStore.remove(historyAccount, entry)
     }
     val clearHistory: () -> Unit = {
-        history = SearchHistoryStore.clear()
+        history = SearchHistoryStore.clear(historyAccount)
     }
 
     // 收集器必须挂在标签页之外：三个标签共用一个搜索路由，切标签不换分页流，
