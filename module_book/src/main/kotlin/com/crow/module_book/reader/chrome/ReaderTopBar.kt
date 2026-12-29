@@ -27,10 +27,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
+import com.crow.module_book.reader.novel.NovelBookmarkGlyph
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 
@@ -52,6 +55,7 @@ fun ReaderTopBar(
     onSettings: () -> Unit,
     onPositioned: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
+    onBookmarks: () -> Unit = {},
 ) {
     Surface(
         color = MangaXThemeDefaults.pageBackground,
@@ -109,6 +113,13 @@ fun ReaderTopBar(
                 label = stringResource(UiR.string.base_action_comments),
             )
             ReaderActionIcon(
+                label = stringResource(R.string.book_bookmarks_title),
+                onClick = onBookmarks,
+                customIcon = { iconModifier, tint ->
+                    NovelBookmarkGlyph(tint = tint, modifier = iconModifier)
+                },
+            )
+            ReaderActionIcon(
                 imageVector = Icons.Filled.Settings,
                 onClick = onSettings,
                 label = stringResource(UiR.string.base_action_settings),
@@ -130,26 +141,36 @@ private fun ReaderActionIcon(
     label: String,
     onClick: () -> Unit,
     tint: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    customIcon: (@Composable (Modifier, androidx.compose.ui.graphics.Color) -> Unit)? = null,
 ) {
     IconButton(
         onClick = onClick,
         modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp40)),
     ) {
         val iconModifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20))
-        if (imageVector != null) {
-            Icon(
-                imageVector = imageVector,
-                contentDescription = label,
-                tint = tint,
-                modifier = iconModifier,
-            )
-        } else {
-            Icon(
-                painter = painterResource(painter),
-                contentDescription = label,
-                tint = tint,
-                modifier = iconModifier,
-            )
+        when {
+            customIcon != null -> {
+                customIcon(
+                    iconModifier.semantics { contentDescription = label },
+                    tint,
+                )
+            }
+            imageVector != null -> {
+                Icon(
+                    imageVector = imageVector,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = iconModifier,
+                )
+            }
+            else -> {
+                Icon(
+                    painter = painterResource(painter),
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = iconModifier,
+                )
+            }
         }
     }
 }

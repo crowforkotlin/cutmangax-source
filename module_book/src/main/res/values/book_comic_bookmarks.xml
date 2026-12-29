@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_comic_bookmarks_chapter_page">%1$s · 第%2$d页</string>
+    <string name="book_comic_bookmarks_delete_item">删除 %1$s 第%2$d页</string>
+</resources>

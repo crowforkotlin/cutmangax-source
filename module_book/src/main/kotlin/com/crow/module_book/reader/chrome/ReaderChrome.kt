@@ -48,6 +48,7 @@ fun ReaderChrome(
     onSettingsDismissed: () -> Unit,
     perComicModeRemember: Boolean? = null,
     onPerComicModeChange: (Boolean) -> Unit = {},
+    onBookmarks: () -> Unit = {},
 ) {
     val duration = BASE_ANIM_300L.toInt()
     val chapterKey = controller.pageUrlsKey
@@ -101,6 +102,7 @@ fun ReaderChrome(
                 onComment = onComment,
                 onSettings = { controller.openSettings() },
                 onPositioned = { controller.updateTopRect(it) },
+                onBookmarks = onBookmarks,
             )
         }
 

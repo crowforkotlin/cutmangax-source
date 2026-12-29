@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_comic_bookmarks_chapter_page">%1$s · Page %2$d</string>
+    <string name="book_comic_bookmarks_delete_item">Delete %1$s page %2$d</string>
+</resources>
