@@ -4,13 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
@@ -18,10 +24,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Update
@@ -35,17 +43,26 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
+import com.crow.module_main.R as MainR
 
 /**
  * 双栏布局的宽度阈值。
@@ -103,6 +120,11 @@ fun SettingsRootScreen(
     var selectedTabName by rememberSaveable { mutableStateOf(SettingsTab.INTERFACE.name) }
     val selectedTab = SettingsTab.entries.firstOrNull { it.name == selectedTabName } ?: SettingsTab.INTERFACE
 
+    // 查询状态放在根页并以 State 对象下传：列表内部才读取 value，
+    // 输入时只重组左栏菜单，不触发根页和双栏右侧详情重组；
+    // rememberSaveable 保证单双栏切换、配置变化与返回后查询仍保留。
+    val searchQuery = rememberSaveable { mutableStateOf("") }
+
     val sections =
         buildSettingsMenu(
             onOpenInterface = onOpenInterface,
@@ -122,13 +144,14 @@ fun SettingsRootScreen(
     if (twoPane) {
         SettingsTwoPaneLayout(
             sections = sections,
+            searchQuery = searchQuery,
             selectedTab = selectedTab,
             onSelectTab = { selectedTabName = it.name },
             onBack = onBack,
             detailContent = detailContent,
         )
     } else {
-        SettingsSinglePaneLayout(sections = sections, onBack = onBack)
+        SettingsSinglePaneLayout(sections = sections, searchQuery = searchQuery, onBack = onBack)
     }
 }
 
@@ -145,6 +168,8 @@ private data class SettingsMenuEntry(
     /** 标题左侧图标；为空则该行不占图标位，缩进与原来一致 */
     val mIcon: ImageVector?,
     val mOnClick: () -> Unit,
+    /** 仅参与本地搜索匹配的补充关键词，不直接展示 */
+    val mKeywords: List<String> = emptyList(),
 )
 
 /** 一级菜单的一个分类 */
@@ -193,8 +218,28 @@ private fun buildSettingsMenu(
             mTitle = uiString(UiR.string.base_ui_app_ui),
             mEntries =
                 listOf(
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_interface), SettingsTab.INTERFACE, Icons.Filled.Tune, onOpenInterface),
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_theme), SettingsTab.THEME, Icons.Filled.Palette, onOpenTheme),
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_interface),
+                        SettingsTab.INTERFACE,
+                        Icons.Filled.Tune,
+                        onOpenInterface,
+                        mKeywords =
+                            listOf(
+                                uiString(UiR.string.base_ui_font_size),
+                                uiString(UiR.string.base_ui_font),
+                            ),
+                    ),
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_theme),
+                        SettingsTab.THEME,
+                        Icons.Filled.Palette,
+                        onOpenTheme,
+                        mKeywords =
+                            listOf(
+                                uiString(UiR.string.base_ui_dark_mode),
+                                uiString(UiR.string.base_ui_custom_color),
+                            ),
+                    ),
                 ),
         ),
         SettingsMenuSection(
@@ -206,8 +251,15 @@ private fun buildSettingsMenu(
                         SettingsTab.COMIC,
                         Icons.AutoMirrored.Filled.MenuBook,
                         onOpenComicSettings,
+                        mKeywords = listOf(uiString(MainR.string.settings_search_keywords_comic)),
                     ),
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_novel), SettingsTab.NOVEL, Icons.Filled.AutoStories, onOpenNovelSettings),
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_novel),
+                        SettingsTab.NOVEL,
+                        Icons.Filled.AutoStories,
+                        onOpenNovelSettings,
+                        mKeywords = listOf(uiString(MainR.string.settings_search_keywords_novel)),
+                    ),
                 ),
         ),
         SettingsMenuSection(
@@ -221,8 +273,24 @@ private fun buildSettingsMenu(
                         Icons.AutoMirrored.Filled.AltRoute,
                         onOpenProxy,
                     ),
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_cache), SettingsTab.STORAGE, Icons.Filled.Storage, onOpenStorage),
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_backup), SettingsTab.BACKUP, Icons.Filled.CloudSync, onOpenBackup),
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_cache),
+                        SettingsTab.STORAGE,
+                        Icons.Filled.Storage,
+                        onOpenStorage,
+                        mKeywords = listOf(uiString(UiR.string.base_ui_image_cache)),
+                    ),
+                    SettingsMenuEntry(
+                        uiString(UiR.string.base_ui_backup),
+                        SettingsTab.BACKUP,
+                        Icons.Filled.CloudSync,
+                        onOpenBackup,
+                        mKeywords =
+                            listOf(
+                                uiString(UiR.string.base_ui_export),
+                                uiString(UiR.string.base_ui_restore),
+                            ),
+                    ),
                 ),
         ),
         SettingsMenuSection(
@@ -236,6 +304,11 @@ private fun buildSettingsMenu(
                         SettingsTab.UPDATE,
                         Icons.Filled.Update,
                         onOpenUpdate,
+                        mKeywords =
+                            listOf(
+                                uiString(UiR.string.base_action_check_update),
+                                uiString(UiR.string.base_action_auto_update),
+                            ),
                     ),
                     SettingsMenuEntry(uiString(UiR.string.base_ui_about), null, Icons.Filled.Info, onOpenAbout),
                 ),
@@ -247,6 +320,7 @@ private fun buildSettingsMenu(
 @Composable
 private fun SettingsSinglePaneLayout(
     sections: List<SettingsMenuSection>,
+    searchQuery: MutableState<String>,
     onBack: () -> Unit,
 ) {
     Scaffold(
@@ -282,20 +356,14 @@ private fun SettingsSinglePaneLayout(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-        ) {
-            sections.forEach { section ->
-                SettingSectionTitle(section.mTitle)
-                section.mEntries.forEach { entry ->
-                    SettingRow(title = entry.mTitle, showArrow = false, icon = entry.mIcon, onClick = entry.mOnClick)
-                }
-            }
-        }
+        SettingsMenuList(
+            sections = sections,
+            searchQuery = searchQuery,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(padding),
+        )
     }
 }
 
@@ -309,6 +377,7 @@ private fun SettingsSinglePaneLayout(
 @Composable
 private fun SettingsTwoPaneLayout(
     sections: List<SettingsMenuSection>,
+    searchQuery: MutableState<String>,
     selectedTab: SettingsTab,
     onSelectTab: (SettingsTab) -> Unit,
     onBack: () -> Unit,
@@ -361,31 +430,16 @@ private fun SettingsTwoPaneLayout(
                         navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
                     ),
             )
-            Column(
+            SettingsMenuList(
+                sections = sections,
+                searchQuery = searchQuery,
+                selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
                 modifier =
                     Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 24.dp),
-            ) {
-                sections.forEach { section ->
-                    SettingSectionTitle(section.mTitle)
-                    section.mEntries.forEach { entry ->
-                        val tab = entry.mTab
-                        if (tab == null) {
-                            SettingRow(title = entry.mTitle, showArrow = false, icon = entry.mIcon, onClick = entry.mOnClick)
-                        } else {
-                            SettingNavRow(
-                                title = entry.mTitle,
-                                icon = entry.mIcon,
-                                selected = tab == selectedTab,
-                                onClick = { onSelectTab(tab) },
-                            )
-                        }
-                    }
-                }
-            }
+                        .fillMaxWidth(),
+            )
         }
 
         // 右栏做成卡片：左侧圆角 + 低一档的容器色，把"菜单"和"内容"分开。
@@ -419,4 +473,186 @@ private fun SettingsTwoPaneLayout(
             }
         }
     }
+}
+
+/**
+ * 单栏与双栏左栏共用的菜单列表。
+ *
+ * 搜索框放在滚动容器内部，随列表一起滚动；查询只在列表内读取，
+ * 过滤只改变可见条目，不修改双栏右侧选中项，也不改写点击回调。
+ */
+@Composable
+private fun SettingsMenuList(
+    sections: List<SettingsMenuSection>,
+    searchQuery: MutableState<String>,
+    modifier: Modifier = Modifier,
+    selectedTab: SettingsTab? = null,
+    onSelectTab: ((SettingsTab) -> Unit)? = null,
+) {
+    val query = searchQuery.value
+    val filteredSections =
+        remember(sections, query) {
+            filterSettingsSections(sections, query)
+        }
+    Column(
+        modifier =
+            modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+    ) {
+        SettingsSearchField(
+            query = query,
+            onQueryChange = { searchQuery.value = it },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        if (filteredSections.isEmpty()) {
+            SettingsSearchEmptyHint(query = query)
+        } else {
+            filteredSections.forEach { section ->
+                SettingSectionTitle(section.mTitle)
+                section.mEntries.forEach { entry ->
+                    val tab = entry.mTab
+                    if (tab != null && selectedTab != null && onSelectTab != null) {
+                        SettingNavRow(
+                            title = entry.mTitle,
+                            icon = entry.mIcon,
+                            selected = tab == selectedTab,
+                            onClick = { onSelectTab(tab) },
+                        )
+                    } else {
+                        SettingRow(
+                            title = entry.mTitle,
+                            showArrow = false,
+                            icon = entry.mIcon,
+                            onClick = entry.mOnClick,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 过滤菜单条目并去掉空分类；空白查询保持原列表，避免无谓重建 */
+private fun filterSettingsSections(
+    sections: List<SettingsMenuSection>,
+    query: String,
+): List<SettingsMenuSection> {
+    val tokens = SettingsSearchMatcher.tokenize(query)
+    if (tokens.isEmpty()) return sections
+    return sections.mapNotNull { section ->
+        val entries =
+            section.mEntries.filter { entry ->
+                SettingsSearchMatcher.matchesTokens(
+                    tokens = tokens,
+                    category = section.mTitle,
+                    title = entry.mTitle,
+                    keywords = entry.mKeywords,
+                )
+            }
+        if (entries.isEmpty()) {
+            null
+        } else {
+            section.copy(mEntries = entries)
+        }
+    }
+}
+
+/** 单行圆角搜索框，颜色与圆角取自当前主题 */
+@Composable
+private fun SettingsSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focusManager = LocalFocusManager.current
+    val hint = uiString(MainR.string.settings_search_hint)
+    val clearDescription = uiString(MainR.string.settings_search_clear_description)
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle =
+                MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions =
+                KeyboardActions(
+                    onSearch = { focusManager.clearFocus() },
+                    onDone = { focusManager.clearFocus() },
+                ),
+            decorationBox = { innerTextField ->
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(start = 12.dp, end = if (query.isEmpty()) 12.dp else 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = hint,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = hint,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
+                    }
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQueryChange("") },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = clearDescription,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+/** 无匹配结果时的主题化提示，避免列表区域空白造成无反馈 */
+@Composable
+private fun SettingsSearchEmptyHint(query: String) {
+    Text(
+        text = uiString(MainR.string.settings_search_empty, query),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 24.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
 }

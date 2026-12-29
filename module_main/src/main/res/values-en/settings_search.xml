@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_clear_description">Clear search</string>
+    <string name="settings_search_empty">No settings match “%1$s”</string>
+    <string name="settings_search_keywords_comic">page turn volume keys reading direction keep screen on brightness animation info bar</string>
+    <string name="settings_search_keywords_novel">page turn volume keys keep screen on double page font size line spacing paragraph margin indent justify theme</string>
+</resources>
