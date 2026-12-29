@@ -1,12 +1,10 @@
 package com.crow.module_book.reader.canvas
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -28,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -35,6 +34,25 @@ enum class ZoomViewportAxis {
     HORIZONTAL_PAGER,
     VERTICAL_PAGER,
     VERTICAL_STRIP,
+}
+
+private const val MIN_ZOOM_SCALE = 1f
+private const val MAX_ZOOM_SCALE = 4f
+private const val DOUBLE_TAP_SCALE = 2.5f
+private const val DOUBLE_TAP_RESET_THRESHOLD = 1.05f
+private const val ZOOM_ANIMATION_DURATION_MS = 220
+
+internal data class ZoomTransform(
+    val scale: Float,
+    val offset: Offset,
+) {
+    companion object {
+        val identity = ZoomTransform(1f, Offset.Zero)
+    }
+}
+
+private class ZoomAnimationState {
+    var job: Job? = null
 }
 
 /**
@@ -57,24 +75,63 @@ fun ComicZoomableViewport(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val scaleAnim = remember { Animatable(1f) }
-    val offsetAnim = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val transform = remember { mutableStateOf(ZoomTransform.identity) }
+    val animation = remember { ZoomAnimationState() }
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
 
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnOverflow by rememberUpdatedState(onVerticalScrollOverflow)
 
-    LaunchedEffect(resetKey) {
-        scaleAnim.snapTo(1f)
-        offsetAnim.snapTo(Offset.Zero)
+    fun stopZoomAnimation() {
+        animation.job?.cancel()
+        animation.job = null
+    }
+
+    fun animateZoomTo(target: ZoomTransform) {
+        // 取消旧动画并从当前已绘制状态起步，避免快速双击或捏合中断时回弹。
+        stopZoomAnimation()
+        val start = transform.value
+        if (start == target) return
+        animation.job =
+            scope.launch {
+                // 单进度同时驱动缩放与位移，保证同一帧更新且终点精确落到目标值。
+                animate(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = tween(ZOOM_ANIMATION_DURATION_MS),
+                ) { progress, _ ->
+                    transform.value = interpolateZoom(start, target, progress)
+                }
+                transform.value = target
+            }
+    }
+
+    LaunchedEffect(resetKey, axis) {
+        stopZoomAnimation()
+        if (transform.value != ZoomTransform.identity) {
+            transform.value = ZoomTransform.identity
+        }
     }
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .onSizeChanged { viewportSize = it }
-                .pointerInput(axis) {
+                .onSizeChanged { newSize ->
+                    viewportSize = newSize
+                    // 尺寸变化使旧动画目标失效，立即取消并约束到新边界。
+                    stopZoomAnimation()
+                    val current = transform.value
+                    val clamped =
+                        clampZoomTransform(
+                            transform = current,
+                            width = newSize.width.toFloat(),
+                            height = newSize.height.toFloat(),
+                        )
+                    if (clamped != current) {
+                        transform.value = clamped
+                    }
+                }.pointerInput(axis, resetKey) {
                     detectTapGestures(
                         onTap = { tapOffset ->
                             latestOnTap(tapOffset, viewportSize)
@@ -82,77 +139,88 @@ fun ComicZoomableViewport(
                         onDoubleTap = { tapOffset ->
                             val width = viewportSize.width.toFloat()
                             val height = viewportSize.height.toFloat()
-                            if (width <= 0f || height <= 0f) return@detectTapGestures
-                            val currentScale = scaleAnim.value
-                            val targetScale = if (currentScale > 1.05f) 1f else 2.5f
-                            val targetOffset =
-                                if (targetScale <= 1f) {
-                                    Offset.Zero
-                                } else {
-                                    val center = Offset(width / 2f, height / 2f)
-                                    val rel = tapOffset - center
-                                    val contentPoint = (rel - offsetAnim.value) / currentScale
-                                    val raw = rel - contentPoint * targetScale
-                                    clampZoomOffset(raw, width, height, targetScale)
-                                }
-                            scope.launch {
-                                launch { scaleAnim.animateTo(targetScale, tween(220)) }
-                                launch { offsetAnim.animateTo(targetOffset, tween(220)) }
+                            val target =
+                                doubleTapTarget(
+                                    current = transform.value,
+                                    tapOffset = tapOffset,
+                                    width = width,
+                                    height = height,
+                                )
+                            if (target != null) {
+                                animateZoomTo(target)
                             }
                         },
                     )
-                }.pointerInput(axis) {
+                }.pointerInput(axis, resetKey) {
                     val touchSlop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
                         var zoomGestureActive = false
-                        var panAccumulated = 0f
+                        // 以按下为起点的净位移判断接管，避免来回抖动按路程累加后误触发。
+                        var netPan = Offset.Zero
+                        var panTakenOver = false
 
-                        do {
+                        while (true) {
                             val event = awaitPointerEvent()
-                            val pressedChanges = event.changes.filter { it.pressed }
-                            if (pressedChanges.isEmpty()) break
+                            var pressedCount = 0
+                            for (change in event.changes) {
+                                if (change.pressed) pressedCount++
+                            }
+                            if (pressedCount == 0) break
 
-                            val w = viewportSize.width.toFloat()
-                            val h = viewportSize.height.toFloat()
-                            val oldScale = scaleAnim.value
-                            val oldOffset = offsetAnim.value
+                            val width = viewportSize.width.toFloat()
+                            val height = viewportSize.height.toFloat()
+                            val current = transform.value
 
-                            if (pressedChanges.size >= 2) {
+                            if (pressedCount >= 2) {
                                 zoomGestureActive = true
                                 val zoomChange = event.calculateZoom()
                                 val panChange = event.calculatePan()
                                 val centroid = event.calculateCentroid(useCurrent = false)
-                                val centroidDelta = event.calculateCentroidSize(useCurrent = false)
 
-                                if (zoomChange != 1f || panChange != Offset.Zero || centroidDelta >= 0f) {
-                                    val newScale = (oldScale * zoomChange).coerceIn(1f, 4f)
-                                    val center = Offset(w / 2f, h / 2f)
-                                    val ratio = newScale / oldScale
-                                    val rawOffset =
-                                        if (centroid != Offset.Unspecified) {
-                                            (centroid - center) - ((centroid - center - oldOffset) * ratio) + panChange
-                                        } else {
-                                            oldOffset + panChange
-                                        }
-                                    val clamped = clampZoomOffset(rawOffset, w, h, newScale)
-                                    scope.launch {
-                                        scaleAnim.snapTo(newScale)
-                                        offsetAnim.snapTo(clamped)
+                                // 仅在真实变化时接管，避免静止双指每帧空转或打断动画。
+                                if (zoomChange != 1f || panChange != Offset.Zero) {
+                                    stopZoomAnimation()
+                                    val next =
+                                        zoomByGesture(
+                                            current = current,
+                                            zoomChange = zoomChange,
+                                            panChange = panChange,
+                                            centroid = centroid,
+                                            width = width,
+                                            height = height,
+                                        )
+                                    if (next != current) {
+                                        transform.value = next
                                     }
-                                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    for (change in event.changes) {
+                                        if (change.positionChanged()) change.consume()
+                                    }
                                 }
-                            } else if (oldScale > 1.01f && !zoomGestureActive) {
-                                val pan = event.calculatePan()
-                                panAccumulated += pan.getDistance()
-                                if (panAccumulated > touchSlop || pan != Offset.Zero) {
-                                    val maxX = (w * (oldScale - 1f) / 2f).coerceAtLeast(0f)
-                                    val maxY = (h * (oldScale - 1f) / 2f).coerceAtLeast(0f)
+                            } else if (current.scale > 1.01f && !zoomGestureActive) {
+                                val rawPan = event.calculatePan()
+                                val pan =
+                                    if (panTakenOver) {
+                                        // 接管后逐帧直接使用本次 pan，保持跟手与原有边界处理。
+                                        rawPan
+                                    } else {
+                                        netPan += rawPan
+                                        val excess = panExcessBeyondTouchSlop(netPan, touchSlop)
+                                        if (excess != Offset.Zero) {
+                                            panTakenOver = true
+                                            stopZoomAnimation()
+                                        }
+                                        // 首次越过阈值只应用超出部分，避免大步拖动丢位移或一次补跳。
+                                        excess
+                                    }
+                                if (pan != Offset.Zero) {
+                                    val maxX = (width * (current.scale - 1f) / 2f).coerceAtLeast(0f)
+                                    val maxY = (height * (current.scale - 1f) / 2f).coerceAtLeast(0f)
 
-                                    val atLeftEdge = oldOffset.x >= maxX - 1f && pan.x > 0f
-                                    val atRightEdge = oldOffset.x <= -maxX + 1f && pan.x < 0f
-                                    val atTopEdge = oldOffset.y >= maxY - 1f && pan.y > 0f
-                                    val atBottomEdge = oldOffset.y <= -maxY + 1f && pan.y < 0f
+                                    val atLeftEdge = current.offset.x >= maxX - 1f && pan.x > 0f
+                                    val atRightEdge = current.offset.x <= -maxX + 1f && pan.x < 0f
+                                    val atTopEdge = current.offset.y >= maxY - 1f && pan.y > 0f
+                                    val atBottomEdge = current.offset.y <= -maxY + 1f && pan.y < 0f
 
                                     val handOffToPager =
                                         when (axis) {
@@ -164,21 +232,24 @@ fun ComicZoomableViewport(
                                         }
 
                                     if (!handOffToPager) {
-                                        val nextX = (oldOffset.x + pan.x).coerceIn(-maxX, maxX)
-                                        val rawY = oldOffset.y + pan.y
+                                        val nextX = (current.offset.x + pan.x).coerceIn(-maxX, maxX)
+                                        val rawY = current.offset.y + pan.y
                                         val nextY = rawY.coerceIn(-maxY, maxY)
                                         val overflowY = rawY - nextY
-                                        scope.launch {
-                                            offsetAnim.snapTo(Offset(nextX, nextY))
+                                        val nextOffset = Offset(nextX, nextY)
+                                        if (nextOffset != current.offset) {
+                                            transform.value = ZoomTransform(current.scale, nextOffset)
                                         }
                                         if (axis == ZoomViewportAxis.VERTICAL_STRIP && overflowY != 0f) {
                                             latestOnOverflow?.invoke(overflowY)
                                         }
-                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                        for (change in event.changes) {
+                                            if (change.positionChanged()) change.consume()
+                                        }
                                     }
                                 }
                             }
-                        } while (event.changes.any { it.pressed })
+                        }
                     }
                 },
     ) {
@@ -187,29 +258,116 @@ fun ComicZoomableViewport(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val s = scaleAnim.value
-                        val o = offsetAnim.value
-                        scaleX = s
-                        scaleY = s
-                        translationX = o.x
-                        translationY = o.y
+                        val current = transform.value
+                        scaleX = current.scale
+                        scaleY = current.scale
+                        translationX = current.offset.x
+                        translationY = current.offset.y
                     },
             content = content,
         )
     }
 }
 
-private fun clampZoomOffset(
+internal fun clampZoomScale(scale: Float): Float = scale.coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
+
+internal fun clampZoomOffset(
     offset: Offset,
     width: Float,
     height: Float,
     scale: Float,
 ): Offset {
-    if (scale <= 1f || width <= 0f || height <= 0f) return Offset.Zero
+    if (scale <= MIN_ZOOM_SCALE || width <= 0f || height <= 0f) return Offset.Zero
     val maxX = (width * (scale - 1f) / 2f).coerceAtLeast(0f)
     val maxY = (height * (scale - 1f) / 2f).coerceAtLeast(0f)
     return Offset(
         x = offset.x.coerceIn(-maxX, maxX),
         y = offset.y.coerceIn(-maxY, maxY),
+    )
+}
+
+internal fun clampZoomTransform(
+    transform: ZoomTransform,
+    width: Float,
+    height: Float,
+): ZoomTransform {
+    val scale = clampZoomScale(transform.scale)
+    return ZoomTransform(
+        scale = scale,
+        offset = clampZoomOffset(transform.offset, width, height, scale),
+    )
+}
+
+internal fun doubleTapTarget(
+    current: ZoomTransform,
+    tapOffset: Offset,
+    width: Float,
+    height: Float,
+): ZoomTransform? {
+    if (width <= 0f || height <= 0f) return null
+    val targetScale =
+        if (current.scale > DOUBLE_TAP_RESET_THRESHOLD) {
+            MIN_ZOOM_SCALE
+        } else {
+            DOUBLE_TAP_SCALE
+        }
+    if (targetScale <= MIN_ZOOM_SCALE) return ZoomTransform.identity
+    // 复用捏合缩放路径，以点击点为质心保持锚点不漂移。
+    return zoomByGesture(
+        current = current,
+        zoomChange = targetScale / current.scale,
+        panChange = Offset.Zero,
+        centroid = tapOffset,
+        width = width,
+        height = height,
+    )
+}
+
+internal fun panExcessBeyondTouchSlop(
+    netPan: Offset,
+    touchSlop: Float,
+): Offset {
+    val distance = netPan.getDistance()
+    if (distance <= touchSlop) return Offset.Zero
+    return netPan * ((distance - touchSlop) / distance)
+}
+
+internal fun zoomByGesture(
+    current: ZoomTransform,
+    zoomChange: Float,
+    panChange: Offset,
+    centroid: Offset,
+    width: Float,
+    height: Float,
+): ZoomTransform {
+    val newScale = clampZoomScale(current.scale * zoomChange)
+    val center = Offset(width / 2f, height / 2f)
+    val ratio = newScale / current.scale
+    val rawOffset =
+        if (centroid != Offset.Unspecified) {
+            (centroid - center) - ((centroid - center - current.offset) * ratio) + panChange
+        } else {
+            current.offset + panChange
+        }
+    return ZoomTransform(
+        scale = newScale,
+        offset = clampZoomOffset(rawOffset, width, height, newScale),
+    )
+}
+
+internal fun interpolateZoom(
+    start: ZoomTransform,
+    target: ZoomTransform,
+    fraction: Float,
+): ZoomTransform {
+    if (fraction <= 0f) return start
+    if (fraction >= 1f) return target
+    return ZoomTransform(
+        scale = start.scale + (target.scale - start.scale) * fraction,
+        offset =
+            Offset(
+                x = start.offset.x + (target.offset.x - start.offset.x) * fraction,
+                y = start.offset.y + (target.offset.y - start.offset.y) * fraction,
+            ),
     )
 }
