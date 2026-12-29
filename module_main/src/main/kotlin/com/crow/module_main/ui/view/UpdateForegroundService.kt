@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.pm.PackageInfoCompat
@@ -26,6 +27,20 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import org.koin.android.ext.android.get
 import java.io.File
+
+private const val BYTES_PER_KB = 1024.0
+private const val BYTES_PER_MB = 1048576.0
+private const val MIN_DISPLAY_SPEED_BPS = 0.1
+
+// 低速改用 B/s 并限制最小可显示值，避免一位小数显示 0.0 KB/s。
+internal fun speedDisplay(speedBytesPerSecond: Double): Pair<Int, Double> {
+    val speed = speedBytesPerSecond.coerceAtLeast(MIN_DISPLAY_SPEED_BPS)
+    return when {
+        speed >= BYTES_PER_MB -> R.string.main_update_speed_mb to speed / BYTES_PER_MB
+        speed >= BYTES_PER_KB -> R.string.main_update_speed_kb to speed / BYTES_PER_KB
+        else -> R.string.main_update_speed_b to speed
+    }
+}
 
 class UpdateForegroundService : LifecycleService() {
     companion object {
@@ -57,6 +72,52 @@ class UpdateForegroundService : LifecycleService() {
             .setSmallIcon(com.crow.mangax.R.mipmap.app_ic_launcher_new)
             .setOnlyAlertOnce(true)
             .setContentTitle(title)
+
+    private fun notifyProgress(
+        bytes: Long,
+        total: Long,
+        sampler: UpdateTransferSampler,
+    ) {
+        // 总长未知时使用不定进度，避免显示虚假百分比。
+        val knownTotal = total > 0L
+        val percent = if (knownTotal) (100.0 * bytes / total).toInt().coerceIn(0, 100) else 0
+        val title =
+            if (knownTotal) {
+                getString(R.string.main_update_progress, bytes / BYTES_PER_MB, total / BYTES_PER_MB)
+            } else {
+                getString(R.string.main_update_loading)
+            }
+        val content = transferText(sampler)
+        val builder =
+            notification(title)
+                .setOngoing(true)
+                .setProgress(if (knownTotal) 100 else 0, percent, !knownTotal)
+        if (content != null) {
+            builder.setContentText(content)
+        }
+        notifications.notify(PROGRESS, builder.build())
+    }
+
+    private fun transferText(sampler: UpdateTransferSampler): String? {
+        if (!sampler.hasSpeed) return null
+        val (speedRes, speedValue) = speedDisplay(sampler.speedBytesPerSecond)
+        val speed = getString(speedRes, speedValue)
+        val remaining = sampler.remainingSeconds
+        if (remaining < 0L) return speed
+        val eta =
+            when {
+                remaining < 60L -> getString(R.string.main_update_eta_seconds, remaining)
+                remaining < 3600L ->
+                    getString(R.string.main_update_eta_minutes, remaining / 60L, remaining % 60L)
+                else ->
+                    getString(
+                        R.string.main_update_eta_hours,
+                        remaining / 3600L,
+                        (remaining % 3600L) / 60L,
+                    )
+            }
+        return getString(R.string.main_update_transfer, speed, eta)
+    }
 
     override fun onStartCommand(
         intent: Intent?,
@@ -92,16 +153,11 @@ class UpdateForegroundService : LifecycleService() {
                     val apk =
                         withContext(Dispatchers.IO) {
                             writer.withLock {
-                                var last = -1
+                                val sampler = UpdateTransferSampler()
                                 task.download(link, version) { bytes, total ->
-                                    val percent = if (total > 0) (100.0 * bytes / total).toInt() else -1
-                                    if (percent > last) {
-                                        last = percent
-                                        val title = getString(R.string.main_update_progress, bytes / 1048576.0, total / 1048576.0)
-                                        notifications.notify(
-                                            PROGRESS,
-                                            notification(title).setOngoing(true).setProgress(100, percent, false).build(),
-                                        )
+                                    // 每个分片只做基础运算，仅在节流允许时创建通知文本。
+                                    if (sampler.sample(bytes, total, SystemClock.elapsedRealtime())) {
+                                        notifyProgress(bytes, total, sampler)
                                     }
                                 }
                             }

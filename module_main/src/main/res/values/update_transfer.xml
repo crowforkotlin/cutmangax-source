@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_update_speed_b">%1$.1f B/s</string>
+    <string name="main_update_speed_kb">%1$.1f KB/s</string>
+    <string name="main_update_speed_mb">%1$.1f MB/s</string>
+    <string name="main_update_eta_seconds">剩余 %1$d 秒</string>
+    <string name="main_update_eta_minutes">剩余 %1$d 分 %2$d 秒</string>
+    <string name="main_update_eta_hours">剩余 %1$d 小时 %2$d 分</string>
+    <string name="main_update_transfer">%1$s · %2$s</string>
+</resources>
