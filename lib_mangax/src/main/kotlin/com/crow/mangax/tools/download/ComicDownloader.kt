@@ -92,7 +92,9 @@ class ComicDownloader(
         dir: File,
         onProgress: (ChapterDownloadState) -> Unit,
     ): ChapterDownloadState {
-        currentCoroutineContext().ensureActive()
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        val meter = context[ComicDownloadMeter]
         val total = task.mPageUrls.size
         // 在取得锁后重新读取磁盘：另一实例可能已经下载完成，且 CDN URL 后缀可能变化。
         val existingPages = ComicDownloadStore.localPagePaths(appContext, task.mBookUuid, task.mChapterUuid)
@@ -118,6 +120,7 @@ class ComicDownloader(
                 if (saved < total) onProgress(ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total))
                 continue
             }
+            val startedAt = System.nanoTime()
             val failure = fetch(url, target)
             if (failure != null) {
                 val state =
@@ -131,6 +134,8 @@ class ComicDownloader(
                 onProgress(state)
                 return state
             }
+            // 仅真正下载并落盘的新页进入样本；缓存页已跳过，失败页已提前返回，修复不走本方法。
+            meter?.recordPage(System.nanoTime() - startedAt, target.length())
             saved++
             if (saved < total) onProgress(ChapterDownloadState(task.mChapterUuid, task.mChapterName, saved, total))
         }

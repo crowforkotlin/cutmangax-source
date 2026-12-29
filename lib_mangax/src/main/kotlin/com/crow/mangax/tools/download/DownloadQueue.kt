@@ -16,6 +16,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -65,6 +66,8 @@ data class DownloadQueueItem(
     val previous: String = "",
     val next: String = "",
     @kotlinx.serialization.Transient val waitFor: DownloadWait? = null,
+    @kotlinx.serialization.Transient val averageBytesPerSecond: Long? = null,
+    @kotlinx.serialization.Transient val estimatedRemainingSeconds: Long? = null,
 )
 
 /** 落盘的队列快照，仅保留未完成的任务与全局暂停标记。 */
@@ -827,14 +830,24 @@ object DownloadQueue {
                                     val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized false
                                     if (current.status != DownloadStatus.QUEUED) return@synchronized false
                                     _items.value = _items.value + (
-                                        key to current.copy(status = DownloadStatus.RUNNING, error = null)
+                                        key to
+                                            current.copy(
+                                                status = DownloadStatus.RUNNING,
+                                                error = null,
+                                                // 新一轮执行从零采样，旧速度与剩余时间不跨轮沿用。
+                                                averageBytesPerSecond = null,
+                                                estimatedRemainingSeconds = null,
+                                            )
                                     )
                                     persistLocked()
                                     true
                                 }
                             if (!active) return@launch
 
-                            executor { saved, total, fraction ->
+                            // 仅漫画任务携带采样器；小说按虚拟阶段推进，不参与速度与剩余时间估算。
+                            val meter = if (item.kind == DownloadKind.COMIC) ComicDownloadMeter() else null
+                            val report: (saved: Int, total: Int, fraction: Float?) -> Unit = { saved, total, fraction ->
+                                val estimate = meter?.estimate(total, saved)
                                 synchronized(lock) {
                                     val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
                                     if (current.status == DownloadStatus.RUNNING) {
@@ -845,6 +858,9 @@ object DownloadQueue {
                                                     saved = saved,
                                                     total = total,
                                                     fraction = fraction ?: current.fraction,
+                                                    // 与进度同一次快照写入，不额外发布队列状态。
+                                                    averageBytesPerSecond = estimate?.bytesPerSecond,
+                                                    estimatedRemainingSeconds = estimate?.remainingSeconds,
                                                 )
                                         )
                                         if (countChanged) {
@@ -852,6 +868,11 @@ object DownloadQueue {
                                         }
                                     }
                                 }
+                            }
+                            if (meter != null) {
+                                withContext(meter) { executor(report) }
+                            } else {
+                                executor(report)
                             }
                         }
                     if (failure != null) {

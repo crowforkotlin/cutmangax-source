@@ -976,10 +976,46 @@ private fun QueueTaskRow(
             } else if (item.status == DownloadStatus.RUNNING) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
+            val averageBytes = item.averageBytesPerSecond
+            val remainingSeconds = item.estimatedRemainingSeconds
+            if (item.kind == DownloadKind.COMIC &&
+                item.status == DownloadStatus.RUNNING &&
+                item.total > item.saved &&
+                averageBytes != null && averageBytes > 0L &&
+                remainingSeconds != null && remainingSeconds > 0L
+            ) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.book_download_rate,
+                            formatDownloadBytes(averageBytes),
+                            formatDownloadRemainingTime(remainingSeconds),
+                        ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
+
+@Composable
+private fun formatDownloadRemainingTime(seconds: Long): String =
+    when {
+        seconds < 60L -> stringResource(R.string.book_download_eta_seconds, seconds)
+        seconds < 3_600L ->
+            stringResource(
+                R.string.book_download_eta_minutes,
+                (seconds / 60L).coerceAtLeast(1L),
+            )
+        else ->
+            stringResource(
+                R.string.book_download_eta_hours,
+                (seconds / 3_600L).coerceAtLeast(1L),
+            )
+    }
 
 /** 剔除已完成、已删除或已被新 enqueuedAt 替换的选择项；未变化时返回原映射避免重复分配。 */
 internal fun pruneDownloadSelection(

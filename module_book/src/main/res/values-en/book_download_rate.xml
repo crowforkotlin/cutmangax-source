@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_rate">Avg %1$s/s · %2$s left</string>
+    <string name="book_download_eta_seconds">%1$d sec</string>
+    <string name="book_download_eta_minutes">%1$d min</string>
+    <string name="book_download_eta_hours">%1$d hr</string>
+</resources>
