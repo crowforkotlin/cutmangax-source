@@ -39,6 +39,7 @@ import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.novel_catelogue.Volume
 import com.crow.module_book.reader.novel.NovelAppearance
+import com.crow.module_book.reader.novel.NovelBodySearchHit
 import com.crow.module_book.reader.novel.NovelBookmark
 import com.crow.module_book.reader.novel.NovelBookmarkJumpStatus
 import com.crow.module_book.reader.novel.NovelBookmarkSheet
@@ -321,10 +322,17 @@ class NovelReaderActivity : BaseActivityImpl() {
                     SideEffect { readingSession.setCovered(covered) }
                     val chapter = mChapters.getOrNull(mCurrentIndex)
                     val scope = rememberCoroutineScope()
-                    // 目录章节名只在章节列表变化时重建，避免每次重组都生成新列表
-                    val chapterNames =
+                    // 章节名与正文搜索段落引用只在章节列表变化时重建，直接持有原段落列表不复制正文
+                    val (chapterNames, bodySearchParagraphs) =
                         remember(mChapters) {
-                            mChapters.map { it.mName }
+                            val chapters = mChapters
+                            val names = ArrayList<String>(chapters.size)
+                            val paragraphs = ArrayList<List<String>>(chapters.size)
+                            chapters.forEach { item ->
+                                names.add(item.mName)
+                                paragraphs.add(item.mParagraphs)
+                            }
+                            names to paragraphs
                         }
                     val volumeIndex = mVolumeIds.indexOf(mVolumeId)
                     val hasPrevVolume = volumeIndex > 0
@@ -509,12 +517,18 @@ class NovelReaderActivity : BaseActivityImpl() {
                             currentIndex = mCurrentIndex,
                             volumeNames = mVolumeNames,
                             volumeIndex = volumeIndex,
+                            chapterParagraphs = bodySearchParagraphs,
+                            volumeId = mVolumeId,
+                            loading = mLoading,
                             onDismiss = { mChaptersVisible = false },
                             onPick = { index ->
                                 val target = index.coerceIn(0, mChapters.lastIndex.coerceAtLeast(0))
                                 if (target != mCurrentIndex) {
                                     jumpTo(mVolumeId, startProgress(target), recordReturn = true)
                                 }
+                            },
+                            onBodyHitPick = { targetVolumeId, hit ->
+                                jumpToBodySearchHit(targetVolumeId, hit)
                             },
                             onVolumePick = { index ->
                                 val targetId = mVolumeIds.getOrNull(index)
@@ -1600,6 +1614,33 @@ class NovelReaderActivity : BaseActivityImpl() {
             return
         }
         mBookmarksVisible = false
+    }
+
+    /** 正文搜索命中跳转：先校验账号、当前卷、非加载与目标段落，成功后才收起目录并记录返回点。 */
+    private fun jumpToBodySearchHit(
+        targetVolumeId: String,
+        hit: NovelBodySearchHit,
+    ) {
+        if (!accountMatches()) return
+        if (mLoading || mChapters.isEmpty()) return
+        if (targetVolumeId.isBlank() || targetVolumeId != mVolumeId) return
+        val chapter = mChapters.getOrNull(hit.chapterIndex) ?: return
+        val paragraph = chapter.mParagraphs.getOrNull(hit.paragraphIndex) ?: return
+        if (hit.charOffset < 0 || hit.matchLength <= 0) return
+        if (hit.charOffset > paragraph.length - hit.matchLength) return
+        val jumped =
+            jumpTo(
+                mVolumeId,
+                NovelProgressStore.Progress(
+                    chapterIndex = hit.chapterIndex,
+                    index = 0,
+                    offset = 0,
+                    mode = currentMode(),
+                    location = NovelLocation(hit.chapterIndex, hit.paragraphIndex, hit.charOffset),
+                ),
+                recordReturn = true,
+            )
+        if (jumped) mChaptersVisible = false
     }
 
     private fun currentVolumeName(): String {

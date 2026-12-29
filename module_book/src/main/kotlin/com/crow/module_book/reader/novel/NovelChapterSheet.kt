@@ -60,6 +60,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import com.crow.base.R as baseR
 import com.crow.module_book.R as bookR
 
@@ -99,6 +103,10 @@ fun NovelChapterSheet(
     onDismiss: () -> Unit,
     onVolumePick: (Int) -> Unit,
     onPick: (Int) -> Unit,
+    chapterParagraphs: List<List<String>> = emptyList(),
+    volumeId: String = "",
+    loading: Boolean = false,
+    onBodyHitPick: (String, NovelBodySearchHit) -> Unit = { _, _ -> },
 ) {
     if (!visible) return
 
@@ -124,15 +132,21 @@ fun NovelChapterSheet(
     // 搜索与待滚动状态按卷下标重建：实际换卷时自动清空过滤并收起搜索
     var query by remember(safeVolumeIndex) { mutableStateOf("") }
     var searchExpanded by remember(safeVolumeIndex) { mutableStateOf(false) }
+    var searchScope by remember(safeVolumeIndex, volumeId) { mutableStateOf(NovelBodySearchScope.Chapters) }
     var pendingScroll by remember(safeVolumeIndex) { mutableStateOf<ChapterScrollRequest?>(null) }
     var descending by remember { mutableStateOf(false) }
     var scrollRequestId by remember { mutableStateOf(0L) }
     // 章节项只在 chapters 变化时构建一次，查询或排序变化只筛选现有条目
     val allEntries = remember(chapters) { NovelChapterListLogic.buildEntries(chapters) }
-    // 筛选/排序只随依赖变化重算，列表滚动重组时不重复遍历章节
+    val bodyModeActive = searchExpanded && searchScope == NovelBodySearchScope.Body
+    // 筛选/排序只随依赖变化重算；正文搜索期间不按正文查询额外过滤章节目录
     val displayedEntries =
-        remember(allEntries, query, descending) {
-            NovelChapterListLogic.filterAndSort(allEntries, query, descending)
+        remember(allEntries, query, descending, bodyModeActive) {
+            if (bodyModeActive) {
+                allEntries
+            } else {
+                NovelChapterListLogic.filterAndSort(allEntries, query, descending)
+            }
         }
     val searchFocusRequester = remember { FocusRequester() }
     val requestChapterScroll: (ChapterScrollTarget) -> Unit = { target ->
@@ -163,8 +177,13 @@ fun NovelChapterSheet(
     }
 
     // 统一处理定位与回顶：等待新列表布局完成，再按最新请求滚动，旧请求自动失效
-    LaunchedEffect(visible, showingVolumes, displayedEntries, pendingScroll) {
+    LaunchedEffect(visible, showingVolumes, displayedEntries, pendingScroll, bodyModeActive) {
         if (!visible || showingVolumes) return@LaunchedEffect
+        if (bodyModeActive) {
+            // 正文搜索接管列表，丢弃目录待滚动请求，返回章节模式时不误跳
+            if (pendingScroll != null) pendingScroll = null
+            return@LaunchedEffect
+        }
         val request = pendingScroll ?: return@LaunchedEffect
         val targetPosition =
             when (request.target) {
@@ -330,23 +349,38 @@ fun NovelChapterSheet(
                 ChapterToolbar(
                     query = query,
                     searchExpanded = searchExpanded,
+                    searchScope = searchScope,
                     descending = descending,
                     searchFocusRequester = searchFocusRequester,
                     onQueryChange = { newQuery ->
                         if (newQuery != query) {
                             query = newQuery
-                            // 搜索词变化后回到当前显示结果顶部
-                            requestChapterScroll(ChapterScrollTarget.Top)
+                            // 搜索词变化后回到当前显示结果顶部；正文搜索不滚动章节列表
+                            if (!bodyModeActive) {
+                                requestChapterScroll(ChapterScrollTarget.Top)
+                            }
                         }
                     },
                     onOpenSearch = { searchExpanded = true },
+                    onScopeChange = { newScope ->
+                        if (newScope != searchScope) {
+                            searchScope = newScope
+                            // 切到正文模式后目录列表不再显示，清掉遗留的目录滚动请求
+                            if (newScope == NovelBodySearchScope.Body) {
+                                pendingScroll = null
+                            }
+                        }
+                    },
                     onTrailingClick = {
                         if (query.isNotEmpty()) {
                             query = ""
-                            // 清除过滤后回到完整列表顶部
-                            requestChapterScroll(ChapterScrollTarget.Top)
+                            // 清除过滤后回到完整列表顶部；正文模式仅清空关键词
+                            if (!bodyModeActive) {
+                                requestChapterScroll(ChapterScrollTarget.Top)
+                            }
                         } else {
                             searchExpanded = false
+                            searchScope = NovelBodySearchScope.Chapters
                             focusManager.clearFocus()
                         }
                     },
@@ -359,6 +393,7 @@ fun NovelChapterSheet(
                         // 定位前清除会隐藏当前章的过滤并收起搜索，避免键盘遮挡
                         query = ""
                         searchExpanded = false
+                        searchScope = NovelBodySearchScope.Chapters
                         focusManager.clearFocus()
                         val target =
                             if (currentIndex in chapters.indices) {
@@ -373,7 +408,52 @@ fun NovelChapterSheet(
                         requestChapterScroll(ChapterScrollTarget.Top)
                     },
                 )
-                if (displayedEntries.isNotEmpty()) {
+                if (bodyModeActive) {
+                    // 结果随查询、卷与正文内容变化立即失效，避免新查询下仍有一帧旧结果可点
+                    var bodySearchResult by remember(
+                        query,
+                        volumeId,
+                        chapters,
+                        chapterParagraphs,
+                        loading,
+                    ) {
+                        mutableStateOf<NovelBodySearchResult?>(null)
+                    }
+                    // 正文搜索只在正文面板实际展示时运行：离开分支即取消旧协程，
+                    // 输入停顿约 250ms 后到后台线程查找，后台只读取捕获的不可变快照
+                    LaunchedEffect(query, volumeId, chapters, chapterParagraphs, loading) {
+                        if (loading || query.isBlank()) return@LaunchedEffect
+                        val querySnapshot = query
+                        delay(NOVEL_BODY_SEARCH_DEBOUNCE_MS)
+                        val result =
+                            withContext(Dispatchers.Default) {
+                                val backgroundScope = this
+                                searchNovelBody(
+                                    chapterNames = chapters,
+                                    chapterParagraphs = chapterParagraphs,
+                                    query = querySnapshot,
+                                    isActive = { backgroundScope.isActive },
+                                )
+                            }
+                        bodySearchResult = result
+                    }
+                    // 搜索中由非空词、非加载且尚无结果推导，不保留冗余状态
+                    val searching = query.isNotBlank() && !loading && bodySearchResult == null
+                    NovelBodySearchContent(
+                        query = query,
+                        loading = loading,
+                        searching = searching,
+                        result = bodySearchResult,
+                        onHitClick = { hit ->
+                            focusManager.clearFocus()
+                            onBodyHitPick(volumeId, hit)
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                    )
+                } else if (displayedEntries.isNotEmpty()) {
                     LazyColumn(
                         state = chapterListState,
                         modifier =
@@ -430,18 +510,28 @@ fun NovelChapterSheet(
 private fun ChapterToolbar(
     query: String,
     searchExpanded: Boolean,
+    searchScope: NovelBodySearchScope,
     descending: Boolean,
     searchFocusRequester: FocusRequester,
     onQueryChange: (String) -> Unit,
     onOpenSearch: () -> Unit,
+    onScopeChange: (NovelBodySearchScope) -> Unit,
     onTrailingClick: () -> Unit,
     onSortToggle: () -> Unit,
     onLocate: () -> Unit,
     onTop: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
+    val bodyMode = searchExpanded && searchScope == NovelBodySearchScope.Body
     val searchDescription = stringResource(bookR.string.book_chapter_search)
-    val searchHint = stringResource(bookR.string.book_chapter_search_hint)
+    val searchHint =
+        stringResource(
+            if (bodyMode) {
+                bookR.string.book_body_search_hint
+            } else {
+                bookR.string.book_chapter_search_hint
+            },
+        )
     val clearDescription = stringResource(bookR.string.book_chapter_search_clear)
     val closeDescription = stringResource(bookR.string.book_chapter_search_close)
     val sortDescription =
@@ -457,97 +547,111 @@ private fun ChapterToolbar(
     val trailingDescription = if (query.isNotEmpty()) clearDescription else closeDescription
     val trailingTint = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Row(
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (searchExpanded) {
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 40.dp)
-                        .focusRequester(searchFocusRequester),
-                singleLine = true,
-                textStyle =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                decorationBox = { innerTextField ->
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 40.dp)
-                                .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .padding(start = dimensionResource(baseR.dimen.base_dp10)),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = searchHint,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            innerTextField()
-                        }
-                        Box(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (searchExpanded) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                            .focusRequester(searchFocusRequester),
+                    singleLine = true,
+                    textStyle =
+                        MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    decorationBox = { innerTextField ->
+                        Row(
                             modifier =
                                 Modifier
-                                    .size(40.dp)
+                                    .fillMaxWidth()
+                                    .heightIn(min = 40.dp)
                                     .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                                    .clickable(role = Role.Button, onClick = onTrailingClick)
-                                    .semantics { contentDescription = trailingDescription },
-                            contentAlignment = Alignment.Center,
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SheetGlyphCanvas(
-                                glyph = SheetGlyph.Clear,
-                                tint = trailingTint,
-                            )
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (query.isEmpty()) {
+                                    Text(
+                                        text = searchHint,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
+                                        .clickable(role = Role.Button, onClick = onTrailingClick)
+                                        .semantics { contentDescription = trailingDescription },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                SheetGlyphCanvas(
+                                    glyph = SheetGlyph.Clear,
+                                    tint = trailingTint,
+                                )
+                            }
                         }
-                    }
-                },
-            )
-        } else {
-            SheetIconButton(
-                description = searchDescription,
-                glyph = SheetGlyph.Search,
-                onClick = onOpenSearch,
-            )
-            Spacer(Modifier.weight(1f))
+                    },
+                )
+            } else {
+                SheetIconButton(
+                    description = searchDescription,
+                    glyph = SheetGlyph.Search,
+                    onClick = onOpenSearch,
+                )
+                Spacer(Modifier.weight(1f))
+            }
+            // 正文模式隐藏仅作用于章节目录的排序、定位与回顶，避免误操作目录状态
+            if (!bodyMode) {
+                SheetIconButton(
+                    description = sortDescription,
+                    glyph = SheetGlyph.Sort,
+                    active = descending,
+                    onClick = onSortToggle,
+                )
+                SheetIconButton(
+                    description = locateDescription,
+                    glyph = SheetGlyph.Locate,
+                    onClick = onLocate,
+                )
+                SheetIconButton(
+                    description = topDescription,
+                    glyph = SheetGlyph.Top,
+                    onClick = onTop,
+                )
+            }
         }
-        SheetIconButton(
-            description = sortDescription,
-            glyph = SheetGlyph.Sort,
-            active = descending,
-            onClick = onSortToggle,
-        )
-        SheetIconButton(
-            description = locateDescription,
-            glyph = SheetGlyph.Locate,
-            onClick = onLocate,
-        )
-        SheetIconButton(
-            description = topDescription,
-            glyph = SheetGlyph.Top,
-            onClick = onTop,
-        )
+        if (searchExpanded) {
+            NovelBodySearchScopeToggle(
+                scope = searchScope,
+                onScopeChange = onScopeChange,
+                modifier = Modifier.padding(top = dimensionResource(baseR.dimen.base_dp5)),
+            )
+        }
     }
 }
 

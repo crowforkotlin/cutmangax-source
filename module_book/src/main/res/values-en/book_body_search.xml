@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_body_search_scope_chapters">Chapters</string>
+    <string name="book_body_search_scope_body">Volume Text</string>
+    <string name="book_body_search_hint">Search volume text</string>
+    <string name="book_body_search_loading">Loading volume text…</string>
+    <string name="book_body_search_searching">Searching…</string>
+    <string name="book_body_search_empty_query">Enter a keyword to search this volume</string>
+    <string name="book_body_search_no_result">No matches found in this volume</string>
+    <string name="book_body_search_truncated">Too many matches; showing first %1$d</string>
+</resources>

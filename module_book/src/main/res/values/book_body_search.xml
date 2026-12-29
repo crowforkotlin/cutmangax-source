@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_body_search_scope_chapters">章节</string>
+    <string name="book_body_search_scope_body">本卷正文</string>
+    <string name="book_body_search_hint">搜索本卷正文</string>
+    <string name="book_body_search_loading">正在加载本卷正文…</string>
+    <string name="book_body_search_searching">正在搜索…</string>
+    <string name="book_body_search_empty_query">输入关键词搜索本卷正文</string>
+    <string name="book_body_search_no_result">本卷正文未找到匹配内容</string>
+    <string name="book_body_search_truncated">匹配过多，仅显示前 %1$d 处</string>
+</resources>
