@@ -383,14 +383,10 @@ fun NovelReaderScreen(
                 bodyCount = paragraphs.size,
                 viewportEndOffset = layoutInfo.viewportEndOffset,
                 canScrollForward = listState.canScrollForward,
-                visibleItems =
-                    layoutInfo.visibleItemsInfo.map {
-                        NovelScrollItemInfo(
-                            index = it.index,
-                            offset = it.offset,
-                            size = it.size,
-                        )
-                    },
+                visibleItems = layoutInfo.visibleItemsInfo,
+                index = { it.index },
+                offset = { it.offset },
+                size = { it.size },
             )
         }
     }
@@ -857,13 +853,6 @@ suspend fun scrollByDistance(
     state.animateScrollBy(direction * distance)
 }
 
-/** 滚动模式百分比计算所需的可见条目快照，只保留布局坐标与尺寸。 */
-internal data class NovelScrollItemInfo(
-    val index: Int,
-    val offset: Int,
-    val size: Int,
-)
-
 /**
  * 计算滚动模式的阅读百分比。
  *
@@ -871,30 +860,48 @@ internal data class NovelScrollItemInfo(
  * 空正文、只露出标题时返回 0；只有末尾正文完整可见且 [canScrollForward] 为 false 时
  * 才返回 100；其余情况最多 99。长段落按最后可见正文从段首到视口底部的可见比例折算，
  * 全程使用 Long/Double，避免章节很大时下标乘 100 发生 Int 溢出。
+ *
+ * 通过 [index]/[offset]/[size] 取值 lambda 直接读取原始可见条目，调用方无需先 map
+ * 成中间集合；内联后用下标 while 单遍扫描，不创建迭代器、中间集合或快照。
+ * 同一正文下标只取首个可见项，乱序或尾部混入标题项都不影响结果。
  */
-internal fun novelScrollReadPercent(
+internal inline fun <T> novelScrollReadPercent(
     bodyCount: Int,
     viewportEndOffset: Int,
     canScrollForward: Boolean,
-    visibleItems: List<NovelScrollItemInfo>,
+    visibleItems: List<T>,
+    index: (T) -> Int,
+    offset: (T) -> Int,
+    size: (T) -> Int,
 ): Int {
     if (bodyCount <= 0 || viewportEndOffset <= 0 || visibleItems.isEmpty()) return 0
-    val lastBody =
-        visibleItems
-            .filter { it.index in 1..bodyCount }
-            .maxByOrNull { it.index }
-            ?: return 0
-    if (lastBody.size <= 0) return 0
-    val itemStart = lastBody.offset.toLong()
-    val itemEnd = itemStart + lastBody.size.toLong()
+    var selectedPosition = -1
+    var lastBodyIndex = 0
+    var position = 0
+    val itemCount = visibleItems.size
+    while (position < itemCount) {
+        val itemIndex = index(visibleItems[position])
+        // 仅接受有效正文下标；严格大于才更新，保证同下标保留首个可见项。
+        if (itemIndex >= 1 && itemIndex <= bodyCount && itemIndex > lastBodyIndex) {
+            lastBodyIndex = itemIndex
+            selectedPosition = position
+        }
+        position++
+    }
+    if (selectedPosition < 0) return 0
+    val lastBody = visibleItems[selectedPosition]
+    val lastBodySize = size(lastBody)
+    if (lastBodySize <= 0) return 0
+    val itemStart = offset(lastBody).toLong()
+    val itemEnd = itemStart + lastBodySize.toLong()
     val viewportEnd = viewportEndOffset.toLong()
     val visiblePx =
         (minOf(itemEnd, viewportEnd) - itemStart)
-            .coerceIn(0L, lastBody.size.toLong())
-    val fraction = visiblePx.toDouble() / lastBody.size.toDouble()
-    val endFullyReached = lastBody.index == bodyCount && itemEnd <= viewportEnd
+            .coerceIn(0L, lastBodySize.toLong())
+    val fraction = visiblePx.toDouble() / lastBodySize.toDouble()
+    val endFullyReached = lastBodyIndex == bodyCount && itemEnd <= viewportEnd
     if (!canScrollForward && endFullyReached) return 100
-    val completed = lastBody.index - 1
+    val completed = lastBodyIndex - 1
     val raw = (completed.toDouble() + fraction) * 100.0 / bodyCount.toDouble()
     return raw.toInt().coerceIn(0, 99)
 }
