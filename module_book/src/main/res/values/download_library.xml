@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_search">搜索</string>
+    <string name="book_download_search_hint">搜索已下载作品</string>
+    <string name="book_download_search_clear">清空搜索</string>
+    <string name="book_download_search_exit">退出搜索</string>
+    <string name="book_download_search_empty">没有匹配的作品</string>
+    <string name="book_download_sort">排序</string>
+    <string name="book_download_sort_default">默认顺序</string>
+    <string name="book_download_sort_name">名称升序</string>
+    <string name="book_download_sort_size">占用从大到小</string>
+</resources>

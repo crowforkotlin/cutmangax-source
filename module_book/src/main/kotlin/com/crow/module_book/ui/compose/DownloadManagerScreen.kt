@@ -6,9 +6,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,12 +26,22 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
@@ -43,36 +61,123 @@ fun DownloadManagerScreen(
     tab: Int,
     /** 当前分栏没有任何条目 */
     isEmpty: Boolean,
+    /** 有缓存但被搜索词过滤为空，用于区别于原空库提示 */
+    noMatches: Boolean = false,
     /** 活跃或待处理的队列任务数量，大于 0 时显示在「队列」标签上 */
     queueCount: Int = 0,
+    /** 漫画/小说顶栏是否处于搜索状态；队列分栏不参与 */
+    searching: Boolean = false,
+    /** 搜索关键词，由路由持有以便返回详情后恢复 */
+    query: String = "",
+    /** 当前排序方式，由路由持有以便返回详情后恢复 */
+    sortOrder: DownloadSortOrder = DownloadSortOrder.DEFAULT,
+    onQueryChange: (String) -> Unit = {},
+    onExitSearch: () -> Unit = {},
+    onSearch: () -> Unit = {},
+    onSortChange: (DownloadSortOrder) -> Unit = {},
     onBack: () -> Unit,
     onTabChange: (Int) -> Unit,
     onSettings: () -> Unit,
     header: @Composable () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
+    val searchActive = searching && tab != 2
+    val focusRequester = remember { FocusRequester() }
+    // 进入搜索或从队列滑回时自动聚焦；单行输入框只在搜索状态挂载
+    LaunchedEffect(searchActive) {
+        if (searchActive) focusRequester.requestFocus()
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
             title = {
-                Text(
-                    text = stringResource(R.string.book_download_manager),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription =
-                            androidx.compose.ui.res
-                                .stringResource(com.crow.base.R.string.base_action_back),
+                if (searchActive) {
+                    BasicTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle =
+                            MaterialTheme.typography.titleMedium.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.book_download_search_hint),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.book_download_manager),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             },
+            navigationIcon = {
+                if (searchActive) {
+                    IconButton(onClick = onExitSearch) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.book_download_search_exit),
+                        )
+                    }
+                } else {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription =
+                                androidx.compose.ui.res
+                                    .stringResource(com.crow.base.R.string.base_action_back),
+                        )
+                    }
+                }
+            },
             actions = {
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.book_download_preferences))
+                // 队列不参与搜索和排序，顶栏保持原样；漫画/小说共享一个排序下拉入口
+                if (tab != 2) {
+                    if (searchActive) {
+                        // 清词只清空关键词，不退出搜索
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.book_download_search_clear),
+                                )
+                            }
+                        }
+                    } else {
+                        IconButton(onClick = onSearch) {
+                            Icon(
+                                Icons.Filled.Search,
+                                contentDescription = stringResource(R.string.book_download_search),
+                            )
+                        }
+                    }
+                    DownloadSortMenu(sortOrder = sortOrder, onSortChange = onSortChange)
+                }
+                // 搜索态隐藏设置入口，把顶栏宽度让给输入框；退出搜索后入口恢复可用。
+                if (!searchActive) {
+                    IconButton(onClick = onSettings) {
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = stringResource(R.string.book_download_preferences),
+                        )
+                    }
                 }
             },
             colors = MangaXThemeDefaults.topAppBarColors(),
@@ -132,7 +237,14 @@ fun DownloadManagerScreen(
             // 空状态叠在列表上方而不是替换它：列表本身要保持可滚动，避免切换分栏后重建
             if (isEmpty) {
                 Text(
-                    text = stringResource(if (tab == 2) R.string.book_download_queue_empty else R.string.book_download_empty),
+                    text =
+                        stringResource(
+                            when {
+                                noMatches -> R.string.book_download_search_empty
+                                tab == 2 -> R.string.book_download_queue_empty
+                                else -> R.string.book_download_empty
+                            },
+                        ),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -146,3 +258,42 @@ fun DownloadManagerScreen(
         }
     }
 }
+
+@Composable
+private fun DownloadSortMenu(
+    sortOrder: DownloadSortOrder,
+    onSortChange: (DownloadSortOrder) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Filled.List,
+                contentDescription = stringResource(R.string.book_download_sort),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DownloadSortOrder.values().forEach { order ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(order.labelRes())) },
+                    onClick = {
+                        expanded = false
+                        if (order != sortOrder) onSortChange(order)
+                    },
+                    trailingIcon = {
+                        if (order == sortOrder) {
+                            Icon(Icons.Filled.Check, contentDescription = null)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun DownloadSortOrder.labelRes(): Int =
+    when (this) {
+        DownloadSortOrder.DEFAULT -> R.string.book_download_sort_default
+        DownloadSortOrder.NAME_ASC -> R.string.book_download_sort_name
+        DownloadSortOrder.SIZE_DESC -> R.string.book_download_sort_size
+    }

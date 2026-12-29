@@ -3,6 +3,7 @@
 package com.crow.module_book.ui.compose
 
 import android.content.Context
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -111,14 +112,21 @@ fun DownloadManagerRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val vm: BookViewModel = koinViewModel()
+    val activity = context as? AppCompatActivity
 
     // 分栏是 0 = 漫画、1 = 小说、2 = 队列，与 [DownloadManagerScreen] 的 tab 下标同一套编号。
     // 用 rememberSaveable：进详情页再返回时目的地会被重新组合，普通 remember 会把分栏丢回漫画。
     var preferences by rememberSaveable { mutableStateOf(false) }
     var tabIndex by rememberSaveable { mutableStateOf(0) }
-    // 每页的列表状态在动画容器外创建，退场结束后仍保留滚动位置。
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var sortOrder by rememberSaveable { mutableStateOf(DownloadSortOrder.DEFAULT) }
+    // 漫画与小说各自保留普通浏览和搜索专用两套网格状态，均在动画容器外创建。
+    // 普通网格不被搜索流程改写，退出搜索或从详情返回时仍能恢复原位置。
     val comicGrid = rememberLazyGridState()
+    val comicSearchGrid = rememberLazyGridState()
     val novelGrid = rememberLazyGridState()
+    val novelSearchGrid = rememberLazyGridState()
     val queueScroll = rememberLazyListState()
     var scanVersion by remember { mutableStateOf(0) }
     var novelVersion by remember { mutableStateOf(0) }
@@ -126,6 +134,17 @@ fun DownloadManagerRoute(
     var novelCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var comicTotalBytes by remember { mutableStateOf(0L) }
     var novelTotalBytes by remember { mutableStateOf(0L) }
+
+    // 过滤排序只读内存快照；队列进度变化不会改变这些 key，避免无谓重排。
+    val activeQuery = if (searching) query else ""
+    val comicVisible =
+        remember(comicCache, activeQuery, sortOrder) {
+            filterAndSortDownloadRows(comicCache, activeQuery, sortOrder)
+        }
+    val novelVisible =
+        remember(novelCache, activeQuery, sortOrder) {
+            filterAndSortDownloadRows(novelCache, activeQuery, sortOrder)
+        }
 
     val queueMap by DownloadQueue.items.collectAsStateWithLifecycle()
     val queueList =
@@ -304,6 +323,52 @@ fun DownloadManagerRoute(
         pendingRefresh.clear()
     }
 
+    /** 换词或进入搜索时同步重置两个搜索网格，不启动协程，避免每次输入都排队滚动。 */
+    fun resetSearchGrids() {
+        comicSearchGrid.requestScrollToItem(0)
+        novelSearchGrid.requestScrollToItem(0)
+    }
+
+    /** 排序变化会重排漫画与小说的普通及搜索列表，受影响网格一并回到顶部。 */
+    fun resetSortedGrids() {
+        comicGrid.requestScrollToItem(0)
+        comicSearchGrid.requestScrollToItem(0)
+        novelGrid.requestScrollToItem(0)
+        novelSearchGrid.requestScrollToItem(0)
+    }
+
+    /** 进入搜索：清空关键词并重置两个搜索网格，普通网格位置保持不变。 */
+    fun enterSearch() {
+        if (tabIndex == 2 || searching) return
+        query = ""
+        resetSearchGrids()
+        searching = true
+    }
+
+    /** 退出搜索只清关键词并关闭搜索态，普通网格自身状态保留，无需手动恢复位置。 */
+    fun exitSearch() {
+        if (!searching) return
+        searching = false
+        query = ""
+    }
+
+    // 搜索状态下的系统返回优先退出搜索并回到普通列表，队列分栏不拦截返回。
+    DisposableEffect(activity, searching, tabIndex) {
+        val owner = activity
+        if (owner == null || !searching || tabIndex == 2) {
+            onDispose {}
+        } else {
+            val callback =
+                object : OnBackPressedCallback(true) {
+                    override fun handleOnBackPressed() {
+                        exitSearch()
+                    }
+                }
+            owner.onBackPressedDispatcher.addCallback(owner, callback)
+            onDispose { callback.remove() }
+        }
+    }
+
     // 只在小说页补齐旧下载的元数据。依赖 novelVersion，漫画增量刷新不会重启本流程。
     if (preferences) DownloadPreferences(onRepaired = ::refresh, onDismiss = { preferences = false })
 
@@ -414,7 +479,6 @@ fun DownloadManagerRoute(
     // onResume 等价：从详情页返回、或有别的页面写入了新下载后回来，磁盘内容可能已经变了。
     // 手写 LifecycleEventObserver：module_book 的依赖清单里没有 lifecycle-runtime-compose，
     // LifecycleEventEffect 之类的 Compose 版生命周期 API 不可用。
-    val activity = context as? AppCompatActivity
     DisposableEffect(activity) {
         val observer =
             LifecycleEventObserver { _, event ->
@@ -458,11 +522,40 @@ fun DownloadManagerRoute(
             tab = tabIndex,
             isEmpty =
                 when (tabIndex) {
-                    0 -> scanVersion > 0 && comicCache.isEmpty()
-                    1 -> scanVersion > 0 && novelCache.isEmpty()
+                    0 -> scanVersion > 0 && comicVisible.isEmpty()
+                    1 -> scanVersion > 0 && novelVisible.isEmpty()
                     else -> queueList.isEmpty()
                 },
+            noMatches =
+                when (tabIndex) {
+                    0 ->
+                        scanVersion > 0 &&
+                            activeQuery.isNotBlank() &&
+                            comicCache.isNotEmpty() &&
+                            comicVisible.isEmpty()
+                    1 ->
+                        scanVersion > 0 &&
+                            activeQuery.isNotBlank() &&
+                            novelCache.isNotEmpty() &&
+                            novelVisible.isEmpty()
+                    else -> false
+                },
             queueCount = queueBadgeCount,
+            searching = searching,
+            query = query,
+            sortOrder = sortOrder,
+            onQueryChange = { value ->
+                query = value
+                resetSearchGrids()
+            },
+            onExitSearch = { exitSearch() },
+            onSearch = { enterSearch() },
+            onSortChange = { value ->
+                if (value != sortOrder) {
+                    sortOrder = value
+                    resetSortedGrids()
+                }
+            },
             onBack = onBack,
             onTabChange = { tabIndex = it },
             onSettings = { preferences = true },
@@ -601,9 +694,15 @@ fun DownloadManagerRoute(
                         }
                     } else {
                         // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
-                        val rows = if (page == 0) comicCache else novelCache
+                        val rows = if (page == 0) comicVisible else novelVisible
+                        // 页内按搜索态选用对应网格，普通与搜索互不覆盖滚动位置。
+                        val gridState =
+                            when (page) {
+                                0 -> if (searching) comicSearchGrid else comicGrid
+                                else -> if (searching) novelSearchGrid else novelGrid
+                            }
                         LazyVerticalGrid(
-                            state = if (page == 0) comicGrid else novelGrid,
+                            state = gridState,
                             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),

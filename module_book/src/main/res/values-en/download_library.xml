@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_search">Search</string>
+    <string name="book_download_search_hint">Search downloaded works</string>
+    <string name="book_download_search_clear">Clear search</string>
+    <string name="book_download_search_exit">Exit search</string>
+    <string name="book_download_search_empty">No matching works</string>
+    <string name="book_download_sort">Sort</string>
+    <string name="book_download_sort_default">Default order</string>
+    <string name="book_download_sort_name">Name ascending</string>
+    <string name="book_download_sort_size">Largest size first</string>
+</resources>
