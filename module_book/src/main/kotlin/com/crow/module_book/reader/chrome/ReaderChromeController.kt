@@ -127,7 +127,8 @@ class ReaderChromeController {
      */
     var pageUrls by mutableStateOf<List<String>>(emptyList())
         private set
-    private var pageUrlsKey: String = ""
+    var pageUrlsKey by mutableStateOf("")
+        private set
 
     fun setPages(
         chapterKey: String,

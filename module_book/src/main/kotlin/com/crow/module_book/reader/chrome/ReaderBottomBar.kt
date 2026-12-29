@@ -2,6 +2,7 @@
 
 package com.crow.module_book.reader.chrome
 
+import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,13 +30,19 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -45,11 +52,72 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
+import kotlinx.coroutines.delay
 import com.crow.base.R as baseR
 
 /** 缩略图尺寸：按常见单页的 3:2 比例，并相对屏幕高度收窄一档，保证一屏能排下十来张。 */
 private val ThumbnailWidth = 64.dp
 private val ThumbnailHeight = 96.dp
+private const val PREVIEW_SCROLL_DELAY_MS = 80L
+
+/**
+ * 把滑块原始值换算为整页目标；单页或非有限值不产生可拖动目标。
+ * 越界值收拢到 1..总页数，避免滑块边界产生 0 页跳转。
+ */
+internal fun previewTargetPage(
+    value: Float,
+    totalPages: Int,
+): Int? {
+    if (totalPages <= 1 || !value.isFinite()) return null
+    return value.toInt().coerceIn(1, totalPages)
+}
+
+/**
+ * 结束拖动时只返回真正需要跳转的页码：目标有效、非单页且与当前页不同。
+ */
+internal fun resolveSeekPage(
+    targetPage: Int?,
+    currentPage: Int,
+    totalPages: Int,
+): Int? {
+    if (totalPages <= 1 || targetPage == null) return null
+    if (targetPage !in 1..totalPages || targetPage == currentPage) return null
+    return targetPage
+}
+
+/**
+ * 拖动预览的本地目标状态。
+ *
+ * 滑块原始值让滑块与浮标平滑跟随；整页目标单独存一份，缩略条只在整页变化时响应。
+ * 状态写入是同步的，快速点按在 onValueChangeFinished 里能立刻读到最新目标，
+ * 不依赖重组时机；结束或取消都会一次性清空预览。
+ */
+internal class ReaderSeekPreviewState(
+    private val totalPages: Int,
+) {
+    var dragValue by mutableStateOf<Float?>(null)
+        private set
+    var targetPage by mutableStateOf<Int?>(null)
+        private set
+
+    fun onValueChange(value: Float): Int? {
+        val target = previewTargetPage(value, totalPages) ?: return null
+        dragValue = value.coerceIn(1f, totalPages.toFloat())
+        targetPage = target
+        return target
+    }
+
+    fun cancel() {
+        dragValue = null
+        targetPage = null
+    }
+
+    fun takeSeekPage(currentPage: Int): Int? {
+        val target = targetPage
+        cancel()
+        return resolveSeekPage(target, currentPage, totalPages)
+    }
+}
 
 /**
  * 阅读器底栏：页码预览条 + 页码滑块。
@@ -69,7 +137,21 @@ fun ReaderBottomBar(
     onSeek: (Int) -> Unit,
     onPositioned: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
+    /** 当前章节标识：换章时重置本地预览状态，但不重建缩略条列表。 */
+    chapterKey: String = "",
+    /** 控件是否处于可见交互期：退出动画期间禁用提交与自动定位。 */
+    active: Boolean = true,
 ) {
+    val totalPages = total.toInt().coerceAtLeast(1)
+    // 章节、总数、方向或显隐变化时换一份预览状态，丢弃旧手势残留；不包住整栏，避免重建 LazyRow。
+    val preview =
+        remember(chapterKey, total, reverse, active) {
+            ReaderSeekPreviewState(totalPages)
+        }
+    // 底栏被移除时同步清掉本地预览，避免旧手势状态残留。
+    DisposableEffect(preview) {
+        onDispose { preview.cancel() }
+    }
     Surface(
         color = MangaXThemeDefaults.pageBackground,
         modifier = modifier.fillMaxWidth(),
@@ -86,17 +168,25 @@ fun ReaderBottomBar(
                 ReaderPageThumbnails(
                     pageUrls = pageUrls,
                     currentPage = page.toInt(),
+                    preview = preview,
                     reverse = reverse,
-                    onPick = onSeek,
+                    chapterKey = chapterKey,
+                    active = active,
+                    onPick = { target -> if (active) onSeek(target) },
                 )
             }
 
-            ReaderPageSlider(
-                page = page,
-                total = total,
-                reverse = reverse,
-                onSeek = onSeek,
-            )
+            // 仅重置滑块子树，缩略条保留原 ListState，避免退出动画期间重复加载缩略图。
+            key(preview) {
+                ReaderPageSlider(
+                    page = page,
+                    total = total,
+                    totalPages = totalPages,
+                    reverse = reverse,
+                    preview = preview,
+                    onSeek = { target -> if (active) onSeek(target) },
+                )
+            }
         }
     }
 }
@@ -114,14 +204,27 @@ fun ReaderBottomBar(
 private fun ReaderPageThumbnails(
     pageUrls: List<String>,
     currentPage: Int,
+    preview: ReaderSeekPreviewState,
     reverse: Boolean,
+    chapterKey: String,
+    active: Boolean,
     onPick: (Int) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val previewPage = preview.targetPage
+    val displayPage = previewPage ?: currentPage
 
-    LaunchedEffect(currentPage, pageUrls.size) {
-        val index = (currentPage - 1).coerceIn(0, (pageUrls.size - 1).coerceAtLeast(0))
-        if (pageUrls.isNotEmpty()) listState.animateScrollToItem(index)
+    // 正常阅读平滑定位，拖动预览按整页变化短防抖后直接定位；换章或退出期不自动滚动。
+    LaunchedEffect(chapterKey, active, pageUrls.size, currentPage, previewPage) {
+        if (!active || pageUrls.isEmpty()) return@LaunchedEffect
+        val targetPage = previewPage ?: currentPage
+        val index = (targetPage - 1).coerceIn(0, pageUrls.size - 1)
+        if (previewPage != null) {
+            delay(PREVIEW_SCROLL_DELAY_MS)
+            listState.scrollToItem(index)
+        } else {
+            listState.animateScrollToItem(index)
+        }
     }
 
     LazyRow(
@@ -165,7 +268,7 @@ private fun ReaderPageThumbnails(
                             .width(dimensionResource(baseR.dimen.base_dp20))
                             .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)))
                             .background(
-                                if (currentPage == index + 1) {
+                                if (displayPage == index + 1) {
                                     MaterialTheme.colorScheme.primaryContainer
                                 } else {
                                     androidx.compose.ui.graphics.Color.Transparent
@@ -178,7 +281,7 @@ private fun ReaderPageThumbnails(
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                         color =
-                            if (currentPage == index + 1) {
+                            if (displayPage == index + 1) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -198,19 +301,27 @@ private fun ReaderPageThumbnails(
  * 拖动中的页码用浮标显示——旧布局是 `app:labelBehavior="floating"`，Compose 的 Slider
  * 没有内置浮标，所以用 `collectIsDraggedAsState` 自己判断拖动状态再画一个。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun ReaderPageSlider(
     page: Float,
     total: Float,
+    totalPages: Int,
     reverse: Boolean,
+    preview: ReaderSeekPreviewState,
     onSeek: (Int) -> Unit,
 ) {
     val end = total.coerceAtLeast(1f)
     val start = if (end <= 1f) 0f else 1f
+    val canDrag = totalPages > 1
     val value = page.coerceIn(start, end)
 
     val interactionSource = remember { MutableInteractionSource() }
     val dragging by interactionSource.collectIsDraggedAsState()
+    val dragValue = preview.dragValue
+    val targetPage = preview.targetPage
+    val displayValue = dragValue ?: value
+    val displayPage = targetPage ?: page.toInt()
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -220,7 +331,7 @@ private fun ReaderPageSlider(
                 .height(dimensionResource(baseR.dimen.base_dp44)),
     ) {
         Text(
-            text = if (reverse) end.toInt().toString() else value.toInt().toString(),
+            text = if (reverse) end.toInt().toString() else displayPage.toString(),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -232,19 +343,28 @@ private fun ReaderPageSlider(
         )
         Box(modifier = Modifier.weight(1f)) {
             Slider(
-                value = value,
-                onValueChange = { onSeek(it.toInt()) },
+                value = displayValue,
+                onValueChange = { raw -> preview.onValueChange(raw) },
+                onValueChangeFinished = {
+                    preview.takeSeekPage(page.toInt())?.let { onSeek(it) }
+                },
+                enabled = canDrag,
                 valueRange = start..end,
                 interactionSource = interactionSource,
                 thumb = { ReaderSliderThumb() },
                 modifier =
                     Modifier
+                        .motionEventSpy { event ->
+                            if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                                preview.cancel()
+                            }
+                        }
                         // 右到左：滑块整体翻转 180°，拖动方向与翻页方向一致
                         .graphicsLayer { if (reverse) rotationZ = 180f }
                         .fillMaxWidth()
                         .padding(horizontal = dimensionResource(baseR.dimen.base_dp2_5)),
             )
-            if (dragging) {
+            if (dragging && targetPage != null) {
                 // 浮标：拖动时在滑块上方显示目标页，替代旧 Material Slider 的 labelBehavior
                 Surface(
                     shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)),
@@ -252,7 +372,7 @@ private fun ReaderPageSlider(
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
                     Text(
-                        text = value.toInt().toString() + " / " + end.toInt().toString(),
+                        text = "$displayPage / ${end.toInt()}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -266,7 +386,7 @@ private fun ReaderPageSlider(
             }
         }
         Text(
-            text = if (reverse) value.toInt().toString() else end.toInt().toString(),
+            text = if (reverse) displayPage.toString() else end.toInt().toString(),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

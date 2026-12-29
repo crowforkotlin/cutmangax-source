@@ -48,6 +48,7 @@ fun ReaderChrome(
     onSettingsDismissed: () -> Unit,
 ) {
     val duration = BASE_ANIM_300L.toInt()
+    val chapterKey = controller.pageUrlsKey
 
     // 控件隐藏时清掉命中矩形：否则隐藏后点击原工具栏位置仍会被判成"命中控件"，
     // 表现为点击屏幕没有反应。
@@ -107,13 +108,21 @@ fun ReaderChrome(
             exit = slideOutVertically(animationSpec = tween(duration)) { it } + fadeOut(tween(duration)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
+            // 不再包 key 重建整栏：由底栏内部按章节/显隐重置预览，缩略条列表状态保持复用。
             ReaderBottomBar(
                 page = controller.page,
                 total = controller.total,
                 pageUrls = controller.pageUrls,
                 reverse = controller.reverse,
-                onSeek = onSeek,
+                onSeek = { target ->
+                    // 提交时实时校验仍可见且仍是同一章，防止退出动画或换章后误跳页。
+                    if (controller.visible && controller.pageUrlsKey == chapterKey) {
+                        onSeek(target)
+                    }
+                },
                 onPositioned = { controller.updateBottomRect(it) },
+                chapterKey = controller.pageUrlsKey,
+                active = controller.visible,
             )
         }
     }
