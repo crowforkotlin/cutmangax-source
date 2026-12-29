@@ -16,6 +16,7 @@ import com.crow.base.tools.extensions.error
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
+import com.crow.base.tools.paging.PagingCacheScope
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
@@ -73,6 +74,8 @@ class AnimeViewModel(
      */
     var mSearchPageFlow: Flow<PagingData<SearchResult>>? by mutableStateOf(null)
         private set
+
+    private val mAnimeSearchScope = PagingCacheScope(viewModelScope)
 
     /**
      * 排序方式
@@ -171,7 +174,7 @@ class AnimeViewModel(
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
                 },
-            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+            ).flow.flowOn(Dispatchers.IO).cachedIn(mAnimeSearchScope.replace())
     }
 
     /** 非 200 业务码不能当成空结果，抛出服务器原话让分页源落到 LoadResult.Error 显示重试。 */

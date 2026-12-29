@@ -13,6 +13,7 @@ import androidx.paging.cachedIn
 import com.crow.base.application.AppMessage
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
+import com.crow.base.tools.paging.PagingCacheScope
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText

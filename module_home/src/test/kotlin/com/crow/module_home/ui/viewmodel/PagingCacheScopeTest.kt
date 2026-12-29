@@ -1,5 +1,6 @@
 package com.crow.module_home.ui.viewmodel
 
+import com.crow.base.tools.paging.PagingCacheScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,56 @@ internal class PagingCacheScopeTest {
             assertFalse(novel.coroutineContext.job.isCancelled)
             assertFalse(newComic.coroutineContext.job.isCancelled)
             parentJob.cancel()
+        }
+    }
+
+    @Test
+    fun replaceAnimeKeepsComicAndNovelTasks() {
+        runBlocking {
+            val parentJob = Job()
+            val parent = CoroutineScope(parentJob + Dispatchers.Unconfined)
+            val comicScope = PagingCacheScope(parent)
+            val novelScope = PagingCacheScope(parent)
+            val animeScope = PagingCacheScope(parent)
+            val comicTask = comicScope.replace().launch { awaitCancellation() }
+            val novelTask = novelScope.replace().launch { awaitCancellation() }
+            val oldAnime = animeScope.replace()
+            val oldAnimeTask = oldAnime.launch { awaitCancellation() }
+            // 番剧换词只替换番剧标签的缓存作用域，漫画与小说任务应保持活跃
+            val newAnime = animeScope.replace()
+            withTimeout(1000) { oldAnimeTask.join() }
+            assertTrue(oldAnimeTask.isCancelled)
+            assertTrue(oldAnime.coroutineContext.job.isCancelled)
+            assertFalse(comicTask.isCancelled)
+            assertTrue(comicTask.isActive)
+            assertFalse(novelTask.isCancelled)
+            assertTrue(novelTask.isActive)
+            assertFalse(newAnime.coroutineContext.job.isCancelled)
+            val newAnimeTask = newAnime.launch { awaitCancellation() }
+            assertTrue(newAnimeTask.isActive)
+            parentJob.cancel()
+        }
+    }
+
+    @Test
+    fun replaceAfterParentCancelledCancelsNewTask() {
+        runBlocking {
+            val parentJob = Job()
+            val parent = CoroutineScope(parentJob + Dispatchers.Unconfined)
+            val scope = PagingCacheScope(parent)
+            val first = scope.replace()
+            val firstTask = first.launch { awaitCancellation() }
+            parentJob.cancel()
+            withTimeout(1000) { firstTask.join() }
+            // 父作用域已取消后再替换，新子作用域仍挂在已取消的父任务下并立即取消
+            val next = scope.replace()
+            assertNotSame(first, next)
+            assertTrue(firstTask.isCancelled)
+            assertTrue(first.coroutineContext.job.isCancelled)
+            assertTrue(next.coroutineContext.job.isCancelled)
+            val nextTask = next.launch { awaitCancellation() }
+            withTimeout(1000) { nextTask.join() }
+            assertTrue(nextTask.isCancelled)
         }
     }
 }
