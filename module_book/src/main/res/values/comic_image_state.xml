@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comic_image_loading">加载中</string>
+    <string name="comic_image_failure_timeout">加载超时</string>
+    <string name="comic_image_failure_network">网络异常</string>
+    <string name="comic_image_failure_unreadable">图片无法读取</string>
+    <string name="comic_image_failure_local_file">本地文件错误</string>
+    <string name="comic_image_failure_repair_restricted">补页受网络限制</string>
+    <string name="comic_image_failure_repair_failed">补页失败</string>
+    <string name="comic_image_action_retry">重试</string>
+    <string name="comic_image_action_repair">补页</string>
+</resources>

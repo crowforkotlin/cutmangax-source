@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="comic_image_loading">Loading</string>
+    <string name="comic_image_failure_timeout">Request timed out</string>
+    <string name="comic_image_failure_network">Network error</string>
+    <string name="comic_image_failure_unreadable">Image unreadable</string>
+    <string name="comic_image_failure_local_file">Local file error</string>
+    <string name="comic_image_failure_repair_restricted">Repair needs network</string>
+    <string name="comic_image_failure_repair_failed">Repair failed</string>
+    <string name="comic_image_action_retry">Retry</string>
+    <string name="comic_image_action_repair">Repair</string>
+</resources>

@@ -5,9 +5,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -30,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -39,6 +40,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -61,6 +64,7 @@ import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_page.Content
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -68,7 +72,6 @@ import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.math.min
 import kotlin.math.roundToInt
-import com.crow.mangax.R as mangaR
 
 private const val MAX_TILE_DIMENSION = 2048
 private const val PREFETCH_HISTORY_LIMIT = 256
@@ -176,7 +179,9 @@ private sealed interface ComicImageLoadState {
         val decoded: DecodedComicImage,
     ) : ComicImageLoadState
 
-    data object Failed : ComicImageLoadState
+    data class Failed(
+        val failure: ComicImageFailure,
+    ) : ComicImageLoadState
 }
 
 /**
@@ -274,7 +279,7 @@ fun ComicSinglePageView(
     val context = LocalContext.current
     val resolvedKey = remember(rawUrl) { resolveComicThumbnailUrl(rawUrl) }
     var retryTick by remember(resolvedKey) { mutableIntStateOf(0) }
-    val (state, progressText, progressFraction) =
+    val (state, progress) =
         rememberComicImageState(
             context = context,
             rawUrl = rawUrl,
@@ -343,13 +348,16 @@ fun ComicSinglePageView(
                 current.decoded.regions?.let { LongComicOverlay(it, Modifier.matchParentSize()) }
             }
             ComicImageLoadState.Loading -> {
-                PageLoadingIndicator(
-                    progressText = progressText,
-                    progressFraction = progressFraction,
+                ComicImageLoading(
+                    progress = progress,
                 )
             }
-            ComicImageLoadState.Failed -> {
-                PageRetryBox(rawUrl) { retryTick++ }
+            is ComicImageLoadState.Failed -> {
+                ComicImageFailureBox(
+                    failure = current.failure,
+                    rawUrl = rawUrl,
+                    onRetry = { retryTick++ },
+                )
             }
         }
     }
@@ -400,7 +408,7 @@ fun ComicDoubleSpreadView(
     var leftRetryTick by remember(leftKey) { mutableIntStateOf(0) }
     var rightRetryTick by remember(rightKey) { mutableIntStateOf(0) }
 
-    val (leftState, leftText, leftFraction) =
+    val (leftState, leftProgress) =
         rememberComicImageState(
             context = context,
             rawUrl = leftPage.mImageUrl,
@@ -408,7 +416,7 @@ fun ComicDoubleSpreadView(
             retryTick = leftRetryTick,
             sliceLongImage = false,
         )
-    val (rightState, rightText, rightFraction) =
+    val (rightState, rightProgress) =
         rememberComicImageState(
             context = context,
             rawUrl = rightPage.mImageUrl,
@@ -463,8 +471,13 @@ fun ComicDoubleSpreadView(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
-                    ComicImageLoadState.Loading -> PageLoadingIndicator(leftText, leftFraction)
-                    ComicImageLoadState.Failed -> PageRetryBox(leftPage.mImageUrl) { leftRetryTick++ }
+                    ComicImageLoadState.Loading -> ComicImageLoading(progress = leftProgress)
+                    is ComicImageLoadState.Failed ->
+                        ComicImageFailureBox(
+                            failure = leftState.failure,
+                            rawUrl = leftPage.mImageUrl,
+                            onRetry = { leftRetryTick++ },
+                        )
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
@@ -478,18 +491,27 @@ fun ComicDoubleSpreadView(
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
-                    ComicImageLoadState.Loading -> PageLoadingIndicator(rightText, rightFraction)
-                    ComicImageLoadState.Failed -> PageRetryBox(rightPage.mImageUrl) { rightRetryTick++ }
+                    ComicImageLoadState.Loading -> ComicImageLoading(progress = rightProgress)
+                    is ComicImageLoadState.Failed ->
+                        ComicImageFailureBox(
+                            failure = rightState.failure,
+                            rawUrl = rightPage.mImageUrl,
+                            onRetry = { rightRetryTick++ },
+                        )
                 }
             }
         }
     }
 }
 
-private data class ImageLoadTriple(
+private data class ComicImageProgressUiState(
+    val text: String? = null,
+    val fraction: Float? = null,
+)
+
+private data class ComicImageLoadUiState(
     val state: ComicImageLoadState,
-    val progressText: String,
-    val progressFraction: Float?,
+    val progress: ComicImageProgressUiState,
 )
 
 @Composable
@@ -499,32 +521,53 @@ private fun rememberComicImageState(
     resolvedKey: String,
     retryTick: Int,
     sliceLongImage: Boolean,
-): ImageLoadTriple {
-    var state by remember(resolvedKey, retryTick) { mutableStateOf<ComicImageLoadState>(ComicImageLoadState.Loading) }
-    var progressText by remember(resolvedKey, retryTick) { mutableStateOf(MangaXProgressFactory.PERCENT_0) }
-    var progressFraction by remember(resolvedKey, retryTick) { mutableStateOf<Float?>(null) }
+): ComicImageLoadUiState {
+    var state by remember(resolvedKey, retryTick, sliceLongImage) {
+        mutableStateOf<ComicImageLoadState>(ComicImageLoadState.Loading)
+    }
+    var progress by remember(resolvedKey, retryTick, sliceLongImage) {
+        mutableStateOf(ComicImageProgressUiState())
+    }
 
     val progressKey =
         remember(resolvedKey) {
             if (resolvedKey.startsWith("http://") || resolvedKey.startsWith("https://")) {
-                runCatching { resolvedKey.toHttpUrl().toString() }.getOrDefault(resolvedKey)
+                try {
+                    resolvedKey.toHttpUrl().toString()
+                } catch (_: IllegalArgumentException) {
+                    resolvedKey
+                }
             } else {
                 null
             }
         }
 
-    DisposableEffect(progressKey, retryTick) {
+    val isLoading = state is ComicImageLoadState.Loading
+    // 仅加载中的远程页保留监听器；离开组合或进入终态立即释放，且只移除本页句柄。
+    DisposableEffect(progressKey, retryTick, sliceLongImage, isLoading) {
         val factory =
-            progressKey?.let { key ->
-                MangaXProgressFactory.createProgressListener(key) { _, _, percentage, bytesRead, totalBytes ->
-                    progressFraction = if (percentage in 0..100) percentage / 100f else null
-                    progressText =
-                        when {
-                            percentage < 0 -> MangaXProgressFactory.formateProgress(-1)
-                            totalBytes > 0L -> MangaXProgressFactory.formateProgress(percentage)
-                            bytesRead > 0L -> formatBytes(bytesRead)
-                            else -> MangaXProgressFactory.PERCENT_0
-                        }
+            if (!isLoading || progressKey == null) {
+                null
+            } else {
+                // 每次实际注册监听器都新建策略，旧回调随 onDispose 移除，避免跨请求串用进度状态。
+                val progressPolicy = ComicImageProgressPolicy()
+                MangaXProgressFactory.createProgressListener(progressKey) { _, _, percentage, bytesRead, totalBytes ->
+                    val update = progressPolicy.onProgress(percentage, bytesRead, totalBytes)
+                    if (update != null) {
+                        progress =
+                            when (update) {
+                                is ComicImageProgressUpdate.KnownPercentage ->
+                                    ComicImageProgressUiState(
+                                        text = MangaXProgressFactory.formateProgress(update.percentage),
+                                        fraction = update.fraction,
+                                    )
+                                is ComicImageProgressUpdate.UnknownBytes ->
+                                    ComicImageProgressUiState(
+                                        text = formatComicReceivedBytes(update.bytesRead),
+                                        fraction = null,
+                                    )
+                            }
+                    }
                 }
             }
         onDispose {
@@ -534,17 +577,19 @@ private fun rememberComicImageState(
 
     var handledRetry by remember(resolvedKey) { mutableIntStateOf(0) }
     LaunchedEffect(resolvedKey, retryTick, sliceLongImage) {
-        val repair = retryTick > handledRetry && rawUrl.startsWith("/")
+        val repair = canRepairComicPage(rawUrl) && retryTick > handledRetry
         handledRetry = retryTick
-        state = ComicImageLoadState.Loading
-        progressFraction = null
-        progressText = MangaXProgressFactory.PERCENT_0
         val maxDecodeWidthPx = resolveMaxDecodeWidthPx(context)
         val result =
             withContext(Dispatchers.IO) {
-                runCatching {
-                    if (repair && (!DownloadNetwork.canDownload() || !ComicDownloader(context).repairPage(File(rawUrl)))) {
-                        return@runCatching ComicImageLoadState.Failed
+                try {
+                    if (repair) {
+                        if (!DownloadNetwork.canDownload()) {
+                            return@withContext ComicImageLoadState.Failed(ComicImageFailure.REPAIR_RESTRICTED)
+                        }
+                        if (!ComicDownloader(context).repairPage(File(rawUrl))) {
+                            return@withContext ComicImageLoadState.Failed(ComicImageFailure.REPAIR_FAILED)
+                        }
                     }
                     // 按宽高共同采样，避免超长页在切片前分配过大的位图。
                     val data = resolveComicImageData(rawUrl)
@@ -574,30 +619,53 @@ private fun rememberComicImageState(
                             ComicAspectRatioCache.put(resolvedKey, decoded.aspectRatio)
                             val regions =
                                 if (sliceLongImage && !isLowMemoryDevice(context)) {
-                                    runCatching {
+                                    try {
                                         LongComicRegions.inspect(
                                             RegionSource(data as? File, imgResult.diskCacheKey ?: (data as? String)),
                                             decoded.aspectRatio,
                                             decoded.sourceWidth,
                                             maxDecodeWidthPx,
                                         )
-                                    }.getOrNull()
+                                    } catch (cancellation: CancellationException) {
+                                        throw cancellation
+                                    } catch (_: Exception) {
+                                        null
+                                    }
                                 } else {
                                     null
                                 }
                             ComicImageLoadState.Ready(decoded.copy(regions = regions))
                         }
-                        is ErrorResult -> ComicImageLoadState.Failed
+                        is ErrorResult ->
+                            ComicImageLoadState.Failed(
+                                classifyComicImageFailure(
+                                    rawUrl = rawUrl,
+                                    throwable = imgResult.throwable,
+                                    canDownload = DownloadNetwork.canDownload(),
+                                    repairAttempted = repair,
+                                ),
+                            )
                     }
-                }.getOrElse {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    ComicImageLoadState.Failed
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: OutOfMemoryError) {
+                    // 原图解码内存不足时单独降级，其余 Error 不在此吞掉。
+                    ComicImageLoadState.Failed(ComicImageFailure.IMAGE_UNREADABLE)
+                } catch (exception: Exception) {
+                    ComicImageLoadState.Failed(
+                        classifyComicImageFailure(
+                            rawUrl = rawUrl,
+                            throwable = exception,
+                            canDownload = DownloadNetwork.canDownload(),
+                            repairAttempted = repair,
+                        ),
+                    )
                 }
             }
         state = result
     }
 
-    return ImageLoadTriple(state, progressText, progressFraction)
+    return ComicImageLoadUiState(state, progress)
 }
 
 private fun sliceBitmapIfNeeded(
@@ -646,14 +714,23 @@ private fun sliceBitmapIfNeeded(
 }
 
 @Composable
-private fun PageLoadingIndicator(
-    progressText: String,
-    progressFraction: Float?,
+private fun ComicImageLoading(
+    progress: ComicImageProgressUiState,
+    modifier: Modifier = Modifier,
 ) {
-    Box(contentAlignment = Alignment.Center) {
-        if (progressFraction != null) {
+    val fraction = progress.fraction
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        if (fraction != null) {
             CircularProgressIndicator(
-                progress = { progressFraction },
+                progress = { fraction },
                 modifier = Modifier.size(44.dp),
                 strokeWidth = 3.dp,
                 color = MaterialTheme.colorScheme.primary,
@@ -666,50 +743,66 @@ private fun PageLoadingIndicator(
             )
         }
         Text(
-            text = progressText,
-            style = MaterialTheme.typography.labelSmall,
+            text = progress.text ?: stringResource(R.string.comic_image_loading),
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun PageRetryBox(
+private fun ComicImageFailureBox(
+    failure: ComicImageFailure,
     rawUrl: String,
     onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val messageRes =
+        when (failure) {
+            ComicImageFailure.TIMEOUT -> R.string.comic_image_failure_timeout
+            ComicImageFailure.NETWORK -> R.string.comic_image_failure_network
+            ComicImageFailure.IMAGE_UNREADABLE -> R.string.comic_image_failure_unreadable
+            ComicImageFailure.LOCAL_FILE_ERROR -> R.string.comic_image_failure_local_file
+            ComicImageFailure.REPAIR_RESTRICTED -> R.string.comic_image_failure_repair_restricted
+            ComicImageFailure.REPAIR_FAILED -> R.string.comic_image_failure_repair_failed
+        }
+    val actionRes =
+        if (canRepairComicPage(rawUrl)) {
+            R.string.comic_image_action_repair
+        } else {
+            R.string.comic_image_action_retry
+        }
     Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         Text(
-            text =
-                stringResource(
-                    if (rawUrl.startsWith("/") &&
-                        !DownloadNetwork.canDownload()
-                    ) {
-                        R.string.book_repair_wait
-                    } else {
-                        mangaR.string.mangax_loading_error
-                    },
-                ),
+            text = stringResource(messageRes),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
         )
-        FilledTonalButton(onClick = onRetry) {
+        FilledTonalButton(
+            onClick = onRetry,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        ) {
             Text(
-                text = stringResource(if (rawUrl.startsWith("/")) R.string.book_repair_page else mangaR.string.mangax_retry),
+                text = stringResource(actionRes),
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
-
-private fun formatBytes(bytes: Long): String =
-    when {
-        bytes >= 1024L * 1024L -> String.format("%.1fM", bytes / 1024.0 / 1024.0)
-        bytes >= 1024L -> String.format("%.0fK", bytes / 1024.0)
-        else -> "${bytes}B"
-    }
