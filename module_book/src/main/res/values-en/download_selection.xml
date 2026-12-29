@@ -1,0 +1,11 @@
+<resources>
+    <string name="download_selection_enter">Multi-select</string>
+    <string name="download_selection_exit">Exit</string>
+    <string name="download_selection_selected_count">%1$d selected</string>
+    <string name="download_selection_select_all">Select all</string>
+    <string name="download_selection_deselect_all">Deselect all</string>
+    <string name="download_selection_actions">Actions</string>
+    <string name="download_selection_pause">Pause selected</string>
+    <string name="download_selection_resume">Resume selected</string>
+    <string name="download_selection_retry_failed">Retry failed</string>
+</resources>

@@ -4,9 +4,12 @@ package com.crow.module_book.ui.compose
 
 import android.content.Context
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.BackHandler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.tools.extensions.toast
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.ComicDownloader
+import com.crow.mangax.tools.download.DownloadBatchAction
 import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.mangax.tools.download.DownloadQueue
@@ -166,6 +173,102 @@ fun DownloadManagerRoute(
     val failedCount = queueList.count { it.status == DownloadStatus.FAILED }
     val completed = remember(queueMap) { completedDownloads(queueMap.values) }
     val queueBadgeCount = activeCount + pausedCount + failedCount
+
+    // 多选按 key + enqueuedAt 保存，不依赖列表位置；进度刷新时只更新队列快照，不重置选择。
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedTasks by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var selectionGeneration by remember { mutableStateOf(0L) }
+    val selectionGenerationValid = selectionMode && DownloadQueue.generation == selectionGeneration
+    val activeSelection =
+        remember(selectedTasks, queueMap, selectionGenerationValid) {
+            if (selectionGenerationValid) {
+                pruneDownloadSelection(selectedTasks, queueMap)
+            } else {
+                emptyMap<String, Long>()
+            }
+        }
+
+    fun clearSelection() {
+        selectionMode = false
+        selectedTasks = emptyMap()
+        selectionGeneration = 0L
+    }
+
+    // 队列变化后把剔除结果同步回状态；无变化时 prune 返回原实例，避免进度刷新触发额外分配。
+    LaunchedEffect(activeSelection) {
+        if (activeSelection !== selectedTasks) selectedTasks = activeSelection
+    }
+
+    // 账号切换会递增队列代次；发现代次变化时立即退出选择，执行时还会在队列锁内复核。
+    LaunchedEffect(selectionGenerationValid) {
+        if (selectionMode && !selectionGenerationValid) clearSelection()
+    }
+
+    var hasSelectable = false
+    var allSelectableSelected = false
+    var canPauseSelected = false
+    var canResumeSelected = false
+    var canRetryFailedSelected = false
+    if (selectionMode) {
+        allSelectableSelected = true
+        for (item in queueMap.values) {
+            if (item.status == DownloadStatus.COMPLETED) continue
+            hasSelectable = true
+            val selected = activeSelection[item.key] == item.enqueuedAt
+            if (!selected) allSelectableSelected = false
+            if (selected) {
+                when (item.status) {
+                    DownloadStatus.QUEUED, DownloadStatus.RUNNING -> canPauseSelected = true
+                    DownloadStatus.PAUSED -> canResumeSelected = true
+                    DownloadStatus.FAILED -> canRetryFailedSelected = true
+                    DownloadStatus.COMPLETED -> Unit
+                }
+            }
+        }
+        if (!hasSelectable) allSelectableSelected = false
+    }
+
+    fun enterSelection() {
+        selectionGeneration = DownloadQueue.generation
+        selectedTasks = emptyMap()
+        selectionMode = true
+    }
+
+    fun toggleSelection(item: DownloadQueueItem) {
+        if (item.status == DownloadStatus.COMPLETED) return
+        val current = activeSelection
+        selectedTasks =
+            if (current[item.key] == item.enqueuedAt) {
+                current - item.key
+            } else {
+                current + (item.key to item.enqueuedAt)
+            }
+    }
+
+    fun toggleSelectAll() {
+        if (!hasSelectable) return
+        if (allSelectableSelected) {
+            selectedTasks = emptyMap()
+            return
+        }
+        val all = HashMap<String, Long>()
+        for (item in queueMap.values) {
+            if (item.status != DownloadStatus.COMPLETED) all[item.key] = item.enqueuedAt
+        }
+        selectedTasks = all
+    }
+
+    fun runBatchAction(action: DownloadBatchAction) {
+        if (!selectionMode) return
+        val generation = selectionGeneration
+        // 锁外先核对账号代次，队列内还会在锁内二次核对，避免切换账号后误操作新队列。
+        if (DownloadQueue.generation != generation) {
+            clearSelection()
+            return
+        }
+        DownloadQueue.batchAction(action, activeSelection, generation)
+        clearSelection()
+    }
 
     // 确认删除后，同一目录只允许一个删除任务。
     var pendingDelete by remember { mutableStateOf<DownloadRow?>(null) }
@@ -369,6 +472,11 @@ fun DownloadManagerRoute(
         }
     }
 
+    // 队列多选时系统返回优先退出选择，不直接离开下载管理页。
+    BackHandler(enabled = tabIndex == 2 && selectionMode) {
+        clearSelection()
+    }
+
     // 只在小说页补齐旧下载的元数据。依赖 novelVersion，漫画增量刷新不会重启本流程。
     if (preferences) DownloadPreferences(onRepaired = ::refresh, onDismiss = { preferences = false })
 
@@ -541,6 +649,9 @@ fun DownloadManagerRoute(
                     else -> false
                 },
             queueCount = queueBadgeCount,
+            selectionMode = selectionMode,
+            onEnterSelection = ::enterSelection,
+            onExitSelection = ::clearSelection,
             searching = searching,
             query = query,
             sortOrder = sortOrder,
@@ -557,11 +668,26 @@ fun DownloadManagerRoute(
                 }
             },
             onBack = onBack,
-            onTabChange = { tabIndex = it },
+            onTabChange = { nextTab ->
+                if (nextTab != 2) clearSelection()
+                tabIndex = nextTab
+            },
             onSettings = { preferences = true },
             header = {
                 if (tabIndex == 2) {
-                    if (queueList.isNotEmpty()) {
+                    if (selectionMode) {
+                        DownloadSelectionHeader(
+                            selectedCount = activeSelection.size,
+                            allSelected = allSelectableSelected,
+                            hasSelectable = hasSelectable,
+                            canPause = canPauseSelected,
+                            canResume = canResumeSelected,
+                            canRetryFailed = canRetryFailedSelected,
+                            onToggleSelectAll = ::toggleSelectAll,
+                            onExit = ::clearSelection,
+                            onAction = ::runBatchAction,
+                        )
+                    } else if (queueList.isNotEmpty()) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth(),
@@ -689,6 +815,9 @@ fun DownloadManagerRoute(
                                     onResume = { if (page == tabIndex) DownloadQueue.resume(task.key) },
                                     onRetry = { if (page == tabIndex) DownloadQueue.retry(task.key) },
                                     onCancel = { if (page == tabIndex) DownloadQueue.cancel(task.key) },
+                                    selectionMode = selectionMode && tabIndex == 2,
+                                    selected = activeSelection[task.key] == task.enqueuedAt,
+                                    onToggleSelection = { if (page == tabIndex && tabIndex == 2) toggleSelection(task) },
                                 )
                             }
                         }
@@ -734,12 +863,23 @@ private fun QueueTaskRow(
     onResume: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelection: () -> Unit = {},
 ) {
+    val selectable = item.status != DownloadStatus.COMPLETED
+    val rowModifier =
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (selectionMode) {
+                    Modifier.clickable(enabled = selectable, onClick = onToggleSelection)
+                } else {
+                    Modifier
+                },
+            ).padding(vertical = 10.dp)
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 10.dp),
+        modifier = rowModifier,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
@@ -747,6 +887,18 @@ private fun QueueTaskRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (selectionMode) {
+                Checkbox(
+                    checked = selectable && selected,
+                    onCheckedChange =
+                        if (selectable) {
+                            { _ -> onToggleSelection() }
+                        } else {
+                            null
+                        },
+                    enabled = selectable,
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${item.bookName} · ${item.itemName}",
@@ -782,31 +934,33 @@ private fun QueueTaskRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            when (item.status) {
-                DownloadStatus.QUEUED, DownloadStatus.RUNNING ->
-                    TextButton(onClick = onPause) {
-                        Text(stringResource(R.string.book_download_pause))
+            if (!selectionMode) {
+                when (item.status) {
+                    DownloadStatus.QUEUED, DownloadStatus.RUNNING ->
+                        TextButton(onClick = onPause) {
+                            Text(stringResource(R.string.book_download_pause))
+                        }
+                    DownloadStatus.PAUSED ->
+                        TextButton(onClick = onResume) {
+                            Text(stringResource(R.string.book_download_resume))
+                        }
+                    DownloadStatus.FAILED ->
+                        TextButton(onClick = onRetry) {
+                            Text(
+                                text = stringResource(R.string.book_download_retry),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    DownloadStatus.COMPLETED -> Unit
+                }
+                if (item.status != DownloadStatus.COMPLETED) {
+                    TextButton(onClick = onCancel) {
+                        Text(stringResource(R.string.book_download_cancel))
                     }
-                DownloadStatus.PAUSED ->
-                    TextButton(onClick = onResume) {
-                        Text(stringResource(R.string.book_download_resume))
-                    }
-                DownloadStatus.FAILED ->
-                    TextButton(onClick = onRetry) {
-                        Text(
-                            text = stringResource(R.string.book_download_retry),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                DownloadStatus.COMPLETED -> Unit
-            }
-            if (item.status != DownloadStatus.COMPLETED) {
-                TextButton(onClick = onCancel) {
-                    Text(stringResource(R.string.book_download_cancel))
                 }
             }
         }
-        if (item.status == DownloadStatus.QUEUED && item.waitFor == DownloadWait.WIFI) {
+        if (!selectionMode && item.status == DownloadStatus.QUEUED && item.waitFor == DownloadWait.WIFI) {
             TextButton(onClick = { DownloadQueue.allowMobileOnce(item.key) }) {
                 Text(stringResource(R.string.book_download_once))
             }
@@ -824,6 +978,138 @@ private fun QueueTaskRow(
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** 剔除已完成、已删除或已被新 enqueuedAt 替换的选择项；未变化时返回原映射避免重复分配。 */
+internal fun pruneDownloadSelection(
+    selected: Map<String, Long>,
+    items: Map<String, DownloadQueueItem>,
+): Map<String, Long> {
+    if (selected.isEmpty()) return selected
+    var pruned: MutableMap<String, Long>? = null
+    for ((key, enqueuedAt) in selected) {
+        val item = items[key]
+        if (item != null && item.enqueuedAt == enqueuedAt && item.status != DownloadStatus.COMPLETED) continue
+        val target = pruned ?: LinkedHashMap(selected).also { pruned = it }
+        target.remove(key)
+    }
+    return pruned ?: selected
+}
+
+@Composable
+private fun DownloadSelectionHeader(
+    selectedCount: Int,
+    allSelected: Boolean,
+    hasSelectable: Boolean,
+    canPause: Boolean,
+    canResume: Boolean,
+    canRetryFailed: Boolean,
+    onToggleSelectAll: () -> Unit,
+    onExit: () -> Unit,
+    onAction: (DownloadBatchAction) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(
+                        horizontal = dimensionResource(baseR.dimen.base_dp10),
+                        vertical = 4.dp,
+                    ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.download_selection_selected_count, selectedCount),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            TextButton(onClick = onToggleSelectAll, enabled = hasSelectable) {
+                Text(
+                    text =
+                        stringResource(
+                            if (allSelected) {
+                                R.string.download_selection_deselect_all
+                            } else {
+                                R.string.download_selection_select_all
+                            },
+                        ),
+                )
+            }
+            DownloadBatchActionMenu(
+                canPause = canPause,
+                canResume = canResume,
+                canRetryFailed = canRetryFailed,
+                onAction = onAction,
+            )
+            TextButton(onClick = onExit) {
+                Text(stringResource(R.string.download_selection_exit))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadBatchActionMenu(
+    canPause: Boolean,
+    canResume: Boolean,
+    canRetryFailed: Boolean,
+    onAction: (DownloadBatchAction) -> Unit,
+) {
+    val hasAction = canPause || canResume || canRetryFailed
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(
+            onClick = { expanded = true },
+            enabled = hasAction,
+        ) {
+            Text(stringResource(R.string.download_selection_actions))
+        }
+        DropdownMenu(
+            expanded = expanded && hasAction,
+            onDismissRequest = { expanded = false },
+        ) {
+            if (canPause) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.download_selection_pause)) },
+                    onClick = {
+                        expanded = false
+                        onAction(DownloadBatchAction.PAUSE)
+                    },
+                )
+            }
+            if (canResume) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.download_selection_resume)) },
+                    onClick = {
+                        expanded = false
+                        onAction(DownloadBatchAction.RESUME)
+                    },
+                )
+            }
+            if (canRetryFailed) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.download_selection_retry_failed),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onAction(DownloadBatchAction.RETRY_FAILED)
+                    },
+                )
+            }
+        }
+    }
 }
 
 /**

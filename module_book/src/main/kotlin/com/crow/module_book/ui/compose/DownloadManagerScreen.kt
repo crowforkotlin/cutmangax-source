@@ -2,6 +2,7 @@ package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
@@ -65,6 +68,12 @@ fun DownloadManagerScreen(
     noMatches: Boolean = false,
     /** 活跃或待处理的队列任务数量，大于 0 时显示在「队列」标签上 */
     queueCount: Int = 0,
+    /** 队列是否处于多选模式；仅队列分栏生效 */
+    selectionMode: Boolean = false,
+    /** 队列存在未完成任务时，从顶栏进入多选 */
+    onEnterSelection: () -> Unit = {},
+    /** 队列顶栏退出多选并清空选择 */
+    onExitSelection: () -> Unit = {},
     /** 漫画/小说顶栏是否处于搜索状态；队列分栏不参与 */
     searching: Boolean = false,
     /** 搜索关键词，由路由持有以便返回详情后恢复 */
@@ -82,6 +91,7 @@ fun DownloadManagerScreen(
     list: @Composable () -> Unit,
 ) {
     val searchActive = searching && tab != 2
+    val queueSelectionActive = selectionMode && tab == 2
     val focusRequester = remember { FocusRequester() }
     // 进入搜索或从队列滑回时自动聚焦；单行输入框只在搜索状态挂载
     LaunchedEffect(searchActive) {
@@ -136,6 +146,13 @@ fun DownloadManagerScreen(
                             contentDescription = stringResource(R.string.book_download_search_exit),
                         )
                     }
+                } else if (queueSelectionActive) {
+                    IconButton(onClick = onExitSelection) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.download_selection_exit),
+                        )
+                    }
                 } else {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -148,7 +165,7 @@ fun DownloadManagerScreen(
                 }
             },
             actions = {
-                // 队列不参与搜索和排序，顶栏保持原样；漫画/小说共享一个排序下拉入口
+                // 队列不参与搜索和排序；漫画/小说共享一个排序下拉入口
                 if (tab != 2) {
                     if (searchActive) {
                         // 清词只清空关键词，不退出搜索
@@ -169,6 +186,18 @@ fun DownloadManagerScreen(
                         }
                     }
                     DownloadSortMenu(sortOrder = sortOrder, onSortChange = onSortChange)
+                }
+                // 队列有未完成任务时在顶栏提供明确的多选入口，选择模式内不再重复显示。
+                if (tab == 2 && queueCount > 0 && !queueSelectionActive) {
+                    TextButton(
+                        onClick = onEnterSelection,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.download_selection_enter),
+                            maxLines = 1,
+                        )
+                    }
                 }
                 // 搜索态隐藏设置入口，把顶栏宽度让给输入框；退出搜索后入口恢复可用。
                 if (!searchActive) {

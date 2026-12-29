@@ -36,6 +36,9 @@ enum class DownloadKind { COMIC, NOVEL }
 @Serializable
 enum class DownloadStatus { QUEUED, RUNNING, PAUSED, FAILED, COMPLETED }
 
+/** 队列多选可执行的批量动作；批量删除与取消不在支持范围内。 */
+enum class DownloadBatchAction { PAUSE, RESUME, RETRY_FAILED }
+
 /**
  * 进程级下载队列里的单个任务快照。
  *
@@ -232,8 +235,11 @@ object DownloadQueue {
     private var directory: File? = null
     private var completionCheck: (DownloadQueueItem) -> Boolean = { false }
     private var activeFile: File? = null
-    private var generation = 0L
+    private var accountGeneration = 0L
     private var restoring: Job? = null
+
+    /** 当前队列的账号代次；只暴露不透明计数，切换账号后递增，供批量动作防止串号。 */
+    val generation: Long get() = synchronized(lock) { accountGeneration }
 
     internal fun switchAccount(account: String) {
         synchronized(lock) {
@@ -252,7 +258,7 @@ object DownloadQueue {
             }
             activeFile = file
             store = null
-            val epoch = ++generation
+            val epoch = ++accountGeneration
             val check = completionCheck
             restoring =
                 DownloadTasks.scope.launch(persistIO) {
@@ -277,7 +283,7 @@ object DownloadQueue {
                 .mapTo(hashSetOf()) { it.key }
 
         synchronized(lock) {
-            if (expectedGeneration != null && expectedGeneration != generation) return
+            if (expectedGeneration != null && expectedGeneration != accountGeneration) return
             this.store = queueStore
             if (executorFactory != null) {
                 this.executorFactory = executorFactory
@@ -392,7 +398,7 @@ object DownloadQueue {
             store = null
             networkWait = null
             executorFactory = null
-            generation++
+            accountGeneration++
             restoring?.cancel()
             restoring = null
             activeFile = null
@@ -527,6 +533,61 @@ object DownloadQueue {
             persistLocked()
             toLaunch.forEach { launchWorkerLocked(it) }
         }
+    }
+
+    /**
+     * 批量执行暂停、继续或重试失败。
+     *
+     * 选中项以 key + enqueuedAt 定位，调用方传入进入选择时读取的账号代次。
+     * 动作只在锁内核对一次代次、更新一次队列并持久化一次；暂停的协程取消放到锁外，
+     * 继续与重试复用现有执行器解析、网络等待和并发调度入口。
+     * 返回实际改变的任务数，状态不符、执行器缺失或已被替换的选中项保持原样。
+     */
+    fun batchAction(
+        action: DownloadBatchAction,
+        selection: Map<String, Long>,
+        expectedGeneration: Long,
+    ): Int {
+        val toCancel = mutableListOf<Job>()
+        val changed =
+            synchronized(lock) {
+                // 锁内再次核对账号代次，避免切换账号后把旧选择作用到新队列。
+                if (expectedGeneration != accountGeneration || selection.isEmpty()) return@synchronized 0
+                var updated: MutableMap<String, DownloadQueueItem>? = null
+                val toLaunch = mutableListOf<String>()
+                var count = 0
+                for ((key, enqueuedAt) in selection) {
+                    val current = _items.value[key] ?: continue
+                    if (current.enqueuedAt != enqueuedAt) continue
+                    when (action) {
+                        DownloadBatchAction.PAUSE -> {
+                            if (current.status != DownloadStatus.QUEUED && current.status != DownloadStatus.RUNNING) continue
+                            val target = updated ?: _items.value.toMutableMap().also { updated = it }
+                            target[key] = current.copy(status = DownloadStatus.PAUSED, waitFor = null)
+                            jobs.remove(key)?.let { toCancel.add(it) }
+                            count++
+                        }
+                        // 继续与重试失败的目标状态一致，仅允许的源状态不同，合并后避免重复更新与入队逻辑。
+                        DownloadBatchAction.RESUME, DownloadBatchAction.RETRY_FAILED -> {
+                            val expectedStatus =
+                                if (action == DownloadBatchAction.RESUME) DownloadStatus.PAUSED else DownloadStatus.FAILED
+                            if (current.status != expectedStatus || resolveExecutorLocked(current) == null) continue
+                            val target = updated ?: _items.value.toMutableMap().also { updated = it }
+                            target[key] = current.copy(status = DownloadStatus.QUEUED, error = null)
+                            toLaunch.add(key)
+                            count++
+                        }
+                    }
+                }
+                val next = updated ?: return@synchronized 0
+                if (action != DownloadBatchAction.PAUSE) _isPausedAll.value = false
+                _items.value = next
+                persistLocked()
+                toLaunch.forEach { launchWorkerLocked(it) }
+                count
+            }
+        toCancel.forEach { it.cancel() }
+        return changed
     }
 
     /** 暂停并恢复单个作品下全部活动任务，给详情页/下载页的控制条复用。 */
