@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -248,6 +249,7 @@ private fun ComicStripCanvas(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefetchPolicy = remember { ComicAdaptivePrefetchPolicy() }
+    val boundaryTracker = remember { AdjacentBoundaryTracker() }
     val initialIndex =
         remember {
             val targetPos = initialRestore?.first ?: anchorPagePos
@@ -376,13 +378,15 @@ private fun ComicStripCanvas(
 
     // 监听视口中心页、回写阅读进度、预取前后图片并在边界预加载上一章/下一章
     LaunchedEffect(listState, items, prefetchCount, restore) {
-        prefetchPolicy.reset()
+        prefetchPolicy.resetForListRestart()
         if (prefetchCount <= 0) clearComicImagePrefetches()
         // 占位布局和目标页顶端都是过渡状态，不能覆盖上次保存的页内位置。
         if (restore != null) return@LaunchedEffect
+        boundaryTracker.onListRestart()
         var lastCenterIndex = -1
         var lastFirstIndex = -1
         var lastFirstOffset = -1
+        var settleScheduled = false
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
             val visible = layoutInfo.visibleItemsInfo
@@ -438,16 +442,39 @@ private fun ComicStripCanvas(
                 onProgress(state.chapterId, state.pagePos, -state.firstOffset, state.percent)
                 val movedForward =
                     when {
-                        lastFirstIndex == -1 -> true
+                        lastFirstIndex == -1 -> prefetchPolicy.recentDirectionForward
                         state.firstIndex != lastFirstIndex -> state.firstIndex > lastFirstIndex
                         else -> state.firstOffset >= lastFirstOffset
                     }
-                // 仅在视口中心条目真正换页时采样时钟并触发预取，滚动帧内不分配也不重复入队
-                if (state.centerIndex != lastCenterIndex) {
-                    prefetchComicImages(context, items, state.centerIndex, prefetchCount, movedForward, prefetchPolicy)
-                }
-                if (lastCenterIndex != -1 && (state.firstIndex != lastFirstIndex || state.firstOffset != lastFirstOffset)) {
-                    onNearBoundary(movedForward, state.centerIndex, items.size)
+                val centerChanged = state.centerIndex != lastCenterIndex
+                // 条漫像素偏移只回写进度；只有中心条目变化或列表重启首采样才查键并判断边界。
+                if (centerChanged || boundaryTracker.needsBaseline) {
+                    // 新列表首个有效中心采样沿用最近阅读方向预热，不再受基线阶段限制。
+                    if (centerChanged) {
+                        prefetchComicImages(context, items, state.centerIndex, prefetchCount, movedForward, prefetchPolicy)
+                    }
+                    val anchorKey = items.getOrNull(state.centerIndex)?.key
+                    val trigger =
+                        boundaryTracker.onAnchorSample(anchorKey, state.centerIndex, movedForward) { forward ->
+                            isNearComicListEdge(items, state.centerIndex, forward)
+                        }
+                    if (trigger != null) {
+                        onNearBoundary(trigger, state.centerIndex, items.size)
+                    }
+                    if (boundaryTracker.isBaselineOnly && !settleScheduled) {
+                        settleScheduled = true
+                        launch {
+                            withFrameNanos { }
+                            boundaryTracker.releaseBaseline()
+                            settleScheduled = false
+                        }
+                    }
+                    if (boundaryTracker.hasPendingInitialForward) {
+                        val nearForward = isNearComicListEdge(items, state.centerIndex, isForward = true)
+                        if (boundaryTracker.consumeInitialForward(nearForward)) {
+                            onNearBoundary(true, state.centerIndex, items.size)
+                        }
+                    }
                 }
                 lastCenterIndex = state.centerIndex
                 lastFirstIndex = state.firstIndex
@@ -535,6 +562,7 @@ private fun ComicPagedCanvas(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefetchPolicy = remember { ComicAdaptivePrefetchPolicy() }
+    val boundaryTracker = remember { AdjacentBoundaryTracker() }
     val initialIndex =
         remember {
             val targetPos = initialRestore?.first ?: anchorPagePos
@@ -616,44 +644,100 @@ private fun ComicPagedCanvas(
     }
 
     LaunchedEffect(pagerState, items, prefetchCount) {
-        prefetchPolicy.reset()
+        prefetchPolicy.resetForListRestart()
         if (prefetchCount <= 0) clearComicImagePrefetches()
+        boundaryTracker.onListRestart()
         var lastPage = -1
-        snapshotFlow { pagerState.currentPage }
+        var hasValidCenterSample = false
+        var restoreSettled = initialRestore == null || restoreApplied
+        var settleScheduled = false
+        snapshotFlow { pagerState.currentPage to restoreApplied }
             .distinctUntilChanged()
-            .collect { pageIdx ->
+            .collect { (pageIdx, restored) ->
                 val item = items.getOrNull(pageIdx) ?: return@collect
-                val isForward = lastPage == -1 || pageIdx >= lastPage
-                val totalPages = chapterTotals[item.chapterId] ?: 0
-                val percent =
-                    when (item) {
-                        is ComicCanvasItem.SinglePage ->
-                            pagedReadPercent(
-                                pagePos = item.pagePos,
-                                lastActualPagePos = 0,
-                                totalPages = totalPages,
-                            )
-                        is ComicCanvasItem.DoubleSpread -> {
-                            val lastActualPagePos =
-                                item.pages
-                                    .lastOrNull()
-                                    ?.mChapterPagePos
-                                    ?.plus(1) ?: 0
-                            pagedReadPercent(
-                                pagePos = item.pagePos,
-                                lastActualPagePos = lastActualPagePos,
-                                totalPages = totalPages,
-                            )
-                        }
-                        else -> null
+                val pageChanged = pageIdx != lastPage
+                // 列表重启或恢复完成后的首个有效中心采样沿用最近阅读方向预热。
+                val isForward =
+                    if (!hasValidCenterSample) {
+                        prefetchPolicy.recentDirectionForward
+                    } else {
+                        pageIdx >= lastPage
                     }
-                onProgress(item.chapterId, item.pagePos, percent)
-                // 翻页状态变化时才更新自适应窗口，静止或慢速恢复不会误触发快翻分支。
-                prefetchComicImages(context, items, pageIdx, prefetchCount, isForward, prefetchPolicy)
-                if (lastPage != -1 && pageIdx != lastPage) {
-                    onNearBoundary(pageIdx > lastPage, pageIdx, items.size)
+                val anchorKey = item.key
+                if (pageChanged) {
+                    val totalPages = chapterTotals[item.chapterId] ?: 0
+                    val percent =
+                        when (item) {
+                            is ComicCanvasItem.SinglePage ->
+                                pagedReadPercent(
+                                    pagePos = item.pagePos,
+                                    lastActualPagePos = 0,
+                                    totalPages = totalPages,
+                                )
+                            is ComicCanvasItem.DoubleSpread -> {
+                                val lastActualPagePos =
+                                    item.pages
+                                        .lastOrNull()
+                                        ?.mChapterPagePos
+                                        ?.plus(1) ?: 0
+                                pagedReadPercent(
+                                    pagePos = item.pagePos,
+                                    lastActualPagePos = lastActualPagePos,
+                                    totalPages = totalPages,
+                                )
+                            }
+                            else -> null
+                        }
+                    onProgress(item.chapterId, item.pagePos, percent)
+                }
+                val restoreReady = initialRestore == null || restored
+                if (!restoreReady) {
+                    // 恢复滚动尚未落定，只更新基线，不触发预取或边界加载。
+                    boundaryTracker.holdBaseline()
+                    boundaryTracker.onAnchorSample(anchorKey, pageIdx, isForward) { false }
+                    if (!settleScheduled) {
+                        settleScheduled = true
+                        launch {
+                            withFrameNanos { }
+                            boundaryTracker.releaseBaseline()
+                            settleScheduled = false
+                        }
+                    }
+                    lastPage = pageIdx
+                    return@collect
+                }
+                val restoreJustSettled = !restoreSettled
+                if (restoreJustSettled) boundaryTracker.holdBaseline()
+                // 翻页或恢复落定即更新自适应窗口，首个有效采样不再因基线阶段跳过预取。
+                if (pageChanged || restoreJustSettled) {
+                    prefetchComicImages(context, items, pageIdx, prefetchCount, isForward, prefetchPolicy)
+                }
+                val trigger =
+                    boundaryTracker.onAnchorSample(anchorKey, pageIdx, isForward) { forward ->
+                        isNearComicListEdge(items, pageIdx, forward)
+                    }
+                if (trigger != null) {
+                    onNearBoundary(trigger, pageIdx, items.size)
+                }
+                if (restoreJustSettled) {
+                    restoreSettled = true
+                    boundaryTracker.releaseBaseline()
+                } else if (boundaryTracker.isBaselineOnly && !settleScheduled) {
+                    settleScheduled = true
+                    launch {
+                        withFrameNanos { }
+                        boundaryTracker.releaseBaseline()
+                        settleScheduled = false
+                    }
+                }
+                if (boundaryTracker.hasPendingInitialForward) {
+                    val nearForward = isNearComicListEdge(items, pageIdx, isForward = true)
+                    if (boundaryTracker.consumeInitialForward(nearForward)) {
+                        onNearBoundary(true, pageIdx, items.size)
+                    }
                 }
                 lastPage = pageIdx
+                hasValidCenterSample = true
             }
     }
 

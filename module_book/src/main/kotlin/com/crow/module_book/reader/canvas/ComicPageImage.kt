@@ -157,7 +157,7 @@ private sealed interface ComicImageLoadState {
 }
 
 /**
- * 画布持有独立策略实例，列表切换或模式重建时通过 reset 避免沿用旧中心页时间基准。
+ * 画布持有独立策略实例，列表切换时保留最近方向并重置中心页时间基准，模式重建时整体重置。
  */
 internal fun prefetchComicImages(
     context: Context,
@@ -187,18 +187,12 @@ internal fun prefetchComicImages(
     }
     val plan = policy.onCenterChanged(items.size, currentIndex, limit, isForward, lowMemory)
     if (plan.isEmpty) return
-    val candidates = resolveComicPrefetchCandidates(items.size, currentIndex, plan)
     val targetUrls =
-        collectComicPrefetchUrls(
-            candidates = candidates,
+        collectComicPrefetchWindowUrls(
+            items = items,
+            currentIndex = currentIndex,
+            plan = plan,
             limit = min(limit, plan.total),
-            rawUrlsAt = { idx ->
-                when (val item = items[idx]) {
-                    is ComicCanvasItem.SinglePage -> listOf(item.content.mImageUrl)
-                    is ComicCanvasItem.DoubleSpread -> item.pages.map { it.mImageUrl }
-                    else -> emptyList()
-                }
-            },
             normalize = ::resolveComicThumbnailUrl,
         )
     if (targetUrls.isEmpty()) {

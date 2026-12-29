@@ -345,19 +345,15 @@ class ComicViewModel(
     }
 
     /**
-     * Compose 画布接近边界时触发上一章/下一章预加载；短章节场景（页数少于预加载窗口）直接按边界下标判定。
+     * Compose 画布按真实阅读屏数判定接近边界后触发上一章/下一章预加载，三参回调保持原样转发。
      */
     fun onCanvasPositionChanged(
         isForward: Boolean,
         itemIndex: Int,
         totalItems: Int,
     ) {
-        if (totalItems <= 0) return
-        if (!isForward && itemIndex <= CHAPTER_PRELOADED_INDEX) {
-            loadPrevNextChapter(isNext = false)
-        } else if (isForward && itemIndex >= (totalItems - 1 - CHAPTER_PRELOADED_INDEX).coerceAtLeast(0)) {
-            loadPrevNextChapter(isNext = true)
-        }
+        if (totalItems <= 0 || itemIndex !in 0 until totalItems) return
+        loadPrevNextChapter(isNext = isForward)
     }
 
     fun retryInitialChapter() {
@@ -421,6 +417,11 @@ class ComicViewModel(
                     if (uuid.isNullOrBlank()) return@launchJob
                     // 该章已加载在当前缓存列表中时不再重复拉取
                     if (mChapterLoader.chapterPageList.any { it.second.mChapterInfo.mChapterUuid == uuid }) {
+                        return@launchJob
+                    }
+                    val error = _mAdjacentError.value
+                    // 同目标失败后仅允许手动重试，阻止边界回调自动反复请求同一章节。
+                    if (shouldBlockAutoAdjacentLoad(isNext, uuid, error?.isNext, error?.uuid, explicitUuid != null)) {
                         return@launchJob
                     }
                     getComicPage(BookIntent.GetComicPage(mPathword, uuid, isNext, null), isNext)
@@ -553,4 +554,15 @@ class ComicViewModel(
         if (readerAccount != MangaXPreferencesConfig.mCopyName) return
         ReadingSync.submit(repository, pathword, chapterUuid, novel = false)
     }
+}
+
+internal fun shouldBlockAutoAdjacentLoad(
+    isNext: Boolean,
+    targetUuid: String,
+    errorIsNext: Boolean?,
+    errorUuid: String?,
+    manual: Boolean,
+): Boolean {
+    if (manual || errorUuid == null) return false
+    return errorIsNext == isNext && errorUuid == targetUuid
 }
