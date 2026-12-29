@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_book.model.entity.comic.reader.ReadingBreakInterval
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -58,6 +59,7 @@ fun ComicSettingsScreen(
     var prefetchCount by remember { mutableIntStateOf(ReaderSetting.mReaderPrefetchCount) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mVolumeKeyPage) }
     var keepScreenOn by remember { mutableStateOf(ReaderSetting.mKeepScreenOn) }
+    var breakReminder by remember { mutableIntStateOf(ReaderSetting.mComicBreakReminderMinutes) }
 
     // 点击与翻页
     var area by remember { mutableIntStateOf(ReaderSetting.mReaderArea) }
@@ -158,6 +160,13 @@ fun ComicSettingsScreen(
             onCheckedChange = {
                 keepScreenOn = it
                 ReaderSetting.saveKeepScreenOn(it)
+            },
+        )
+        ReadingBreakReminderRow(
+            minutes = breakReminder,
+            onMinutesChange = { minutes ->
+                ReaderSetting.saveComicBreakReminderMinutes(minutes)
+                breakReminder = ReaderSetting.mComicBreakReminderMinutes
             },
         )
 
@@ -299,6 +308,7 @@ fun ComicSettingsScreen(
                 prefetchCount = ReaderSetting.mReaderPrefetchCount
                 volumeKeyPage = ReaderSetting.mVolumeKeyPage
                 keepScreenOn = ReaderSetting.mKeepScreenOn
+                breakReminder = ReaderSetting.mComicBreakReminderMinutes
                 area = ReaderSetting.mReaderArea
                 areaRatio = ReaderSetting.mAreaRatio
                 areaAnimation = ReaderSetting.mReaderAreaAnimation
@@ -398,6 +408,7 @@ fun NovelSettingsScreen(
     var tapPage by remember { mutableStateOf(ReaderSetting.mNovelTapPage) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelVolumeKeyPage) }
     var keepScreenOn by remember { mutableStateOf(ReaderSetting.mKeepScreenOn) }
+    var breakReminder by remember { mutableIntStateOf(ReaderSetting.mNovelBreakReminderMinutes) }
     var pageLines by remember { mutableIntStateOf(ReaderSetting.mNovelPageLines) }
     var fontSize by remember { mutableIntStateOf(ReaderSetting.mNovelFontSize) }
     var lineHeight by remember { mutableIntStateOf(ReaderSetting.mNovelLineHeight) }
@@ -455,6 +466,13 @@ fun NovelSettingsScreen(
             onCheckedChange = {
                 keepScreenOn = it
                 ReaderSetting.saveKeepScreenOn(it)
+            },
+        )
+        ReadingBreakReminderRow(
+            minutes = breakReminder,
+            onMinutesChange = { minutes ->
+                ReaderSetting.saveNovelBreakReminderMinutes(minutes)
+                breakReminder = ReaderSetting.mNovelBreakReminderMinutes
             },
         )
         if (!paged) {
@@ -547,6 +565,7 @@ fun NovelSettingsScreen(
                 tapPage = ReaderSetting.mNovelTapPage
                 volumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
                 keepScreenOn = ReaderSetting.mKeepScreenOn
+                breakReminder = ReaderSetting.mNovelBreakReminderMinutes
                 pageLines = ReaderSetting.mNovelPageLines
                 fontSize = ReaderSetting.mNovelFontSize
                 lineHeight = ReaderSetting.mNovelLineHeight
@@ -558,6 +577,34 @@ fun NovelSettingsScreen(
             },
         )
     }
+}
+
+/** 漫画与小说设置页共用的休息提醒下拉行，选中值由调用方写回各自偏好。 */
+@Composable
+private fun ReadingBreakReminderRow(
+    minutes: Int,
+    onMinutesChange: (Int) -> Unit,
+) {
+    val values = ReadingBreakInterval.options
+    // 0 仍显示关闭，其余档位共用同一个分钟模板，避免为每个档位维护重复资源。
+    val options =
+        values.map { value ->
+            if (value == ReadingBreakInterval.OFF) {
+                stringResource(bookR.string.book_reader_break_off)
+            } else {
+                stringResource(bookR.string.book_reader_break_minutes, value)
+            }
+        }
+    val selected = values.indexOf(ReadingBreakInterval.normalizeMinutes(minutes)).coerceAtLeast(0)
+    SettingSelectRow(
+        title = stringResource(bookR.string.book_reader_break_reminder),
+        value = options[selected],
+        options = options,
+        stackedValue = true,
+        onSelect = { index ->
+            onMinutesChange(values.getOrElse(index) { ReadingBreakInterval.OFF })
+        },
+    )
 }
 
 /** 信息栏内容的一段：与阅读器内设置页的格子按钮同款。 */

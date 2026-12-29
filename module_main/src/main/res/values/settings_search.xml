@@ -3,6 +3,6 @@
     <string name="settings_search_hint">搜索设置</string>
     <string name="settings_search_clear_description">清空搜索</string>
     <string name="settings_search_empty">未找到与“%1$s”相关的设置</string>
-    <string name="settings_search_keywords_comic">翻页 音量键 阅读方向 常亮 亮度 动画 信息栏</string>
-    <string name="settings_search_keywords_novel">翻页 音量键 常亮 双页 字号 行距 段落 边距 缩进 两端对齐 主题</string>
+    <string name="settings_search_keywords_comic">翻页 音量键 阅读方向 常亮 阅读休息提醒 亮度 动画 信息栏</string>
+    <string name="settings_search_keywords_novel">翻页 音量键 常亮 阅读休息提醒 双页 字号 行距 段落 边距 缩进 两端对齐 主题</string>
 </resources>

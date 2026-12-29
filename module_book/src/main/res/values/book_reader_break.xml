@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_reader_break_reminder">阅读休息提醒</string>
+    <string name="book_reader_break_toast">已阅读一段时间，休息一下吧</string>
+    <string name="book_reader_break_off">关闭</string>
+    <string name="book_reader_break_minutes">%1$d 分钟</string>
+</resources>

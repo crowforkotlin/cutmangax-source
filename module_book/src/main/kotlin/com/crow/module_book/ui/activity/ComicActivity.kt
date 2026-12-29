@@ -130,7 +130,13 @@ class ComicActivity : BaseActivityImpl() {
     private var mCommentSubmitting by mutableStateOf(false)
     private var mCommentRefreshing by mutableStateOf(false)
 
-    private val readingSession by lazy { ReadingSession(mComicVm.readerAccount) }
+    private val readingSession by lazy {
+        ReadingSession(
+            account = mComicVm.readerAccount,
+            breakIntervalMinutes = { ReaderSetting.mComicBreakReminderMinutes },
+            onBreakReminder = { toast(getString(R.string.book_reader_break_toast)) },
+        )
+    }
 
     @SuppressLint("SourceLockedOrientationActivity")
     override fun onCreate(savedInstanceState: Bundle?) {

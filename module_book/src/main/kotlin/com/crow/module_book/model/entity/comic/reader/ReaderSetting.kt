@@ -96,6 +96,8 @@ object ReaderSetting {
     private const val NOVEL_DUAL_COLUMN = "B-NOVEL-DUAL-COLUMN"
     private const val NOVEL_BG_CUSTOM = "B-NOVEL-BG-CUSTOM"
     private const val NOVEL_TEXT_COLOR = "B-NOVEL-TEXT-COLOR"
+    private const val READER_BREAK_REMINDER = "B-BREAK-REMINDER"
+    private const val NOVEL_BREAK_REMINDER = "B-NOVEL-BREAK-REMINDER"
 
     /** 亮度 0..100。100 表示不加遮罩（屏幕自身最亮）。 */
     var mLight: Int = DEFAULT_LIGHT
@@ -248,6 +250,26 @@ object ReaderSetting {
     fun saveKeepScreenOn(value: Boolean) {
         baseMMKV.putBoolean(READER_KEEP_SCREEN_ON, value)
         mKeepScreenOn = value
+    }
+
+    /** 漫画阅读休息提醒间隔（分钟）：0 关闭，仅接受 15/30/45/60。 */
+    var mComicBreakReminderMinutes: Int = ReadingBreakInterval.OFF
+        private set
+
+    fun saveComicBreakReminderMinutes(value: Int) {
+        val safe = ReadingBreakInterval.normalizeMinutes(value)
+        baseMMKV.putInt(READER_BREAK_REMINDER, safe)
+        mComicBreakReminderMinutes = safe
+    }
+
+    /** 小说阅读休息提醒间隔（分钟）：0 关闭，仅接受 15/30/45/60。 */
+    var mNovelBreakReminderMinutes: Int = ReadingBreakInterval.OFF
+        private set
+
+    fun saveNovelBreakReminderMinutes(value: Int) {
+        val safe = ReadingBreakInterval.normalizeMinutes(value)
+        baseMMKV.putInt(NOVEL_BREAK_REMINDER, safe)
+        mNovelBreakReminderMinutes = safe
     }
 
     /** 信息栏位置，取值见 `INFO_*`。 */
@@ -507,6 +529,7 @@ object ReaderSetting {
         baseMMKV.removeValueForKey(READER_VOLUME_KEY_PAGE)
         // 与小说页共用屏幕常亮键，属于本页展示项，重置后两页都会回到默认常亮
         baseMMKV.removeValueForKey(READER_KEEP_SCREEN_ON)
+        baseMMKV.removeValueForKey(READER_BREAK_REMINDER)
         baseMMKV.removeValueForKey(READER_AREA)
         baseMMKV.removeValueForKey(READER_AREA_RATIO)
         baseMMKV.removeValueForKey(READER_AREA_ANIMATION)
@@ -536,6 +559,7 @@ object ReaderSetting {
         baseMMKV.removeValueForKey(NOVEL_VOLUME_KEY_PAGE)
         // 与漫画页共用屏幕常亮键，属于本页展示项，重置后两页都会回到默认常亮
         baseMMKV.removeValueForKey(READER_KEEP_SCREEN_ON)
+        baseMMKV.removeValueForKey(NOVEL_BREAK_REMINDER)
         baseMMKV.removeValueForKey(NOVEL_PAGE_LINES)
         baseMMKV.removeValueForKey(NOVEL_FONT_SIZE)
         baseMMKV.removeValueForKey(NOVEL_LINE_HEIGHT)
@@ -567,6 +591,14 @@ object ReaderSetting {
         mReaderTheme = baseMMKV.getInt(READER_THEME, THEME_FOLLOW)
         mVolumeKeyPage = baseMMKV.getBoolean(READER_VOLUME_KEY_PAGE, true)
         mKeepScreenOn = baseMMKV.getBoolean(READER_KEEP_SCREEN_ON, true)
+        mComicBreakReminderMinutes =
+            ReadingBreakInterval.normalizeMinutes(
+                baseMMKV.getInt(READER_BREAK_REMINDER, ReadingBreakInterval.OFF),
+            )
+        mNovelBreakReminderMinutes =
+            ReadingBreakInterval.normalizeMinutes(
+                baseMMKV.getInt(NOVEL_BREAK_REMINDER, ReadingBreakInterval.OFF),
+            )
         mInfoPosition = baseMMKV.getInt(READER_INFO_POSITION, INFO_TOP_START)
         mInfoShowPage = baseMMKV.getBoolean(READER_INFO_PAGE, true)
         mInfoShowTime = baseMMKV.getBoolean(READER_INFO_TIME, true)

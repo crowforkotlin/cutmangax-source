@@ -101,7 +101,12 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
  */
 class NovelReaderActivity : BaseActivityImpl() {
     private val readerAccount = MangaXPreferencesConfig.mCopyName
-    private val readingSession = ReadingSession(readerAccount)
+    private val readingSession =
+        ReadingSession(
+            account = readerAccount,
+            breakIntervalMinutes = { ReaderSetting.mNovelBreakReminderMinutes },
+            onBreakReminder = { toast(getString(R.string.book_reader_break_toast)) },
+        )
     private var bookUuid = ""
     private var volumeName = ""
     private var recorded = false

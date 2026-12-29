@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_reader_break_reminder">Reading break reminder</string>
+    <string name="book_reader_break_toast">You have been reading for a while. Take a break.</string>
+    <string name="book_reader_break_off">Off</string>
+    <string name="book_reader_break_minutes">%1$d minutes</string>
+</resources>

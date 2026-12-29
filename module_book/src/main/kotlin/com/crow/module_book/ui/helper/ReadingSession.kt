@@ -9,6 +9,7 @@ import com.crow.base.tools.extensions.baseMMKV
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.module_book.model.entity.comic.reader.ReadingBreakInterval
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -171,6 +172,9 @@ internal class ReadingClock(
         }
     }
 
+    /** 当前是否处于前台、未覆盖且未空闲的有效阅读状态。 */
+    fun isActiveReading(now: Long): Boolean = timing && activeStart != null && now < lastInteraction + timeoutMs
+
     fun flush(now: Long): Tally? {
         if (!timing) return null
         return tally(settle(now))
@@ -208,26 +212,35 @@ internal class ReadingClock(
 /** 首次显示正文后才计时，空闲超时、暂停或面板覆盖时不累计。 */
 internal class ReadingSession(
     private val account: String,
+    private val breakIntervalMinutes: () -> Int = { ReadingBreakInterval.OFF },
+    private val onBreakReminder: () -> Unit = {},
 ) : DefaultLifecycleObserver {
     private val clock = ReadingClock()
+    private val breakReminder = ReadingBreakReminder(breakIntervalMinutes)
     private var timer: Job? = null
 
     // 设置和目录面板不会触发 Activity 暂停，打开和关闭时都要划分计时区间。
     fun setCovered(value: Boolean) {
-        record(clock.setCovered(value, SystemClock.elapsedRealtime()))
+        val now = SystemClock.elapsedRealtime()
+        val tally = clock.setCovered(value, now)
+        record(tally, clock.isActiveReading(now))
     }
 
     fun show(section: String) {
-        record(clock.show(section, SystemClock.elapsedRealtime()))
+        val now = SystemClock.elapsedRealtime()
+        val tally = clock.show(section, now)
+        record(tally, clock.isActiveReading(now))
     }
 
-    /** 只更新内存中的空闲截止点，不逐次落盘。 */
+    /** 只更新内存中的空闲截止点，不逐次读取提醒间隔；到期的提醒留到下一次有效结算时补发。 */
     fun onUserInteraction() {
         clock.interaction(SystemClock.elapsedRealtime())
     }
 
     override fun onResume(owner: LifecycleOwner) {
-        clock.onResume(SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        clock.onResume(now)
+        record(null, clock.isActiveReading(now))
         if (timer != null) return
         timer =
             owner.lifecycleScope.launch {
@@ -239,17 +252,28 @@ internal class ReadingSession(
     }
 
     override fun onPause(owner: LifecycleOwner) {
-        record(clock.onPause(SystemClock.elapsedRealtime()))
+        val now = SystemClock.elapsedRealtime()
+        val tally = clock.onPause(now)
+        record(tally, clock.isActiveReading(now))
         timer?.cancel()
         timer = null
     }
 
     private fun flush() {
-        record(clock.flush(SystemClock.elapsedRealtime()))
+        val now = SystemClock.elapsedRealtime()
+        val tally = clock.flush(now)
+        record(tally, clock.isActiveReading(now))
     }
 
-    private fun record(tally: ReadingClock.Tally?) {
-        if (tally == null || tally.duration <= 0L) return
-        ReadingJournal.addTime(account, tally.section.hashCode(), tally.duration)
+    private fun record(
+        tally: ReadingClock.Tally?,
+        active: Boolean,
+    ) {
+        if (tally != null && tally.duration > 0L) {
+            ReadingJournal.addTime(account, tally.section.hashCode(), tally.duration)
+            if (breakReminder.onValidReading(tally.duration, active)) onBreakReminder()
+            return
+        }
+        if (active && breakReminder.onActiveReadingResumed()) onBreakReminder()
     }
 }
