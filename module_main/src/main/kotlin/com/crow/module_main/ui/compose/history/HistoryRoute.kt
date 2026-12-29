@@ -27,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -173,9 +174,17 @@ private fun AccountHistory(
     val currentState = if (selectedTab == 0) comicState else novelState
     val comicListState = rememberLazyListState()
     val novelListState = rememberLazyListState()
-    // 搜索列表使用独立滚动状态，退出搜索时原两列表位置不受影响
-    val comicSearchListState = rememberLazyListState()
-    val novelSearchListState = rememberLazyListState()
+    // 搜索列表使用独立滚动状态，退出搜索时原两列表位置不受影响。
+    // 以账号、搜索态和规范关键词为组合 key：同账号同词返回、切 Tab、空态恢复或重建沿用原位置，
+    // 换有效词、清空、退出重进或换账号时重建为顶部，不按关键词缓存历史状态。
+    val comicSearchListState =
+        key(account, isSearching, normalizedQuery) {
+            rememberLazyListState()
+        }
+    val novelSearchListState =
+        key(account, isSearching, normalizedQuery) {
+            rememberLazyListState()
+        }
 
     // 本机记录直接由 Compose 渲染（旧实现同样不走 adapter：没有作者 / 热度 / 封面，套服务端卡片会留白）
     var local by remember(vm) { mutableStateOf(vm.localSnapshot) }
@@ -914,10 +923,8 @@ private fun <T : Any> HistorySearchContent(
         )
         return
     }
-    // 进入搜索列表或换词后回顶；仅切 Tab 不改 query，已组合页的搜索位置保留
-    LaunchedEffect(query) {
-        listState.scrollToItem(0)
-    }
+    // 不在此处主动回顶：滚动状态由路由层按账号、搜索态与规范关键词重建，
+    // 详情返回、切 Tab 与空态恢复都需要保留已浏览位置。
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
