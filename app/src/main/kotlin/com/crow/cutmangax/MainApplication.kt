@@ -33,6 +33,7 @@ import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.ImageMemoryBudget
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.theme.MangaXThemeHost
@@ -211,7 +212,7 @@ class MainApplication :
                 coil3.memory.MemoryCache
                     .Builder()
                     .maxSizeBytes(
-                        minOf(Runtime.getRuntime().maxMemory() / 8, 64L * 1024 * 1024),
+                        ImageMemoryBudget.memoryCacheBytes(ImageMemoryBudget.readProfile(context)),
                     ).build()
             }.memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)

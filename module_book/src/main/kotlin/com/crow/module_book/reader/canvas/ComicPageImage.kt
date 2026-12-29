@@ -1,6 +1,5 @@
 package com.crow.module_book.reader.canvas
 
-import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
@@ -60,6 +59,7 @@ import coil3.size.Size
 import coil3.toBitmap
 import com.crow.base.application.app
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.ImageMemoryBudget
 import com.crow.mangax.tools.download.ComicDownloader
 import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.module_book.R
@@ -75,7 +75,6 @@ import kotlin.math.roundToInt
 
 private const val MAX_TILE_DIMENSION = 2048
 private const val PREFETCH_HISTORY_LIMIT = 256
-private const val LOW_RAM_MEMORY_CLASS_MB = 192
 private const val MAX_PREFETCH_IN_FLIGHT = 2
 private const val LOW_RAM_PREFETCH_IN_FLIGHT = 1
 
@@ -112,17 +111,6 @@ internal fun resolvePrefetchIndices(
 internal fun isLocalComicImagePath(rawUrl: String): Boolean {
     val trimmed = rawUrl.trim()
     return trimmed.startsWith("/") || trimmed.startsWith("file://") || trimmed.startsWith("content://")
-}
-
-private fun isLowMemoryDevice(context: Context): Boolean {
-    val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
-    return am.isLowRamDevice || am.memoryClass <= LOW_RAM_MEMORY_CLASS_MB
-}
-
-private fun resolveMaxDecodeWidthPx(context: Context): Int {
-    val metrics = context.resources.displayMetrics
-    val screenWidth = metrics.widthPixels.coerceAtLeast(720)
-    return screenWidth.coerceAtMost(if (isLowMemoryDevice(context)) 1440 else MAX_TILE_DIMENSION)
 }
 
 fun clearComicImagePrefetches() {
@@ -207,7 +195,7 @@ internal fun prefetchComicImages(
         prefetchTracker.clearAll()
         return
     }
-    val lowMemory = isLowMemoryDevice(appContext)
+    val lowMemory = ImageMemoryBudget.readProfile(appContext).isLowMemory
     // 低内存上限统一由策略在计算预算时收敛一次，避免调用侧与策略重复截断导致语义分歧。
     val limit = DownloadNetwork.prefetchLimit(prefetchCount)
     if (limit <= 0) {
@@ -579,7 +567,13 @@ private fun rememberComicImageState(
     LaunchedEffect(resolvedKey, retryTick, sliceLongImage) {
         val repair = canRepairComicPage(rawUrl) && retryTick > handledRetry
         handledRetry = retryTick
-        val maxDecodeWidthPx = resolveMaxDecodeWidthPx(context)
+        // 每次加载只读取一次设备内存快照，供尺寸预算与分区判断复用。
+        val memoryProfile = ImageMemoryBudget.readProfile(context)
+        val decodeBudget =
+            ImageMemoryBudget.comicDecodeBudget(
+                profile = memoryProfile,
+                screenWidthPx = context.resources.displayMetrics.widthPixels,
+            )
         val result =
             withContext(Dispatchers.IO) {
                 try {
@@ -598,7 +592,7 @@ private fun rememberComicImageState(
                             .Builder(context)
                             .data(data)
                             .apply { if (repair) memoryCachePolicy(CachePolicy.WRITE_ONLY) }
-                            .size(Size(Dimension(maxDecodeWidthPx), Dimension(minOf(8192, 12_000_000 / maxDecodeWidthPx))))
+                            .size(Size(Dimension(decodeBudget.widthPx), Dimension(decodeBudget.heightPx)))
                             .scale(coil3.size.Scale.FIT)
                             .precision(coil3.size.Precision.EXACT)
                             .allowHardware(false)
@@ -618,13 +612,13 @@ private fun rememberComicImageState(
                                 }
                             ComicAspectRatioCache.put(resolvedKey, decoded.aspectRatio)
                             val regions =
-                                if (sliceLongImage && !isLowMemoryDevice(context)) {
+                                if (sliceLongImage && !memoryProfile.isLowMemory) {
                                     try {
                                         LongComicRegions.inspect(
                                             RegionSource(data as? File, imgResult.diskCacheKey ?: (data as? String)),
                                             decoded.aspectRatio,
                                             decoded.sourceWidth,
-                                            maxDecodeWidthPx,
+                                            decodeBudget.widthPx,
                                         )
                                     } catch (cancellation: CancellationException) {
                                         throw cancellation
