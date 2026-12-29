@@ -19,6 +19,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -43,6 +46,9 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -68,6 +74,7 @@ import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
 import com.crow.module_main.ui.viewmodel.HistoryViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -150,6 +157,8 @@ private fun AccountHistory(
     val context = LocalContext.current
     // token 失效弹窗与兜底 SnackBar 都挂在宿主 View 上（旧实现用的 requireView()）
     val hostView = LocalView.current
+    // 生命周期由组合提供，避免依赖视图树查找
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     // 回到前台时重算自然日戳；时区/日期变化会更新标题，但不重排本机记录
     val configuration = LocalConfiguration.current
@@ -188,11 +197,22 @@ private fun AccountHistory(
 
     // 本机记录直接由 Compose 渲染（旧实现同样不走 adapter：没有作者 / 热度 / 封面，套服务端卡片会留白）
     var local by remember(vm) { mutableStateOf(vm.localSnapshot) }
-    val localComicItems = local?.mComics.orEmpty()
-    val localNovelItems = local?.mNovels.orEmpty()
     var localBusy by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<LocalDeleteRequest?>(null) }
     var pendingClearTab by remember { mutableStateOf<Int?>(null) }
+    // 撤销期仅保存隐藏键与待处理请求，不复制整表快照，也不改动原始 vm 快照
+    var hiddenLocalDelete by remember { mutableStateOf<LocalHistoryDeleteKey?>(null) }
+    var pendingUndo by remember { mutableStateOf<LocalDeleteRequest?>(null) }
+    val undoJobHolder = remember { UndoJobHolder() }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val localComicItems =
+        remember(local, hiddenLocalDelete) {
+            filterVisibleLocalHistory(local?.mComics.orEmpty(), novel = false, hiddenKey = hiddenLocalDelete)
+        }
+    val localNovelItems =
+        remember(local, hiddenLocalDelete) {
+            filterVisibleLocalHistory(local?.mNovels.orEmpty(), novel = true, hiddenKey = hiddenLocalDelete)
+        }
 
     // 两条服务端分页流。HistoryViewModel 里它们是普通字段而不是 State，
     // 所以意图处理完必须写回 Compose 状态，否则分页流就绪后不会触发重新组合
@@ -272,41 +292,110 @@ private fun AccountHistory(
             }
     }
 
+    /** 结束撤销或清理态：释放隐藏键、任务句柄与忙碌标记，避免残留状态阻塞后续操作。 */
+    fun clearUndoState() {
+        pendingUndo = null
+        undoJobHolder.job = null
+        hiddenLocalDelete = null
+        localBusy = false
+    }
+
+    /** 取消尚在等待撤销的本机删除：恢复显示并释放忙碌标记，不触碰任何存储。 */
+    fun cancelPendingUndo() {
+        if (pendingUndo == null) return
+        val job = undoJobHolder.job
+        clearUndoState()
+        job?.cancel()
+    }
+
     /**
-     * 删除一条本机阅读记录。
+     * 提示超时后执行原有本机清理。
      *
      * 本机历史就是阅读进度本身（漫画是页级表 + 章表，小说是章表 + MMKV 里的卷内位置），
      * 所以三处一起删；待同步的进度也要撤掉，否则下次同步会把旧进度重新写回服务端。
      * 服务端历史没有删除接口，这里只动本机数据。
      */
+    suspend fun commitLocalDelete(request: LocalDeleteRequest) {
+        val activeAccount = MangaXPreferencesConfig.mCopyName
+        val snapshot = local
+        // 超时提交前校验仍在前台且账号、条目未变，避免后台或数据变化后误删新进度
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+            activeAccount != account ||
+            !canCommitLocalHistoryDelete(activeAccount, request.item, request.novel, snapshot)
+        ) {
+            clearUndoState()
+            return
+        }
+        // 游客进度清理需要未过滤的原小说列表，不能用撤销期的展示过滤结果
+        val originalNovels = snapshot?.mNovels.orEmpty()
+        val ok =
+            runLocalHistoryAction {
+                val item = request.item
+                val path = item.mPathWord.orEmpty()
+                if (request.novel) {
+                    ReadingSync.clearBook(account, novel = true, path = path)
+                    val guestPaths = guestNovelPaths(account, originalNovels)
+                    NovelProgressStore.clearBook(account, path, guestPaths)
+                    appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.NOVEL)
+                } else {
+                    ReadingSync.clearBook(account, novel = false, path = path)
+                    appMangaXDatabase.mComicDao.deleteByComic(account, item.mUuid)
+                    appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.COMIC)
+                }
+            }
+        if (account != MangaXPreferencesConfig.mCopyName) {
+            clearUndoState()
+            return
+        }
+        if (!ok) {
+            clearUndoState()
+            toast(context.getString(R.string.main_history_local_clear_failed))
+            return
+        }
+        // 成功后同步移除快照中的目标条目，再放开隐藏，避免重读完成前闪回
+        val updated = local?.removeLocalHistoryItem(request.item, request.novel)
+        if (updated != null) {
+            vm.localSnapshot = updated
+            local = updated
+        }
+        clearUndoState()
+        toast(context.getString(R.string.main_history_local_deleted))
+        loadLocalRecords()
+    }
+
+    /**
+     * 删除一条本机阅读记录：确认后先隐藏条目并给出短时撤销提示，
+     * 仅提示超时关闭才真正清理，撤销本身不读写任何存储。
+     */
     fun deleteLocalRecord(request: LocalDeleteRequest) {
         if (localBusy) return
+        if (account != MangaXPreferencesConfig.mCopyName) return
+        if (request.item.mAccount != account) return
+        if (!isLocalHistoryItemUnchanged(local, request.item, request.novel)) return
         localBusy = true
-        scope.launch {
-            val ok =
-                runLocalHistoryAction {
-                    val item = request.item
-                    val path = item.mPathWord.orEmpty()
-                    if (request.novel) {
-                        ReadingSync.clearBook(account, novel = true, path = path)
-                        val guestPaths = if (account.isEmpty()) localNovelItems.mapNotNull { it.mPathWord } else emptyList()
-                        NovelProgressStore.clearBook(account, path, guestPaths)
-                        appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.NOVEL)
-                    } else {
-                        ReadingSync.clearBook(account, novel = false, path = path)
-                        appMangaXDatabase.mComicDao.deleteByComic(account, item.mUuid)
-                        appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.COMIC)
-                    }
+        hiddenLocalDelete = localHistoryDeleteKey(request.item, request.novel)
+        pendingUndo = request
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
+                val result =
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.main_history_delete_pending, request.item.mName),
+                        actionLabel = context.getString(R.string.main_history_delete_undo),
+                        duration = SnackbarDuration.Short,
+                    )
+                if (pendingUndo !== request) return@launch
+                if (result == SnackbarResult.ActionPerformed) {
+                    // 撤销仅恢复列表显示，不触碰任何存储
+                    clearUndoState()
+                    return@launch
                 }
-            localBusy = false
-            if (account != MangaXPreferencesConfig.mCopyName) return@launch
-            if (!ok) {
-                toast(context.getString(R.string.main_history_local_clear_failed))
-                return@launch
+                // 超时后先脱离撤销态，再进入提交；后续 ON_PAUSE 不再取消已提交请求
+                pendingUndo = null
+                undoJobHolder.job = null
+                commitLocalDelete(request)
             }
-            toast(context.getString(R.string.main_history_local_deleted))
-            loadLocalRecords()
-        }
+        undoJobHolder.job = job
+        job.start()
     }
 
     /** 清空当前类型在本机的全部阅读记录；与设置页「清除本地阅读缓存」共用同一组表与同步状态。 */
@@ -372,7 +461,10 @@ private fun AccountHistory(
                 novelCount + local?.mNovels.orEmpty().size == 0
             }
         state.finish(error = empty)
-        hostView.processTokenError(code, msg) { onLogin() }
+        hostView.processTokenError(code, msg) {
+            cancelPendingUndo()
+            onLogin()
+        }
     }
 
     var lookup by remember { mutableStateOf<Job?>(null) }
@@ -388,6 +480,8 @@ private fun AccountHistory(
         page: Int,
     ) {
         if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return
+        // 打开条目即准备离开历史页，先取消待撤销删除，避免路径解析期间提示超时触发清理
+        cancelPendingUndo()
         lookup?.cancel()
         val appContext = context.applicationContext
         val known =
@@ -429,11 +523,25 @@ private fun AccountHistory(
             }
     }
 
-    // 刷新计时器挂在组合上：离开页面时把还在跑的兜底协程停掉
+    // 刷新计时器与待撤销删除挂在组合上：离开页面时停止兜底协程并取消尚未执行的清理
     DisposableEffect(Unit) {
         onDispose {
+            cancelPendingUndo()
             comicState.timeout?.cancel()
             novelState.timeout?.cancel()
+        }
+    }
+
+    // 生命周期进入 ON_PAUSE 时取消尚待撤销的删除，避免后台期间提示计时器超时后迟到清理；
+    // 已通过超时校验并开始提交的清理已脱离撤销态，不再随生命周期取消
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE) cancelPendingUndo()
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -479,10 +587,13 @@ private fun AccountHistory(
                 isSearching = isSearching,
                 searchQuery = searchQuery,
             ),
-        onBack = onBack,
+        onBack = {
+            cancelPendingUndo()
+            onBack()
+        },
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
-        onClearLocal = { pendingClearTab = selectedTab },
+        onClearLocal = { if (!localBusy) pendingClearTab = selectedTab },
         onSearchOpen = { isSearching = true },
         onSearchQueryChange = { searchQuery = it },
         onSearchClear = { searchQuery = "" },
@@ -490,6 +601,7 @@ private fun AccountHistory(
             isSearching = false
             searchQuery = ""
         },
+        snackbarHostState = snackbarHostState,
         list = {
             // 漫画 / 小说两页按左右滑动切换，方向随标签下标
             TabSlideContent(selectedIndex = selectedTab, modifier = Modifier.fillMaxSize()) { page ->
@@ -509,12 +621,14 @@ private fun AccountHistory(
                 val onComic = { name: String, path: String ->
                     if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
                         lookup?.cancel()
+                        cancelPendingUndo()
                         onComicInfo(name, path)
                     }
                 }
                 val onNovel = { name: String, path: String ->
                     if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
                         lookup?.cancel()
+                        cancelPendingUndo()
                         onNovelInfo(name, path)
                     }
                 }
@@ -1152,6 +1266,11 @@ private data class LocalDeleteRequest(
     val item: LocalHistoryItem,
     val novel: Boolean,
 )
+
+/** 保存待撤销任务句柄，避免把 Job 写入 Compose 状态引发额外重组。 */
+private class UndoJobHolder {
+    var job: Job? = null
+}
 
 /** 本机历史写库失败时返回 false；协程取消必须继续抛出，不能当成普通失败。 */
 private suspend fun runLocalHistoryAction(block: () -> Unit): Boolean =

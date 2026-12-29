@@ -19,6 +19,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -80,10 +82,13 @@ fun HistoryScreen(
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClear: () -> Unit = {},
     onSearchClose: () -> Unit = {},
+    snackbarHostState: SnackbarHostState? = null,
     list: @Composable () -> Unit,
 ) {
     // 搜索期间系统返回先退出搜索，不直接离开历史页
     BackHandler(enabled = state.isSearching, onBack = onSearchClose)
+    // 非搜索态系统返回同样走页面返回，交给路由取消待撤销删除
+    BackHandler(enabled = !state.isSearching, onBack = onBack)
     val searchFocusRequester = remember { FocusRequester() }
     // 大字下限制清空按钮最多占屏宽的一部分，给单行省略的历史标题保留空间
     val clearActionMaxWidth = (LocalConfiguration.current.screenWidthDp * 0.36f).dp
@@ -223,6 +228,20 @@ fun HistoryScreen(
                             .align(Alignment.Center)
                             .clickable { onRetry() }
                             .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                )
+            }
+            if (snackbarHostState != null) {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = 640.dp)
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = dimensionResource(baseR.dimen.base_dp15),
+                                vertical = 8.dp,
+                            ),
                 )
             }
         }
