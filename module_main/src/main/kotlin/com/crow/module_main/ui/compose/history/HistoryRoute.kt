@@ -1,8 +1,11 @@
 package com.crow.module_main.ui.compose.history
 
 import android.view.ViewTreeObserver
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -36,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
@@ -159,11 +164,18 @@ private fun AccountHistory(
     // 页面状态：只有 Tab 要跨配置变更保留（Fragment 版存 onSaveInstanceState 的也是这一个值）。
     // 刷新 / 错误态刻意不保留：恢复成「正在刷新」会让下拉圈一直转下去
     var selectedTab by rememberSaveable { mutableStateOf(0) }
+    // 搜索状态显式按账号保存，账号切换或重建组合时不会串用上一账号的关键词
+    var isSearching by rememberSaveable(account) { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(account) { mutableStateOf("") }
+    val normalizedQuery = remember(searchQuery) { historySearchQuery(searchQuery) }
     val comicState = remember { HistoryTabState() }
     val novelState = remember { HistoryTabState() }
     val currentState = if (selectedTab == 0) comicState else novelState
     val comicListState = rememberLazyListState()
     val novelListState = rememberLazyListState()
+    // 搜索列表使用独立滚动状态，退出搜索时原两列表位置不受影响
+    val comicSearchListState = rememberLazyListState()
+    val novelSearchListState = rememberLazyListState()
 
     // 本机记录直接由 Compose 渲染（旧实现同样不走 adapter：没有作者 / 热度 / 封面，套服务端卡片会留白）
     var local by remember(vm) { mutableStateOf(vm.localSnapshot) }
@@ -455,46 +467,90 @@ private fun AccountHistory(
                 canClearLocal =
                     !localBusy &&
                         (if (selectedTab == 0) localComicItems.isNotEmpty() else localNovelItems.isNotEmpty()),
+                isSearching = isSearching,
+                searchQuery = searchQuery,
             ),
         onBack = onBack,
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
         onClearLocal = { pendingClearTab = selectedTab },
+        onSearchOpen = { isSearching = true },
+        onSearchQueryChange = { searchQuery = it },
+        onSearchClear = { searchQuery = "" },
+        onSearchClose = {
+            isSearching = false
+            searchQuery = ""
+        },
         list = {
             // 漫画 / 小说两页按左右滑动切换，方向随标签下标
             TabSlideContent(selectedIndex = selectedTab, modifier = Modifier.fillMaxSize()) { page ->
-                HistoryList(
-                    selectedTab = page,
-                    listState = if (page == 0) comicListState else novelListState,
-                    dayStamp = dayStamp,
-                    dateLabeler = dateLabeler,
-                    comicPaging = comicItems,
-                    novelPaging = novelItems,
-                    localComicItems = localComicItems,
-                    localNovelItems = localNovelItems,
-                    isRefreshing = if (page == 0) comicState.refreshing else novelState.refreshing,
-                    onRefresh = { if (page == selectedTab) refresh() },
-                    onLocalComic = { openLocal(it, page) },
-                    onLocalNovel = { openLocal(it, page) },
-                    onLocalDeleteComic = { item ->
-                        if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = false)
-                    },
-                    onLocalDeleteNovel = { item ->
-                        if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = true)
-                    },
-                    onComic = { name, path ->
-                        if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
-                            lookup?.cancel()
-                            onComicInfo(name, path)
-                        }
-                    },
-                    onNovel = { name, path ->
-                        if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
-                            lookup?.cancel()
-                            onNovelInfo(name, path)
-                        }
-                    },
-                )
+                // 搜索态与常态共用同一组回调，账号、页面与忙碌保护只保留一份
+                val pageListState = if (page == 0) comicListState else novelListState
+                val pageSearchListState = if (page == 0) comicSearchListState else novelSearchListState
+                val pageRefreshing = if (page == 0) comicState.refreshing else novelState.refreshing
+                val pageFailed = if (page == 0) comicState.failed else novelState.failed
+                val onLocalComic = { item: LocalHistoryItem -> openLocal(item, page) }
+                val onLocalNovel = { item: LocalHistoryItem -> openLocal(item, page) }
+                val onLocalDeleteComic = { item: LocalHistoryItem ->
+                    if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = false)
+                }
+                val onLocalDeleteNovel = { item: LocalHistoryItem ->
+                    if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = true)
+                }
+                val onComic = { name: String, path: String ->
+                    if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
+                        lookup?.cancel()
+                        onComicInfo(name, path)
+                    }
+                }
+                val onNovel = { name: String, path: String ->
+                    if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
+                        lookup?.cancel()
+                        onNovelInfo(name, path)
+                    }
+                }
+                if (isSearching) {
+                    HistorySearchList(
+                        selectedTab = page,
+                        listState = pageSearchListState,
+                        dayStamp = dayStamp,
+                        dateLabeler = dateLabeler,
+                        comicPaging = comicItems,
+                        novelPaging = novelItems,
+                        localComicItems = localComicItems,
+                        localNovelItems = localNovelItems,
+                        query = normalizedQuery,
+                        account = account,
+                        isLoading = pageRefreshing,
+                        isError = pageFailed,
+                        onRetry = { if (page == selectedTab) refresh() },
+                        onLocalComic = onLocalComic,
+                        onLocalNovel = onLocalNovel,
+                        onLocalDeleteComic = onLocalDeleteComic,
+                        onLocalDeleteNovel = onLocalDeleteNovel,
+                        onComic = onComic,
+                        onNovel = onNovel,
+                    )
+                } else {
+                    HistoryList(
+                        selectedTab = page,
+                        listState = pageListState,
+                        dayStamp = dayStamp,
+                        dateLabeler = dateLabeler,
+                        comicPaging = comicItems,
+                        novelPaging = novelItems,
+                        localComicItems = localComicItems,
+                        localNovelItems = localNovelItems,
+                        isRefreshing = pageRefreshing,
+                        onRefresh = { if (page == selectedTab) refresh() },
+                        onLocalComic = onLocalComic,
+                        onLocalNovel = onLocalNovel,
+                        onLocalDeleteComic = onLocalDeleteComic,
+                        onLocalDeleteNovel = onLocalDeleteNovel,
+                        onComic = onComic,
+                        onNovel = onNovel,
+                    )
+                }
             }
         },
     )
@@ -682,49 +738,11 @@ private fun ComicHistoryList(
             cloudHistoryHeader(paging)
             items(
                 count = paging.itemCount,
-                key =
-                    paging.itemKey { item ->
-                        val comic = item.mComic
-                        val id = comic.mPathWord.ifBlank { comic.mUUID.orEmpty() }
-                        "comic-${id.ifBlank { comic.hashCode().toString() }}"
-                    },
+                key = paging.itemKey { item -> comicCloudKey(item) },
             ) { index ->
                 val item = paging[index]
                 if (item != null) {
-                    val comic = item.mComic
-                    HistoryCard(
-                        state =
-                            HistoryCardUiState(
-                                name = comic.mName,
-                                author =
-                                    stringResource(
-                                        bookR.string.book_author,
-                                        comic.mAuthor.joinToString { it.mName },
-                                    ),
-                                hot =
-                                    stringResource(
-                                        bookR.string.book_hot,
-                                        formatHotValue(comic.mPopular),
-                                    ),
-                                time =
-                                    stringResource(
-                                        bookR.string.book_update,
-                                        comic.mDatetimeUpdated.orEmpty(),
-                                    ),
-                                readed =
-                                    stringResource(
-                                        bookR.string.book_readed_chapter,
-                                        fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
-                                    ),
-                                lastest =
-                                    stringResource(
-                                        bookR.string.book_new_chapter,
-                                        comic.mLastChapterName.orEmpty(),
-                                    ),
-                                cover = comic.mCover.orEmpty(),
-                            ),
-                        onClick = { onComic(comic.mName, comic.mPathWord) },
-                    )
+                    ComicHistoryCard(item = item, onComic = onComic)
                 } else {
                     HistoryPlaceholder(paging)
                 }
@@ -763,49 +781,11 @@ private fun NovelHistoryList(
             cloudHistoryHeader(paging)
             items(
                 count = paging.itemCount,
-                key =
-                    paging.itemKey { item ->
-                        val book = item.mBook
-                        val id = book.mPathWord.ifBlank { book.mUUID.orEmpty() }
-                        "novel-${id.ifBlank { book.hashCode().toString() }}"
-                    },
+                key = paging.itemKey { item -> novelCloudKey(item) },
             ) { index ->
                 val item = paging[index]
                 if (item != null) {
-                    val novel = item.mBook
-                    HistoryCard(
-                        state =
-                            HistoryCardUiState(
-                                name = novel.mName.orEmpty(),
-                                author =
-                                    stringResource(
-                                        bookR.string.book_author,
-                                        novel.mAuthor.joinToString { it.mName },
-                                    ),
-                                hot =
-                                    stringResource(
-                                        bookR.string.book_hot,
-                                        formatHotValue(novel.mPopular),
-                                    ),
-                                time =
-                                    stringResource(
-                                        bookR.string.book_update,
-                                        novel.mDatetimeUpdated.orEmpty(),
-                                    ),
-                                readed =
-                                    stringResource(
-                                        bookR.string.book_readed_chapter,
-                                        fixEncodingIfNeeded(item.mLastChapterName.orEmpty()),
-                                    ),
-                                lastest =
-                                    stringResource(
-                                        bookR.string.book_new_chapter,
-                                        novel.mLastChapterName.orEmpty(),
-                                    ),
-                                cover = novel.mCover.orEmpty(),
-                            ),
-                        onClick = { onNovel(novel.mName.orEmpty(), novel.mPathWord) },
-                    )
+                    NovelHistoryCard(item = item, onNovel = onNovel)
                 } else {
                     HistoryPlaceholder(paging)
                 }
@@ -813,6 +793,302 @@ private fun NovelHistoryList(
             item { HistoryFooter(paging) }
         }
     }
+}
+
+/** 搜索列表：与原列表共用卡片、日期分组与云端标题，仅数据来源改为过滤后的快照。 */
+@Composable
+private fun HistorySearchList(
+    selectedTab: Int,
+    listState: LazyListState,
+    dayStamp: HistoryDayStamp,
+    dateLabeler: HistoryDateLabeler,
+    comicPaging: LazyPagingItems<ComicHistoryResult>?,
+    novelPaging: LazyPagingItems<NovelHistoryResult>?,
+    localComicItems: List<LocalHistoryItem>,
+    localNovelItems: List<LocalHistoryItem>,
+    query: String,
+    account: String,
+    isLoading: Boolean,
+    isError: Boolean,
+    onRetry: () -> Unit,
+    onLocalComic: (LocalHistoryItem) -> Unit,
+    onLocalNovel: (LocalHistoryItem) -> Unit,
+    onLocalDeleteComic: (LocalHistoryItem) -> Unit,
+    onLocalDeleteNovel: (LocalHistoryItem) -> Unit,
+    onComic: (name: String, pathword: String) -> Unit,
+    onNovel: (name: String, pathword: String) -> Unit,
+) {
+    if (selectedTab == 0) {
+        HistorySearchContent(
+            paging = comicPaging,
+            listState = listState,
+            dayStamp = dayStamp,
+            dateLabeler = dateLabeler,
+            localItems = localComicItems,
+            query = query,
+            account = account,
+            isLoading = isLoading,
+            isError = isError,
+            onRetry = onRetry,
+            onLocalClick = onLocalComic,
+            onLocalDelete = onLocalDeleteComic,
+            cloudKey = { item -> comicCloudKey(item) },
+            cloudName = { item -> item.mComic.mName },
+            cloudChapter = { item -> item.mLastChapterName },
+            decodeChapter = { chapter -> fixEncodingIfNeeded(chapter) },
+            cloudItem = { item -> ComicHistoryCard(item = item, onComic = onComic) },
+        )
+    } else {
+        HistorySearchContent(
+            paging = novelPaging,
+            listState = listState,
+            dayStamp = dayStamp,
+            dateLabeler = dateLabeler,
+            localItems = localNovelItems,
+            query = query,
+            account = account,
+            isLoading = isLoading,
+            isError = isError,
+            onRetry = onRetry,
+            onLocalClick = onLocalNovel,
+            onLocalDelete = onLocalDeleteNovel,
+            cloudKey = { item -> novelCloudKey(item) },
+            cloudName = { item -> item.mBook.mName },
+            cloudChapter = { item -> item.mLastChapterName },
+            decodeChapter = { chapter -> fixEncodingIfNeeded(chapter) },
+            cloudItem = { item -> NovelHistoryCard(item = item, onNovel = onNovel) },
+        )
+    }
+}
+
+/**
+ * 按当前页和已加载数据快照 remember 过滤结果，避免每帧扫描。
+ * 只读取 itemSnapshotList.items，不访问 paging[index]，过滤时不会触发自动翻页或额外网络请求。
+ */
+@Composable
+private fun <T : Any> HistorySearchContent(
+    paging: LazyPagingItems<T>?,
+    listState: LazyListState,
+    dayStamp: HistoryDayStamp,
+    dateLabeler: HistoryDateLabeler,
+    localItems: List<LocalHistoryItem>,
+    query: String,
+    account: String,
+    isLoading: Boolean,
+    isError: Boolean,
+    onRetry: () -> Unit,
+    onLocalClick: (LocalHistoryItem) -> Unit,
+    onLocalDelete: (LocalHistoryItem) -> Unit,
+    cloudKey: (T) -> Any,
+    cloudName: (T) -> String?,
+    cloudChapter: (T) -> String?,
+    decodeChapter: (String) -> String,
+    cloudItem: @Composable (T) -> Unit,
+) {
+    val cloudItems = paging?.itemSnapshotList?.items.orEmpty()
+    // 编码修复结果按当前快照缓存，只在原始字段未命中时才计算
+    val cloudCache =
+        remember(cloudItems) {
+            HistoryCloudSearchCache(
+                items = cloudItems,
+                nameOf = cloudName,
+                chapterOf = cloudChapter,
+                decodeChapter = decodeChapter,
+            )
+        }
+    val filteredLocal =
+        remember(localItems, query, account) {
+            filterLocalHistoryNormalized(localItems, query, account)
+        }
+    val filteredCloud =
+        remember(cloudCache, query) {
+            cloudCache.filter(query)
+        }
+    val groups = rememberLocalHistoryGroups(filteredLocal, dayStamp.timeZoneId)
+    if (filteredLocal.isEmpty() && filteredCloud.isEmpty()) {
+        // 空结果、加载、失败三者互斥，不叠盖在列表或彼此之上
+        HistorySearchStatus(
+            isLoading = isLoading,
+            isError = isError,
+            onRetry = onRetry,
+        )
+        return
+    }
+    // 进入搜索列表或换词后回顶；仅切 Tab 不改 query，已组合页的搜索位置保留
+    LaunchedEffect(query) {
+        listState.scrollToItem(0)
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+    ) {
+        localHistorySection(
+            groups = groups,
+            stamp = dayStamp,
+            dateLabeler = dateLabeler,
+            onLocalClick = onLocalClick,
+            onLocalDelete = onLocalDelete,
+        )
+        // 云端过滤后无匹配时不显示空标题
+        cloudHistoryHeader(filteredCloud.isNotEmpty())
+        items(items = filteredCloud, key = { item -> cloudKey(item) }) { item ->
+            cloudItem(item)
+        }
+    }
+}
+
+/** 搜索列表的互斥状态区：加载中、失败可重试、空结果。 */
+@Composable
+private fun HistorySearchStatus(
+    isLoading: Boolean,
+    isError: Boolean,
+    onRetry: () -> Unit,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            isLoading -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.history_search_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            isError -> {
+                Text(
+                    text = stringResource(R.string.history_search_failed),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.clickable { onRetry() },
+                )
+            }
+            else -> {
+                Text(
+                    text = stringResource(R.string.history_search_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/** 云端条目卡片：正常分页与搜索过滤共用同一套布局和文案，避免维护两套卡片。 */
+@Composable
+private fun ComicHistoryCard(
+    item: ComicHistoryResult,
+    onComic: (name: String, pathword: String) -> Unit,
+) {
+    val comic = item.mComic
+    val readedChapter =
+        remember(item.mLastChapterName) {
+            fixEncodingIfNeeded(item.mLastChapterName.orEmpty())
+        }
+    HistoryCard(
+        state =
+            HistoryCardUiState(
+                name = comic.mName,
+                author =
+                    stringResource(
+                        bookR.string.book_author,
+                        comic.mAuthor.joinToString { it.mName },
+                    ),
+                hot =
+                    stringResource(
+                        bookR.string.book_hot,
+                        formatHotValue(comic.mPopular),
+                    ),
+                time =
+                    stringResource(
+                        bookR.string.book_update,
+                        comic.mDatetimeUpdated.orEmpty(),
+                    ),
+                readed =
+                    stringResource(
+                        bookR.string.book_readed_chapter,
+                        readedChapter,
+                    ),
+                lastest =
+                    stringResource(
+                        bookR.string.book_new_chapter,
+                        comic.mLastChapterName.orEmpty(),
+                    ),
+                cover = comic.mCover.orEmpty(),
+            ),
+        onClick = { onComic(comic.mName, comic.mPathWord) },
+    )
+}
+
+@Composable
+private fun NovelHistoryCard(
+    item: NovelHistoryResult,
+    onNovel: (name: String, pathword: String) -> Unit,
+) {
+    val novel = item.mBook
+    val readedChapter =
+        remember(item.mLastChapterName) {
+            fixEncodingIfNeeded(item.mLastChapterName.orEmpty())
+        }
+    HistoryCard(
+        state =
+            HistoryCardUiState(
+                name = novel.mName.orEmpty(),
+                author =
+                    stringResource(
+                        bookR.string.book_author,
+                        novel.mAuthor.joinToString { it.mName },
+                    ),
+                hot =
+                    stringResource(
+                        bookR.string.book_hot,
+                        formatHotValue(novel.mPopular),
+                    ),
+                time =
+                    stringResource(
+                        bookR.string.book_update,
+                        novel.mDatetimeUpdated.orEmpty(),
+                    ),
+                readed =
+                    stringResource(
+                        bookR.string.book_readed_chapter,
+                        readedChapter,
+                    ),
+                lastest =
+                    stringResource(
+                        bookR.string.book_new_chapter,
+                        novel.mLastChapterName.orEmpty(),
+                    ),
+                cover = novel.mCover.orEmpty(),
+            ),
+        onClick = { onNovel(novel.mName.orEmpty(), novel.mPathWord) },
+    )
+}
+
+private fun comicCloudKey(item: ComicHistoryResult): String {
+    val comic = item.mComic
+    val id = comic.mPathWord.ifBlank { comic.mUUID.orEmpty() }
+    return "comic-${id.ifBlank { comic.hashCode().toString() }}"
+}
+
+private fun novelCloudKey(item: NovelHistoryResult): String {
+    val book = item.mBook
+    val id = book.mPathWord.ifBlank { book.mUUID.orEmpty() }
+    return "novel-${id.ifBlank { book.hashCode().toString() }}"
 }
 
 // 空行也要占用卡片高度，否则 LazyColumn 会一次组合所有空行并连续请求到首页。

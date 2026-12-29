@@ -76,7 +76,14 @@ internal fun LazyListScope.localHistorySection(
  * 云端分页没有阅读时间，不参与日期分组；仅当已有真实记录（不含占位项）时在其前插入一次分隔标题。
  */
 internal fun LazyListScope.cloudHistoryHeader(paging: LazyPagingItems<*>?) {
-    if (paging == null || paging.itemSnapshotList.items.isEmpty()) return
+    cloudHistoryHeader(paging != null && paging.itemSnapshotList.items.isNotEmpty())
+}
+
+/**
+ * 搜索列表按过滤后的云端结果决定是否显示分隔标题，云端无匹配时不留下空标题。
+ */
+internal fun LazyListScope.cloudHistoryHeader(show: Boolean) {
+    if (!show) return
     item(key = "cloud-header") {
         HistoryGroupHeader(title = stringResource(R.string.main_history_group_cloud))
     }

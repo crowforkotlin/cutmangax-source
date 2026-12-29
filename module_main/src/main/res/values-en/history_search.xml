@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_search_entry">Search reading history</string>
+    <string name="history_search_placeholder">Search titles or chapters</string>
+    <string name="history_search_close">Exit search</string>
+    <string name="history_search_clear">Clear</string>
+    <string name="history_search_scope">Local and loaded cloud records</string>
+    <string name="history_search_empty">No matching reading history</string>
+    <string name="history_search_loading">Loading records…</string>
+    <string name="history_search_failed">Failed to load. Tap to retry</string>
+</resources>
