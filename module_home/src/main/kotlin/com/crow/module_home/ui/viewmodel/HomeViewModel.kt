@@ -81,6 +81,12 @@ class HomeViewModel(
     var mComicSearchFlowPage: Flow<PagingData<SearchComicResult>>? = null
     var mNovelSearchFlowPage: Flow<PagingData<SearchNovelResult>>? = null
 
+    /** 漫画搜索分页缓存子作用域：每次新查询替换并取消同标签旧缓存任务 */
+    private val mComicPagingScope = PagingCacheScope(viewModelScope)
+
+    /** 小说搜索分页缓存子作用域：与漫画标签各自独立，替换互不影响 */
+    private val mNovelPagingScope = PagingCacheScope(viewModelScope)
+
     /** 获取主页 （返回数据量很多）*/
     private fun getHomePage(intent: HomeIntent.GetHomePage) {
         flowResult(intent, repository.getHomePage()) { value ->
@@ -217,7 +223,7 @@ class HomeViewModel(
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
                 },
-            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+            ).flow.flowOn(Dispatchers.IO).cachedIn(mComicPagingScope.replace())
     }
 
     private fun onSearchNovel(intent: HomeIntent.SearchNovel) {
@@ -245,7 +251,7 @@ class HomeViewModel(
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
                 },
-            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+            ).flow.flowOn(Dispatchers.IO).cachedIn(mNovelPagingScope.replace())
     }
 
     /**
