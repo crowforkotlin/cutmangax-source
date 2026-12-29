@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_reader_per_comic_mode">Remember reading mode for this comic only</string>
+    <string name="book_reader_per_comic_mode_hint">When on, changing the reading direction affects only this comic. When off, the global setting applies.</string>
+</resources>

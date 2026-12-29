@@ -46,6 +46,8 @@ fun ReaderChrome(
     onInfoPositionChange: (Int) -> Unit,
     onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
     onSettingsDismissed: () -> Unit,
+    perComicModeRemember: Boolean? = null,
+    onPerComicModeChange: (Boolean) -> Unit = {},
 ) {
     val duration = BASE_ANIM_300L.toInt()
     val chapterKey = controller.pageUrlsKey
@@ -132,6 +134,7 @@ fun ReaderChrome(
     ReaderSettingsSheet(
         visible = controller.settingsVisible,
         readingMode = controller.readingMode,
+        perComicModeRemember = perComicModeRemember,
         brightness = controller.brightness,
         deviceDirection = controller.deviceDirection,
         areaRatio = controller.areaRatio,
@@ -155,6 +158,7 @@ fun ReaderChrome(
             onSettingsDismissed()
         },
         onModePick = onModePick,
+        onPerComicModeChange = onPerComicModeChange,
         onBrightnessChange = onBrightnessChange,
         onDeviceDirectionPick = onDeviceDirectionPick,
         onAreaRatioChange = onAreaRatioChange,

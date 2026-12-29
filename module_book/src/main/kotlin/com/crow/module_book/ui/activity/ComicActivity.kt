@@ -76,6 +76,12 @@ import com.crow.module_book.reader.canvas.resolveComicThumbnailUrl
 import com.crow.module_book.reader.canvas.resumeComicImagePrefetches
 import com.crow.module_book.reader.chrome.ReaderChrome
 import com.crow.module_book.reader.chrome.ReaderChromeController
+import com.crow.module_book.reader.mode.clearPerComicReaderMode
+import com.crow.module_book.reader.mode.isValidReaderMode
+import com.crow.module_book.reader.mode.perComicReaderModeKey
+import com.crow.module_book.reader.mode.readPerComicReaderMode
+import com.crow.module_book.reader.mode.resolveReaderMode
+import com.crow.module_book.reader.mode.savePerComicReaderMode
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.helper.ReadingJournal
 import com.crow.module_book.ui.helper.ReadingSession
@@ -122,6 +128,8 @@ class ComicActivity : BaseActivityImpl() {
     private var mLastChromeTotalPages = -1
     private var mLastTitleSource: Pair<String, String>? = null
     private var mHasShownInitialTip = false
+    private var mPerComicModeKey: String? = null
+    private var mPerComicModeRemember by mutableStateOf<Boolean?>(null)
 
     private var mCommentVisible by mutableStateOf(false)
     private var mCommentFlow by mutableStateOf<Flow<PagingData<ComicCommentListResult>>?>(null)
@@ -260,6 +268,8 @@ class ComicActivity : BaseActivityImpl() {
                             onSeek = { page -> mCanvasActions.seekToPage?.invoke(page) },
                             onBrightnessChange = { value -> applyBrightness(value) },
                             onModePick = { mode -> pickReadingMode(mode) },
+                            perComicModeRemember = mPerComicModeRemember,
+                            onPerComicModeChange = { value -> pickPerComicRemember(value) },
                             onDeviceDirectionPick = { value -> pickDeviceDirection(value) },
                             onAreaRatioChange = { value ->
                                 ReaderSetting.saveAreaRatio(value)
@@ -428,6 +438,8 @@ class ComicActivity : BaseActivityImpl() {
             mComicVm.mChapterNextUuid = info.mChapterNextUuid
             mComicVm.mChapterPrevUuid = info.mChapterPrevUuid
             updateConvertedTitles(info.mTitle, info.mSubTitle)
+            // 发起加载前应用本书覆盖模式，避免首帧按全局模式排版后再切换造成初始页错位。
+            applyPerComicReaderMode(showTip = false)
             // 先读取旧位置，避免本地章节首帧先到、把进度写成第 1 页。
             mComicVm.initComicReader { comic ->
                 if (!isDestroyed && !isFinishing) {
@@ -438,6 +450,8 @@ class ComicActivity : BaseActivityImpl() {
         } else {
             val savedUi = mComicVm.uiState.value
             val info = mComicVm.mComicInfo
+            // 已有章节重建时同样先应用本书覆盖模式，保证初始页与恢复位置一致。
+            applyPerComicReaderMode(showTip = false)
             mActiveChapterId = mComicVm.mCurrentChapterPageKey
             updateConvertedTitles(info.mTitle, info.mSubTitle)
             mInitialRestore = savedUi?.let { it.mCurrentPagePos to it.mCurrentPagePosOffset }
@@ -508,11 +522,14 @@ class ComicActivity : BaseActivityImpl() {
     private fun initChromeState() {
         mChrome.setBrightness(ReaderSetting.mLight)
         mChrome.setPage(1, 1)
-        mChrome.updateReadingMode(ReaderSetting.mReaderMode)
+        // 初始化先应用全局模式，本书覆盖由 initData 读取存储后再应用。
+        val mode = ReaderSetting.mReaderMode
+        mChrome.updateReadingMode(mode)
         mChrome.updateDeviceDirection(ReaderSetting.mDeviceDirection)
         mChrome.updateAreaRatio(ReaderSetting.mAreaRatio)
         mChrome.updateFirstPageAlone(ReaderSetting.mDisplayFirstPageAlone)
-        mChrome.updateReverse(isRightToLeftMode(ReaderSetting.mReaderMode))
+        mChrome.updateReverse(isRightToLeftMode(mode))
+        ComicCategories.currentReaderMode = mode
         mChrome.updateReaderTheme(ReaderSetting.mReaderTheme)
         mChrome.updatePrefetchCount(ReaderSetting.mReaderPrefetchCount)
         mChrome.updateArea(ReaderSetting.mReaderArea)
@@ -715,12 +732,62 @@ class ComicActivity : BaseActivityImpl() {
     }
 
     private fun pickReadingMode(mode: Int) {
+        if (!isValidReaderMode(mode)) return
+        val key = mPerComicModeKey
+        if (mPerComicModeRemember == true && key != null) {
+            if (mode == mChrome.readingMode) return
+            // 开启本书记忆后只更新本书覆盖，不改动 ReaderSetting.mReaderMode 全局值。
+            savePerComicReaderMode(key, mode)
+            applyReaderMode(mode, showTip = true)
+            return
+        }
         if (mode == ReaderSetting.mReaderMode) return
         ReaderSetting.saveReaderMode(mode)
-        ComicCategories.currentReaderMode = mode
+        applyReaderMode(mode, showTip = true)
+    }
+
+    private fun pickPerComicRemember(remember: Boolean) {
+        val key = mPerComicModeKey
+        if (key == null) {
+            mPerComicModeRemember = null
+            return
+        }
+        if (remember) {
+            // 当前生效值直接从控件层读取，开启时以它保存本书覆盖。
+            val currentMode = mChrome.readingMode
+            if (!isValidReaderMode(currentMode)) return
+            // 开启时把当前生效模式保存为本书覆盖，全局设置保持不变。
+            savePerComicReaderMode(key, currentMode)
+            mPerComicModeRemember = true
+        } else {
+            // 关闭时删除覆盖并立即恢复全局模式，随后切换重新走原全局逻辑。
+            clearPerComicReaderMode(key)
+            mPerComicModeRemember = false
+            val globalMode = ReaderSetting.mReaderMode
+            val changed = mChrome.readingMode != globalMode
+            applyReaderMode(globalMode, showTip = changed)
+        }
+    }
+
+    private fun applyPerComicReaderMode(showTip: Boolean) {
+        val info = mComicVm.mComicInfo
+        // ViewModel 的 pathword 与 info 一致，仅在缺少 uuid 时作为备用作品标识。
+        val key = perComicReaderModeKey(mComicVm.readerAccount, info.mComicUuid, mComicVm.mPathword)
+        mPerComicModeKey = key
+        val override = key?.let(::readPerComicReaderMode)
+        mPerComicModeRemember = if (key == null) null else override != null
+        val mode = resolveReaderMode(override, ReaderSetting.mReaderMode)
+        applyReaderMode(mode, showTip = showTip)
+    }
+
+    private fun applyReaderMode(
+        mode: Int,
+        showTip: Boolean,
+    ) {
         mChrome.updateReadingMode(mode)
         mChrome.updateReverse(isRightToLeftMode(mode))
-        showGestureTipView()
+        ComicCategories.currentReaderMode = mode
+        if (showTip) showGestureTipView()
     }
 
     private fun pickFirstPageAlone(value: Boolean) {

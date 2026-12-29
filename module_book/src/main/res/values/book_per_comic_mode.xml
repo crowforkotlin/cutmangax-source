@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_reader_per_comic_mode">仅为此漫画记住阅读模式</string>
+    <string name="book_reader_per_comic_mode_hint">开启后，切换阅读方向只影响当前漫画；关闭后恢复全局设置。</string>
+</resources>

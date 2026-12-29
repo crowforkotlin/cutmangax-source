@@ -102,6 +102,8 @@ fun ReaderSettingsSheet(
     onKeepScreenOnChange: (Boolean) -> Unit,
     onInfoPositionChange: (Int) -> Unit,
     onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
+    perComicModeRemember: Boolean? = null,
+    onPerComicModeChange: (Boolean) -> Unit = {},
 ) {
     if (!visible) return
 
@@ -166,6 +168,16 @@ fun ReaderSettingsSheet(
                 readingMode = readingMode,
                 onModePick = onModePick,
             )
+
+            // 身份缺失时传 null，直接隐藏开关，避免写入无归属的覆盖记录。
+            if (perComicModeRemember != null) {
+                ReaderSwitchRow(
+                    title = stringResource(R.string.book_reader_per_comic_mode),
+                    hint = stringResource(R.string.book_reader_per_comic_mode_hint),
+                    checked = perComicModeRemember,
+                    onCheckedChange = onPerComicModeChange,
+                )
+            }
 
             // 只有双列模式才有「一面两页」的分组，所以这个开关只在双列下出现
             if (readingMode == 6 || readingMode == 7) {
