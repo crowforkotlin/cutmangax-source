@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
+import java.lang.ref.WeakReference
 import kotlin.math.min
 import kotlin.math.roundToInt
 import com.crow.mangax.R as mangaR
@@ -72,6 +73,8 @@ import com.crow.mangax.R as mangaR
 private const val MAX_TILE_DIMENSION = 2048
 private const val PREFETCH_HISTORY_LIMIT = 256
 private const val LOW_RAM_MEMORY_CLASS_MB = 192
+private const val MAX_PREFETCH_IN_FLIGHT = 2
+private const val LOW_RAM_PREFETCH_IN_FLIGHT = 1
 
 /**
  * 全局图片加载器禁用了内存缓存，预取只需让网络层把原始字节落入磁盘缓存；
@@ -82,6 +85,9 @@ private val prefetchStubImage by lazy {
 }
 
 private val prefetchTracker = PrefetchTracker<Disposable>(PREFETCH_HISTORY_LIMIT) { it.dispose() }
+
+// 仅主线程读写：记录最近 onResume 的阅读页，使用弱引用避免持有 Activity。
+private var prefetchOwnerRef: WeakReference<Context>? = null
 
 /**
  * 仅保留给单测校验方向优先的下标语义，直接复用策略候选算法，避免维护两套窗口遍历逻辑。
@@ -118,6 +124,23 @@ private fun resolveMaxDecodeWidthPx(context: Context): Int {
 
 fun clearComicImagePrefetches() {
     prefetchTracker.clearAll()
+}
+
+/**
+ * 记录最近恢复的阅读页；仅主线程调用，只保存弱引用。
+ */
+fun resumeComicImagePrefetches(owner: Context) {
+    prefetchOwnerRef = WeakReference(owner)
+}
+
+/**
+ * 仅当停止的页面仍是当前 owner 时才释放队列并清空 owner，
+ * 避免旧页面晚到的停止回调清掉新页面刚获得的预取资格。
+ */
+fun pauseComicImagePrefetches(owner: Context) {
+    if (prefetchOwnerRef?.get() !== owner) return
+    prefetchOwnerRef = null
+    clearComicImagePrefetches()
 }
 
 /**
@@ -167,12 +190,19 @@ internal fun prefetchComicImages(
     isForward: Boolean,
     policy: ComicAdaptivePrefetchPolicy,
 ) {
+    // Compose 提供的 context 可能是包装对象，只判断 owner 是否存在，不与传入 context 直接比较。
+    if (prefetchOwnerRef?.get() == null) {
+        // 后台只重置中心页基准，恢复后当前页仍可重新预取，但不会在后台入队。
+        policy.resetForListRestart()
+        return
+    }
+    val appContext: Context = context.applicationContext ?: context
     if (prefetchCount <= 0) {
         policy.reset()
         prefetchTracker.clearAll()
         return
     }
-    val lowMemory = isLowMemoryDevice(context)
+    val lowMemory = isLowMemoryDevice(appContext)
     // 低内存上限统一由策略在计算预算时收敛一次，避免调用侧与策略重复截断导致语义分歧。
     val limit = DownloadNetwork.prefetchLimit(prefetchCount)
     if (limit <= 0) {
@@ -182,7 +212,8 @@ internal fun prefetchComicImages(
     }
     if (currentIndex !in items.indices) {
         policy.reset()
-        prefetchTracker.reserveWindow(emptySet())
+        // 空窗口走同一三参队列：取消在途并丢弃等待，保留成功历史。
+        prefetchTracker.reserveWindow(emptySet(), MAX_PREFETCH_IN_FLIGHT) { _, _ -> }
         return
     }
     val plan = policy.onCenterChanged(items.size, currentIndex, limit, isForward, lowMemory)
@@ -196,17 +227,22 @@ internal fun prefetchComicImages(
             normalize = ::resolveComicThumbnailUrl,
         )
     if (targetUrls.isEmpty()) {
-        prefetchTracker.reserveWindow(emptySet())
+        // 空窗口走同一三参队列：取消在途并丢弃等待，保留成功历史。
+        prefetchTracker.reserveWindow(emptySet(), MAX_PREFETCH_IN_FLIGHT) { _, _ -> }
         return
     }
-    val urlsToEnqueue = prefetchTracker.reserveWindow(targetUrls)
-    if (urlsToEnqueue.isEmpty()) return
-
+    val maxInFlight =
+        if (lowMemory || limit <= 1) {
+            LOW_RAM_PREFETCH_IN_FLIGHT
+        } else {
+            MAX_PREFETCH_IN_FLIGHT
+        }
     val loader = app.imageLoader
-    for ((resolvedUrl, ticket) in urlsToEnqueue) {
+    // 排队只保留最新窗口的未完成 URL；请求使用 applicationContext，避免队列持有 Activity。
+    prefetchTracker.reserveWindow(targetUrls, maxInFlight) { resolvedUrl, ticket ->
         val request =
             ImageRequest
-                .Builder(context)
+                .Builder(appContext)
                 .data(resolvedUrl)
                 .memoryCachePolicy(CachePolicy.DISABLED)
                 .diskCachePolicy(CachePolicy.ENABLED)
@@ -217,12 +253,7 @@ internal fun prefetchComicImages(
                     onError = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false) },
                     onSuccess = { _, _ -> prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = true) },
                 ).build()
-        try {
-            prefetchTracker.register(resolvedUrl, ticket, loader.enqueue(request))
-        } catch (error: Exception) {
-            prefetchTracker.onFinished(resolvedUrl, ticket, succeeded = false)
-            if (error is kotlinx.coroutines.CancellationException) throw error
-        }
+        prefetchTracker.register(resolvedUrl, ticket, loader.enqueue(request))
     }
 }
 

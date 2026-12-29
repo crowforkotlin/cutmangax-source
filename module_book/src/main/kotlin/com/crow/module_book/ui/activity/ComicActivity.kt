@@ -71,8 +71,9 @@ import com.crow.module_book.reader.canvas.ComicCanvasActions
 import com.crow.module_book.reader.canvas.ComicChapterCommentSheet
 import com.crow.module_book.reader.canvas.ComicGestureTipOverlay
 import com.crow.module_book.reader.canvas.ComicReaderCanvas
-import com.crow.module_book.reader.canvas.clearComicImagePrefetches
+import com.crow.module_book.reader.canvas.pauseComicImagePrefetches
 import com.crow.module_book.reader.canvas.resolveComicThumbnailUrl
+import com.crow.module_book.reader.canvas.resumeComicImagePrefetches
 import com.crow.module_book.reader.chrome.ReaderChrome
 import com.crow.module_book.reader.chrome.ReaderChromeController
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
@@ -473,12 +474,14 @@ class ComicActivity : BaseActivityImpl() {
     }
 
     override fun onStop() {
+        pauseComicImagePrefetches(this)
         mComicVm.flushPosition()
         super.onStop()
     }
 
     override fun onResume() {
         super.onResume()
+        resumeComicImagePrefetches(this)
         syncReaderKeepScreenOn()
     }
 
@@ -488,7 +491,6 @@ class ComicActivity : BaseActivityImpl() {
     }
 
     override fun onDestroy() {
-        clearComicImagePrefetches()
         MangaXProgressFactory.clear()
         mTipViewVisibilityJob?.cancel()
         mTipViewVisibilityJob = null

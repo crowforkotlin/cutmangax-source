@@ -326,7 +326,11 @@ internal fun collectComicPrefetchUrls(
     return if (unique.isEmpty()) emptySet() else unique
 }
 
-/** 每个请求独立占位，URL 相同的旧回调不能移除新请求。取消可能同步回调，始终在锁外执行。 */
+/**
+ * 每个请求独立占位，URL 相同的旧回调不能移除新请求。
+ * 预取窗口只保留最新未完成 URL 的排队顺序，在途数量受限；启动、取消与补位都在锁外串行执行，
+ * 避免同步回调或重入时重复入队，也避免在锁内触发外部取消逻辑。
+ */
 internal class PrefetchTracker<T : Any>(
     private val historyLimit: Int,
     private val cancel: (T) -> Unit,
@@ -336,30 +340,61 @@ internal class PrefetchTracker<T : Any>(
         var handle: T? = null,
     )
 
-    private val active = mutableMapOf<String, Entry<T>>()
-    private val completed = LinkedHashSet<String>()
+    private class LaunchAction<T>(
+        val url: String,
+        val ticket: Any,
+        val launch: (String, Any) -> Unit,
+    )
 
-    fun reserveWindow(urls: Set<String>): Map<String, Any> {
-        val obsolete = mutableListOf<T>()
-        val pending = linkedMapOf<String, Any>()
-        synchronized(this) {
-            val iterator = active.iterator()
+    private val lock = Any()
+    private val active = LinkedHashMap<String, Entry<T>>()
+    private val queued = LinkedHashMap<String, Any>()
+    private val completed = LinkedHashSet<String>()
+    private val pendingCancels = ArrayDeque<T>()
+    private var pendingLaunch: ((String, Any) -> Unit)? = null
+    private var maxInFlight = 0
+    private var draining = false
+
+    fun reserveWindow(
+        urls: Set<String>,
+        maxInFlight: Int,
+        launch: (String, Any) -> Unit,
+    ): Map<String, Any> {
+        val newTickets = linkedMapOf<String, Any>()
+        synchronized(lock) {
+            val cap = maxInFlight.coerceAtLeast(1)
+            this.maxInFlight = cap
+            pendingLaunch = launch
+            val iterator = active.entries.iterator()
             while (iterator.hasNext()) {
                 val (url, entry) = iterator.next()
                 if (url !in urls) {
                     iterator.remove()
-                    entry.handle?.let(obsolete::add)
+                    entry.handle?.let(pendingCancels::add)
                 }
             }
-            for (url in urls) {
-                if (url in active || url in completed) continue
-                val ticket = Any()
-                active[url] = Entry(ticket)
-                pending[url] = ticket
+            // 容量收缩时取消超出的在途任务；仍在窗口内的未完成 URL 重新进入队列等待补位。
+            if (active.size > cap) {
+                val activeUrls = active.keys.toList()
+                val removeCount = active.size - cap
+                for (index in activeUrls.lastIndex downTo activeUrls.size - removeCount) {
+                    val entry = active.remove(activeUrls[index]) ?: continue
+                    entry.handle?.let(pendingCancels::add)
+                }
             }
+            val previousQueued = queued.toMap()
+            queued.clear()
+            for (url in urls) {
+                if (active.containsKey(url) || url in completed) continue
+                val existingTicket = previousQueued[url]
+                val ticket = existingTicket ?: Any()
+                queued[url] = ticket
+                if (existingTicket == null) newTickets[url] = ticket
+            }
+            if (urls.isEmpty()) pendingLaunch = null
         }
-        obsolete.forEach(cancel)
-        return pending
+        requestDrain()
+        return newTickets
     }
 
     fun register(
@@ -367,38 +402,160 @@ internal class PrefetchTracker<T : Any>(
         ticket: Any,
         handle: T,
     ) {
-        synchronized(this) {
-            val current = active[url]
-            if (current != null && current.ticket === ticket) {
-                current.handle = handle
-                return
+        val accepted =
+            synchronized(lock) {
+                val current = active[url]
+                if (current != null && current.ticket === ticket && current.handle == null) {
+                    current.handle = handle
+                    true
+                } else {
+                    pendingCancels.add(handle)
+                    false
+                }
             }
-        }
-        cancel(handle)
+        if (!accepted) requestDrain()
     }
 
-    @Synchronized
     fun onFinished(
         url: String,
         ticket: Any,
         succeeded: Boolean,
     ) {
-        if (active[url]?.ticket !== ticket) return
-        active.remove(url)
-        if (succeeded) {
-            completed.add(url)
-            if (completed.size > historyLimit) completed.remove(completed.first())
-        }
+        if (finishInternal(url, ticket, succeeded)) requestDrain()
     }
 
     fun clearAll() {
-        val obsolete =
-            synchronized(this) {
-                val handles = active.values.mapNotNull { it.handle }
-                active.clear()
-                completed.clear()
-                handles
+        synchronized(lock) {
+            for (entry in active.values) {
+                entry.handle?.let(pendingCancels::add)
             }
-        obsolete.forEach(cancel)
+            active.clear()
+            queued.clear()
+            completed.clear()
+            pendingLaunch = null
+            maxInFlight = 0
+        }
+        requestDrain()
+    }
+
+    private fun finishInternal(
+        url: String,
+        ticket: Any,
+        succeeded: Boolean,
+    ): Boolean =
+        synchronized(lock) {
+            val current = active[url]
+            if (current == null || current.ticket !== ticket) {
+                false
+            } else {
+                active.remove(url)
+                if (succeeded) {
+                    if (historyLimit <= 0) {
+                        completed.clear()
+                    } else {
+                        completed.add(url)
+                        while (completed.size > historyLimit) completed.remove(completed.first())
+                    }
+                }
+                if (active.isEmpty() && queued.isEmpty()) pendingLaunch = null
+                true
+            }
+        }
+
+    private fun claimNextLaunchLocked(): LaunchAction<T>? {
+        val launch = pendingLaunch ?: return null
+        if (maxInFlight <= 0) return null
+        while (active.size < maxInFlight && queued.isNotEmpty()) {
+            val iterator = queued.entries.iterator()
+            val (url, ticket) = iterator.next()
+            iterator.remove()
+            if (active.containsKey(url) || url in completed) continue
+            active[url] = Entry(ticket)
+            return LaunchAction(url, ticket, launch)
+        }
+        return null
+    }
+
+    private fun cancelHandleOnLaunchFailure(
+        url: String,
+        ticket: Any,
+    ) {
+        synchronized(lock) {
+            val current = active[url]
+            if (current != null && current.ticket === ticket) {
+                current.handle?.let(pendingCancels::add)
+                current.handle = null
+            }
+        }
+    }
+
+    private fun runCancel(handle: T) {
+        try {
+            cancel(handle)
+        } catch (_: Exception) {
+            // 单个取消失败不能阻断后续任务补位。
+        }
+    }
+
+    private fun requestDrain() {
+        val shouldDrain =
+            synchronized(lock) {
+                if (draining) {
+                    false
+                } else {
+                    draining = true
+                    true
+                }
+            }
+        if (!shouldDrain) return
+        var deferredCancellation: Throwable? = null
+        // 正常退出时已在同一把锁内归还 draining，仅异常路径需要由 finally 兜底释放一次。
+        var ownsDrain = true
+        try {
+            while (true) {
+                var cancelHandle: T? = null
+                var launchAction: LaunchAction<T>? = null
+                synchronized(lock) {
+                    if (pendingCancels.isNotEmpty()) {
+                        cancelHandle = pendingCancels.removeFirst()
+                    } else {
+                        val claimed = claimNextLaunchLocked()
+                        launchAction = claimed
+                        if (claimed == null) {
+                            if (queued.isEmpty()) pendingLaunch = null
+                            draining = false
+                            ownsDrain = false
+                        }
+                    }
+                }
+                val handleToCancel = cancelHandle
+                if (handleToCancel != null) {
+                    runCancel(handleToCancel)
+                    continue
+                }
+                val action = launchAction ?: break
+                val stillActive =
+                    synchronized(lock) {
+                        active[action.url]?.ticket === action.ticket
+                    }
+                if (!stillActive) continue
+                try {
+                    action.launch(action.url, action.ticket)
+                } catch (error: Exception) {
+                    cancelHandleOnLaunchFailure(action.url, action.ticket)
+                    finishInternal(action.url, action.ticket, succeeded = false)
+                    if (error is kotlinx.coroutines.CancellationException) {
+                        deferredCancellation = error
+                    }
+                }
+            }
+        } finally {
+            if (ownsDrain) {
+                synchronized(lock) {
+                    draining = false
+                }
+            }
+        }
+        deferredCancellation?.let { throw it }
     }
 }
