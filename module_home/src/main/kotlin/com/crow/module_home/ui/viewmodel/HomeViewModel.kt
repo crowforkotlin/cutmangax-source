@@ -29,6 +29,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
 import java.net.HttpURLConnection
 
 class HomeViewModel(
@@ -45,8 +46,16 @@ class HomeViewModel(
     val mTopics: MutableState<List<Topices>> = mutableStateOf(listOf())
     val mRecommend: MutableState<List<RecComicsResult>> = mutableStateOf(listOf())
 
+    /** 首页是否已有可展示内容：复用内容策略，供路由统一读取 */
+    val hasHomeContent: Boolean
+        get() = HomeContentPolicy.hasContent(mBanners.value, mTopics.value, mRecommend.value)
+
     /** 是否正在取推荐：推荐页用它显示底部加载圈 */
     var mRecLoading by mutableStateOf(false)
+
+    /** 首页是否正在加载：由 ViewModel 统一收口，仅 onCompletion 复位，观察者缺席时也不会一直转圈 */
+    var mHomeRefreshing by mutableStateOf(false)
+        private set
 
     /** 推荐池是否到底：连续两批没有新增就置位，之后不再请求 */
     var mRecExhausted by mutableStateOf(false)
@@ -89,8 +98,37 @@ class HomeViewModel(
 
     /** 获取主页 （返回数据量很多）*/
     private fun getHomePage(intent: HomeIntent.GetHomePage) {
-        flowResult(intent, repository.getHomePage()) { value ->
-            mBanners.value = value.mResults.mBanners.filter { banner: Banner -> banner.mType <= 2 }
+        // 刷新中直接忽略重复请求，避免并发覆盖内容和分页游标
+        if (mHomeRefreshing) return
+        mHomeRefreshing = true
+        flowResult(
+            intent,
+            repository
+                .getHomePage()
+                .onEach { value ->
+                    // 先校验业务码再校验内容；原始轮播交给策略按 mType 判定，避免重复过滤
+                    if (value.mCode != HttpURLConnection.HTTP_OK) {
+                        throw IllegalStateException(value.errorText())
+                    }
+                    val banners = value.mResults.mBanners
+                    val topics =
+                        value.mResults.mTopics
+                            ?.mResult
+                            .orEmpty()
+                    val recommend =
+                        value.mResults.mRecComicsResult
+                            ?.mResult
+                            .orEmpty()
+                    if (!HomeContentPolicy.hasContent(banners, topics, recommend)) {
+                        throw IllegalStateException(value.errorText())
+                    }
+                }.onCompletion {
+                    // 无论成功、失败还是取消都收回指示器，不依赖外部观察者
+                    mHomeRefreshing = false
+                },
+        ) { value ->
+            // 成功时整体替换，合法空栏目也清空，避免混入旧数据
+            mBanners.value = HomeContentPolicy.filterBanners(value.mResults.mBanners)
             mTopics.value =
                 value.mResults.mTopics
                     ?.mResult

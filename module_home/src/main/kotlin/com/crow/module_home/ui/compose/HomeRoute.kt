@@ -55,7 +55,14 @@ fun HomeRoute(
     val scrollState = rememberScrollState()
     // 只响应当前首页的请求号，平滑回顶，不触发刷新或重搜
     RetopOnRequest(retopRequest, scrollState)
-    var state by remember { mutableStateOf(HomeUiState()) }
+    // 首帧就按已有数据决定是否展示，重进时不会先隐藏内容
+    var state by remember(vm) {
+        mutableStateOf(
+            HomeUiState(
+                contentVisible = vm.hasHomeContent,
+            ),
+        )
+    }
 
     // 观察 ViewModel 输出：等价于 Fragment 里的 mVm.onOutput，协程随组合树起落
     LaunchedEffect(vm) {
@@ -64,16 +71,15 @@ fun HomeRoute(
                 is HomeIntent.GetHomePage ->
                     intent.mViewState
                         .doOnSuccess {
-                            state = state.copy(homeRefreshing = false, contentVisible = true, errorVisible = false)
+                            state = state.copy(contentVisible = true, errorVisible = false)
                         }.doOnError { _, _ ->
-                            state = state.copy(homeRefreshing = false)
-                            // 有旧数据就继续显示，只在列表为空时整屏报错
-                            state =
-                                if (vm.mBanners.value.isEmpty()) {
-                                    state.copy(contentVisible = false, errorVisible = true)
-                                } else {
-                                    state.copy(contentVisible = true, errorVisible = false)
-                                }
+                            // 三块任一有内容就保留原内容并短暂提示，真正无内容才整屏重试
+                            if (vm.hasHomeContent) {
+                                state = state.copy(contentVisible = true, errorVisible = false)
+                                toast(context.getString(mangaR.string.mangax_loading_error))
+                            } else {
+                                state = state.copy(contentVisible = false, errorVisible = true)
+                            }
                         }
 
                 // 刷新获取推荐：不启用加载动画，失败只提示
@@ -93,33 +99,23 @@ fun HomeRoute(
     // 首屏：已有数据就直接显示，否则拉一次并转圈。
     // 放在观察者注册之后，避免依赖 SharedFlow 的 replay 兜住先发后收。
     LaunchedEffect(vm) {
-        if (vm.mBanners.value.isEmpty() || vm.mRecommend.value.isEmpty()) {
-            state = state.copy(homeRefreshing = true)
+        if (vm.hasHomeContent) {
+            state = state.copy(contentVisible = true, errorVisible = false)
+        } else if (!vm.mHomeRefreshing) {
+            // 只有真正无数据才加载，缺少单个栏目不触发重拉
             vm.input(HomeIntent.GetHomePage())
-        } else {
-            state = state.copy(contentVisible = true)
         }
     }
 
-    // 下拉刷新首页；连点由 BaseEvent 的间隔挡住
+    // 下拉刷新首页；用加载态防重入，避免全局事件节流误挡或提前收起指示器
     val refreshHome: () -> Unit = {
-        BaseEvent.getSIngleInstance().interval(
-            object : BaseIEventIntervalExt<BaseEvent> {
-                override fun onIntervalOk(baseEventEntity: BaseEventEntity<BaseEvent>) {
-                    state = state.copy(homeRefreshing = true)
-                    vm.input(HomeIntent.GetHomePage())
-                }
-
-                override fun onIntervalFailure(gapTime: Long) {
-                    // 被间隔挡住：把指示器收回去，否则会一直转
-                    state = state.copy(homeRefreshing = false)
-                }
-            },
-        )
+        if (!vm.mHomeRefreshing) {
+            vm.input(HomeIntent.GetHomePage())
+        }
     }
 
     HomeScreen(
-        state = state.copy(avatar = avatar, loggedIn = loggedIn),
+        state = state.copy(avatar = avatar, loggedIn = loggedIn, homeRefreshing = vm.mHomeRefreshing),
         scrollState = scrollState,
         banners = vm.mBanners,
         recommend = vm.mRecommend,

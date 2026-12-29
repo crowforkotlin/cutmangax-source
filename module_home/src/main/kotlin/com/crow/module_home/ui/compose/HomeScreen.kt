@@ -50,6 +50,7 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
+import com.crow.module_home.ui.viewmodel.HomeContentPolicy
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
@@ -121,7 +122,10 @@ fun HomeScreen(
                             .verticalScroll(scrollState),
                 ) {
                     if (state.contentVisible) {
-                        BannerHost(banners = banners, onClick = onBannerClick)
+                        // 无有效轮播时跳过 BannerHost，避免占位留下大块空白
+                        if (HomeContentPolicy.hasBanners(banners.value)) {
+                            BannerHost(banners = banners, onClick = onBannerClick)
+                        }
                         Body(
                             _recommend = recommend,
                             _topics = topics,
