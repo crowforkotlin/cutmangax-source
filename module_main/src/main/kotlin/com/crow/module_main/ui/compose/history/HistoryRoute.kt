@@ -1,5 +1,6 @@
 package com.crow.module_main.ui.compose.history
 
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -66,6 +68,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
+import java.util.Locale
+import java.util.TimeZone
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -141,6 +145,16 @@ private fun AccountHistory(
     // token 失效弹窗与兜底 SnackBar 都挂在宿主 View 上（旧实现用的 requireView()）
     val hostView = LocalView.current
     val scope = rememberCoroutineScope()
+    // 回到前台时重算自然日戳；时区/日期变化会更新标题，但不重排本机记录
+    val configuration = LocalConfiguration.current
+    val dayStamp = rememberHistoryDayStamp()
+    val dateLabeler =
+        remember(dayStamp.timeZoneId, configuration) {
+            HistoryDateLabeler(
+                timeZone = TimeZone.getTimeZone(dayStamp.timeZoneId),
+                locale = Locale.getDefault(),
+            )
+        }
 
     // 页面状态：只有 Tab 要跨配置变更保留（Fragment 版存 onSaveInstanceState 的也是这一个值）。
     // 刷新 / 错误态刻意不保留：恢复成「正在刷新」会让下拉圈一直转下去
@@ -452,6 +466,8 @@ private fun AccountHistory(
                 HistoryList(
                     selectedTab = page,
                     listState = if (page == 0) comicListState else novelListState,
+                    dayStamp = dayStamp,
+                    dateLabeler = dateLabeler,
                     comicPaging = comicItems,
                     novelPaging = novelItems,
                     localComicItems = localComicItems,
@@ -545,6 +561,33 @@ private fun AccountHistory(
 }
 
 /**
+ * 窗口重新获得焦点（重返前台）时重算今天/昨天，系统时区或日期变化后分组标题随之刷新。
+ * 只更新状态，不扫描列表；用 ViewTreeObserver 避免依赖额外生命周期组件，兼容 API 23。
+ */
+@Composable
+private fun rememberHistoryDayStamp(): HistoryDayStamp {
+    val view = LocalView.current
+    var stamp by remember {
+        mutableStateOf(historyDayStamp(System.currentTimeMillis(), TimeZone.getDefault()))
+    }
+    DisposableEffect(view) {
+        val observer = view.viewTreeObserver
+        val listener =
+            ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+                if (hasFocus) {
+                    val next = historyDayStamp(System.currentTimeMillis(), TimeZone.getDefault())
+                    if (next != stamp) stamp = next
+                }
+            }
+        observer.addOnWindowFocusChangeListener(listener)
+        onDispose {
+            if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener)
+        }
+    }
+    return stamp
+}
+
+/**
  * 列表宿主：漫画 / 小说两个 Tab 各一套 LazyColumn，共用同一份卡片与页脚。
  *
  * 两份滚动状态在动画容器外 remember：切 Tab 只是换「画哪一个 LazyColumn」，[LazyListState] 对象一直活着，
@@ -559,6 +602,8 @@ private fun AccountHistory(
 private fun HistoryList(
     selectedTab: Int,
     listState: LazyListState,
+    dayStamp: HistoryDayStamp,
+    dateLabeler: HistoryDateLabeler,
     comicPaging: LazyPagingItems<ComicHistoryResult>?,
     novelPaging: LazyPagingItems<NovelHistoryResult>?,
     localComicItems: List<LocalHistoryItem>,
@@ -581,6 +626,8 @@ private fun HistoryList(
             ComicHistoryList(
                 paging = comicPaging,
                 listState = listState,
+                dayStamp = dayStamp,
+                dateLabeler = dateLabeler,
                 localItems = localComicItems,
                 onLocalClick = onLocalComic,
                 onLocalDelete = onLocalDeleteComic,
@@ -590,6 +637,8 @@ private fun HistoryList(
             NovelHistoryList(
                 paging = novelPaging,
                 listState = listState,
+                dayStamp = dayStamp,
+                dateLabeler = dateLabeler,
                 localItems = localNovelItems,
                 onLocalClick = onLocalNovel,
                 onLocalDelete = onLocalDeleteNovel,
@@ -609,24 +658,28 @@ private fun HistoryList(
 private fun ComicHistoryList(
     paging: LazyPagingItems<ComicHistoryResult>?,
     listState: LazyListState,
+    dayStamp: HistoryDayStamp,
+    dateLabeler: HistoryDateLabeler,
     localItems: List<LocalHistoryItem>,
     onLocalClick: (LocalHistoryItem) -> Unit,
     onLocalDelete: (LocalHistoryItem) -> Unit,
     onComic: (name: String, pathword: String) -> Unit,
 ) {
+    val groups = rememberLocalHistoryGroups(localItems, dayStamp.timeZoneId)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
-        items(localItems, key = { "local-${it.mUuid}" }) { item ->
-            LocalHistoryCard(
-                item = item,
-                onClick = { onLocalClick(item) },
-                onDelete = { onLocalDelete(item) },
-            )
-        }
+        localHistorySection(
+            groups = groups,
+            stamp = dayStamp,
+            dateLabeler = dateLabeler,
+            onLocalClick = onLocalClick,
+            onLocalDelete = onLocalDelete,
+        )
         if (paging != null) {
+            cloudHistoryHeader(paging)
             items(
                 count = paging.itemCount,
                 key =
@@ -686,24 +739,28 @@ private fun ComicHistoryList(
 private fun NovelHistoryList(
     paging: LazyPagingItems<NovelHistoryResult>?,
     listState: LazyListState,
+    dayStamp: HistoryDayStamp,
+    dateLabeler: HistoryDateLabeler,
     localItems: List<LocalHistoryItem>,
     onLocalClick: (LocalHistoryItem) -> Unit,
     onLocalDelete: (LocalHistoryItem) -> Unit,
     onNovel: (name: String, pathword: String) -> Unit,
 ) {
+    val groups = rememberLocalHistoryGroups(localItems, dayStamp.timeZoneId)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
-        items(localItems, key = { "local-${it.mUuid}" }) { item ->
-            LocalHistoryCard(
-                item = item,
-                onClick = { onLocalClick(item) },
-                onDelete = { onLocalDelete(item) },
-            )
-        }
+        localHistorySection(
+            groups = groups,
+            stamp = dayStamp,
+            dateLabeler = dateLabeler,
+            onLocalClick = onLocalClick,
+            onLocalDelete = onLocalDelete,
+        )
         if (paging != null) {
+            cloudHistoryHeader(paging)
             items(
                 count = paging.itemCount,
                 key =

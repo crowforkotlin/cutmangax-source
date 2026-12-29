@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_history_group_today">今天</string>
+    <string name="main_history_group_yesterday">昨天</string>
+    <string name="main_history_group_unknown_time">时间未知</string>
+    <string name="main_history_group_cloud">云端记录</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_history_group_today">Today</string>
+    <string name="main_history_group_yesterday">Yesterday</string>
+    <string name="main_history_group_unknown_time">Time unknown</string>
+    <string name="main_history_group_cloud">Cloud history</string>
+</resources>
