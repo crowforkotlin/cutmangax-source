@@ -2,6 +2,7 @@ package com.crow.module_main.ui.compose.settings
 
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.res.stringResource
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
@@ -70,7 +71,7 @@ private fun applyNightMode(mode: Int) {
  * 所有保存/重建/提示都在这里实现一次，各二级页只负责画控件。
  */
 @Composable
-fun SettingsDetailContent(
+internal fun SettingsDetailContent(
     tab: SettingsTab,
     actions: SettingsDetailActions,
     embedded: Boolean = false,
@@ -102,151 +103,167 @@ fun SettingsDetailContent(
     onAutoCheckUpdateChange: (Boolean) -> Unit = {},
     inAppUpdate: Boolean = true,
     onInAppUpdateChange: (Boolean) -> Unit = {},
+    /** 一次性定位请求，仅匹配当前页时注入详情内部 */
+    locateRequest: SettingsLocateRequest? = null,
+    onLocateConsumed: (Long) -> Unit = {},
 ) {
     // 文案先取出来：下面的回调不是 @Composable，取不到 stringResource
     val restartMessage = stringResource(mangaR.string.mangax_restart_effect)
 
-    when (tab) {
-        SettingsTab.INTERFACE ->
-            InterfaceSettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                onChineseConvertChange = { enabled ->
-                    MangaXPreferencesConfig.saveChineseConvert(enabled)
-                    actions.notify(restartMessage)
-                },
-                onStartPageChange = { index ->
-                    MangaXPreferencesConfig.saveStartPage(index)
-                },
-                onFontScaleChange = { settings, comic, detail ->
-                    MangaXPreferencesConfig.saveFontScaleSettings(settings)
-                    MangaXPreferencesConfig.saveFontScaleComic(comic)
-                    MangaXPreferencesConfig.saveFontScaleDetail(detail)
-                },
-                onGridColumnsChange = { columns ->
-                    MangaXPreferencesConfig.saveGridColumns(columns)
-                },
-                // 字体段落现在长在「界面」页里：选中与删除同样要重建 Activity，
-                // XML 页面里已建好的 TextView 只有重建才会换字
-                onFontSelected = { actions.restartApp() },
-                onFontNotify = { actions.notify(it) },
-                onResetDefaults = {
-                    // 仅重置界面页明确列出的偏好，不清理字体/图片资源与其它页数据
-                    MangaXPreferencesConfig.saveChineseConvert(true)
-                    MangaXPreferencesConfig.saveStartPage(0)
-                    MangaXPreferencesConfig.saveUpdatePrefix(true)
-                    MangaXPreferencesConfig.saveCoverOriginal(false)
-                    MangaXPreferencesConfig.saveHotAccurateDisplay(false)
-                    MangaXPreferencesConfig.saveGridColumns(0)
-                    MangaXPreferencesConfig.saveFontScaleSettings(1.15f)
-                    MangaXPreferencesConfig.saveFontScaleComic(1f)
-                    MangaXPreferencesConfig.saveFontScaleDetail(1f)
-                    MangaXPreferencesConfig.saveFontFamilyId("system")
-                    // 字体族回到系统字体，需要重建一次让 XML 页面同步换字
-                    actions.restartApp()
-                },
-            )
+    // 只向详情页内容提供定位目标，根页菜单与左栏标签不会读取到它
+    val locateTarget =
+        locateRequest
+            ?.takeIf { it.tab == tab }
+            ?.let { request ->
+                SettingsLocateTarget(
+                    title = request.targetTitle,
+                    sequence = request.sequence,
+                    onConsumed = onLocateConsumed,
+                )
+            }
+    CompositionLocalProvider(LocalSettingsLocate provides locateTarget) {
+        when (tab) {
+            SettingsTab.INTERFACE ->
+                InterfaceSettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    onChineseConvertChange = { enabled ->
+                        MangaXPreferencesConfig.saveChineseConvert(enabled)
+                        actions.notify(restartMessage)
+                    },
+                    onStartPageChange = { index ->
+                        MangaXPreferencesConfig.saveStartPage(index)
+                    },
+                    onFontScaleChange = { settings, comic, detail ->
+                        MangaXPreferencesConfig.saveFontScaleSettings(settings)
+                        MangaXPreferencesConfig.saveFontScaleComic(comic)
+                        MangaXPreferencesConfig.saveFontScaleDetail(detail)
+                    },
+                    onGridColumnsChange = { columns ->
+                        MangaXPreferencesConfig.saveGridColumns(columns)
+                    },
+                    // 字体段落现在长在「界面」页里：选中与删除同样要重建 Activity，
+                    // XML 页面里已建好的 TextView 只有重建才会换字
+                    onFontSelected = { actions.restartApp() },
+                    onFontNotify = { actions.notify(it) },
+                    onResetDefaults = {
+                        // 仅重置界面页明确列出的偏好，不清理字体/图片资源与其它页数据
+                        MangaXPreferencesConfig.saveChineseConvert(true)
+                        MangaXPreferencesConfig.saveStartPage(0)
+                        MangaXPreferencesConfig.saveUpdatePrefix(true)
+                        MangaXPreferencesConfig.saveCoverOriginal(false)
+                        MangaXPreferencesConfig.saveHotAccurateDisplay(false)
+                        MangaXPreferencesConfig.saveGridColumns(0)
+                        MangaXPreferencesConfig.saveFontScaleSettings(1.15f)
+                        MangaXPreferencesConfig.saveFontScaleComic(1f)
+                        MangaXPreferencesConfig.saveFontScaleDetail(1f)
+                        MangaXPreferencesConfig.saveFontFamilyId("system")
+                        // 字体族回到系统字体，需要重建一次让 XML 页面同步换字
+                        actions.restartApp()
+                    },
+                )
 
-        SettingsTab.THEME ->
-            ThemeSettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                onDarkModeChange = { mode ->
-                    MangaXPreferencesConfig.saveTheme(mode)
-                    // 深色模式走 AppCompat 的全局开关：只改 Compose 配色的话，
-                    // 退出设置页看到的 XML 页面还是旧模式
-                    applyNightMode(mode)
-                },
-                onDynamicColorChange = { enabled ->
-                    MangaXPreferencesConfig.saveDynamicColor(enabled)
-                    actions.restartApp()
-                },
-                onHighContrastChange = { enabled ->
-                    MangaXPreferencesConfig.saveBlackBackground(enabled)
-                    actions.restartApp()
-                },
-                onPresetPick = { seed ->
-                    MangaXPreferencesConfig.saveThemeSeed(seed)
-                    actions.restartApp()
-                },
-                onCustomPick = { argb ->
-                    // 自定义色是任意色值：Compose 页面立即按它生成配色，
-                    // XML 页面由 MangaXThemeOverlay 吸附到最近一档
-                    MangaXPreferencesConfig.saveCustomSeed(argb)
-                    actions.restartApp()
-                },
-                onResetDefaults = {
-                    // 仅重置主题页偏好：跟随系统并同步 AppCompat，重建一次刷新 XML 页面
-                    MangaXPreferencesConfig.saveTheme(0)
-                    applyNightMode(0)
-                    MangaXPreferencesConfig.saveThemeSeed(MangaXPreferencesConfig.DEFAULT_THEME_SEED)
-                    MangaXPreferencesConfig.saveBlackBackground(false)
-                    MangaXPreferencesConfig.saveDynamicColor(false)
-                    actions.restartApp()
-                },
-            )
+            SettingsTab.THEME ->
+                ThemeSettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    onDarkModeChange = { mode ->
+                        MangaXPreferencesConfig.saveTheme(mode)
+                        // 深色模式走 AppCompat 的全局开关：只改 Compose 配色的话，
+                        // 退出设置页看到的 XML 页面还是旧模式
+                        applyNightMode(mode)
+                    },
+                    onDynamicColorChange = { enabled ->
+                        MangaXPreferencesConfig.saveDynamicColor(enabled)
+                        actions.restartApp()
+                    },
+                    onHighContrastChange = { enabled ->
+                        MangaXPreferencesConfig.saveBlackBackground(enabled)
+                        actions.restartApp()
+                    },
+                    onPresetPick = { seed ->
+                        MangaXPreferencesConfig.saveThemeSeed(seed)
+                        actions.restartApp()
+                    },
+                    onCustomPick = { argb ->
+                        // 自定义色是任意色值：Compose 页面立即按它生成配色，
+                        // XML 页面由 MangaXThemeOverlay 吸附到最近一档
+                        MangaXPreferencesConfig.saveCustomSeed(argb)
+                        actions.restartApp()
+                    },
+                    onResetDefaults = {
+                        // 仅重置主题页偏好：跟随系统并同步 AppCompat，重建一次刷新 XML 页面
+                        MangaXPreferencesConfig.saveTheme(0)
+                        applyNightMode(0)
+                        MangaXPreferencesConfig.saveThemeSeed(MangaXPreferencesConfig.DEFAULT_THEME_SEED)
+                        MangaXPreferencesConfig.saveBlackBackground(false)
+                        MangaXPreferencesConfig.saveDynamicColor(false)
+                        actions.restartApp()
+                    },
+                )
 
-        SettingsTab.COMIC ->
-            ComicSettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                onResetDefaults = {
-                    // 仅重置漫画页偏好与阅读设置，保留小说页专属键和背景图等数据
-                    MangaXPreferencesConfig.saveResolution(1500)
-                    MangaXPreferencesConfig.saveComicChapterReverse(false)
-                    ReaderSetting.resetComicSettings()
-                },
-            )
-        SettingsTab.NOVEL ->
-            NovelSettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                onResetDefaults = {
-                    // 仅重置小说页展示的阅读设置，保留背景图路径与字体资源
-                    ReaderSetting.resetNovelSettings()
-                },
-            )
-        SettingsTab.SITE ->
-            SiteSettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                onDynamicSiteSelected = onDynamicSiteSelected,
-            )
-        SettingsTab.PROXY ->
-            ProxySettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                onDynamicRouteSelected = onDynamicRouteSelected,
-            )
+            SettingsTab.COMIC ->
+                ComicSettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    onResetDefaults = {
+                        // 仅重置漫画页偏好与阅读设置，保留小说页专属键和背景图等数据
+                        MangaXPreferencesConfig.saveResolution(1500)
+                        MangaXPreferencesConfig.saveComicChapterReverse(false)
+                        ReaderSetting.resetComicSettings()
+                    },
+                )
+            SettingsTab.NOVEL ->
+                NovelSettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    onResetDefaults = {
+                        // 仅重置小说页展示的阅读设置，保留背景图路径与字体资源
+                        ReaderSetting.resetNovelSettings()
+                    },
+                )
+            SettingsTab.SITE ->
+                SiteSettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    onDynamicSiteSelected = onDynamicSiteSelected,
+                )
+            SettingsTab.PROXY ->
+                ProxySettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    onDynamicRouteSelected = onDynamicRouteSelected,
+                )
 
-        SettingsTab.UPDATE ->
-            UpdateSettingsScreen(
-                embedded = embedded,
-                onBack = onBack,
-                currentVersion = currentVersion,
-                releases = releases,
-                isLoadingReleases = isLoadingReleases,
-                autoCheckUpdate = autoCheckUpdate,
-                onAutoCheckUpdateChange = onAutoCheckUpdateChange,
-                inAppUpdate = inAppUpdate,
-                onInAppUpdateChange = onInAppUpdateChange,
-                onCheckUpdate = onCheckUpdate,
-            )
+            SettingsTab.UPDATE ->
+                UpdateSettingsScreen(
+                    embedded = embedded,
+                    onBack = onBack,
+                    currentVersion = currentVersion,
+                    releases = releases,
+                    isLoadingReleases = isLoadingReleases,
+                    autoCheckUpdate = autoCheckUpdate,
+                    onAutoCheckUpdateChange = onAutoCheckUpdateChange,
+                    inAppUpdate = inAppUpdate,
+                    onInAppUpdateChange = onInAppUpdateChange,
+                    onCheckUpdate = onCheckUpdate,
+                )
 
-        SettingsTab.STORAGE ->
-            StorageSettingsScreen(
-                isClearing = isClearing,
-                embedded = embedded,
-                onBack = onBack,
-                onClearComic = { actions.clearComicCache() },
-                onClearNovel = { actions.clearNovelCache() },
-            )
+            SettingsTab.STORAGE ->
+                StorageSettingsScreen(
+                    isClearing = isClearing,
+                    embedded = embedded,
+                    onBack = onBack,
+                    onClearComic = { actions.clearComicCache() },
+                    onClearNovel = { actions.clearNovelCache() },
+                )
 
-        SettingsTab.BACKUP ->
-            BackupSettingsScreen(
-                onBack = onBack,
-                onRestartApp = { actions.restartApp() },
-                embedded = embedded,
-            )
+            SettingsTab.BACKUP ->
+                BackupSettingsScreen(
+                    onBack = onBack,
+                    onRestartApp = { actions.restartApp() },
+                    embedded = embedded,
+                )
+        }
     }
 }

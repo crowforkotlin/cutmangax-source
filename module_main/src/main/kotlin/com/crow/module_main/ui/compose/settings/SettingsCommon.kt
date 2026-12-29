@@ -2,6 +2,8 @@
 
 package com.crow.module_main.ui.compose.settings
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,14 +44,64 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.reader.chrome.ReaderSliderThumb
+import kotlinx.coroutines.delay
+
+private const val SETTINGS_LOCATE_HIGHLIGHT_MS = 650L
+private const val SETTINGS_LOCATE_FADE_MS = 250
+
+/** 一次性定位请求：限定目标页，序号用于区分同页重复点击 */
+internal data class SettingsLocateRequest(
+    val tab: SettingsTab,
+    val targetTitle: String,
+    val sequence: Long,
+)
+
+/** 仅注入详情页内部的定位目标，避免根页菜单与标签导航被误触发 */
+internal data class SettingsLocateTarget(
+    val title: String,
+    val sequence: Long,
+    val onConsumed: (Long) -> Unit,
+)
+
+internal val LocalSettingsLocate = staticCompositionLocalOf<SettingsLocateTarget?> { null }
+
+/** 只有标题命中的控件根节点才申请滚动与高亮，避免所有行监听或嵌套重复定位 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.settingsLocateEffect(title: String): Modifier {
+    val target = LocalSettingsLocate.current
+    return if (target != null && target.title == title) {
+        val requester = remember { BringIntoViewRequester() }
+        val highlight = remember { Animatable(0f) }
+        var positioned by remember { mutableStateOf(false) }
+        LaunchedEffect(target.sequence, positioned) {
+            if (!positioned) return@LaunchedEffect
+            // 等布局完成后再滚动，避免新进入详情页时坐标尚未确定
+            requester.bringIntoView()
+            highlight.snapTo(1f)
+            delay(SETTINGS_LOCATE_HIGHLIGHT_MS)
+            highlight.animateTo(0f, tween(SETTINGS_LOCATE_FADE_MS))
+            target.onConsumed(target.sequence)
+        }
+        val highlightColor = MaterialTheme.colorScheme.primary.copy(alpha = highlight.value * 0.18f)
+        this
+            .bringIntoViewRequester(requester)
+            .onGloballyPositioned { positioned = true }
+            .background(highlightColor)
+    } else {
+        this
+    }
+}
 
 /**
  * 设置页的通用组件。
@@ -65,6 +119,7 @@ fun SettingSectionTitle(text: String) {
         modifier =
             Modifier
                 .fillMaxWidth()
+                .settingsLocateEffect(text)
                 .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
     )
 }
@@ -84,6 +139,7 @@ fun SettingRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .settingsLocateEffect(title)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -148,6 +204,7 @@ fun SettingNavRow(
     /** 标题左侧的图标；为空时不占位，缩进与原来一致 */
     icon: ImageVector? = null,
     onClick: () -> Unit,
+    description: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -172,12 +229,21 @@ fun SettingNavRow(
             )
             Spacer(Modifier.size(8.dp))
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            color = if (selected) colors.onSecondaryContainer else colors.onSurface,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+            )
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -207,6 +273,7 @@ fun SettingSwitchRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .settingsLocateEffect(title)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -280,6 +347,7 @@ fun SettingSelectRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .settingsLocateEffect(title)
                 .clickable(enabled = enabled) { expanded = true }
                 .padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -392,6 +460,7 @@ fun SettingSliderRow(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .settingsLocateEffect(title)
                 .padding(top = 8.dp, bottom = 4.dp),
     ) {
         Row(

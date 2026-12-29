@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -49,6 +50,7 @@ import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
@@ -117,6 +119,35 @@ fun SettingsRoute(
         subTabName
             .takeIf { it.isNotEmpty() }
             ?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } }
+    val twoPane = LocalConfiguration.current.screenWidthDp >= TWO_PANE_MIN_WIDTH_DP
+
+    // 搜索词与一次性定位请求都由 Route 持有：单栏返回后保留搜索词，
+    // 双栏切换标签不会丢失，普通进入详情时也不会重放旧请求。
+    val searchQuery = rememberSaveable { mutableStateOf("") }
+    var locateSequence by remember { mutableStateOf(0L) }
+    var locateRequest by remember { mutableStateOf<SettingsLocateRequest?>(null) }
+
+    fun openSubTab(tab: SettingsTab) {
+        locateRequest = null
+        subTabName = tab.name
+    }
+
+    fun requestLocate(
+        tab: SettingsTab,
+        itemKey: String,
+    ) {
+        locateSequence += 1
+        locateRequest =
+            SettingsLocateRequest(
+                tab = tab,
+                targetTitle = resolveSettingsLocateTitle(context, tab, itemKey),
+                sequence = locateSequence,
+            )
+    }
+
+    fun consumeLocate(sequence: Long) {
+        if (locateRequest?.sequence == sequence) locateRequest = null
+    }
 
     // 「清除中」标记放在 Route 层：两个清除入口共用它，连点与重复删同一个库都在这里拦住
     val isClearing = remember { mutableStateOf(false) }
@@ -194,7 +225,17 @@ fun SettingsRoute(
     }
 
     // 子页没有独立导航目的地：返回键在这里退一层，根页的返回交回外层导航
-    BackHandler(enabled = subTab != null) { subTabName = "" }
+    BackHandler(enabled = subTab != null) {
+        locateRequest = null
+        subTabName = ""
+    }
+
+    // 目标行未出现时也要回收一次性请求，避免之后普通进入时补触发
+    LaunchedEffect(locateRequest?.sequence) {
+        val pending = locateRequest ?: return@LaunchedEffect
+        delay(2000L)
+        if (locateRequest?.sequence == pending.sequence) locateRequest = null
+    }
 
     // 子页切换动画。
     //
@@ -223,18 +264,24 @@ fun SettingsRoute(
             SettingsRootScreen(
                 onBack = onBack,
                 // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
-                onOpenInterface = { subTabName = SettingsTab.INTERFACE.name },
-                onOpenTheme = { subTabName = SettingsTab.THEME.name },
-                onOpenSite = { subTabName = SettingsTab.SITE.name },
-                onOpenProxy = { subTabName = SettingsTab.PROXY.name },
-                onOpenStorage = { subTabName = SettingsTab.STORAGE.name },
-                onOpenBackup = { subTabName = SettingsTab.BACKUP.name },
+                onOpenInterface = { openSubTab(SettingsTab.INTERFACE) },
+                onOpenTheme = { openSubTab(SettingsTab.THEME) },
+                onOpenSite = { openSubTab(SettingsTab.SITE) },
+                onOpenProxy = { openSubTab(SettingsTab.PROXY) },
+                onOpenStorage = { openSubTab(SettingsTab.STORAGE) },
+                onOpenBackup = { openSubTab(SettingsTab.BACKUP) },
                 onOpenAbout = onOpenAbout,
-                onOpenComicSettings = { subTabName = SettingsTab.COMIC.name },
-                onOpenNovelSettings = { subTabName = SettingsTab.NOVEL.name },
-                onOpenUpdate = { subTabName = SettingsTab.UPDATE.name },
+                onOpenComicSettings = { openSubTab(SettingsTab.COMIC) },
+                onOpenNovelSettings = { openSubTab(SettingsTab.NOVEL) },
+                onOpenUpdate = { openSubTab(SettingsTab.UPDATE) },
                 onOpenMine = onOpenMine,
                 showMine = showMine,
+                searchQuery = searchQuery,
+                onTabSelected = { locateRequest = null },
+                onOpenSearchResult = { targetTab, itemKey ->
+                    if (!twoPane) subTabName = targetTab.name
+                    requestLocate(targetTab, itemKey)
+                },
                 detailContent = { tab ->
                     SettingsDetailContent(
                         tab = tab,
@@ -258,6 +305,8 @@ fun SettingsRoute(
                             MangaXPreferencesConfig.saveInAppUpdate(value)
                             inAppUpdate = value
                         },
+                        locateRequest = locateRequest,
+                        onLocateConsumed = { consumeLocate(it) },
                     )
                 },
             )
@@ -266,7 +315,10 @@ fun SettingsRoute(
                 tab = tab,
                 actions = actions,
                 embedded = false,
-                onBack = { subTabName = "" },
+                onBack = {
+                    locateRequest = null
+                    subTabName = ""
+                },
                 isClearing = isClearing.value,
                 onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
                 onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
@@ -285,6 +337,8 @@ fun SettingsRoute(
                     MangaXPreferencesConfig.saveInAppUpdate(value)
                     inAppUpdate = value
                 },
+                locateRequest = locateRequest,
+                onLocateConsumed = { consumeLocate(it) },
             )
         }
     }

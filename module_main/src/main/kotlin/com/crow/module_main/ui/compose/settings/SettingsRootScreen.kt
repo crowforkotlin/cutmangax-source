@@ -50,11 +50,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -71,7 +74,7 @@ import com.crow.module_main.R as MainR
  * ListDetailPaneScaffold 默认从单页切成双页的位置：手机竖屏（360~430dp）留在单栏，
  * 手机横屏（640dp 以上）和平板进入双栏。
  */
-private const val TWO_PANE_MIN_WIDTH_DP = 600
+internal const val TWO_PANE_MIN_WIDTH_DP = 600
 
 /**
  * 设置根页（Compose 版）。
@@ -111,6 +114,12 @@ fun SettingsRootScreen(
      * 这些能力只有 Fragment 有。窄屏不会调用它（走导航）。
      */
     detailContent: @Composable (SettingsTab) -> Unit = {},
+    /** Route 持有搜索词，单栏返回后仍保留输入内容 */
+    searchQuery: MutableState<String>? = null,
+    /** 双栏左栏普通切换标签时清除旧定位请求 */
+    onTabSelected: (SettingsTab) -> Unit = {},
+    /** 点击具体搜索结果：切换目标页并发出一次性定位请求 */
+    onOpenSearchResult: (SettingsTab, String) -> Unit = { _, _ -> },
 ) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val twoPane = screenWidthDp >= TWO_PANE_MIN_WIDTH_DP
@@ -120,10 +129,11 @@ fun SettingsRootScreen(
     var selectedTabName by rememberSaveable { mutableStateOf(SettingsTab.INTERFACE.name) }
     val selectedTab = SettingsTab.entries.firstOrNull { it.name == selectedTabName } ?: SettingsTab.INTERFACE
 
-    // 查询状态放在根页并以 State 对象下传：列表内部才读取 value，
+    // 查询状态由 Route 提供（缺省时本页自持）并以 State 对象下传：列表内部才读取 value，
     // 输入时只重组左栏菜单，不触发根页和双栏右侧详情重组；
     // rememberSaveable 保证单双栏切换、配置变化与返回后查询仍保留。
-    val searchQuery = rememberSaveable { mutableStateOf("") }
+    val localQuery = rememberSaveable { mutableStateOf("") }
+    val queryState = searchQuery ?: localQuery
 
     val sections =
         buildSettingsMenu(
@@ -144,14 +154,26 @@ fun SettingsRootScreen(
     if (twoPane) {
         SettingsTwoPaneLayout(
             sections = sections,
-            searchQuery = searchQuery,
+            searchQuery = queryState,
             selectedTab = selectedTab,
-            onSelectTab = { selectedTabName = it.name },
+            onSelectTab = { tab ->
+                selectedTabName = tab.name
+                onTabSelected(tab)
+            },
             onBack = onBack,
             detailContent = detailContent,
+            onOpenSearchResult = { tab, itemKey ->
+                selectedTabName = tab.name
+                onOpenSearchResult(tab, itemKey)
+            },
         )
     } else {
-        SettingsSinglePaneLayout(sections = sections, searchQuery = searchQuery, onBack = onBack)
+        SettingsSinglePaneLayout(
+            sections = sections,
+            searchQuery = queryState,
+            onBack = onBack,
+            onOpenSearchResult = onOpenSearchResult,
+        )
     }
 }
 
@@ -322,6 +344,7 @@ private fun SettingsSinglePaneLayout(
     sections: List<SettingsMenuSection>,
     searchQuery: MutableState<String>,
     onBack: () -> Unit,
+    onOpenSearchResult: (SettingsTab, String) -> Unit,
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -359,6 +382,7 @@ private fun SettingsSinglePaneLayout(
         SettingsMenuList(
             sections = sections,
             searchQuery = searchQuery,
+            onOpenSearchResult = onOpenSearchResult,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -382,6 +406,7 @@ private fun SettingsTwoPaneLayout(
     onSelectTab: (SettingsTab) -> Unit,
     onBack: () -> Unit,
     detailContent: @Composable (SettingsTab) -> Unit,
+    onOpenSearchResult: (SettingsTab, String) -> Unit,
 ) {
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     // 左栏宽度：足够宽时给固定列宽，接近 600dp 时按比例收，保证右栏还放得下内容
@@ -435,6 +460,7 @@ private fun SettingsTwoPaneLayout(
                 searchQuery = searchQuery,
                 selectedTab = selectedTab,
                 onSelectTab = onSelectTab,
+                onOpenSearchResult = onOpenSearchResult,
                 modifier =
                     Modifier
                         .weight(1f)
@@ -481,6 +507,7 @@ private fun SettingsTwoPaneLayout(
  * 搜索框放在滚动容器内部，随列表一起滚动；查询只在列表内读取，
  * 过滤只改变可见条目，不修改双栏右侧选中项，也不改写点击回调。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SettingsMenuList(
     sections: List<SettingsMenuSection>,
@@ -488,12 +515,35 @@ private fun SettingsMenuList(
     modifier: Modifier = Modifier,
     selectedTab: SettingsTab? = null,
     onSelectTab: ((SettingsTab) -> Unit)? = null,
+    onOpenSearchResult: (SettingsTab, String) -> Unit = { _, _ -> },
 ) {
     val query = searchQuery.value
-    val filteredSections =
-        remember(sections, query) {
-            filterSettingsSections(sections, query)
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val tokens = remember(query) { SettingsSearchMatcher.tokenize(query) }
+    // 非空查询才按上下文与配置缓存本地化索引，后续输入只按词过滤，避免逐字重建整表
+    val localizedEntries =
+        if (tokens.isNotEmpty()) {
+            remember(context, configuration) {
+                buildSettingsSearchEntries(
+                    resolveString = { resId -> context.getString(resId) },
+                    formatString = { resId, arg -> context.getString(resId, arg) },
+                )
+            }
+        } else {
+            emptyList()
         }
+    val controlResults =
+        remember(localizedEntries, tokens) {
+            searchSettingsControls(localizedEntries, tokens)
+        }
+    val controlTabs = remember(controlResults) { controlResults.map { it.tab } }
+    val filteredSections =
+        remember(sections, tokens, controlTabs) {
+            filterSettingsSections(sections, tokens, controlTabs)
+        }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Column(
         modifier =
             modifier
@@ -508,7 +558,23 @@ private fun SettingsMenuList(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        if (filteredSections.isEmpty()) {
+        if (controlResults.isNotEmpty()) {
+            SettingSectionTitle(uiString(MainR.string.settings_search_controls_title))
+            controlResults.forEach { result ->
+                SettingRow(
+                    title = result.title,
+                    description = result.description,
+                    showArrow = false,
+                    onClick = {
+                        // 点击结果后收起输入法，避免详情页被键盘遮挡
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        onOpenSearchResult(result.tab, result.itemKey)
+                    },
+                )
+            }
+        }
+        if (tokens.isNotEmpty() && filteredSections.isEmpty() && controlResults.isEmpty()) {
             SettingsSearchEmptyHint(query = query)
         } else {
             filteredSections.forEach { section ->
@@ -520,11 +586,13 @@ private fun SettingsMenuList(
                             title = entry.mTitle,
                             icon = entry.mIcon,
                             selected = tab == selectedTab,
+                            description = section.mTitle.takeIf { tokens.isNotEmpty() },
                             onClick = { onSelectTab(tab) },
                         )
                     } else {
                         SettingRow(
                             title = entry.mTitle,
+                            description = section.mTitle.takeIf { tokens.isNotEmpty() },
                             showArrow = false,
                             icon = entry.mIcon,
                             onClick = entry.mOnClick,
@@ -539,19 +607,33 @@ private fun SettingsMenuList(
 /** 过滤菜单条目并去掉空分类；空白查询保持原列表，避免无谓重建 */
 private fun filterSettingsSections(
     sections: List<SettingsMenuSection>,
-    query: String,
+    tokens: List<String>,
+    tabsWithControlResults: Collection<SettingsTab>,
 ): List<SettingsMenuSection> {
-    val tokens = SettingsSearchMatcher.tokenize(query)
     if (tokens.isEmpty()) return sections
     return sections.mapNotNull { section ->
         val entries =
             section.mEntries.filter { entry ->
-                SettingsSearchMatcher.matchesTokens(
-                    tokens = tokens,
-                    category = section.mTitle,
-                    title = entry.mTitle,
-                    keywords = entry.mKeywords,
-                )
+                val matched =
+                    SettingsSearchMatcher.matchesTokens(
+                        tokens = tokens,
+                        category = section.mTitle,
+                        title = entry.mTitle,
+                        keywords = entry.mKeywords,
+                    )
+                if (!matched) return@filter false
+                val tab = entry.mTab
+                if (tab != null && tab in tabsWithControlResults) {
+                    // 同页已有具体控件结果时，去掉仅靠旧关键词命中的入口重复项
+                    SettingsSearchMatcher.matchesTokens(
+                        tokens = tokens,
+                        category = section.mTitle,
+                        title = entry.mTitle,
+                        keywords = emptyList(),
+                    )
+                } else {
+                    true
+                }
             }
         if (entries.isEmpty()) {
             null
