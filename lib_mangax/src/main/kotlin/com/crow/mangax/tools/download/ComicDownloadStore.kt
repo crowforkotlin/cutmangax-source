@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.io.IOException
 
 /** 章节清单与图片存放在应用私有目录，清理系统缓存时仍可离线阅读。 */
 object ComicDownloadStore {
@@ -101,20 +103,45 @@ object ComicDownloadStore {
                 val info = readJson(manifest)
                 val pages = manifestPages(chapter, info)
                 if (pages.isEmpty()) invalid++
+                // 复用已解析并校验过的清单快照，按页下标直接取对应地址，避免坏页多时重复读盘解析。
                 for ((index, file) in pages.withIndex()) {
                     currentCoroutineContext().ensureActive()
                     count++
-                    if (file.isFile && file.length() > 0 && file.canonicalFile == expected.resolve(file.name) && readable(file)) continue
+                    val expectedFile = expected.resolve(file.name)
+                    val canonical = canonicalOrNull(file)
+                    val pathIntact = file.isFile && file.length() > 0 && canonical == expectedFile
+                    if (pathIntact && readableOrFalse(file, readable)) continue
                     damaged++
-                    if (repairable == null && repairSource(root, file) != null) {
-                        val title = listOfNotNull(info?.string("book_name"), info?.string("chapter_name")).joinToString(" · ")
-                        repairable = DamagedPage(file, title.ifBlank { chapter.name }, index + 1)
+                    if (repairable == null && canonical == expectedFile && canonical?.isDirectory == false) {
+                        val url = pageUrl(info, index)
+                        if (url != null) {
+                            val title = listOfNotNull(info?.string("book_name"), info?.string("chapter_name")).joinToString(" · ")
+                            repairable = DamagedPage(file, title.ifBlank { chapter.name }, index + 1)
+                        }
                     }
                 }
             }
         }
         return Audit(count, damaged, invalid, repairable)
     }
+
+    private fun canonicalOrNull(file: File): File? =
+        try {
+            file.canonicalFile
+        } catch (e: IOException) {
+            null
+        }
+
+    private fun readableOrFalse(
+        file: File,
+        readable: (File) -> Boolean,
+    ): Boolean =
+        try {
+            readable(file)
+        } catch (e: IOException) {
+            // 单页读取异常按坏页继续检查，取消异常不在此捕获。
+            false
+        }
 
     internal fun repairSource(
         context: Context,
@@ -137,9 +164,23 @@ object ComicDownloadStore {
         if (manifestFile.canonicalFile != manifestFile) return null
         val manifest = readJson(manifestFile) ?: return null
         if (actual !in manifestPages(expected, manifest)) return null
-        val pages = manifest["pages"] as? kotlinx.serialization.json.JsonArray ?: return null
+        val pages = manifest["pages"] as? JsonArray ?: return null
         val row = pages.filterIsInstance<JsonObject>().singleOrNull { it.string("file") == actual.name } ?: return null
-        val url = row.string("url")?.toHttpUrlOrNull() ?: return null
+        return httpsUrl(row.string("url"))
+    }
+
+    private fun pageUrl(
+        manifest: JsonObject?,
+        index: Int,
+    ): String? {
+        val pages = manifest?.get("pages") as? JsonArray ?: return null
+        val row = pages.getOrNull(index) as? JsonObject ?: return null
+        return httpsUrl(row.string("url"))
+    }
+
+    // 补下载只接受 HTTPS 且不带账号密码的原始地址，避免明文传输或把凭据带到外部。
+    private fun httpsUrl(raw: String?): String? {
+        val url = raw?.toHttpUrlOrNull() ?: return null
         return url.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }?.toString()
     }
 
