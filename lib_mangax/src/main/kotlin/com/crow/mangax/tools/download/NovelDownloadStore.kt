@@ -379,12 +379,21 @@ object NovelDownloadStore {
         context: Context,
         pathword: String,
         volumeId: String,
+    ): Boolean = deleteVolume(root(context), pathword, volumeId)
+
+    internal fun deleteVolume(
+        root: File,
+        pathword: String,
+        volumeId: String,
     ): Boolean {
-        if (pathword.isBlank() || pathword == "." || pathword == "..") return false
-        val deleted = deleteChild(File(root(context), sanitise(pathword)), volumeId)
-        val bookDir = File(root(context), sanitise(pathword))
+        // 只信任存储根的规范路径，先校验书目录再逐层校验卷，避免把书链接当成可信根。
+        val rootCanonical = canonicalRoot(root) ?: return false
+        val bookDir = verifiedChild(rootCanonical, pathword) ?: return false
+        if (!bookDir.isDirectory) return false
+        val volumeDir = verifiedChild(bookDir, volumeId) ?: return false
+        val deleted = deleteTree(volumeDir)
         if (deleted && bookDir.listFiles()?.all { !it.isDirectory && it.name in BOOK_META_FILES } == true) {
-            deleteChild(root(context), pathword)
+            deleteChild(rootCanonical, pathword)
         }
         return deleted
     }
@@ -394,7 +403,12 @@ object NovelDownloadStore {
     fun deleteBook(
         context: Context,
         pathword: String,
-    ): Boolean = deleteChild(root(context), pathword)
+    ): Boolean = deleteBook(root(context), pathword)
+
+    internal fun deleteBook(
+        root: File,
+        pathword: String,
+    ): Boolean = deleteChild(root, pathword)
 
     /**
      * 列出单本轻小说已缓存卷的 `volume.json` 原文，供详情页/下载页离线重建卷目录。
@@ -590,11 +604,48 @@ object NovelDownloadStore {
         parent: File,
         raw: String,
     ): Boolean {
-        if (raw.isBlank() || raw == "." || raw == "..") return false
-        val dir = File(parent, sanitise(raw))
-        if (dir.canonicalFile != dir.absoluteFile || dir.canonicalFile.parentFile != parent.canonicalFile) return false
-        return dir.deleteRecursively()
+        // 父目录可能是带 ./ 或 sub/../ 的存储根别名，只信任其规范路径。
+        val parentCanonical = canonicalRoot(parent) ?: return false
+        val dir = verifiedChild(parentCanonical, raw) ?: return false
+        return deleteTree(dir)
     }
+
+    private fun canonicalRoot(root: File): File? = runCatching { root.canonicalFile }.getOrNull()
+
+    private fun safeName(raw: String): String? {
+        if (raw.isBlank() || raw == "." || raw == "..") return null
+        if (raw.any { it == '/' || it == '\\' || it == '\u0000' }) return null
+        return sanitise(raw).takeIf { it != "." && it != ".." }
+    }
+
+    private fun verifiedChild(
+        parent: File,
+        raw: String,
+    ): File? {
+        val name = safeName(raw) ?: return null
+        val expected = parent.resolve(name)
+        // 逐层校验规范路径必须等于已验证父目录下的安全名称，符号链接与越界都会被拒绝。
+        val actual = runCatching { expected.canonicalFile }.getOrNull() ?: return null
+        return actual.takeIf { it == expected }
+    }
+
+    private fun deleteTree(dir: File): Boolean {
+        if (!dir.exists()) return deleteEntry(dir)
+        if (!dir.isDirectory) return deleteEntry(dir)
+        val children = dir.listFiles() ?: return false
+        for (child in children) {
+            val canonical = runCatching { child.canonicalFile }.getOrNull()
+            // 不跟随嵌套链接：规范路径偏离父目录的子项只删除链接本身，避免误删其它卷或书。
+            if (canonical != null && canonical == dir.resolve(child.name) && canonical.isDirectory) {
+                if (!deleteTree(canonical)) return false
+            } else if (!deleteEntry(child)) {
+                return false
+            }
+        }
+        return deleteEntry(dir)
+    }
+
+    private fun deleteEntry(file: File): Boolean = file.delete() || !file.exists()
 
     private fun sanitise(raw: String): String =
         raw.replace(Regex("[^A-Za-z0-9._-]"), "_").takeUnless { it.isBlank() || it == "." || it == ".." } ?: "_invalid_"
