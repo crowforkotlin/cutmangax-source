@@ -39,6 +39,7 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeHost
 import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.helper.BookDownloadRunner
 import com.crow.module_main.model.config.HeaderPatch
+import com.crow.module_main.ui.view.cleanupInstalledUpdateCache
 import com.tencent.mmkv.MMKV
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -145,6 +146,11 @@ class MainApplication :
                 }
                 step { MangaXChineseConverter.initialize(this, applicationContext) }
                 step { bindService(Intent(this@MainApplication, MainService::class.java), mServiceConnection, Context.BIND_AUTO_CREATE) }
+                // 已安装版本的更新缓存清理放入子协程，验包不阻塞后续首页配置恢复；
+                // 取消仍随当前初始化协程继承，不额外创建 scope。
+                launch {
+                    step { applicationContext.cleanupInstalledUpdateCache() }
+                }
 
                 // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，
                 // 不重放会让冷启动的第一个请求用旧的默认头。

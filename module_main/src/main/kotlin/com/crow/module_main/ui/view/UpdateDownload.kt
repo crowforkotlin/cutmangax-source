@@ -14,8 +14,8 @@ internal class UpdateDownload(
     private val client: Call.Factory,
     private val verify: (File, Long) -> Boolean,
 ) {
-    private val target = File(directory, "cutmangax.apk")
-    private val metadata = File(directory, "update.properties")
+    private val target = File(directory, UPDATE_APK_NAME)
+    private val metadata = File(directory, UPDATE_METADATA_NAME)
 
     @Volatile private var active: Call? = null
 
@@ -43,8 +43,8 @@ internal class UpdateDownload(
         val saved =
             runCatching { Properties().apply { metadata.inputStream().use { load(it) } } }
                 .getOrNull()
-                ?.takeIf { it.getProperty("id") == identity }
-        val total = saved?.getProperty("size")?.toLongOrNull() ?: -1
+                ?.takeIf { it.getProperty(UPDATE_ID_KEY) == identity }
+        val total = saved?.getProperty(UPDATE_SIZE_KEY)?.toLongOrNull() ?: -1
         if (total > 0 && target.length() == total && verify(target, version)) return target
         discard(target)
         // 分片的边界、标识和落盘统一交给 ApkTransfer。只有通过安装校验的文件才能复用。
@@ -131,8 +131,8 @@ internal class UpdateDownload(
         total: Long,
     ) {
         val values = Properties()
-        values.setProperty("id", id)
-        values.setProperty("size", total.toString())
+        values.setProperty(UPDATE_ID_KEY, id)
+        values.setProperty(UPDATE_SIZE_KEY, total.toString())
         val pending = File(directory, "update.properties.tmp")
         pending.outputStream().use { values.store(it, null) }
         if (!pending.renameTo(metadata)) {
