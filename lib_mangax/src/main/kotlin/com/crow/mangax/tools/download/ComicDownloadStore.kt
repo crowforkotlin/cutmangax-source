@@ -53,6 +53,17 @@ object ComicDownloadStore {
             names.map { File(dir, it) }
         }.getOrDefault(emptyList())
 
+    /** 返回有效清单引用的页文件名；缺失、损坏或符号链接清单返回 null，供只读预览判定额外图片。 */
+    internal fun manifestPageNames(dir: File): Set<String>? {
+        val manifest = File(dir, MANIFEST)
+        val canonicalDir = canonicalOrNull(dir) ?: return null
+        if (!manifest.isFile || manifest.length() == 0L) return null
+        val canonicalManifest = canonicalOrNull(manifest) ?: return null
+        if (canonicalManifest != canonicalDir.resolve(MANIFEST)) return null
+        val pages = manifestPages(dir, readJson(manifest))
+        return pages.takeIf { it.isNotEmpty() }?.mapTo(HashSet()) { it.name }
+    }
+
     private fun completePages(
         dir: File,
         manifest: JsonObject? = readJson(File(dir, MANIFEST)),

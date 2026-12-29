@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_preview_action">Preview leftover files</string>
+    <string name="book_download_preview_checking">Previewing leftover files…</string>
+    <string name="book_download_preview_busy">Downloads are in progress. Wait for them to finish before previewing.</string>
+    <string name="book_download_preview_failed">Preview failed. Please try again later.</string>
+    <string name="book_download_preview_notice">Preview only. No files will be deleted or modified.</string>
+    <string name="book_download_preview_temp">Temporary files older than 24 hours: %1$d, %2$s</string>
+    <string name="book_download_preview_extra">Suspected comic images outside manifests: %1$d, %2$s</string>
+</resources>

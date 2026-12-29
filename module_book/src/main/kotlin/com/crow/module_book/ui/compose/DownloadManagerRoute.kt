@@ -64,6 +64,7 @@ import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
+import com.crow.mangax.tools.download.DownloadResidualScanner
 import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.DownloadWait
 import com.crow.mangax.tools.download.NovelDownloadStore
@@ -1292,6 +1293,9 @@ internal fun completedDownloads(items: Collection<DownloadQueueItem>): Set<Pair<
         .map { it.key to it.enqueuedAt }
         .toSet()
 
+/** 仅运行中或排队中的下载会阻塞残留预览，其余状态不阻止只读扫描。 */
+internal fun isActiveDownloadStatus(status: DownloadStatus): Boolean = status == DownloadStatus.RUNNING || status == DownloadStatus.QUEUED
+
 @Composable
 private fun DownloadPreferences(
     onRepaired: () -> Unit,
@@ -1306,6 +1310,7 @@ private fun DownloadPreferences(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ComicCacheCheck(onRepaired)
+                DownloadResidualPreview()
                 ReaderSwitchRow(
                     stringResource(R.string.book_download_wifi_only),
                     stringResource(R.string.book_download_wifi_hint),
@@ -1382,6 +1387,103 @@ private fun ComicCacheCheck(onRepaired: () -> Unit) {
     if (error) {
         Text(
             stringResource(if (DownloadNetwork.canDownload()) R.string.book_check_failed else R.string.book_repair_wait),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+@Composable
+private fun DownloadResidualPreview() {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var report by remember { mutableStateOf<DownloadResidualScanner.Report?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+
+    fun preview() {
+        if (checking) return
+        // 重扫先清旧结果，避免旧残留统计与新状态混淆。
+        report = null
+        // 只在点击时读取一次队列快照，不订阅进度流，避免下载刷新触发高频重组。
+        val active =
+            DownloadQueue.items.value.values.any { item ->
+                isActiveDownloadStatus(item.status)
+            }
+        if (active) {
+            busy = true
+            failed = false
+            return
+        }
+        busy = false
+        failed = false
+        checking = true
+        // 协程作用域随组合离开自动取消，无需手动持有任务。
+        scope.launch {
+            try {
+                report =
+                    withContext(Dispatchers.IO) {
+                        DownloadResidualScanner.scan(context)
+                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                failed = true
+            } finally {
+                checking = false
+            }
+        }
+    }
+
+    TextButton(enabled = !checking, onClick = { preview() }) {
+        Text(
+            stringResource(
+                if (checking) {
+                    R.string.book_download_preview_checking
+                } else {
+                    R.string.book_download_preview_action
+                },
+            ),
+        )
+    }
+    if (busy) {
+        Text(
+            text = stringResource(R.string.book_download_preview_busy),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    report?.let { result ->
+        Text(
+            text = stringResource(R.string.book_download_preview_notice),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.book_download_preview_temp,
+                    result.tempCount,
+                    formatDownloadBytes(result.tempBytes),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.book_download_preview_extra,
+                    result.extraImageCount,
+                    formatDownloadBytes(result.extraImageBytes),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+    if (failed) {
+        Text(
+            text = stringResource(R.string.book_download_preview_failed),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
         )
     }
