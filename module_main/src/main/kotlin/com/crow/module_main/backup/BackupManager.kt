@@ -19,6 +19,7 @@ import com.crow.module_book.reader.novel.NovelTapZones
 import com.crow.module_book.ui.helper.NovelBackgroundStore
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_main.R
+import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -92,6 +93,7 @@ object BackupManager {
 
     fun captureSnapshot(
         context: Context,
+        skipDownloadedBooks: Boolean = false,
         report: (String) -> Unit = {},
     ): BackupSnapshot {
         val appContext = context.applicationContext
@@ -123,25 +125,32 @@ object BackupManager {
                     createdAtMillis = it.mCreatedAt.time,
                 )
             }
-        val downloadedComics =
-            ComicDownloadStore.listBookSummaries(appContext).map { book ->
-                DownloadedBookBackup(
-                    isNovel = false,
-                    id = book.bookUuid,
-                    name = book.name.orEmpty().ifBlank { book.bookUuid },
-                    pathword = book.pathWord.orEmpty(),
-                    count = book.chapterCount,
-                )
-            }
-        val downloadedNovels =
-            NovelDownloadStore.listBookSummaries(appContext).map { book ->
-                DownloadedBookBackup(
-                    isNovel = true,
-                    id = book.mPathword,
-                    name = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
-                    pathword = book.mPathword,
-                    count = book.mVolumeCount,
-                )
+        // 恢复不会改动下载目录，安全副本可跳过下载目录清单扫描，避免恢复前额外遍历目录。
+        val downloadedBooks: List<DownloadedBookBackup> =
+            if (skipDownloadedBooks) {
+                emptyList()
+            } else {
+                val downloadedComics =
+                    ComicDownloadStore.listBookSummaries(appContext).map { book ->
+                        DownloadedBookBackup(
+                            isNovel = false,
+                            id = book.bookUuid,
+                            name = book.name.orEmpty().ifBlank { book.bookUuid },
+                            pathword = book.pathWord.orEmpty(),
+                            count = book.chapterCount,
+                        )
+                    }
+                val downloadedNovels =
+                    NovelDownloadStore.listBookSummaries(appContext).map { book ->
+                        DownloadedBookBackup(
+                            isNovel = true,
+                            id = book.mPathword,
+                            name = book.mBookName?.ifBlank { book.mPathword } ?: book.mPathword,
+                            pathword = book.mPathword,
+                            count = book.mVolumeCount,
+                        )
+                    }
+                downloadedComics + downloadedNovels
             }
         // 冷启动可能直接导出。先加载本机偏好，背景图和阅读设置必须来自同一次读取。
         ReaderSetting.sync()
@@ -179,7 +188,7 @@ object BackupManager {
                         progress.updatedAt,
                     )
                 },
-            downloadedBooks = downloadedComics + downloadedNovels,
+            downloadedBooks = downloadedBooks,
             importedFonts = fonts.fonts,
             novelBackground = background.backup,
             omittedFonts = fonts.omissions.size,
@@ -187,6 +196,8 @@ object BackupManager {
         )
     }
 
+    // 同进程两个恢复交错会覆盖安全副本与设置，只互斥恢复入口，普通导出不受影响。
+    @Synchronized
     fun restoreSnapshot(
         context: Context,
         snapshot: BackupSnapshot,
@@ -194,6 +205,8 @@ object BackupManager {
         restoreHistory: Boolean = true,
     ): RestoreResult {
         val appContext = context.applicationContext
+        // 恢复写入前先保存当前可备份数据；任何一步失败都抛专用异常，禁止继续写入。
+        createRestorePoint(appContext, restorePrefs)
         var restoredFonts = 0
         var restoredBackground = false
         var skippedAssets = 0
@@ -327,6 +340,44 @@ object BackupManager {
         )
     }
 
+    /** 采集当前数据并在写入任何用户数据前保存安全副本；失败时保留旧副本并中止恢复。 */
+    private fun createRestorePoint(
+        appContext: Context,
+        restorePrefs: Boolean,
+    ) {
+        val restorePoint =
+            try {
+                captureSnapshot(appContext, skipDownloadedBooks = true)
+            } catch (error: RestorePointException) {
+                throw error
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                throw RestorePointException(
+                    RestorePointException.Reason.IO,
+                    "failed to capture current data before restore",
+                    error,
+                )
+            }
+        // 当前字体或背景图未完整进入安全副本时，恢复设置会覆盖现有资源，直接使用快照自带省略标记中止。
+        if (restorePrefs && (restorePoint.omittedFonts > 0 || restorePoint.omittedBackground)) {
+            throw RestorePointException(RestorePointException.Reason.OMITTED_ASSETS)
+        }
+        try {
+            RestorePointStore(appContext).save(restorePoint)
+        } catch (error: RestorePointException) {
+            throw error
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            throw RestorePointException(
+                RestorePointException.Reason.IO,
+                "failed to save restore point before restore",
+                error,
+            )
+        }
+    }
+
     private fun captureNovelBackground(
         context: Context,
         path: String,
@@ -352,9 +403,13 @@ object BackupManager {
         val file = File(path)
         // 与 NovelBackgroundStore 的目录限制保持一致，实际读取仍走该 Store，避免绕过既有安全校验。
         val safe =
-            runCatching {
+            try {
                 file.parentFile?.canonicalFile == File(context.filesDir, BACKGROUND_DIR_NAME).canonicalFile
-            }.getOrDefault(false)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                false
+            }
         if (!safe) return omitted(AssetOmissionReason.INVALID)
         if (!file.exists()) return omitted(AssetOmissionReason.MISSING)
         if (!file.isFile) return omitted(AssetOmissionReason.UNREADABLE)
@@ -462,7 +517,14 @@ object BackupManager {
                     )
                 continue
             }
-            val bytes = runCatching { candidate.file.readBytes() }.getOrNull()
+            val bytes =
+                try {
+                    candidate.file.readBytes()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
             if (bytes == null || bytes.size.toLong() != candidate.length) {
                 omissions[candidate.index] = AssetOmission(candidate.label, AssetOmissionReason.UNREADABLE)
                 continue
@@ -549,7 +611,10 @@ object BackupManager {
                     } else {
                         true
                     }
-                } catch (_: Throwable) {
+                } catch (error: CancellationException) {
+                    part.delete()
+                    throw error
+                } catch (_: Exception) {
                     part.delete()
                     false
                 }
@@ -557,7 +622,15 @@ object BackupManager {
                 skipped++
                 continue
             }
-            if (runCatching { Typeface.createFromFile(target) }.getOrNull() == null) {
+            val font =
+                try {
+                    Typeface.createFromFile(target)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+            if (font == null) {
                 target.delete()
                 skipped++
                 continue

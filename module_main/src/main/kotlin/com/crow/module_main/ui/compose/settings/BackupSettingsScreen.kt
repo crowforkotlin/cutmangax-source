@@ -91,6 +91,7 @@ fun BackupSettingsScreen(
     var exportReport by remember { mutableStateOf<BackupExportOutcome?>(null) }
     var restorePrefs by remember { mutableStateOf(true) }
     var restoreHistory by remember { mutableStateOf(true) }
+    var restorePointRefresh by remember { mutableStateOf(0) }
 
     fun currentDavConfig(): WebDavConfig =
         WebDavConfig(
@@ -221,6 +222,47 @@ fun BackupSettingsScreen(
             },
         )
 
+        RestorePointRow(
+            refreshToken = restorePointRefresh,
+            enabled = !isBusy,
+            onClick = {
+                if (!isBusy) {
+                    scope.launch {
+                        if (isBusy) return@launch
+                        isBusy = true
+                        var loaded: BackupSnapshot? = null
+                        var failed = false
+                        try {
+                            loaded =
+                                withContext(Dispatchers.IO) {
+                                    com.crow.module_main.backup
+                                        .RestorePointStore(appContext)
+                                        .read()
+                                }
+                        } catch (cancel: kotlinx.coroutines.CancellationException) {
+                            throw cancel
+                        } catch (_: Throwable) {
+                            failed = true
+                        } finally {
+                            isBusy = false
+                        }
+                        if (loaded != null) {
+                            pendingRestore = loaded
+                        } else {
+                            toast(
+                                context.getString(
+                                    if (failed) {
+                                        MainR.string.restore_point_read_failed
+                                    } else {
+                                        MainR.string.restore_point_unavailable
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            },
+        )
         AutoBackupSettings()
         SettingDivider()
         SettingSectionTitle(context.getString(UiR.string.base_ui_dav))
@@ -479,53 +521,68 @@ fun BackupSettingsScreen(
                     onClick = {
                         val applyPrefs = restorePrefs
                         val applyHistory = restoreHistory
-                        scope.launch {
-                            isBusy = true
-                            val result =
-                                withContext(Dispatchers.IO) {
-                                    BackupManager.restoreSnapshot(
-                                        context = appContext,
-                                        snapshot = snapshot,
-                                        restorePrefs = applyPrefs,
-                                        restoreHistory = applyHistory,
+                        if (!isBusy) {
+                            scope.launch {
+                                if (isBusy) return@launch
+                                isBusy = true
+                                val result =
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            BackupManager.restoreSnapshot(
+                                                context = appContext,
+                                                snapshot = snapshot,
+                                                restorePrefs = applyPrefs,
+                                                restoreHistory = applyHistory,
+                                            )
+                                        }
+                                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                                        isBusy = false
+                                        restorePointRefresh += 1
+                                        throw cancel
+                                    } catch (error: Throwable) {
+                                        isBusy = false
+                                        restorePointRefresh += 1
+                                        toast(context.getString(restorePointErrorResource(error)))
+                                        return@launch
+                                    }
+                                isBusy = false
+                                restorePointRefresh += 1
+                                pendingRestore = null
+                                val summary =
+                                    buildList {
+                                        if (result.appliedPrefs) add(context.getString(UiR.string.base_ui_restored))
+                                        if (result.restoredFonts > 0) {
+                                            add(context.getString(UiR.string.base_ui_restored_fonts, result.restoredFonts))
+                                        }
+                                        if (result.restoredBackground) {
+                                            add(context.getString(UiR.string.base_ui_restored_background))
+                                        }
+                                        if (result.skippedAssets > 0) {
+                                            add(context.getString(UiR.string.base_ui_restore_assets_skipped, result.skippedAssets))
+                                        }
+                                        if (applyHistory) {
+                                            add(
+                                                context.getString(
+                                                    UiR.string.base_ui_merged,
+                                                    result.mergedChapters,
+                                                    result.mergedComicPages,
+                                                    result.mergedNovelPositions,
+                                                ),
+                                            )
+                                        }
+                                    }.joinToString(" ")
+                                statusMessage = summary
+                                toast(summary)
+                                if (result.appliedPrefs) {
+                                    AppCompatDelegate.setDefaultNightMode(
+                                        when (MangaXPreferencesConfig.mTheme) {
+                                            MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
+                                            MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
+                                            else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                                        },
                                     )
+                                    onRestartApp()
                                 }
-                            isBusy = false
-                            pendingRestore = null
-                            val summary =
-                                buildList {
-                                    if (result.appliedPrefs) add(context.getString(UiR.string.base_ui_restored))
-                                    if (result.restoredFonts > 0) {
-                                        add(context.getString(UiR.string.base_ui_restored_fonts, result.restoredFonts))
-                                    }
-                                    if (result.restoredBackground) {
-                                        add(context.getString(UiR.string.base_ui_restored_background))
-                                    }
-                                    if (result.skippedAssets > 0) {
-                                        add(context.getString(UiR.string.base_ui_restore_assets_skipped, result.skippedAssets))
-                                    }
-                                    if (applyHistory) {
-                                        add(
-                                            context.getString(
-                                                UiR.string.base_ui_merged,
-                                                result.mergedChapters,
-                                                result.mergedComicPages,
-                                                result.mergedNovelPositions,
-                                            ),
-                                        )
-                                    }
-                                }.joinToString(" ")
-                            statusMessage = summary
-                            toast(summary)
-                            if (result.appliedPrefs) {
-                                AppCompatDelegate.setDefaultNightMode(
-                                    when (MangaXPreferencesConfig.mTheme) {
-                                        MangaXThemeExt.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
-                                        MangaXThemeExt.DARK -> AppCompatDelegate.MODE_NIGHT_YES
-                                        else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                                    },
-                                )
-                                onRestartApp()
                             }
                         }
                     },
