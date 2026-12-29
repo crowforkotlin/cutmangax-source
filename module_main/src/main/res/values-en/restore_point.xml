@@ -2,7 +2,7 @@
 <resources>
     <string name="restore_point_title">Pre-restore safety copy</string>
     <string name="restore_point_description">Only the latest pre-restore safety copy is kept\nDownload catalog is excluded</string>
-    <string name="restore_point_saved_description">Last saved: %1$s\nOnly the latest copy is kept; progress is still merged by time</string>
+    <string name="restore_point_saved_description">Last saved: %1$s\nOnly the latest copy is kept; progress is merged by the selected strategy</string>
     <string name="restore_point_failed">Restore failed. Try again later.</string>
     <string name="restore_point_failed_omitted">Current fonts or background were not fully captured, so settings restore was cancelled to keep existing assets.</string>
     <string name="restore_point_failed_too_large">The pre-restore safety copy exceeds the size limit, so restore was cancelled and the previous copy was kept.</string>

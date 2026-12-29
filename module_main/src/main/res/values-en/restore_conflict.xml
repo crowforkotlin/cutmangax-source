@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_conflict_merge_records">Merge reading records</string>
+    <string name="restore_conflict_only_missing">Only fill missing records</string>
+    <string name="restore_conflict_merge_hint">Merge progress by time: newer records replace older ones, and local records win on ties.</string>
+    <string name="restore_conflict_only_missing_hint">Keep existing local progress and only add records missing on this device.</string>
+</resources>

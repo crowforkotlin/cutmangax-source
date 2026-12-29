@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_conflict_merge_records">合并阅读记录</string>
+    <string name="restore_conflict_only_missing">仅补充缺失记录</string>
+    <string name="restore_conflict_merge_hint">按时间合并进度，较新的记录覆盖较旧记录，时间相同保留本机。</string>
+    <string name="restore_conflict_only_missing_hint">保留本机已有进度，仅补充本机缺失的记录。</string>
+</resources>

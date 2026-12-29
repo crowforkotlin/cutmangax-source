@@ -203,6 +203,7 @@ object BackupManager {
         snapshot: BackupSnapshot,
         restorePrefs: Boolean = true,
         restoreHistory: Boolean = true,
+        onlyMissing: Boolean = false,
     ): RestoreResult {
         val appContext = context.applicationContext
         // 恢复写入前先保存当前可备份数据；任何一步失败都抛专用异常，禁止继续写入。
@@ -264,7 +265,7 @@ object BackupManager {
                     )
                 for (item in chapters) {
                     val existing = localChapterMap[Triple(item.account, item.chapterType, item.bookUuid)]
-                    if (existing == null || item.updatedAtMillis > existing.mUpdatedAt.time) {
+                    if (shouldWriteRestoredProgress(existing?.mUpdatedAt?.time, item.updatedAtMillis, onlyMissing)) {
                         appMangaXDatabase.mChapterDao.upSertChapter(
                             MangaXChapterEntity(
                                 mAccount = item.account,
@@ -294,7 +295,7 @@ object BackupManager {
                     )
                 for (item in pages) {
                     val existing = localPageMap[item.account to item.comicUuid]
-                    if (existing == null || item.updatedAtMillis > existing.mUpdatedAt.time) {
+                    if (shouldWriteRestoredProgress(existing?.mUpdatedAt?.time, item.updatedAtMillis, onlyMissing)) {
                         appMangaXDatabase.mComicDao.upSertReaderComic(
                             MangaXMineReaderComicEntity(
                                 mAccount = item.account,
@@ -311,21 +312,11 @@ object BackupManager {
                     }
                 }
             }
-            for (item in snapshot.novelPositions) {
-                if ((item.paragraph == null) != (item.character == null)) continue
-                if (item.paragraph != null && (item.paragraph < 0 || requireNotNull(item.character) < 0)) continue
-                val position = item.paragraph?.let { NovelLocation(item.chapterIndex, it, requireNotNull(item.character)) }
-                val progress =
-                    NovelProgressStore.Progress(
-                        item.chapterIndex,
-                        item.index,
-                        item.offset,
-                        item.mode,
-                        position,
-                        item.updatedAtMillis,
-                    )
+            val positions = snapshot.novelPositions.latestNovelPositions()
+            for (item in positions) {
+                val progress = item.toNovelProgress() ?: continue
                 val entry = NovelProgressStore.Entry(item.account, item.pathword, item.volumeId, progress)
-                if (NovelProgressStore.merge(entry)) mergedNovelPositions++
+                if (NovelProgressStore.merge(entry, onlyMissing)) mergedNovelPositions++
             }
         }
 
@@ -864,4 +855,54 @@ internal fun <T : Any, K> List<T>.newestByKey(
         if (saved == null || stamp > updatedAt(saved)) latest[id] = item
     }
     return latest.values
+}
+
+/** 小说位置必须同时缺失或同时存在段落与字符坐标，且已有坐标不能为负。 */
+internal fun NovelPositionBackup.hasValidNovelLocation(): Boolean {
+    if ((paragraph == null) != (character == null)) return false
+    return paragraph == null || (paragraph >= 0 && requireNotNull(character) >= 0)
+}
+
+private fun NovelPositionBackup.toNovelProgress(): NovelProgressStore.Progress? {
+    if (!hasValidNovelLocation()) return null
+    val location = paragraph?.let { NovelLocation(chapterIndex, it, requireNotNull(character)) }
+    return NovelProgressStore.Progress(
+        chapterIndex = chapterIndex,
+        index = index,
+        offset = offset,
+        mode = mode,
+        location = location,
+        updatedAt = updatedAtMillis,
+    )
+}
+
+/**
+ * 单次遍历按 (账号, 作品, 卷) 去重并选取最新有效项，同时间先到优先。
+ * 候选无效时不会覆盖已保留的有效旧项，避免恢复阶段对同一键重复读库。
+ */
+internal fun List<NovelPositionBackup>.latestNovelPositions(): List<NovelPositionBackup> {
+    val latest = LinkedHashMap<Triple<String, String, String>, NovelPositionBackup>()
+    for (item in this) {
+        if (item.pathword.isBlank() || item.volumeId.isBlank()) continue
+        if (item.updatedAtMillis < 0L) continue
+        val id = Triple(item.account, item.pathword, item.volumeId)
+        val saved = latest[id]
+        if (saved != null && item.updatedAtMillis <= saved.updatedAtMillis) continue
+        val progress = item.toNovelProgress() ?: continue
+        if (!NovelProgressStore.isValid(progress)) continue
+        latest[id] = item
+    }
+    return latest.values.toList()
+}
+
+/** 默认按时间合并且时间相同保留本机；仅补缺模式只在本机没有该键时写入。 */
+internal fun shouldWriteRestoredProgress(
+    localUpdatedAt: Long?,
+    incomingUpdatedAt: Long,
+    onlyMissing: Boolean,
+): Boolean {
+    if (incomingUpdatedAt < 0L) return false
+    if (localUpdatedAt == null) return true
+    if (onlyMissing) return false
+    return incomingUpdatedAt > localUpdatedAt
 }

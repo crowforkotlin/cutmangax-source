@@ -116,6 +116,9 @@ object NovelProgressStore {
         return with(record) { Progress(chapterIndex, index, offset, mode, location, updatedAt ?: 0L) }
     }
 
+    /** 编解码往返必须完全一致，避免恢复时写入无法还原的进度记录。 */
+    fun isValid(progress: Progress): Boolean = decode(encode(progress)) == progress
+
     @Synchronized
     fun save(
         pathword: String,
@@ -170,18 +173,26 @@ object NovelProgressStore {
     internal fun newerThanLocal(
         incoming: Progress,
         local: Progress?,
+        onlyMissing: Boolean = false,
     ): Boolean {
+        // 先校验编码往返，无效候选不能写入或覆盖本机记录。
+        if (!isValid(incoming)) return false
+        if (local == null) return true
+        // 仅补缺模式保留本机已有记录（含旧游客键回退结果）。
+        if (onlyMissing) return false
         // 无时间戳的旧位置只用于填补空白，不能覆盖本机已经存在的记录。
-        if (decode(encode(incoming)) != incoming) return false
-        return local == null || (local.updatedAt > 0 && incoming.updatedAt > local.updatedAt)
+        return local.updatedAt > 0 && incoming.updatedAt > local.updatedAt
     }
 
     @Synchronized
-    fun merge(entry: Entry): Boolean {
+    fun merge(
+        entry: Entry,
+        onlyMissing: Boolean = false,
+    ): Boolean {
         val (account, path, volume, progress) = entry
         if (path.isBlank() || volume.isBlank()) return false
         val local = load(path, volume, account)
-        if (!newerThanLocal(progress, local)) return false
+        if (!newerThanLocal(progress, local, onlyMissing)) return false
         baseMMKV.putString(recordKey(account, path, volume), encode(progress))
         return true
     }

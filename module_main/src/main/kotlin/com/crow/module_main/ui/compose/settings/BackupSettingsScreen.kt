@@ -480,6 +480,8 @@ fun BackupSettingsScreen(
 
     val snapshot = pendingRestore
     if (snapshot != null) {
+        // 每次新预览都重置仅补缺选择，避免沿用上一次恢复策略。
+        var restoreOnlyMissing by remember(snapshot.exportedAtMillis) { mutableStateOf(false) }
         val exportTime =
             remember(snapshot.exportedAtMillis) {
                 SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.exportedAtMillis))
@@ -508,11 +510,31 @@ fun BackupSettingsScreen(
                         onCheckedChange = { restorePrefs = it },
                     )
                     RestoreOptionRow(
-                        label = context.getString(UiR.string.base_ui_merge),
+                        label = context.getString(MainR.string.restore_conflict_merge_records),
                         checked = restoreHistory,
                         enabled = !isBusy,
                         onCheckedChange = { restoreHistory = it },
                     )
+                    // 仅补缺只影响阅读记录，关闭历史恢复时隐藏该选项与说明。
+                    if (restoreHistory) {
+                        RestoreOptionRow(
+                            label = context.getString(MainR.string.restore_conflict_only_missing),
+                            checked = restoreOnlyMissing,
+                            enabled = !isBusy,
+                            onCheckedChange = { restoreOnlyMissing = it },
+                        )
+                        val hintRes =
+                            if (restoreOnlyMissing) {
+                                MainR.string.restore_conflict_only_missing_hint
+                            } else {
+                                MainR.string.restore_conflict_merge_hint
+                            }
+                        Text(
+                            text = context.getString(hintRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -521,6 +543,8 @@ fun BackupSettingsScreen(
                     onClick = {
                         val applyPrefs = restorePrefs
                         val applyHistory = restoreHistory
+                        // 进入协程前捕获本次策略，防止等待期间界面切换改变实际恢复行为。
+                        val applyOnlyMissing = restoreOnlyMissing
                         if (!isBusy) {
                             scope.launch {
                                 if (isBusy) return@launch
@@ -533,6 +557,7 @@ fun BackupSettingsScreen(
                                                 snapshot = snapshot,
                                                 restorePrefs = applyPrefs,
                                                 restoreHistory = applyHistory,
+                                                onlyMissing = applyOnlyMissing,
                                             )
                                         }
                                     } catch (cancel: kotlinx.coroutines.CancellationException) {
