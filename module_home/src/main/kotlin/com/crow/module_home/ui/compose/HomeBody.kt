@@ -90,6 +90,7 @@ import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
@@ -103,9 +104,11 @@ import com.crow.mangax.R as mangaR
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Body(
+    recommendFailed: Boolean,
     _recommend: MutableState<List<RecComicsResult>>,
     _topics: MutableState<List<Topices>>,
     onClickRecommendRefresh: () -> Unit,
+    onClickRecommendRetry: () -> Unit,
     onClickOpenRecommend: () -> Unit,
     onClickRecomend: (name: String, pathword: String) -> Unit,
     onClickTopic: (topic: Topices) -> Unit,
@@ -116,6 +119,7 @@ fun Body(
     Column {
         HomeSectionTitle(text = stringResource(R.string.home_recommend_comic))
         Recommend(_recommend, dimen10, dimen5, onClickRecomend, onClickRecommendRefresh)
+        if (recommendFailed) BrowseInlineError(onRetry = onClickRecommendRetry)
         // 与详情页「阅读」同款：填充主色容器 + Material3 默认圆角，颜色随主题变化
         Button(
             onClick = onClickOpenRecommend,

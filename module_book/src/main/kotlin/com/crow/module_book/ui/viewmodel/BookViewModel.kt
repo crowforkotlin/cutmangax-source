@@ -18,6 +18,7 @@ import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
+import com.crow.mangax.model.resp.isWorkGone
 import com.crow.module_book.R
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
@@ -303,6 +304,13 @@ class BookViewModel(
         }
     }
 
+    private fun chapterFailure(value: MangaXResultResp<*>): String =
+        if (value.isWorkGone()) {
+            AppMessage.WORK_GONE()
+        } else {
+            DetailFailure.fromResponse(value.mCode, value.mMessage, null)?.hint ?: DetailFailure.UNAVAILABLE.hint
+        }
+
     private fun getComicChapter(intent: BookIntent.GetComicChapter) {
         val startPos = if (intent.pos == -1) mChapterStartIndex else 0
         val group = resolveChapterGroup(intent.mGroupPathword)
@@ -330,7 +338,7 @@ class BookViewModel(
                 intent.copy(comicChapter = parsed)
             } else {
                 trace("comicChapter code=${value.mCode} message=${value.mMessage.take(60)}")
-                intent.copy(invalidResp = value.errorText())
+                intent.copy(invalidResp = chapterFailure(value))
             }
         }
     }
@@ -378,7 +386,7 @@ class BookViewModel(
                 mNovelChapterResp = novelChapterResp
                 intent.copy(novelChapter = novelChapterResp)
             } else {
-                intent.copy(invalidResp = value.errorText())
+                intent.copy(invalidResp = chapterFailure(value))
             }
         }
     }

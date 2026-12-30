@@ -4,17 +4,14 @@ import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,22 +37,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.LoadingHomeSkeleton
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 import com.crow.module_home.ui.viewmodel.HomeContentPolicy
-import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
-import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_home.model.resp.homepage.Banner as BannerModel
 
@@ -68,6 +63,7 @@ data class HomeUiState(
     /** 登录态：未登录时顶栏显示"登录"文字与设置按钮 */
     val loggedIn: Boolean = false,
     val homeRefreshing: Boolean = false,
+    val recommendFailed: Boolean = false,
     val contentVisible: Boolean = false,
     val errorVisible: Boolean = false,
 )
@@ -98,6 +94,7 @@ fun HomeScreen(
     onRecommendClick: (name: String, pathword: String) -> Unit,
     onTopicClick: (Topices) -> Unit,
     onRecommendRefresh: () -> Unit,
+    onRecommendRetry: () -> Unit,
     onOpenRecommend: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -128,29 +125,24 @@ fun HomeScreen(
                             BannerHost(banners = banners, onClick = onBannerClick)
                         }
                         Body(
+                            recommendFailed = state.recommendFailed,
                             _recommend = recommend,
                             _topics = topics,
                             onClickRecommendRefresh = onRecommendRefresh,
+                            onClickRecommendRetry = onRecommendRetry,
                             onClickOpenRecommend = onOpenRecommend,
                             onClickRecomend = onRecommendClick,
                             onClickTopic = onTopicClick,
                         )
-                    } else if (!state.errorVisible) {
+                    } else if (state.errorVisible) {
+                        BrowseMessage(
+                            icon = Icons.Outlined.Warning,
+                            message = stringResource(mangaR.string.mangax_loading_error),
+                            onRetry = onRetry,
+                        )
+                    } else {
                         LoadingHomeSkeleton()
                     }
-                }
-                if (state.errorVisible) {
-                    Text(
-                        text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier =
-                            Modifier
-                                .align(Alignment.Center)
-                                .clickable { onRetry() }
-                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                    )
                 }
             }
         }

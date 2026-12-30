@@ -17,11 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,7 +39,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,10 +65,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.SortDirectionButton
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.tabSwipe
@@ -315,43 +319,24 @@ fun BookshelfScreen(
             // 否则切回漫画 / 小说时滚动位置和分页数据都会丢。
             // 三者互斥：未登录 > 加载失败 > 未收藏，否则登录状态刚变化时两段文字会叠在一起。
             if (!isLoggedIn) {
-                Text(
-                    text = stringResource(R.string.bookshelf_need_login),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
+                Box(modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())) {
+                    BrowseMessage(icon = Icons.Outlined.Lock, message = stringResource(R.string.bookshelf_need_login))
+                }
             } else if (isError) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center).padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = stringResource(mangaR.string.mangax_loading_error),
-                        textAlign = TextAlign.Center,
+                Box(modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())) {
+                    BrowseMessage(
+                        icon = Icons.Outlined.Warning,
+                        message = stringResource(mangaR.string.mangax_loading_error),
+                        onRetry = onRetry,
                     )
-                    TextButton(onClick = onRetry) {
-                        Text(stringResource(mangaR.string.mangax_retry))
-                    }
                 }
             } else if (isEmpty) {
-                Text(
-                    text =
-                        stringResource(
-                            if (isComicTab) R.string.bookshelf_empty_comic else R.string.bookshelf_empty_novel,
-                        ),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
+                Box(modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())) {
+                    BrowseMessage(
+                        icon = Icons.Outlined.Search,
+                        message = stringResource(if (isComicTab) R.string.bookshelf_empty_comic else R.string.bookshelf_empty_novel),
+                    )
+                }
             }
             if (snackbarHostState != null) {
                 SnackbarHost(

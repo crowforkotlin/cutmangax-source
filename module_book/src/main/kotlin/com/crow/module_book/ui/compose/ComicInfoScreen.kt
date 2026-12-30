@@ -208,6 +208,7 @@ fun ComicInfoScreen(
                                 )
                             }
                             item { BookTabsSlot(pinnedState) }
+                            if (isError) item { BookInfoErrorTips(text = errorText, onRetry = onRetry) }
                             // 切分组 / 分段标签时章节从侧向滑入：位移挂在行容器上，不改布局也不丢滚动位置
                             detailChapterRows(
                                 count = chapters.size,
@@ -263,8 +264,6 @@ fun ComicInfoScreen(
                                 )
                             },
                         )
-
-                        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
                     }
                 }
             }
@@ -450,6 +449,7 @@ private fun ComicChapterBox(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
             ) {
+                if (isError) item { BookInfoErrorTips(text = errorText, onRetry = onRetry) }
                 detailChapterRows(
                     count = chapters.size,
                     grid = grid,
@@ -469,6 +469,5 @@ private fun ComicChapterBox(
                 )
             }
         }
-        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
     }
 }

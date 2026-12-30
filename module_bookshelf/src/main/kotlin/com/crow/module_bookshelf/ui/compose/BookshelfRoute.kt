@@ -76,6 +76,7 @@ import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.module_bookshelf.R
@@ -1038,9 +1039,7 @@ private fun BookshelfPlaceholder(
             )
         }
         if (items.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { items.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            BrowsePageRetry { items.retry() }
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
@@ -1152,9 +1151,7 @@ private fun BookshelfFooter(items: LazyPagingItems<MangaAdapterBean>) {
                     modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
                 )
             is LoadState.Error ->
-                TextButton(onClick = { items.retry() }) {
-                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                }
+                BrowsePageRetry { items.retry() }
         }
     }
 }

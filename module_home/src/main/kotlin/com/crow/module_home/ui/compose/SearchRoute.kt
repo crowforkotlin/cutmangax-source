@@ -21,13 +21,16 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,7 +48,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -97,6 +99,9 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.appDp10
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.BrowseMessage
+import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.tabSwipe
@@ -1242,7 +1247,6 @@ private fun <T : Any> SearchPagingList(
         if (firstLoadFailed) {
             val error = (refreshState as LoadState.Error).error
             error.networkHint()
-                ?: (error as? IllegalStateException)?.message?.takeIf { it.isNotBlank() }
                 ?: stringResource(mangaR.string.mangax_loading_error)
         } else {
             null
@@ -1265,7 +1269,7 @@ private fun <T : Any> SearchPagingList(
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         if (uiState.refreshErrorWithContent) {
-            SearchRefreshErrorHint(onRetry = { lazyItems.retry() })
+            BrowseInlineError(onRetry = { lazyItems.retry() })
         }
         Box(
             modifier =
@@ -1336,9 +1340,7 @@ private fun <T : Any> SearchPagingList(
                                             .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    TextButton(onClick = { lazyItems.retry() }) {
-                                        Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                    }
+                                    BrowsePageRetry { lazyItems.retry() }
                                 }
                             }
 
@@ -1352,51 +1354,14 @@ private fun <T : Any> SearchPagingList(
             }
 
             if (firstLoadFailed) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (!errorMessage.isNullOrBlank()) {
-                        Text(
-                            text = errorMessage,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                        )
-                    }
-                    TextButton(onClick = { lazyItems.retry() }) {
-                        Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                    }
+                Box(modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())) {
+                    BrowseMessage(
+                        icon = Icons.Outlined.Warning,
+                        message = errorMessage ?: stringResource(mangaR.string.mangax_loading_error),
+                        onRetry = { lazyItems.retry() },
+                    )
                 }
             }
-        }
-    }
-}
-
-/** 已有结果刷新失败时的轻量提示：位于列表上方独立空间，不覆盖卡片也不改变网格索引。 */
-@Composable
-private fun SearchRefreshErrorHint(onRetry: () -> Unit) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(
-                    horizontal = dimensionResource(baseR.dimen.base_dp10),
-                    vertical = dimensionResource(baseR.dimen.base_dp5),
-                ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = stringResource(mangaR.string.mangax_loading_error),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        TextButton(onClick = onRetry) {
-            Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
         }
     }
 }
@@ -1453,9 +1418,7 @@ private fun SearchItemPlaceholder(
             )
         }
         if (paging.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { paging.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            BrowsePageRetry { paging.retry() }
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),

@@ -24,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +59,7 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.module_home.model.intent.TopicIntent
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.topic.TopicResult
@@ -385,9 +385,7 @@ private fun TopicList(
                                 )
 
                             is LoadState.Error ->
-                                TextButton(onClick = { lazyItems.retry() }) {
-                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                }
+                                BrowsePageRetry { lazyItems.retry() }
 
                             else -> Unit
                         }
@@ -444,9 +442,7 @@ private fun TopicItemPlaceholder(
             )
         }
         if (paging.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { paging.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            BrowsePageRetry { paging.retry() }
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),

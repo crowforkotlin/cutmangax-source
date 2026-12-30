@@ -15,6 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,6 +69,9 @@ import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.processTokenError
+import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.BrowseMessage
+import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingHistorySkeleton
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.module_book.model.entity.BookType
@@ -1037,6 +1045,12 @@ private fun ComicHistoryList(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
+        if (localItems.isEmpty() && paging != null && paging.itemCount == 0 &&
+            paging.loadState.refresh is LoadState.NotLoading &&
+            paging.loadState.append.endOfPaginationReached
+        ) {
+            item { BrowseMessage(icon = Icons.Outlined.Search, message = stringResource(R.string.main_history_empty)) }
+        }
         localHistorySection(
             groups = groups,
             stamp = dayStamp,
@@ -1084,6 +1098,12 @@ private fun NovelHistoryList(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
+        if (localItems.isEmpty() && paging != null && paging.itemCount == 0 &&
+            paging.loadState.refresh is LoadState.NotLoading &&
+            paging.loadState.append.endOfPaginationReached
+        ) {
+            item { BrowseMessage(icon = Icons.Outlined.Search, message = stringResource(R.string.main_history_empty)) }
+        }
         localHistorySection(
             groups = groups,
             stamp = dayStamp,
@@ -1235,6 +1255,7 @@ private fun <T : Any> HistorySearchContent(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
     ) {
+        if (isError && !isLoading) item { BrowseInlineError(onRetry = onRetry) }
         localHistorySection(
             groups = groups,
             stamp = dayStamp,
@@ -1258,44 +1279,20 @@ private fun HistorySearchStatus(
     onRetry: () -> Unit,
 ) {
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.Center,
     ) {
         when {
-            isLoading -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.history_search_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-            isError -> {
-                Text(
-                    text = stringResource(R.string.history_search_failed),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.clickable { onRetry() },
+            isLoading ->
+                com.crow.mangax.ui.compose
+                    .BrowseLoading()
+            isError ->
+                BrowseMessage(
+                    icon = Icons.Outlined.Warning,
+                    message = stringResource(com.crow.mangax.R.string.mangax_loading_error),
+                    onRetry = onRetry,
                 )
-            }
-            else -> {
-                Text(
-                    text = stringResource(R.string.history_search_empty),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            else -> BrowseMessage(icon = Icons.Outlined.Search, message = stringResource(R.string.history_search_empty))
         }
     }
 }
@@ -1412,9 +1409,7 @@ private fun HistoryPlaceholder(paging: LazyPagingItems<*>) {
         contentAlignment = Alignment.Center,
     ) {
         if (paging.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { paging.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            BrowsePageRetry { paging.retry() }
         } else {
             CircularProgressIndicator(Modifier.size(24.dp))
         }
@@ -1439,9 +1434,7 @@ private fun HistoryFooter(paging: LazyPagingItems<*>) {
                     modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
                 )
             is LoadState.Error ->
-                TextButton(onClick = { paging.retry() }) {
-                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                }
+                BrowsePageRetry { paging.retry() }
         }
     }
 }

@@ -13,8 +13,12 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -28,7 +32,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +39,8 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
+import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
@@ -43,6 +48,7 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.ui.viewmodel.HomeViewModel
+import com.crow.module_home.ui.viewmodel.canLoadRecommendation
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
@@ -66,7 +72,7 @@ fun RecommendRoute(
 
     // 进页面先保证有一批内容（本页可能是首次打开，列表还是空的）
     LaunchedEffect(Unit) {
-        if (recommend.value.isEmpty() && !vm.mRecLoading) {
+        if (recommend.value.isEmpty() && canLoadRecommendation(vm.mRecLoading, vm.mRecExhausted, vm.mRecFailed)) {
             vm.input(HomeIntent.GetRecPageByRefresh())
         }
     }
@@ -80,11 +86,12 @@ fun RecommendRoute(
                 gridState.layoutInfo.visibleItemsInfo
                     .lastOrNull()
                     ?.index ?: -1
-            Triple(lastVisible, total, vm.mRecLoading to vm.mRecExhausted)
+            (lastVisible to total) to Triple(vm.mRecLoading, vm.mRecExhausted, vm.mRecFailed)
         }.distinctUntilChanged()
-            .collect { (lastVisible, total, flags) ->
-                val (loading, exhausted) = flags
-                if (!exhausted && !loading && total > 0 && lastVisible >= total - 6) {
+            .collect { (position, flags) ->
+                val (lastVisible, total) = position
+                val (loading, exhausted, failed) = flags
+                if (canLoadRecommendation(loading, exhausted, failed) && total > 0 && lastVisible >= total - 6) {
                     vm.input(HomeIntent.GetRecPageByRefresh())
                 }
             }
@@ -115,6 +122,25 @@ fun RecommendRoute(
         )
         if (recommend.value.isEmpty() && vm.mRecLoading) {
             LoadingSkeletonGrid()
+            return@Column
+        }
+        if (recommend.value.isEmpty() && vm.mRecFailed) {
+            Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                BrowseMessage(
+                    icon = Icons.Outlined.Warning,
+                    message = stringResource(com.crow.mangax.R.string.mangax_loading_error),
+                    onRetry = { vm.retryRecommendation() },
+                )
+            }
+            return@Column
+        }
+        if (recommend.value.isEmpty() && vm.mRecExhausted) {
+            Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                BrowseMessage(
+                    icon = Icons.Outlined.Search,
+                    message = stringResource(com.crow.mangax.R.string.mangax_no_result),
+                )
+            }
             return@Column
         }
         LazyVerticalGrid(
@@ -156,7 +182,9 @@ fun RecommendRoute(
                                 .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (vm.mRecLoading) {
+                        if (vm.mRecFailed) {
+                            BrowseInlineError(onRetry = { vm.retryRecommendation() })
+                        } else if (vm.mRecLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
                             )

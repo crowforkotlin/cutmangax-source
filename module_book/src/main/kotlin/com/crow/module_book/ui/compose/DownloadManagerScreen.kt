@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,17 +41,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
-import com.crow.base.R as baseR
 
 /**
  * 下载管理的显示内容。
@@ -265,24 +266,19 @@ fun DownloadManagerScreen(
             list()
             // 空状态叠在列表上方而不是替换它：列表本身要保持可滚动，避免切换分栏后重建
             if (isEmpty) {
-                Text(
-                    text =
-                        stringResource(
-                            when {
-                                noMatches -> R.string.book_download_search_empty
-                                tab == 2 -> R.string.book_download_queue_empty
-                                else -> R.string.book_download_empty
-                            },
-                        ),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(top = dimensionResource(baseR.dimen.base_dp40)),
-                )
+                Box(modifier = Modifier.align(Alignment.TopCenter).verticalScroll(rememberScrollState()).padding(top = 24.dp)) {
+                    BrowseMessage(
+                        icon = Icons.Outlined.Search,
+                        message =
+                            stringResource(
+                                when {
+                                    noMatches -> R.string.book_download_search_empty
+                                    tab == 2 -> R.string.book_download_queue_empty
+                                    else -> R.string.book_download_empty
+                                },
+                            ),
+                    )
+                }
             }
         }
     }

@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +80,7 @@ import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.appDp10
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.module_home.R
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -293,12 +295,7 @@ private fun SearchTips(
                     .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = tips.orEmpty(),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
+            BrowseMessage(icon = Icons.Outlined.Search, message = tips.orEmpty())
             if (history.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(dimensionResource(baseR.dimen.base_dp15)))
                 Row(

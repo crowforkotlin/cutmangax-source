@@ -81,6 +81,7 @@ import coil3.request.allowHardware
 import com.crow.base.application.app
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailGridTile
 import com.crow.mangax.ui.compose.DetailKind
@@ -90,7 +91,6 @@ import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
 import com.crow.base.R as baseR
-import com.crow.mangax.R as mangaR
 
 /**
  * 番剧详情页的显示内容。
@@ -237,6 +237,7 @@ fun AnimeInfoScreen(
                         descending = descending,
                         grid = grid,
                         isError = state.isError,
+                        onRetry = onRefresh,
                         onChapterClick = onChapterClick,
                         onToggleSort = onToggleSort,
                         onToggleGrid = onToggleGrid,
@@ -258,6 +259,7 @@ fun AnimeInfoScreen(
                     descending = descending,
                     grid = grid,
                     isError = state.isError,
+                    onRetry = onRefresh,
                     onChapterClick = onChapterClick,
                     onToggleSort = onToggleSort,
                     onToggleGrid = onToggleGrid,
@@ -293,6 +295,7 @@ private fun ChapterGrid(
     descending: Boolean,
     grid: Boolean,
     isError: Boolean,
+    onRetry: () -> Unit,
     onChapterClick: (Int) -> Unit,
     onToggleSort: () -> Unit,
     onToggleGrid: () -> Unit,
@@ -334,16 +337,7 @@ private fun ChapterGrid(
                     key = "anime_chapter_error",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    Text(
-                        text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 40.dp),
-                    )
+                    BrowseInlineError(onRetry = onRetry)
                 }
             }
 

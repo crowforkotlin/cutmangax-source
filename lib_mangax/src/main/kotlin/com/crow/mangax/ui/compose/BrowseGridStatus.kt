@@ -152,7 +152,7 @@ public fun BrowseLoading() {
 }
 
 @Composable
-private fun BrowseMessage(
+public fun BrowseMessage(
     icon: ImageVector,
     message: String,
     onRetry: (() -> Unit)? = null,
@@ -189,3 +189,23 @@ private fun BrowseMessage(
 // 复用已有网络提示，缺失时只显示通用文案，不暴露异常原文。
 @Composable
 private fun browseErrorMessage(error: Throwable?): String = error?.networkHint() ?: stringResource(R.string.mangax_loading_error)
+
+/** 已有内容时在列表上方保留小型重试入口。 */
+@Composable
+public fun BrowseInlineError(
+    onRetry: () -> Unit,
+    message: String? = null,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = message ?: stringResource(R.string.mangax_loading_error),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        BrowsePageRetry(onRetry)
+    }
+}

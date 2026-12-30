@@ -57,9 +57,9 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.base.R as baseR
-import com.crow.mangax.R as mangaR
 
 /**
  * 专题页的显示内容。
@@ -128,20 +128,8 @@ fun TopicScreen(
                 if (state.isBriefVisible) BriefHeader(brief = state.brief)
                 // 列表占掉简介之外剩下的高度：Column 里不写 weight 的话，
                 // AndroidView 会按父容器的整高测量，把简介挤出屏幕
+                if (state.isError) BrowseInlineError(onRetry = onRetry)
                 Box(modifier = Modifier.weight(1f)) { list() }
-            }
-            if (state.isError) {
-                Text(
-                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .clickable { onRetry() }
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
             }
         }
     }

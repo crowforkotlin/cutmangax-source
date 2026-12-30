@@ -191,6 +191,7 @@ fun NovelInfoScreen(
                                 )
                             }
                             item { BookTabsSlot(pinnedState) }
+                            if (isError) item { BookInfoErrorTips(text = errorText, onRetry = onRetry) }
                             // 切分段标签时卷从侧向滑入：位移挂在行上，不改布局、不丢滚动位置
                             detailChapterRows(
                                 count = displayVolumes.size,
@@ -254,8 +255,6 @@ fun NovelInfoScreen(
                                 )
                             },
                         )
-
-                        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
                     }
                 }
             }
@@ -384,6 +383,7 @@ private fun NovelVolumeBox(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
+                    if (isError) item { BookInfoErrorTips(text = errorText, onRetry = onRetry) }
                     detailChapterRows(
                         count = volumes.size,
                         grid = grid,
@@ -406,7 +406,6 @@ private fun NovelVolumeBox(
                     )
                 }
             }
-            if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
         }
     }
 }

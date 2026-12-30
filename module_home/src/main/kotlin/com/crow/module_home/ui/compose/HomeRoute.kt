@@ -115,7 +115,7 @@ fun HomeRoute(
     }
 
     HomeScreen(
-        state = state.copy(avatar = avatar, loggedIn = loggedIn, homeRefreshing = vm.mHomeRefreshing),
+        state = state.copy(avatar = avatar, loggedIn = loggedIn, homeRefreshing = vm.mHomeRefreshing, recommendFailed = vm.mRecFailed),
         scrollState = scrollState,
         banners = vm.mBanners,
         recommend = vm.mRecommend,
@@ -141,6 +141,7 @@ fun HomeRoute(
         onRecommendClick = { name, pathword -> onComicInfo(name, pathword) },
         onTopicClick = onTopic,
         onRecommendRefresh = { vm.input(HomeIntent.GetRecPageByRefresh()) },
+        onRecommendRetry = { vm.retryRecommendation() },
         // 推荐改成横向滚动 + 触底预取：点「更多」进推荐列表页
         onOpenRecommend = onOpenRecommend,
     )

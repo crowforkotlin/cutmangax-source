@@ -1,7 +1,6 @@
 package com.crow.module_main.ui.compose.history
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,14 +44,13 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_main.R
 import com.crow.base.R as baseR
-import com.crow.mangax.R as mangaR
 import com.crow.module_book.R as bookR
 import com.crow.module_bookshelf.R as bookshelfR
 
@@ -246,6 +244,7 @@ fun HistoryScreen(
             )
         }
 
+        if (state.isError && !state.isSearching) BrowseInlineError(onRetry = onRetry)
         Box(
             modifier =
                 Modifier
@@ -257,21 +256,6 @@ fun HistoryScreen(
                     ),
         ) {
             list()
-            // 提示叠在列表上而不是替换列表：列表节点一旦被移除，滚动位置与已加载的分页都丢了
-            // 搜索态由搜索列表内部按互斥状态展示空结果 / 加载 / 失败，避免叠盖
-            if (state.isError && !state.isSearching) {
-                Text(
-                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .clickable { onRetry() }
-                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                )
-            }
             if (snackbarHostState != null) {
                 SnackbarHost(
                     hostState = snackbarHostState,
