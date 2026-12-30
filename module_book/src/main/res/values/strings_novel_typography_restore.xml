@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_restore_typography">恢复排版</string>
+    <string name="book_novel_restore_hint">点按已修改项可恢复单项；全部恢复前需再次确认。</string>
+    <string name="book_novel_restore_all">全部恢复</string>
+    <string name="book_novel_restore_changed">已修改</string>
+    <string name="book_novel_restore_default">默认</string>
+    <string name="book_novel_restore_values">当前 %1$s · 默认 %2$s</string>
+    <string name="book_novel_restore_on">开</string>
+    <string name="book_novel_restore_off">关</string>
+    <string name="book_novel_restore_close">关闭</string>
+    <string name="book_novel_restore_all_title">确认全部恢复</string>
+    <string name="book_novel_restore_all_message">将恢复 %1$d 项已修改排版（%2$s）为默认值。\n仅恢复排版，不改背景颜色、阅读位置、翻页方式、双栏或字体文件。</string>
+    <string name="book_novel_restore_cancel">取消</string>
+    <string name="book_novel_restore_confirm">确认恢复</string>
+    <string name="book_novel_restore_separator">、</string>
+</resources>

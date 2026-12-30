@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_restore_typography">Restore typography</string>
+    <string name="book_novel_restore_hint">Tap a changed item to restore its default; restoring all asks for confirmation first.</string>
+    <string name="book_novel_restore_all">Restore all</string>
+    <string name="book_novel_restore_changed">Changed</string>
+    <string name="book_novel_restore_default">Default</string>
+    <string name="book_novel_restore_values">Current %1$s · Default %2$s</string>
+    <string name="book_novel_restore_on">On</string>
+    <string name="book_novel_restore_off">Off</string>
+    <string name="book_novel_restore_close">Close</string>
+    <string name="book_novel_restore_all_title">Confirm restore all</string>
+    <string name="book_novel_restore_all_message">Restore %1$d changed typography items (%2$s) to defaults.\nOnly typography changes; background color, reading position, page turning, dual columns, and font files stay unchanged.</string>
+    <string name="book_novel_restore_cancel">Cancel</string>
+    <string name="book_novel_restore_confirm">Restore</string>
+    <string name="book_novel_restore_separator">", "</string>
+</resources>

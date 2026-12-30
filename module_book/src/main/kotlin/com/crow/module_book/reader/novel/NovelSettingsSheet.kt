@@ -149,6 +149,7 @@ fun NovelSettingsSheet(
     val context = LocalContext.current
     // 取色器当前在调背景还是字体颜色；null 表示没打开
     var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
+    var showTypographyRestore by remember { mutableStateOf(false) }
 
     // 两条取图路径都留：Photo Picker 直接进相册（Android 13+ 原生，低版本由 Play 服务提供），
     // SAF 的 OpenDocument 进「文件」。
@@ -382,6 +383,9 @@ fun NovelSettingsSheet(
 
             // ===== 排版 =====
             ReaderGroupTitle(stringResource(R.string.book_novel_group_typography))
+            TextButton(onClick = { showTypographyRestore = true }) {
+                Text(stringResource(R.string.book_novel_restore_typography), fontWeight = FontWeight.Bold)
+            }
 
             NovelFontRow(
                 fontId = fontId,
@@ -548,6 +552,73 @@ fun NovelSettingsSheet(
                     pickerTarget = null
                 },
             )
+        }
+
+        if (showTypographyRestore) {
+            // 字体默认 id 需与 ReaderSetting.mNovelFontId 初始值及同步缺省值一致；
+            // 其余六项直接引用 ReaderSetting 既有默认常量或字段默认值。
+            val defaultFontId = "system"
+            val onText = stringResource(R.string.book_novel_restore_on)
+            val offText = stringResource(R.string.book_novel_restore_off)
+            val currentFontName = MangaXFontCatalog.findOrSystem(fontId).name
+            val defaultFontName = MangaXFontCatalog.findOrSystem(defaultFontId).name
+            val items =
+                listOf(
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_font),
+                        fontId,
+                        defaultFontId,
+                        onFontIdChange,
+                        currentFontName,
+                        defaultFontName,
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_font_size),
+                        fontSize,
+                        ReaderSetting.NOVEL_FONT_DEFAULT,
+                        onFontSizeChange,
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_line_height),
+                        lineHeight,
+                        ReaderSetting.NOVEL_LINE_HEIGHT_DEFAULT,
+                        onLineHeightChange,
+                        stringResource(R.string.book_novel_times_value, lineHeight),
+                        stringResource(
+                            R.string.book_novel_times_value,
+                            ReaderSetting.NOVEL_LINE_HEIGHT_DEFAULT,
+                        ),
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_paragraph_spacing),
+                        paragraphSpacing,
+                        ReaderSetting.NOVEL_PARA_SPACING_DEFAULT,
+                        onParagraphSpacingChange,
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_side_padding),
+                        sidePadding,
+                        ReaderSetting.NOVEL_SIDE_PADDING_DEFAULT,
+                        onSidePaddingChange,
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_first_line_indent),
+                        firstLineIndent,
+                        true,
+                        onFirstLineIndentChange,
+                        if (firstLineIndent) onText else offText,
+                        onText,
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_justify),
+                        justify,
+                        true,
+                        onJustifyChange,
+                        if (justify) onText else offText,
+                        onText,
+                    ),
+                )
+            NovelTypographyRestoreDialog(items, onDismiss = { showTypographyRestore = false })
         }
     }
 }
@@ -781,4 +852,98 @@ private fun TapZoneEditor(
             ) { Text(stringResource(R.string.book_tap_apply)) }
         },
     )
+}
+
+/** 恢复排版对话框：列表与全部恢复确认共用纵向滚动，单项点行恢复，全部恢复二次确认范围。 */
+@Composable
+private fun NovelTypographyRestoreDialog(
+    items: List<NovelTypographyRestoreItem>,
+    onDismiss: () -> Unit,
+) {
+    var confirmingAll by remember { mutableStateOf(false) }
+    val changedItems = items.filter { it.changed }
+    val confirming = confirmingAll && changedItems.isNotEmpty()
+    val titleRes = if (confirming) R.string.book_novel_restore_all_title else R.string.book_novel_restore_typography
+    val closeRes = if (confirming) R.string.book_novel_restore_cancel else R.string.book_novel_restore_close
+    val dismissAction = { if (confirming) confirmingAll = false else onDismiss() }
+    AlertDialog(
+        onDismissRequest = dismissAction,
+        title = { Text(stringResource(titleRes)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (confirming) {
+                    val names =
+                        changedItems.joinToString(stringResource(R.string.book_novel_restore_separator)) { it.label }
+                    Text(stringResource(R.string.book_novel_restore_all_message, changedItems.size, names))
+                } else {
+                    Text(
+                        stringResource(R.string.book_novel_restore_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    items.forEach { item -> NovelTypographyRestoreRow(item) }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = dismissAction) { Text(stringResource(closeRes)) }
+        },
+        confirmButton = {
+            if (confirming) {
+                TextButton(
+                    onClick = {
+                        // 同一事件内按列表顺序只写变化项，不启动异步任务，避免重复分页
+                        restoreNovelTypographyItems(items)
+                        confirmingAll = false
+                        onDismiss()
+                    },
+                ) { Text(stringResource(R.string.book_novel_restore_confirm)) }
+            } else {
+                TextButton(
+                    onClick = { if (changedItems.isNotEmpty()) confirmingAll = true },
+                    enabled = changedItems.isNotEmpty(),
+                ) { Text(stringResource(R.string.book_novel_restore_all)) }
+            }
+        },
+    )
+}
+
+/** 默认项禁用且不触发回调，主题色随状态变化，长文案自动换行适配大字窄屏。 */
+@Composable
+private fun NovelTypographyRestoreRow(item: NovelTypographyRestoreItem) {
+    val statusRes =
+        if (item.changed) R.string.book_novel_restore_changed else R.string.book_novel_restore_default
+    Surface(
+        onClick = { restoreNovelTypographyItem(item) },
+        enabled = item.changed,
+        shape = MaterialTheme.shapes.medium,
+        color =
+            if (item.changed) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        contentColor =
+            if (item.changed) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(item.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.book_novel_restore_values, item.currentValue, item.defaultValue),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(stringResource(statusRes), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+    }
 }
