@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_backup_cloud_title">Remote sync</string>
+    <string name="auto_backup_cloud_enable">Remote sync for scheduled backups</string>
+    <string name="auto_backup_cloud_enable_summary">Uploads and overwrites the separate remote file only after a scheduled system backup succeeds locally; manual backups do not trigger it</string>
+    <string name="auto_backup_cloud_loading">Reading remote sync status…</string>
+    <string name="auto_backup_cloud_updating">Updating remote sync status…</string>
+    <string name="auto_backup_cloud_state_unavailable">Remote sync status is temporarily unavailable. Try again later.</string>
+    <string name="auto_backup_cloud_host_unavailable">No available HTTPS sync host. Check the HTTPS sync settings or whether a manual backup file has a conflicting name, then turn the switch on again.</string>
+    <string name="auto_backup_cloud_host_unavailable_enabled">The sync host is unavailable, so remote uploads are paused. Check the HTTPS sync settings or whether a manual backup file has a conflicting name.</string>
+    <string name="auto_backup_cloud_status_off">Remote sync is off.</string>
+    <string name="auto_backup_cloud_status_waiting">Waiting for the next successful scheduled system backup to sync.</string>
+    <string name="auto_backup_cloud_status_success">The last remote sync succeeded.</string>
+    <string name="auto_backup_cloud_status_success_time">The last remote sync succeeded: %1$s.</string>
+    <string name="auto_backup_cloud_status_failed">The last remote sync failed.</string>
+    <string name="auto_backup_cloud_status_failed_time">The last remote sync failed: %1$s.</string>
+    <string name="auto_backup_cloud_status_config_changed">Sync settings changed. Remote uploads are paused; turn the switch on and confirm again to continue.</string>
+    <string name="auto_backup_cloud_config_changed_again">Sync settings changed. Status refreshed; turn the remote switch on again and confirm once more.</string>
+    <string name="auto_backup_cloud_enable_failed">Could not complete the action. Remote sync status refreshed; try again.</string>
+    <string name="auto_backup_cloud_confirm_title">Turn on remote sync?</string>
+    <string name="auto_backup_cloud_reconfirm_title">Confirm the new sync settings?</string>
+    <string name="auto_backup_cloud_confirm_host">Sync host: %1$s</string>
+    <string name="auto_backup_cloud_confirm_message">The remote file cutmangax-auto-backup.json is plaintext JSON containing personal records from multiple accounts, which poses a privacy risk. Once confirmed, scheduled system backups upload only after a local backup succeeds and automatically overwrite that separate file. Manual backups do not trigger uploads.</string>
+    <string name="auto_backup_cloud_confirm_action">Turn on</string>
+    <string name="auto_backup_cloud_reconfirm_action">Continue</string>
+    <string name="auto_backup_cloud_cancel">Cancel</string>
+</resources>

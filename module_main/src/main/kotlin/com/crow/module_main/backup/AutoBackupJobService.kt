@@ -27,7 +27,22 @@ class AutoBackupJobService : JobService() {
                 try {
                     // 执行前再次校验开关，避免停用后残留的系统任务继续写入备份。
                     if (AutoBackupRepository.loadSettings(appContext).enabled) {
-                        AutoBackupRepository.performBackup(appContext, cancellation)
+                        // Job 开始前固定云端授权指纹；执行期间换账号配置或新启用都不在本次上传。
+                        val cloudBinding =
+                            runCatching {
+                                AutoBackupCloud.state(appContext).takeIf { it.enabled }?.binding
+                            }.getOrNull()
+                        AutoBackupRepository.performBackup(appContext, cancellation) { jsonContent ->
+                            // 仅系统定时任务在本地完整成功后上传云端，手动立即备份不传回调。
+                            if (!cancellation.isCancelled()) {
+                                AutoBackupCloud.uploadAfterLocalSuccess(
+                                    appContext,
+                                    jsonContent,
+                                    cancellation,
+                                    cloudBinding,
+                                )
+                            }
+                        }
                     }
                 } finally {
                     val shouldFinish =

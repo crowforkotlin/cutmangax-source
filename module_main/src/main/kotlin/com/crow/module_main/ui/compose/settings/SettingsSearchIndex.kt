@@ -315,6 +315,14 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     item(backupTab, "auto_backup_title", MainR.string.auto_backup_title),
                     item(backupTab, "auto_backup_enable", MainR.string.auto_backup_enable),
                     item(backupTab, "auto_backup_interval_title", MainR.string.auto_backup_interval_title),
+                    item(backupTab, "auto_backup_cloud_title", MainR.string.auto_backup_cloud_title),
+                    item(
+                        backupTab,
+                        "auto_backup_cloud_enable",
+                        MainR.string.auto_backup_cloud_enable,
+                        MainR.string.auto_backup_cloud_title,
+                        aliasesRes = listOf(MainR.string.auto_backup_cloud_enable_summary),
+                    ),
                 ),
             updateTab to
                 listOf(

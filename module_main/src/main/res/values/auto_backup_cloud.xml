@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auto_backup_cloud_title">远端同步</string>
+    <string name="auto_backup_cloud_enable">定时备份远端同步</string>
+    <string name="auto_backup_cloud_enable_summary">仅在系统定时备份本地成功后上传并覆盖远端独立文件，手动备份不会触发</string>
+    <string name="auto_backup_cloud_loading">正在读取远端同步状态…</string>
+    <string name="auto_backup_cloud_updating">正在更新远端同步状态…</string>
+    <string name="auto_backup_cloud_state_unavailable">暂时无法读取远端同步状态，请稍后重试。</string>
+    <string name="auto_backup_cloud_host_unavailable">同步主机不可用，请检查 HTTPS 同步配置，或确认手动备份文件是否存在重名；处理后可重新打开开关。</string>
+    <string name="auto_backup_cloud_host_unavailable_enabled">同步主机不可用，远端上传已暂停。请检查 HTTPS 同步配置，或确认手动备份文件是否存在重名。</string>
+    <string name="auto_backup_cloud_status_off">远端同步未开启。</string>
+    <string name="auto_backup_cloud_status_waiting">等待下一次系统定时备份成功后同步。</string>
+    <string name="auto_backup_cloud_status_success">上次远端同步成功。</string>
+    <string name="auto_backup_cloud_status_success_time">上次远端同步成功：%1$s。</string>
+    <string name="auto_backup_cloud_status_failed">上次远端同步失败。</string>
+    <string name="auto_backup_cloud_status_failed_time">上次远端同步失败：%1$s。</string>
+    <string name="auto_backup_cloud_status_config_changed">同步配置已变更，远端上传已暂停，需要重新打开开关并确认后才会继续。</string>
+    <string name="auto_backup_cloud_config_changed_again">同步配置已变更，已刷新状态；请重新打开远端开关并再次确认。</string>
+    <string name="auto_backup_cloud_enable_failed">操作未能完成，已刷新远端同步状态，请重试。</string>
+    <string name="auto_backup_cloud_confirm_title">开启远端同步？</string>
+    <string name="auto_backup_cloud_reconfirm_title">确认新的同步配置？</string>
+    <string name="auto_backup_cloud_confirm_host">同步主机：%1$s</string>
+    <string name="auto_backup_cloud_confirm_message">远端文件 cutmangax-auto-backup.json 为明文 JSON，包含多账号个人记录，存在隐私泄露风险。确认后，系统定时任务仅在本地备份成功后上传，并自动覆盖该独立文件；手动备份不会触发上传。</string>
+    <string name="auto_backup_cloud_confirm_action">确认开启</string>
+    <string name="auto_backup_cloud_reconfirm_action">确认并继续</string>
+    <string name="auto_backup_cloud_cancel">取消</string>
+</resources>

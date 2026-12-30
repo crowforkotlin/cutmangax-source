@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -26,11 +28,15 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.crow.module_main.R
+import com.crow.module_main.backup.AutoBackupCloud
+import com.crow.module_main.backup.AutoBackupCloudState
+import com.crow.module_main.backup.AutoBackupCloudStatus
 import com.crow.module_main.backup.AutoBackupExportResult
 import com.crow.module_main.backup.AutoBackupLastResult
 import com.crow.module_main.backup.AutoBackupPolicy
 import com.crow.module_main.backup.AutoBackupRepository
 import com.crow.module_main.backup.AutoBackupUiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +59,10 @@ fun AutoBackupSettings() {
     var actionError by remember { mutableStateOf<String?>(null) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var exportFailed by remember { mutableStateOf(false) }
+    var cloudState by remember { mutableStateOf<AutoBackupCloudState?>(null) }
+    var cloudBusy by remember { mutableStateOf(false) }
+    var cloudNotice by remember { mutableStateOf<Int?>(null) }
+    var cloudConfirm by remember { mutableStateOf<AutoBackupCloudState?>(null) }
 
     fun applySettingsChange(change: () -> Boolean) {
         scope.launch {
@@ -101,6 +111,76 @@ fun AutoBackupSettings() {
         }
     }
 
+    suspend fun loadCloudState(): AutoBackupCloudState? =
+        try {
+            AutoBackupCloud.state(appContext)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+
+    fun runCloud(
+        operation: CloudOperation,
+        expected: AutoBackupCloudState? = null,
+    ) {
+        if (cloudBusy || (operation == CloudOperation.CHECK && !loaded)) return
+        cloudBusy = true
+        cloudConfirm = null
+        cloudNotice = null
+        scope.launch {
+            try {
+                val (accepted, latest) =
+                    withContext(Dispatchers.IO) {
+                        val accepted =
+                            try {
+                                when (operation) {
+                                    CloudOperation.CHECK -> null
+                                    CloudOperation.DISABLE -> {
+                                        AutoBackupCloud.disable(appContext)
+                                        true
+                                    }
+                                    CloudOperation.ENABLE ->
+                                        expected?.let { AutoBackupCloud.enable(appContext, it) }
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                false
+                            }
+                        accepted to loadCloudState()
+                    }
+                cloudState = latest
+                val needsConfirm =
+                    operation == CloudOperation.CHECK &&
+                        latest != null &&
+                        latest.host != null &&
+                        (!latest.enabled || latest.status == AutoBackupCloudStatus.CONFIG_CHANGED)
+                if (needsConfirm) {
+                    cloudConfirm = latest
+                }
+                cloudNotice =
+                    when {
+                        latest == null -> R.string.auto_backup_cloud_state_unavailable
+                        latest.host == null && operation != CloudOperation.DISABLE -> null
+                        needsConfirm -> null
+                        operation == CloudOperation.CHECK -> null
+                        operation == CloudOperation.DISABLE && !latest.enabled -> null
+                        operation == CloudOperation.DISABLE ->
+                            R.string.auto_backup_cloud_enable_failed
+                        latest.status == AutoBackupCloudStatus.CONFIG_CHANGED ||
+                            latest.binding != expected?.binding ||
+                            latest.host != expected?.host ->
+                            R.string.auto_backup_cloud_config_changed_again
+                        latest.enabled && accepted == true -> null
+                        else -> R.string.auto_backup_cloud_enable_failed
+                    }
+            } finally {
+                cloudBusy = false
+            }
+        }
+    }
+
     val createDocumentLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -138,21 +218,27 @@ fun AutoBackupSettings() {
 
     LaunchedEffect(appContext) {
         try {
-            val newState =
+            val (newState, newCloudState) =
                 withContext(Dispatchers.IO) {
                     AutoBackupRepository.reconcile(appContext)
-                    AutoBackupRepository.loadUiState(appContext)
+                    val localState = AutoBackupRepository.loadUiState(appContext)
+                    localState to loadCloudState()
                 }
             uiState = newState
+            cloudState = newCloudState
             selectedBackup = newState.backups.firstOrNull()?.name
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            cloudState = null
             actionError = context.getString(R.string.auto_backup_action_failed)
         } finally {
             loaded = true
         }
     }
 
-    val controlsEnabled = loaded && !settingsBusy && !backupBusy && !exporting
+    val controlsEnabled =
+        loaded && !settingsBusy && !backupBusy && !exporting && !cloudBusy
     // 日期格式化器只创建一次，避免每次重组或列表项渲染都新建
     val dateFormatter =
         remember {
@@ -261,6 +347,29 @@ fun AutoBackupSettings() {
                 }
             },
         )
+        SettingDivider()
+        SettingSectionTitle(text = stringResource(R.string.auto_backup_cloud_title))
+        val cloud = cloudState
+        val cloudActive =
+            cloud?.enabled == true &&
+                cloud.host != null &&
+                cloud.status != AutoBackupCloudStatus.CONFIG_CHANGED
+        SettingSwitchRow(
+            title = stringResource(R.string.auto_backup_cloud_enable),
+            description = stringResource(R.string.auto_backup_cloud_enable_summary),
+            checked = cloudActive,
+            enabled = controlsEnabled,
+            onCheckedChange = { runCloud(if (it) CloudOperation.CHECK else CloudOperation.DISABLE) },
+        )
+        AutoBackupCloudStatusText(loaded, cloudBusy, cloud, dateFormatter)
+        cloudNotice?.let { notice ->
+            Text(
+                text = stringResource(notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+            )
+        }
         SettingDivider()
         SettingSectionTitle(text = stringResource(R.string.auto_backup_recent_title))
         if (loaded) {
@@ -411,6 +520,117 @@ fun AutoBackupSettings() {
             },
         )
     }
+
+    val confirming = cloudConfirm
+    val confirmingHost = confirming?.host
+    if (confirming != null && confirmingHost != null) {
+        // 取消或退出对话框只关闭确认，不授权开启，避免误触后台开启
+        AutoBackupCloudConfirmDialog(
+            host = confirmingHost,
+            reconfirm = confirming.status == AutoBackupCloudStatus.CONFIG_CHANGED,
+            onConfirm = { runCloud(CloudOperation.ENABLE, confirming) },
+            onDismiss = { cloudConfirm = null },
+        )
+    }
+}
+
+private enum class CloudOperation {
+    CHECK,
+    ENABLE,
+    DISABLE,
+}
+
+@Composable
+private fun AutoBackupCloudConfirmDialog(
+    host: String,
+    reconfirm: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val title =
+        if (reconfirm) R.string.auto_backup_cloud_reconfirm_title else R.string.auto_backup_cloud_confirm_title
+    val action =
+        if (reconfirm) R.string.auto_backup_cloud_reconfirm_action else R.string.auto_backup_cloud_confirm_action
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.auto_backup_cloud_confirm_host, host),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    text = stringResource(R.string.auto_backup_cloud_confirm_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(action)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.auto_backup_cloud_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun AutoBackupCloudStatusText(
+    loaded: Boolean,
+    busy: Boolean,
+    state: AutoBackupCloudState?,
+    dateFormatter: DateFormat,
+) {
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)
+    val enabled = state?.enabled == true
+    val hostRes =
+        if (enabled) {
+            R.string.auto_backup_cloud_host_unavailable_enabled
+        } else {
+            R.string.auto_backup_cloud_host_unavailable
+        }
+    val waitingRes =
+        if (enabled) R.string.auto_backup_cloud_status_waiting else R.string.auto_backup_cloud_status_off
+    val text =
+        when {
+            !loaded -> stringResource(R.string.auto_backup_cloud_loading)
+            busy -> stringResource(R.string.auto_backup_cloud_updating)
+            state == null -> stringResource(R.string.auto_backup_cloud_state_unavailable)
+            state.host == null -> stringResource(hostRes)
+            state.status == AutoBackupCloudStatus.NONE -> stringResource(waitingRes)
+            state.status == AutoBackupCloudStatus.SUCCESS && state.timestamp > 0L ->
+                stringResource(
+                    R.string.auto_backup_cloud_status_success_time,
+                    formatBackupTime(state.timestamp, dateFormatter),
+                )
+            state.status == AutoBackupCloudStatus.SUCCESS ->
+                stringResource(R.string.auto_backup_cloud_status_success)
+            state.status == AutoBackupCloudStatus.FAILED && state.timestamp > 0L ->
+                stringResource(
+                    R.string.auto_backup_cloud_status_failed_time,
+                    formatBackupTime(state.timestamp, dateFormatter),
+                )
+            state.status == AutoBackupCloudStatus.FAILED ->
+                stringResource(R.string.auto_backup_cloud_status_failed)
+            else -> stringResource(R.string.auto_backup_cloud_status_config_changed)
+        }
+    val failed =
+        state?.host == null && state?.enabled == true ||
+            state?.status == AutoBackupCloudStatus.FAILED ||
+            state?.status == AutoBackupCloudStatus.CONFIG_CHANGED
+    val color =
+        if (loaded && !busy && failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = color,
+        modifier = modifier,
+    )
 }
 
 @Composable
