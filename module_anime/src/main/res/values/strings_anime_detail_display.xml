@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 列表模式下剧集条目的无障碍点击动作说明 -->
+    <string name="anime_detail_chapter_play_action">播放剧集</string>
+    <!-- 封面点击的无障碍动作说明 -->
+    <string name="anime_detail_cover_open_action">查看封面</string>
+    <!-- 封面图片的无障碍内容描述 -->
+    <string name="anime_detail_cover_description">番剧封面</string>
+</resources>

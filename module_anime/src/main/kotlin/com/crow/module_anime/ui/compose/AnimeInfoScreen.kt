@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,15 +27,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,9 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -55,11 +52,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -67,7 +64,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,9 @@ import coil3.request.allowHardware
 import com.crow.base.application.app
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
-import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
+import com.crow.mangax.ui.compose.DetailDisplayActions
+import com.crow.mangax.ui.compose.DetailGridTile
+import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
 import com.crow.base.R as baseR
@@ -140,6 +143,9 @@ fun AnimeInfoScreen(
     topBarWindowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
 ) {
+    // 默认展示源顺序的列表；rememberSaveable 让旋转屏幕或重建后保留用户选择
+    var descending by rememberSaveable { mutableStateOf(false) }
+    var grid by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
@@ -170,12 +176,22 @@ fun AnimeInfoScreen(
                     fontSize = dimensionResource(baseR.dimen.base_sp17).value.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .semantics { heading() },
+                )
+                // 排序与列表 / 网格切换按钮和标题同排，标题空间不足时先省略，按钮保持可点
+                DetailDisplayActions(
+                    descending = descending,
+                    grid = grid,
+                    onToggleSort = { descending = !descending },
+                    onToggleGrid = { grid = !grid },
                 )
             }
         },
     ) { padding ->
-        // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布统一头部与剧集网格
+        // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布；两侧共用同一份剧集区域
         val isWide = LocalConfiguration.current.screenWidthDp >= 840
         val onPlayFirst = {
             if (state.chapters.isNotEmpty()) {
@@ -212,35 +228,14 @@ fun AnimeInfoScreen(
                             .weight(0.58f)
                             .fillMaxHeight(),
                 ) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 96.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ChapterGrid(
+                        chapters = state.chapters,
+                        descending = descending,
+                        grid = grid,
+                        isError = state.isError,
+                        onChapterClick = onChapterClick,
                         modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (state.isError) {
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Text(
-                                    text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 40.dp),
-                                )
-                            }
-                        }
-
-                        itemsIndexed(state.chapters) { index, chapter ->
-                            ChapterButton(
-                                name = chapter.mName,
-                                onClick = { onChapterClick(index) },
-                            )
-                        }
-                    }
+                    )
                 }
             }
         } else {
@@ -252,15 +247,14 @@ fun AnimeInfoScreen(
                         .fillMaxSize()
                         .padding(padding),
             ) {
-                LazyVerticalGrid(
-                    // 章节按钮按可用宽度自适应：手机上仍是 3 列，平板横屏能排下更多列
-                    columns = GridCells.Adaptive(minSize = 96.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ChapterGrid(
+                    chapters = state.chapters,
+                    descending = descending,
+                    grid = grid,
+                    isError = state.isError,
+                    onChapterClick = onChapterClick,
                     modifier = Modifier.fillMaxSize(),
-                ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                    header = {
                         Column(Modifier.fillMaxWidth()) {
                             InfoHeader(
                                 state = state,
@@ -270,32 +264,115 @@ fun AnimeInfoScreen(
                             )
                             HorizontalDivider(modifier = Modifier.padding(top = 10.dp))
                         }
-                    }
+                    },
+                )
+            }
+        }
+    }
+}
 
-                    if (state.isError) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text(
-                                text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 40.dp),
-                            )
-                        }
-                    }
+/**
+ * 列表 / 网格共用的剧集区域。
+ *
+ * 列数由 [BoxWithConstraints] 拿到的容器实际宽度和 [detailColumnCount] 计算，
+ * 宽屏右栏按分栏宽度排布；倒序只通过下标映射读取源列表，不复制、不改动源顺序，
+ * 点击始终回传原始位置。
+ */
+@Composable
+private fun ChapterGrid(
+    chapters: List<AnimeChapterResult>,
+    descending: Boolean,
+    grid: Boolean,
+    isError: Boolean,
+    onChapterClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    header: (@Composable () -> Unit)? = null,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val columns = detailColumnCount(width = maxWidth, grid = grid).coerceAtLeast(1)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (grid) 10.dp else 0.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (header != null) {
+                item(
+                    key = "anime_info_header",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    header()
+                }
+            }
 
-                    itemsIndexed(state.chapters) { index, chapter ->
-                        ChapterButton(
-                            name = chapter.mName,
-                            onClick = { onChapterClick(index) },
-                        )
-                    }
+            if (isError) {
+                item(
+                    key = "anime_chapter_error",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    Text(
+                        text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 40.dp),
+                    )
+                }
+            }
+
+            val count = chapters.size
+            items(count = count) { displayIndex ->
+                // 只按显示位置换算源下标，倒序展示不做列表反转，也不生成副本
+                val sourceIndex = animeChapterSourceIndex(displayIndex, count, descending)
+                val chapter = chapters[sourceIndex]
+                if (grid) {
+                    DetailGridTile(
+                        title = chapter.mName,
+                        onClick = { onChapterClick(sourceIndex) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    ChapterListRow(
+                        title = chapter.mName,
+                        onClick = { onChapterClick(sourceIndex) },
+                    )
                 }
             }
         }
+    }
+}
+
+/** 列表模式下的整行剧集条目：主题色左对齐标题、单行省略，底部配主题分隔线 */
+@Composable
+private fun ChapterListRow(
+    title: String,
+    onClick: () -> Unit,
+) {
+    val playAction = stringResource(R.string.anime_detail_chapter_play_action)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Start,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = playAction,
+                        onClick = onClick,
+                    ).padding(horizontal = 4.dp, vertical = 12.dp),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -398,6 +475,8 @@ private fun CoverImage(
 ) {
     val density = LocalDensity.current
     val width = with(density) { appComicCardWidth.toDp() }
+    val openCoverAction = stringResource(R.string.anime_detail_cover_open_action)
+    val coverDescription = stringResource(R.string.anime_detail_cover_description)
 
     var isLoading by remember(url) { mutableStateOf(loading) }
     var progress by remember(url) { mutableIntStateOf(0) }
@@ -420,7 +499,11 @@ private fun CoverImage(
             Modifier
                 .width(width)
                 .aspectRatio(3f / 4f)
-                .clickable(onClick = onClick),
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = openCoverAction,
+                    onClick = onClick,
+                ),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -433,7 +516,7 @@ private fun CoverImage(
                         .allowHardware(false)
                         .build(),
                 imageLoader = app.imageLoader,
-                contentDescription = null,
+                contentDescription = coverDescription,
                 contentScale = ContentScale.Crop,
                 placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
                 // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
@@ -510,39 +593,6 @@ private fun ThemeTag(
             fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** 章节按钮：三列网格，单行省略 */
-@Composable
-private fun ChapterButton(
-    name: String,
-    onClick: () -> Unit,
-) {
-    Button(
-        onClick = onClick,
-        // 与浏览页 tab 里选中态 chip（「全部」这种）同色：FilterChip 选中态用的就是
-        // secondaryContainer / onSecondaryContainer，这里保持一致，不再自铺灰底
-        shape = MaterialTheme.shapes.small,
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(40.dp),
-    ) {
-        Text(
-            text = name,
-            // 字号与头部元数据一致
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
-            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

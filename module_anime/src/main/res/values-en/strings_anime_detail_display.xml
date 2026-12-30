@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 列表模式下剧集条目的英文无障碍点击动作说明 -->
+    <string name="anime_detail_chapter_play_action">Play episode</string>
+    <!-- 封面点击的英文无障碍动作说明 -->
+    <string name="anime_detail_cover_open_action">View cover</string>
+    <!-- 封面图片的英文无障碍内容描述 -->
+    <string name="anime_detail_cover_description">Anime cover</string>
+</resources>
