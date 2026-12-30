@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +52,10 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowseLoading
+import com.crow.mangax.ui.compose.BrowsePageRetry
+import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
@@ -127,12 +129,18 @@ fun CategoryRoute(
 
     fun regionPath(): String = regionPaths.getOrNull(regionIndex - 1).orEmpty()
 
-    // 只有类别/地区/排序真的变了才重建分页流：从条目详情返回本页会重新组合，
-    // 无条件重建会让列表回到顶部并重新请求（表现为"返回 tag 页就刷新"）
+    // 筛选条件未变且对应分页流已建立时跳过重建：从条目详情返回会重新组合本页，
+    // 无条件重建会刷新列表并回到顶部；流尚未建立时仍需补发请求
     LaunchedEffect(theme, sortByHot, ascending, isNovel, regionIndex) {
         val region = if (isNovel) "" else regionPath()
         val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering() + "|" + region
-        if (vm.mCategoryKey == key) return@LaunchedEffect
+        val hasPager =
+            if (isNovel) {
+                vm.mCategoryNovelFlowPager != null
+            } else {
+                vm.mCategoryFlowPager != null
+            }
+        if (vm.mCategoryKey == key && hasPager) return@LaunchedEffect
         val hadPreviousKey = vm.mCategoryKey != null
         if (isNovel) {
             vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering()))
@@ -242,7 +250,12 @@ private fun <T : Any> CategoryGrid(
     keyOf: (T) -> Any,
 ) {
     if (items == null) {
-        Box(modifier = Modifier.fillMaxSize())
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            BrowseLoading()
+        }
         return
     }
     LazyVerticalGrid(
@@ -273,84 +286,18 @@ private fun <T : Any> CategoryGrid(
                 CategoryPlaceholder(items)
             }
         }
-        if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+        // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免重复整行占位
+        if (items.itemCount == 0) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                    )
-                }
+                BrowseGridStatus(
+                    refresh = items.loadState.refresh,
+                    onRetry = { items.retry() },
+                )
             }
         }
-        if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        val message = (items.loadState.refresh as? LoadState.Error)?.error?.message
-                        if (!message.isNullOrBlank()) {
-                            Text(
-                                text = message,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        TextButton(onClick = { items.retry() }) {
-                            Text(text = stringResource(R.string.category_retry))
-                        }
-                    }
-                }
-            }
-        }
-        if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(mangaR.string.mangax_no_result),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        val append = items.loadState.append
-        if (append is LoadState.Loading || append is LoadState.Error) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when (append) {
-                        is LoadState.Loading -> CircularProgressIndicator()
-                        is LoadState.Error ->
-                            TextButton(onClick = { items.retry() }) {
-                                Text(text = stringResource(R.string.category_retry))
-                            }
-
-                        else -> Unit
-                    }
-                }
-            }
+        // 仅已有数据时展示分页页脚，避免空列表重复加载状态
+        if (items.itemCount > 0) {
+            browseGridFooter(items.loadState.append) { items.retry() }
         }
     }
 }
@@ -394,9 +341,7 @@ private fun CategoryPlaceholder(
             )
         }
         if (items.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { items.retry() }) {
-                Text(text = stringResource(R.string.category_retry))
-            }
+            BrowsePageRetry(onRetry = { items.retry() })
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),

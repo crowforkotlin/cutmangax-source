@@ -66,7 +66,10 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
+import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.module_anime.R
@@ -354,7 +357,21 @@ fun AnimeBrowsePane(
         modifier = modifier.fillMaxSize(),
     ) {
         if (items == null) {
-            Box(Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                BrowseGridStatus(
+                    refresh = null,
+                    loading = isLoading || userRefreshing,
+                    failed = isError,
+                    onRetry = {
+                        isLoading = true
+                        isError = false
+                        vm.input(AnimeIntent.DiscoverPageIntent())
+                    },
+                )
+            }
         } else {
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
@@ -432,88 +449,26 @@ fun AnimeBrowsePane(
                     }
                 }
 
-                // 首屏加载中：只在一条数据都没有时占整块，避免盖住已有内容
-                if (items.itemCount == 0 && (isLoading || userRefreshing)) {
+                if (items.itemCount == 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)))
-                        }
+                        BrowseGridStatus(
+                            refresh = items.loadState.refresh,
+                            loading = isLoading || userRefreshing,
+                            failed = isError,
+                            onRetry = {
+                                if (items.loadState.refresh is LoadState.Error) {
+                                    items.retry()
+                                    isError = false
+                                } else {
+                                    isLoading = true
+                                    isError = false
+                                    vm.input(AnimeIntent.DiscoverPageIntent())
+                                }
+                            },
+                        )
                     }
-                }
-
-                // 失败：整行提示，点一下重试
-                if (items.itemCount == 0 && !isLoading && isError) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        isLoading = true
-                                        isError = false
-                                        vm.input(AnimeIntent.DiscoverPageIntent())
-                                    }.padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(mangaR.string.mangax_loading_error_need_refresh),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                }
-
-                // 0 条：确认加载结束且不是失败态才提示，切筛选时不闪
-                val refreshState = items.loadState.refresh
-                if (items.itemCount == 0 && !isLoading && !isError && !userRefreshing && refreshState is LoadState.NotLoading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(mangaR.string.mangax_no_result),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                // 分页页脚：追加加载中 / 失败重试
-                val append = items.loadState.append
-                if (append is LoadState.Loading || append is LoadState.Error) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when (append) {
-                                is LoadState.Loading ->
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.height(dimensionResource(baseR.dimen.base_dp24)),
-                                    )
-
-                                is LoadState.Error ->
-                                    TextButton(onClick = { items.retry() }) {
-                                        Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                    }
-                            }
-                        }
-                    }
+                } else {
+                    browseGridFooter(items.loadState.append) { items.retry() }
                 }
             }
         }
@@ -713,9 +668,7 @@ internal fun AnimeCardPlaceholder(
             )
         }
         if (paging.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { paging.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            BrowsePageRetry { paging.retry() }
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),

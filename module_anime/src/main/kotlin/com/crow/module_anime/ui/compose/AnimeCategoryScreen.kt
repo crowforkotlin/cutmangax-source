@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -17,14 +16,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,11 +37,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowseLoading
+import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.module_anime.R
@@ -97,12 +96,12 @@ fun AnimeCategoryRoute(
         return if (ascending) field else "-$field"
     }
 
-    // 只有筛选条件真的变了才重建分页源：从条目详情返回本页会重新组合，
-    // 无条件重建会让列表回到顶部并重新请求
+    // 筛选条件未变且分页源已建立时跳过重建：从条目详情返回会重新组合本页，
+    // 无条件重建会刷新列表并回到顶部；分页源尚未建立时仍需补发请求
     LaunchedEffect(theme, sortByHot, ascending, yearIndex) {
         val year = if (yearIndex == 0) "" else (currentYear - (yearIndex - 1)).toString()
         val key = "a|$theme|${ordering()}|$year"
-        if (vm.mCategoryKey == key) return@LaunchedEffect
+        if (vm.mCategoryKey == key && vm.mAnimePagerFlow != null) return@LaunchedEffect
         val hadPreviousKey = vm.mCategoryKey != null
         vm.mCategoryKey = key
         vm.setTheme(theme)
@@ -155,7 +154,12 @@ fun AnimeCategoryRoute(
 
         val items = vm.mAnimePagerFlow?.collectAsLazyPagingItems()
         if (items == null) {
-            Box(Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                BrowseLoading()
+            }
         } else {
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
@@ -190,90 +194,18 @@ fun AnimeCategoryRoute(
                     }
                 }
 
-                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+                // 空结果、首次加载与失败重试共用同一全行状态项，失败时不展示异常原文
+                if (items.itemCount == 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                            )
-                        }
+                        BrowseGridStatus(
+                            refresh = items.loadState.refresh,
+                            onRetry = { items.retry() },
+                        )
                     }
-                }
-
-                if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(mangaR.string.mangax_no_result),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
-                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                val message = (items.loadState.refresh as? LoadState.Error)?.error?.message
-                                if (!message.isNullOrBlank()) {
-                                    Text(
-                                        text = message,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                TextButton(onClick = { items.retry() }) {
-                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val append = items.loadState.append
-                if (append is LoadState.Loading || append is LoadState.Error) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            when (append) {
-                                is LoadState.Loading ->
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                    )
-
-                                is LoadState.Error ->
-                                    TextButton(onClick = { items.retry() }) {
-                                        Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                    }
-
-                                else -> Unit
-                            }
-                        }
+                } else {
+                    // 仅已有内容时展示追加页脚，避免空列表与首屏状态重复
+                    browseGridFooter(items.loadState.append) {
+                        items.retry()
                     }
                 }
             }

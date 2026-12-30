@@ -30,7 +30,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -48,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,16 +62,18 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowseLoading
+import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.tabSwipe
+import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
-import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
-import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -427,7 +427,12 @@ private fun <T : Any> PaneGrid(
             },
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(modifier = Modifier.fillMaxSize())
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                BrowseLoading()
+            }
         }
         return
     }
@@ -468,65 +473,13 @@ private fun <T : Any> PaneGrid(
         ) {
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
             item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
-            // 页内加载：首屏或换筛选时在列表里转圈（不用下拉指示器）
-            if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+            // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免多段整行占位
+            if (items.itemCount == 0) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                        )
-                    }
-                }
-            }
-
-            if (items.itemCount == 0 && items.loadState.refresh is LoadState.Error) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            val message = (items.loadState.refresh as? LoadState.Error)?.error?.message
-                            if (!message.isNullOrBlank()) {
-                                Text(
-                                    text = message,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                            TextButton(onClick = { items.retry() }) {
-                                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 0 条：筛选组合没有结果时给一句提示，否则页面只剩三行筛选、下方一片空白
-            if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(mangaR.string.mangax_no_result),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    BrowseGridStatus(
+                        refresh = items.loadState.refresh,
+                        onRetry = { items.retry() },
+                    )
                 }
             }
             // 分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
@@ -543,30 +496,9 @@ private fun <T : Any> PaneGrid(
                     PanePlaceholder(items)
                 }
             }
-            // 分页页脚：加载中转圈、失败可重试，独占一整行
-            val append = items.loadState.append
-            if (append is LoadState.Loading || append is LoadState.Error) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        when (append) {
-                            is LoadState.Loading ->
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                )
-
-                            is LoadState.Error ->
-                                TextButton(onClick = { items.retry() }) {
-                                    Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-                                }
-                        }
-                    }
-                }
+            // 仅已有数据时展示分页页脚，避免空列表重复加载状态
+            if (items.itemCount > 0) {
+                browseGridFooter(items.loadState.append) { items.retry() }
             }
         }
     }
@@ -611,9 +543,7 @@ private fun PanePlaceholder(
             )
         }
         if (items.loadState.prepend is LoadState.Error) {
-            TextButton(onClick = { items.retry() }) {
-                Text(text = stringResource(mangaR.string.mangax_loading_error_need_refresh))
-            }
+            BrowsePageRetry(onRetry = { items.retry() })
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
