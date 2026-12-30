@@ -1,36 +1,18 @@
 package com.crow.module_main.ui.view
 
 import android.content.Context
-import android.graphics.BitmapFactory
-import android.graphics.drawable.BitmapDrawable
+import android.content.ContextWrapper
 import android.view.LayoutInflater
-import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
-import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.core.graphics.drawable.toDrawable
-import androidx.core.view.isGone
-import androidx.core.view.isInvisible
-import androidx.core.view.isVisible
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.LifecycleCoroutineScope
-import coil3.asImage
-import coil3.decode.DecodeResult
-import coil3.decode.Decoder
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.toBitmap
-import com.crow.base.application.app
-import com.crow.base.tools.extensions.animateFadeIn
-import com.crow.base.tools.extensions.animateFadeOut
-import com.crow.base.tools.extensions.log
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.crow.base.tools.extensions.newMaterialDialog
-import com.crow.base.tools.extensions.setClickListener
-import com.crow.base.ui.view.event.BaseEvent
-import com.crow.base.ui.view.event.click.BaseIEventInterval
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.databinding.MainNoticeLayoutBinding
 import com.crow.module_main.model.config.Notice
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 fun Context.showNoticeDialog(
@@ -40,23 +22,36 @@ fun Context.showNoticeDialog(
     retry: () -> Unit,
 ): Pair<MainNoticeLayoutBinding, AlertDialog> {
     val binding = layoutInflater.getNoticeBinding()
+    binding.requireNoticeController().apply {
+        configure(
+            onDismiss = { dismissCallback?.invoke() },
+            onRetry = retry,
+        )
+        showLoading(closeAllowed = !isForce)
+    }
     return binding to
         newMaterialDialog { dialog ->
-            (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight =
-                (resources.displayMetrics.heightPixels / 1.5).toInt()
-            if (!isForce) {
-                binding.close.animateFadeIn()
-                binding.close.isClickable = true
-            }
-            binding.close.setClickListener { dismissCallback?.invoke() }
-            binding.readed.setClickListener { dismissCallback?.invoke() }
-            binding.retry.setClickListener { retry() }
             dialog.setCancelable(false)
             dialog.setView(binding.root)
         }
 }
 
-fun LayoutInflater.getNoticeBinding() = MainNoticeLayoutBinding.inflate(this)
+fun LayoutInflater.getNoticeBinding(): MainNoticeLayoutBinding {
+    val binding = MainNoticeLayoutBinding.inflate(this)
+    val controller = NoticeUiController()
+    binding.root.tag = controller
+    val composeView = binding.noticeCompose
+    // 弹框不在 Activity 的 View 树内，显式使用现有 Activity 作为生命周期与状态宿主。
+    context.findComponentActivity()?.let { host ->
+        composeView.setViewTreeLifecycleOwner(host)
+        composeView.setViewTreeSavedStateRegistryOwner(host)
+    }
+    composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+    composeView.setContent {
+        NoticeComposeContent(controller)
+    }
+    return binding
+}
 
 fun Context.showNoticeDialog(
     layoutInflater: LayoutInflater,
@@ -68,87 +63,29 @@ fun Context.showNoticeDialog(
         var noticeDialog: AlertDialog? = null
         val version: Long = MangaXPreferencesConfig.mNoticeVersion
         val remoteVersion: Long = response.version
-        if (version >= remoteVersion) return@launch
-        val binding = layoutInflater.getNoticeBinding()
-        (binding.scrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight =
-            (resources.displayMetrics.heightPixels / 1.5).toInt()
-        launch {
-            app.imageLoader.execute(
-                ImageRequest
-                    .Builder(app)
-                    .data(com.crow.mangax.R.drawable.base_icon_app) // 加载的图片地址或占位符
-                    .decoderFactory { result, option, _ ->
-                        Decoder {
-                            DecodeResult(
-                                image =
-                                    BitmapFactory
-                                        .decodeStream(
-                                            result.source.source().inputStream(),
-                                        ).toDrawable(option.context.resources)
-                                        .asImage(),
-                                false,
-                            )
-                        }
-                    }.target { binding.icon.setImageBitmap((it as BitmapDrawable).bitmap) }
-                    .build(),
-            )
-            app.imageLoader.execute(
-                ImageRequest
-                    .Builder(app)
-                    .data(response.avatar) // 加载的图片地址或占位符
-                    .decoderFactory { result, option, _ ->
-                        Decoder {
-                            DecodeResult(
-                                image =
-                                    BitmapFactory
-                                        .decodeStream(
-                                            result.source.source().inputStream(),
-                                        ).toDrawable(option.context.resources)
-                                        .asImage(),
-                                false,
-                            )
-                        }
-                    }.target { binding.icon.setImageBitmap(it.toBitmap()) }
-                    .build(),
-            )
+        if (!shouldShowNotice(localVersion = version, remoteVersion = remoteVersion)) {
+            // 二次校验命中已读版本时不会创建弹框，需释放旧入口预先占用的显示标记。
+            dismissCallback()
+            return@launch
         }
-        val dismiss: BaseIEventInterval<View> =
-            BaseIEventInterval {
+        val binding = layoutInflater.getNoticeBinding()
+        val controller = binding.requireNoticeController()
+        controller.configure(
+            onDismiss = {
                 // 取两者最大值再写：本地已读可能比远端更高（远端回退过版本号），
                 // 直接写 remoteVersion 会把它改小，导致同一条公告下次启动又弹。
-                MangaXPreferencesConfig.saveNoticeVersion(maxOf(MangaXPreferencesConfig.mNoticeVersion, remoteVersion))
+                MangaXPreferencesConfig.saveNoticeVersion(
+                    monotonicNoticeVersion(
+                        localVersion = MangaXPreferencesConfig.mNoticeVersion,
+                        remoteVersion = remoteVersion,
+                    ),
+                )
                 noticeDialog?.dismiss()
                 dismissCallback()
-            }
-        binding.close.setClickListener(iEven = dismiss)
-        binding.readed.setClickListener(iEven = dismiss)
-        binding.loading.isGone = true
-        binding.icon.animateFadeIn()
-        binding.readed.animateFadeIn()
-        binding.close.isClickable = false
-        binding.readed.isClickable = false
-        binding.loading.isInvisible = true
-        binding.author.text = response.author
-        binding.time.text = response.time
-        binding.content.text = response.content
-        if (response.forceSeconds > 0) {
-            lifecycleScope.launch {
-                val forceTime = response.forceSeconds
-                repeat(forceTime) {
-                    if (isActive) {
-                        binding.readed.text = "${forceTime - it}"
-                        delay(1000)
-                    }
-                }
-                binding.readed.text = response.buttonText
-                binding.readed.isClickable = true
-                binding.close.isClickable = true
-            }
-        } else {
-            binding.readed.text = response.buttonText
-            binding.close.isClickable = true
-            binding.readed.isClickable = true
-        }
+            },
+            onRetry = {},
+        )
+        controller.showContent(notice = response, skipForce = false)
         noticeDialog =
             newMaterialDialog { dialog ->
                 dialog.setCancelable(false)
@@ -162,106 +99,16 @@ fun LifecycleCoroutineScope.initContent(
     resp: Notice,
     skipForce: Boolean = false,
 ) {
-    binding.loading
-        .animateFadeOut(BaseEvent.BASE_FLAG_TIME_1000 shr 1)
-        .withEndAction {
-            binding.icon.animateFadeIn()
-            binding.readed.animateFadeIn()
-            binding.close.isClickable = false
-            binding.readed.isClickable = false
-            binding.loading.isInvisible = true
-            binding.author.text = resp.author
-            binding.time.text = resp.time
-            binding.content.text = resp.content
-            launch {
-                app.imageLoader.execute(
-                    ImageRequest
-                        .Builder(app)
-                        .data(com.crow.mangax.R.drawable.base_icon_app) // 加载的图片地址或占位符
-                        .decoderFactory { result, option, _ ->
-                            Decoder {
-                                DecodeResult(
-                                    image =
-                                        BitmapFactory
-                                            .decodeStream(
-                                                result.source.source().inputStream(),
-                                            ).toDrawable(option.context.resources)
-                                            .asImage(),
-                                    false,
-                                )
-                            }
-                        }.target { binding.icon.setImageBitmap(it.toBitmap()) }
-                        .build(),
-                )
-                app.imageLoader.enqueue(
-                    ImageRequest
-                        .Builder(app)
-                        .data(resp.avatar) // 加载的图片地址或占位符
-                        .decoderFactory { result, option, _ ->
-                            Decoder {
-                                DecodeResult(
-                                    image =
-                                        BitmapFactory
-                                            .decodeStream(
-                                                result.source.source().inputStream(),
-                                            ).toDrawable(option.context.resources)
-                                            .asImage(),
-                                    false,
-                                )
-                            }
-                        }.target { binding.icon.setImageBitmap(it.toBitmap()) }
-                        .build(),
-                )
-            }
-            if (resp.forceSeconds > 0 && !skipForce) {
-                launch {
-                    val forceTime = resp.forceSeconds
-                    repeat(forceTime) {
-                        if (isActive) {
-                            binding.readed.text = "${forceTime - it}"
-                            delay(1000)
-                        }
-                    }
-                    binding.close.animateFadeIn()
-                    binding.readed.text = resp.buttonText
-                    binding.readed.isClickable = true
-                    binding.close.isClickable = true
-                }
-            } else {
-                binding.close.animateFadeIn()
-                binding.readed.text = resp.buttonText
-                binding.close.isClickable = true
-                binding.readed.isClickable = true
-            }
-        }
+    // 倒计时由 Compose 组合内协程负责，这里只同步内容状态并保留原有扩展签名。
+    binding.noticeControllerOrNull()?.showContent(notice = resp, skipForce = skipForce)
 }
 
 fun MainNoticeLayoutBinding.initFailureView() {
-    if (loading.isVisible || retry.isGone) {
-        loading
-            .animateFadeOut()
-            .withEndAction {
-                loading.isInvisible = true
-                retry.animateFadeIn()
-            }
-    }
+    noticeControllerOrNull()?.showFailure()
 }
 
-inline fun MainNoticeLayoutBinding.initRetryView(crossinline endAction: () -> Unit) {
-    if (retry.isVisible) {
-        retry
-            .animateFadeOut()
-            .withEndAction {
-                retry.isGone = true
-                if (loading.isInvisible) {
-                    loading
-                        .animateFadeIn()
-                        .withEndAction { endAction() }
-                } else {
-                    endAction()
-                }
-            }
-    }
+fun MainNoticeLayoutBinding.initRetryView(endAction: () -> Unit) {
+    noticeControllerOrNull()?.initRetry(endAction)
 }
 
 class NoticeDialog(
@@ -275,11 +122,26 @@ class NoticeDialog(
     }
 
     init {
-        if (!isShowing && (mResponse.version > MangaXPreferencesConfig.mNoticeVersion)) {
+        val canShow = !isShowing && shouldShowNotice(MangaXPreferencesConfig.mNoticeVersion, mResponse.version)
+        if (canShow) {
             isShowing = true
             mContext.showNoticeDialog(mLayoutInflater, mLifecycleScope, mResponse) {
                 isShowing = false
             }
         }
     }
+}
+
+private fun MainNoticeLayoutBinding.noticeControllerOrNull(): NoticeUiController? = root.tag as? NoticeUiController
+
+private fun MainNoticeLayoutBinding.requireNoticeController(): NoticeUiController =
+    requireNotNull(noticeControllerOrNull()) { "Notice binding 缺少控制器" }
+
+private fun Context.findComponentActivity(): ComponentActivity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is ComponentActivity) return current
+        current = current.baseContext
+    }
+    return current as? ComponentActivity
 }
