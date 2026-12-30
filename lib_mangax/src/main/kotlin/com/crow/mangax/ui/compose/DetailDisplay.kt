@@ -1,6 +1,7 @@
 package com.crow.mangax.ui.compose
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -198,7 +200,8 @@ public fun detailColumnCount(
 /**
  * 网格中的章节卡片。
  *
- * 保持紧凑主题样式与至少 48dp 命中区；长标题最多两行省略，阅读高亮和已下载标识继续可见。
+ * 所有分格使用统一中性容器，当前章以 1dp 主题主色轮廓区分；保持至少 48dp 命中区，
+ * 长标题最多两行省略，已下载标识继续可见。
  */
 @Composable
 public fun DetailGridTile(
@@ -209,24 +212,31 @@ public fun DetailGridTile(
     badge: String? = null,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val containerColor =
-        if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
+    // 所有分格统一使用中性容器，避免高亮态的大面积饱和底色与详情页整体主题割裂
+    val containerColor = MaterialTheme.colorScheme.surfaceContainer
+    val primaryColor = MaterialTheme.colorScheme.primary
+    // 与列表标题共用同一套高亮语义：当前章用主色，普通章用正文色
     val titleColor =
         if (highlighted) {
-            MaterialTheme.colorScheme.primary
+            primaryColor
         } else {
             MaterialTheme.colorScheme.onSurface
+        }
+    // 仅当前章绘制 1dp 主题主色轮廓，普通章不附加边框；边框不参与测量
+    val borderModifier =
+        if (highlighted) {
+            Modifier.border(width = 1.dp, color = primaryColor, shape = shape)
+        } else {
+            Modifier
         }
     Surface(
         modifier =
             modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .then(borderModifier)
                 .clip(shape)
-                .clickable(role = Role.Button, onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics { selected = highlighted },
         shape = shape,
         color = containerColor,
     ) {

@@ -14,10 +14,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import com.crow.base.R as baseR
@@ -54,17 +60,39 @@ fun ChapterItemCard(
     // 本条目不再自行持有状态，也不在组合期直接触发词典转换。
     val name = readingLabel(state.name)
 
-    // 当前阅读进度那一行用强调色，其余用正文色；旧实现从主题属性里取这两个值，
-    // 换成 Compose 后直接用配色方案，省掉一次 theme.resolveAttribute。
-    val textColor = if (state.isRead) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    // 高亮语义统一使用主题主色，普通项使用正文色，与网格标题保持同一套主题配色规则
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val titleColor =
+        if (state.isRead) {
+            primaryColor
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
 
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                // 先 clickable 再加左右内边距：水波纹要铺满整行，而旧布局的 10dp 边距只让内容缩进
+                // clickable 位于内边距之前，让水波纹铺满整行，而左右边距只负责缩进内容
                 .clickable(onClick = onClick)
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                .semantics { selected = state.isRead }
+                // 起始边线仅绘制背景层，不参与测量，避免当前章切换时内容发生位移
+                .drawBehind {
+                    if (state.isRead) {
+                        val markerWidth = 2.dp.toPx()
+                        val markerStartX =
+                            if (layoutDirection == LayoutDirection.Ltr) {
+                                0f
+                            } else {
+                                size.width - markerWidth
+                            }
+                        drawRect(
+                            color = primaryColor,
+                            topLeft = Offset(markerStartX, 0f),
+                            size = Size(markerWidth, size.height),
+                        )
+                    }
+                }.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
     ) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -72,7 +100,7 @@ fun ChapterItemCard(
             text = name,
             fontSize = detailScreenMatchedSp(baseR.dimen.base_sp15),
             fontWeight = FontWeight.Bold,
-            color = textColor,
+            color = titleColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = dimensionResource(baseR.dimen.base_dp10)),
@@ -90,8 +118,8 @@ fun ChapterItemCard(
                 text = state.time,
                 fontSize = detailScreenMatchedSp(baseR.dimen.base_sp14),
                 fontWeight = FontWeight.Bold,
-                // 旧布局用 android:alpha="0.5" 把时间压暗一档，突出章节名
-                color = textColor.copy(alpha = 0.5f),
+                // 时间使用次级正文色，避免半透明主色在深色及动态主题下对比度漂移
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
