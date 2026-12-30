@@ -2,6 +2,7 @@ package com.crow.cutmangax.ui.compose
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -73,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
@@ -108,6 +110,7 @@ import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
 import com.crow.mangax.ui.compose.animation.DestinationTapState
 import com.crow.mangax.ui.compose.animation.SlideDirection
+import com.crow.mangax.ui.compose.animation.TabSlideAxis
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.pageEnterTween
 import com.crow.mangax.ui.compose.animation.pageExitTween
@@ -259,6 +262,7 @@ fun AppRoot() {
     val context = LocalContext.current
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val doubleTapTimeoutMillis = LocalViewConfiguration.current.doubleTapTimeoutMillis
 
     val homeVm: com.crow.module_home.ui.viewmodel.HomeViewModel = koinViewModel()
@@ -435,13 +439,14 @@ fun AppRoot() {
                             .tabSwipe(
                                 tabCount = topLevelDestinations.size,
                                 selectedIndex = topLevelDestinations.indexOfFirst { it.route == selectedTopTab },
-                                enabled = !hasSecondary,
+                                // 横屏或侧栏禁用一级根横滑：横屏窄窗口即使保留底栏也禁用，竖屏底栏保留原手势，二级页保持隔离
+                                enabled = !hasSecondary && !useRail && !isLandscape,
                                 onTabSelect = { index ->
                                     topLevelDestinations.getOrNull(index)?.let { selectTopTab(it.route) }
                                 },
                             ),
                 ) {
-                    // 一级页面与页内标签共用整宽水平相邻推移：240ms、跳过未访问/中间页、支持反向续滑
+                    // 一级页面按导航布局选轴：底栏横向，侧栏纵向；240ms、跳过未访问/中间页、支持反向续滑
                     val selectedTopIndex =
                         topLevelDestinations.indexOfFirst { it.route == selectedTopTab }
                     val mountedTopIndices =
@@ -449,6 +454,7 @@ fun AppRoot() {
                     TabSlidePager(
                         selectedIndex = selectedTopIndex,
                         mountedIndices = mountedTopIndices,
+                        axis = if (useRail) TabSlideAxis.VERTICAL else TabSlideAxis.HORIZONTAL,
                         modifier = Modifier.fillMaxSize(),
                     ) { tabIndex ->
                         val tabRoute = topLevelDestinations[tabIndex].route

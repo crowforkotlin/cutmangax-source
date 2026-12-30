@@ -105,7 +105,7 @@ private const val TAB_SLIDE_EDGE_EPSILON = 1e-4f
 /**
  * 相邻标签的推进方向：下标增大为 1，减小为 -1，相同为 0。
  *
- * 只描述逻辑顺序；RTL 镜像交给 [tabSlideTranslationX] 统一处理。
+ * 只描述逻辑顺序；水平轴的 RTL 镜像交给 [tabSlideTranslationX] 统一处理，纵向不镜像。
  */
 internal fun tabSlideDirection(
     fromIndex: Int,
@@ -117,14 +117,38 @@ internal fun tabSlideDirection(
         else -> 0
     }
 
-/** 把逻辑偏移（单位：容器宽度）换算成 graphicsLayer 的 translationX 像素 */
+/** [TabSlidePager] 的位移轴；默认水平，侧栏一级页使用纵向 */
+enum class TabSlideAxis {
+    HORIZONTAL,
+    VERTICAL,
+}
+
+/** 把逻辑偏移换算成 translationX 像素；纵向轴恒归零，避免切换轴后残留旧的横向位移 */
 internal fun tabSlideTranslationX(
     offsetUnits: Float,
     widthPx: Float,
     isRtl: Boolean,
-): Float = offsetUnits * widthPx * if (isRtl) -1f else 1f
+    axis: TabSlideAxis = TabSlideAxis.HORIZONTAL,
+): Float {
+    if (axis == TabSlideAxis.VERTICAL) return 0f
+    return offsetUnits * widthPx * if (isRtl) -1f else 1f
+}
 
-/** 一次切换期间，参与动画的页面在起止时刻的偏移（单位：容器宽度） */
+/**
+ * 把逻辑偏移（单位：容器高度）换算成 translationY 像素。
+ *
+ * 纵向切换按导航列表顺序决定上下方向，不随 RTL 镜像；水平轴恒归零。
+ */
+internal fun tabSlideTranslationY(
+    offsetUnits: Float,
+    heightPx: Float,
+    axis: TabSlideAxis = TabSlideAxis.HORIZONTAL,
+): Float {
+    if (axis == TabSlideAxis.HORIZONTAL) return 0f
+    return offsetUnits * heightPx
+}
+
+/** 一次切换期间，参与动画的页面在起止时刻的偏移（单位：容器当前轴的实测尺寸） */
 internal data class TabSlideTransition(
     val startOffsets: Map<Int, Float>,
     val targetOffsets: Map<Int, Float>,
@@ -240,10 +264,12 @@ private class TabSlidePagerState(
 }
 
 /**
- * 一级页面与页内标签共用的整宽水平相邻切换容器。
+ * 一级页面与页内标签共用的整宽相邻切换容器，默认沿水平轴移动。
  *
  * 已访问页面由调用方通过 [mountedIndices] 传入并常驻组合；本容器只负责布局与动画：
- * - 用 graphicsLayer 的 size.width 取实际容器宽，适配侧栏、分屏和 RTL；
+ * - 横向用 graphicsLayer 的 size.width、纵向用实测 size.height，适配侧栏、分屏和 RTL；
+ * - 当前轴之外的分量恒写 0，且轴切换时重建过渡状态，旧方向偏移不会带入新方向，
+ *   已挂载的页面子树仍由 key 保留组合状态；
  * - 位移只写在 graphicsLayer 的 lambda 里，进度读取不进入组合，避免每帧重组；
  * - 父容器裁剪，非当前页禁用点击与无障碍语义，避免离屏页命中。
  */
@@ -252,10 +278,12 @@ fun TabSlidePager(
     selectedIndex: Int,
     mountedIndices: List<Int>,
     modifier: Modifier = Modifier,
+    axis: TabSlideAxis = TabSlideAxis.HORIZONTAL,
     content: @Composable (Int) -> Unit,
 ) {
-    val state = remember { TabSlidePagerState(selectedIndex) }
-    val layout = remember(selectedIndex) { state.moveTo(selectedIndex) }
+    // 轴变化时丢弃旧方向的过渡进度并回到当前页原点；挂载列表与页面 key 不变，子页面状态不丢
+    val state = remember(axis) { TabSlidePagerState(selectedIndex) }
+    val layout = remember(state, selectedIndex) { state.moveTo(selectedIndex) }
     LaunchedEffect(layout) {
         if (layout.transition.startOffsets != layout.transition.targetOffsets) {
             layout.progress.animateTo(1f, tween(TAB_SLIDE_DURATION_MS))
@@ -286,7 +314,8 @@ fun TabSlidePager(
                                         } else {
                                             TAB_SLIDE_HIDDEN_OFFSET
                                         }
-                                translationX = tabSlideTranslationX(offset, size.width, isRtl)
+                                translationX = tabSlideTranslationX(offset, size.width, isRtl, axis)
+                                translationY = tabSlideTranslationY(offset, size.height, axis)
                             }.then(if (active) Modifier else Modifier.tabSlideInactiveInteraction()),
                 ) {
                     content(index)
