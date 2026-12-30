@@ -8,9 +8,12 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -344,54 +348,23 @@ fun SettingSelectRow(
         } else {
             colors.primary.copy(alpha = 0.38f)
         }
-    Row(
+    Layout(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
                 .clickable(enabled = enabled) { expanded = true }
                 .padding(horizontal = 24.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (stackedValue) {
-            // 长值放在标题下方单独占一行，窄屏和大字号下也能完整换行显示
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = titleColor,
-                )
-                Box(Modifier.fillMaxWidth()) {
-                    Text(
-                        text = value,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = valueColor,
-                    )
-                    SettingSelectMenu(
-                        expanded = expanded && enabled,
-                        value = value,
-                        options = options,
-                        onDismiss = { expanded = false },
-                        onSelect = { index ->
-                            expanded = false
-                            onSelect(index)
-                        },
-                    )
-                }
-            }
-        } else {
+        content = {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = titleColor,
-                modifier = Modifier.weight(1f),
             )
-            // 选单锚在"当前值"这个 Box 上：值本身就在行尾，弹窗才会落在右下角；
-            // 锚在整行上时弹窗会从行首展开，看起来像左下角弹出
             Box {
                 Text(
                     text = value,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = if (stackedValue) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                     color = valueColor,
                 )
                 SettingSelectMenu(
@@ -404,6 +377,32 @@ fun SettingSelectRow(
                         onSelect(index)
                     },
                 )
+            }
+        },
+    ) { measurables, constraints ->
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val titlePlaceable = measurables[0].measure(childConstraints)
+        val valuePlaceable = measurables[1].measure(childConstraints)
+        val gap = 8.dp.roundToPx()
+        val combinedWidth = titlePlaceable.width + gap + valuePlaceable.width
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, combinedWidth)
+        val stacked = stackedValue || combinedWidth > width
+        val verticalGap = if (stacked) 4.dp.roundToPx() else 0
+        val contentHeight =
+            if (stacked) {
+                titlePlaceable.height + verticalGap + valuePlaceable.height
+            } else {
+                maxOf(titlePlaceable.height, valuePlaceable.height)
+            }
+        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            if (stacked) {
+                titlePlaceable.placeRelative(0, 0)
+                val valueX = if (stackedValue) 0 else width - valuePlaceable.width
+                valuePlaceable.placeRelative(valueX, titlePlaceable.height + verticalGap)
+            } else {
+                titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
+                valuePlaceable.placeRelative(width - valuePlaceable.width, (height - valuePlaceable.height) / 2)
             }
         }
     }
@@ -447,6 +446,7 @@ private fun BoxScope.SettingSelectMenu(
  * 数值放右侧而不是用 Slider 的浮标：设置页里连续几根滑块时浮标会互相遮挡，
  * 而且用户想确认当前值时不该再拖一次。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingSliderRow(
     title: String,
@@ -464,18 +464,18 @@ fun SettingSliderRow(
                 .settingsLocateEffect(title)
                 .padding(top = 8.dp, bottom = 4.dp),
     ) {
-        Row(
+        FlowRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .padding(start = 24.dp, end = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
             )
             Text(
                 text = valueText,

@@ -1,11 +1,11 @@
 package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -19,8 +19,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import androidx.compose.ui.res.stringResource as uiString
@@ -65,6 +66,7 @@ data class BookActionState(
  * 这一行是"工具"，不是品牌表达，跟着主题色走会跟封面和书名打架。
  * 唯一例外是已收藏的实心红心——那是状态反馈，红心是它的固定语义。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BookActionRow(
     state: BookActionState,
@@ -76,65 +78,91 @@ fun BookActionRow(
     /** 详情页字号倍率，见 BookCoverCard 的同名参数 */
     fontScale: Float = 1f,
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        CompactAction(onClick = onDownload, contentDescription = stringResource(R.string.book_download)) {
-            ActionIcon(mangaR.drawable.base_ic_download_24dp)
-        }
-
-        if (state.showComment) {
-            CompactAction(onClick = onComment, contentDescription = stringResource(R.string.book_comment)) {
-                ActionIcon(R.drawable.book_comment_24dp)
+    val readLabel =
+        state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, readingLabel(it)) }
+            ?: stringResource(R.string.book_read_now)
+    Layout(
+        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+        content = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CompactAction(onClick = onDownload, contentDescription = stringResource(R.string.book_download)) {
+                    ActionIcon(mangaR.drawable.base_ic_download_24dp)
+                }
+                if (state.showComment) {
+                    CompactAction(onClick = onComment, contentDescription = stringResource(R.string.book_comment)) {
+                        ActionIcon(R.drawable.book_comment_24dp)
+                    }
+                }
+                val collectLabel = stringResource(R.string.book_comic_add_to_bookshelf)
+                FilledIconButton(
+                    onClick = onCollect,
+                    modifier = Modifier.size(ACTION_HEIGHT).semantics { contentDescription = collectLabel },
+                    shape = CircleShape,
+                ) {
+                    Icon(
+                        imageVector = if (state.isCollected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
+                    )
+                }
             }
-        }
-
-        // 收藏：与「阅读」同款填充主色的圆形按钮，直径等于阅读按钮高度；
-        // 放在阅读按钮左侧：先收藏再阅读更符合操作习惯；空心/实心与底色都跟随主题
-        val collectLabel = stringResource(R.string.book_comic_add_to_bookshelf)
-        FilledIconButton(
-            onClick = onCollect,
-            modifier =
-                Modifier
-                    .size(ACTION_HEIGHT)
-                    .semantics { contentDescription = collectLabel },
-            shape = CircleShape,
-        ) {
-            Icon(
-                imageVector = if (state.isCollected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
-            )
-        }
-
-        // 主按钮占满这一行剩下的宽度：详情页的主按钮就是整块铺到底。
-        // 固定高度是为了让左侧的圆形收藏按钮与它直径完全一致。
-        Button(
-            onClick = onReadNow,
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .height(ACTION_HEIGHT),
-        ) {
-            Text(
-                text =
-                    state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, readingLabel(it)) }
-                        ?: stringResource(R.string.book_read_now),
-                fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Button(
+                onClick = onReadNow,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.heightIn(min = ACTION_HEIGHT),
+            ) {
+                Text(
+                    text = readLabel,
+                    fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val gap = 8.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val actions = measurables[0].measure(loose)
+        val read = measurables[1]
+        val available = constraints.maxWidth.takeIf { constraints.hasBoundedWidth }
+        val preferredReadWidth = if (available == null) 0 else read.maxIntrinsicWidth(Constraints.Infinity)
+        val stacked = shouldStackBookActions(available, actions.width, preferredReadWidth, gap)
+        val readConstraints =
+            if (available == null) {
+                loose
+            } else {
+                val width = if (stacked) available else (available - actions.width - gap).coerceAtLeast(0)
+                loose.copy(minWidth = width, maxWidth = width)
+            }
+        val readPlaceable = read.measure(readConstraints)
+        val width = available ?: maxOf(constraints.minWidth, actions.width + gap + readPlaceable.width)
+        val height =
+            if (stacked) {
+                actions.height + gap + readPlaceable.height
+            } else {
+                maxOf(actions.height, readPlaceable.height)
+            }
+        layout(width, height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            actions.placeRelative(0, if (stacked) 0 else (height - actions.height) / 2)
+            readPlaceable.placeRelative(
+                if (stacked) 0 else actions.width + gap,
+                if (stacked) actions.height + gap else (height - readPlaceable.height) / 2,
             )
         }
     }
 }
+
+internal fun shouldStackBookActions(
+    availableWidth: Int?,
+    actionsWidth: Int,
+    readWidth: Int,
+    gap: Int,
+): Boolean = availableWidth != null && actionsWidth.toLong() + readWidth + gap > availableWidth
 
 /** 操作行里主按钮与圆形按钮的统一高度（40dp = Material3 按钮默认最小高度） */
 private val ACTION_HEIGHT = 40.dp

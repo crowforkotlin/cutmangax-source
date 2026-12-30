@@ -36,6 +36,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.ui.compose.BottomSheetSize
@@ -466,6 +467,7 @@ private val deviceDirections =
  * 形式是「左侧标题 + 右侧下拉」：
  * 只在需要时展开一个菜单，比六七个常驻 chip 更省空间。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReaderDirectionRow(
     readingMode: Int,
@@ -477,8 +479,9 @@ private fun ReaderDirectionRow(
             ?: readingDirectionsLegacy[readingMode]
             ?: readingDirections.first().second
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -488,9 +491,9 @@ private fun ReaderDirectionRow(
             text = stringResource(R.string.book_read_direction),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.padding(end = 8.dp).align(Alignment.CenterVertically),
         )
-        Box {
+        Box(Modifier.align(Alignment.CenterVertically)) {
             TextButton(onClick = { expanded = true }) {
                 Text(
                     text = stringResource(currentLabel),
