@@ -147,6 +147,28 @@ fun NovelReaderScreen(
     onAutoScrollInteraction: () -> Unit = {},
 ) {
     var toolbarVisible by remember { mutableStateOf(true) }
+    // 正文选区状态只在顶层保留一份，不进入可保存状态，避免正文写入 Bundle。
+    val selectedParagraphState = remember { mutableStateOf<String?>(null) }
+    val selectedParagraph = selectedParagraphState.value
+    val paragraphSelectionActive = selectedParagraph != null
+    val latestParagraphSelectionActive by rememberUpdatedState(paragraphSelectionActive)
+    val scrollContentKey = remember(paragraphs) { novelContentKey(paragraphs) }
+    // 选区回调只创建一次，通过参数接收原文，避免每个段落重组时重复分配闭包。
+    val onParagraphSelect: (String) -> Unit =
+        remember {
+            { text ->
+                if (text.isNotBlank()) selectedParagraphState.value = text
+            }
+        }
+    val onDismissParagraphSelection: () -> Unit =
+        remember {
+            { selectedParagraphState.value = null }
+        }
+    // 复用正文内容标识清理选区：切章、同章号切卷或正文替换时关闭弹窗；
+    // 仅正文变化会改变标识，重排和换主题不会误关闭。
+    LaunchedEffect(chapterIndex, scrollContentKey) {
+        selectedParagraphState.value = null
+    }
     // 逐页显示状态由正文组件写入，顶栏只读取自己关心的那一小块
     val pagedDisplayState = remember(paged) { NovelPagedDisplayState() }
     var viewportHeight by remember { mutableIntStateOf(0) }
@@ -165,13 +187,15 @@ fun NovelReaderScreen(
                 with(density) { (typography.lineHeightSp * pageLines).sp.toPx() }
             }
         }
-    LaunchedEffect(scrollDistance) { onScrollDistanceChanged(scrollDistance) }
+    // 滚动模式选段期间以 0 禁止上层音量键翻页；关闭弹窗后恢复当前实际测量距离。
+    val reportedScrollDistance =
+        if (!paged && paragraphSelectionActive) 0f else scrollDistance
+    LaunchedEffect(reportedScrollDistance) { onScrollDistanceChanged(reportedScrollDistance) }
 
     // 滚动模式的统一位置：章 + 段 + 原始段落字符偏移。
     // 行布局结果从实际渲染的 Text 回调收集，长段落也能按真实行顶换算字符位置。
     val sidePaddingPx = with(density) { typography.sidePadding.dp.toPx() }
     val scrollContentWidthPx = (viewportWidth - sidePaddingPx * 2f).toInt().coerceAtLeast(1)
-    val scrollContentKey = remember(paragraphs) { novelContentKey(paragraphs) }
     val scrollFontFamilyId = typography.fontFamily?.hashCode() ?: 0
     val scrollLayoutKey =
         remember(
@@ -247,7 +271,12 @@ fun NovelReaderScreen(
     val latestAutoScrollSpeed by rememberUpdatedState(autoScrollSpeed)
     val latestAutoScrollDensity by rememberUpdatedState(density.density)
     val autoScrollEligible =
-        !paged && !loading && paragraphs.isNotEmpty() && restore == null && !scrollRestoring
+        !paged &&
+            !loading &&
+            selectedParagraph == null &&
+            paragraphs.isNotEmpty() &&
+            restore == null &&
+            !scrollRestoring
 
     // 停稳保存与自动滚动低频保存共用同一落位逻辑，保留逐页、恢复/重排与空正文保护，
     // 只在真正需要落盘时调用，避免复制两段大逻辑或每帧写入。
@@ -316,6 +345,15 @@ fun NovelReaderScreen(
         }
     }
 
+    // 选区激活或运行态被重新打开时停止自动滚动，避免长按后正文继续移动。
+    LaunchedEffect(paragraphSelectionActive, autoScrollRunning) {
+        if (paragraphSelectionActive && (autoScrollRunning || autoScrollRunGate.isRunning())) {
+            autoScrollRunGate.stop()
+            latestOnAutoScrollRunningChange(false)
+            toolbarVisible = true
+        }
+    }
+
     // 切模式、恢复/重排、换章或正文变化都结束本轮自动滚动；需要继续时只能由用户再次显式开启。
     LaunchedEffect(
         paged,
@@ -349,9 +387,9 @@ fun NovelReaderScreen(
             listState.scroll {
                 var previousFrameNanos = 0L
                 val interactionGate = NovelAutoScrollInteractionGate()
-                while (autoScrollRunGate.isActive(run)) {
+                while (autoScrollRunGate.isActive(run) && !latestParagraphSelectionActive) {
                     val frameNanos = withFrameNanos { it }
-                    if (!autoScrollRunGate.isActive(run)) break
+                    if (!autoScrollRunGate.isActive(run) || latestParagraphSelectionActive) break
                     val frameDeltaNanos =
                         novelAutoScrollFrameDeltaNanos(previousFrameNanos, frameNanos)
                     previousFrameNanos = frameNanos
@@ -564,6 +602,8 @@ fun NovelReaderScreen(
                 onNextChapter = onNextChapter,
                 onToggleToolbar = { toolbarVisible = !toolbarVisible },
                 modifier = Modifier.fillMaxSize(),
+                onParagraphSelected = onParagraphSelect,
+                paragraphSelectionActive = paragraphSelectionActive,
             )
         } else {
             LazyColumn(
@@ -604,6 +644,10 @@ fun NovelReaderScreen(
                         // 漏了它的话，改完翻页距离后点击仍在用旧的捕获值。
                         .pointerInput(tapToPage, tapZones, scrollDistance) {
                             detectTapGestures { offset ->
+                                // 直接读取选区状态，确保同一手势内刚建立的选区在释放时也能拦住翻页。
+                                if (selectedParagraphState.value != null) {
+                                    return@detectTapGestures
+                                }
                                 if (autoScrollTouchGate.consumeSuppressedTap()) {
                                     return@detectTapGestures
                                 }
@@ -632,17 +676,22 @@ fun NovelReaderScreen(
                     )
                 }
                 itemsIndexed(paragraphs) { index, paragraph ->
+                    val selectionModifier =
+                        if (paragraph.isNotBlank()) {
+                            Modifier.novelParagraphSelection(
+                                text = paragraph,
+                                onSelect = onParagraphSelect,
+                            )
+                        } else {
+                            Modifier
+                        }
                     Text(
                         text = if (typography.firstLineIndent) "\u3000\u3000$paragraph" else paragraph,
-                        style =
-                            TextStyle(
-                                fontFamily = typography.fontFamily,
-                                fontSize = typography.fontSize.sp,
-                                lineHeight = typography.lineHeightSp.sp,
-                                color = palette.text,
-                                textAlign = if (typography.justify) TextAlign.Justify else TextAlign.Start,
-                            ),
-                        modifier = Modifier.padding(bottom = typography.paragraphSpacing.dp),
+                        style = mergedScrollStyle,
+                        modifier =
+                            Modifier
+                                .padding(bottom = typography.paragraphSpacing.dp)
+                                .then(selectionModifier),
                         onTextLayout = { layout ->
                             paragraphLayouts[index] =
                                 NovelPaginator.metricsFromLayout(
@@ -937,6 +986,13 @@ fun NovelReaderScreen(
                     }
                 }
             }
+        }
+
+        selectedParagraph?.let { text ->
+            NovelParagraphSelectionDialog(
+                text = text,
+                onDismiss = onDismissParagraphSelection,
+            )
         }
     }
 }

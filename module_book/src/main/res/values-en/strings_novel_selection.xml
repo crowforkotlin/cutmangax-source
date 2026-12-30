@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_selection_title">Select paragraph</string>
+    <string name="novel_selection_long_click">Long press to select paragraph</string>
+    <string name="novel_selection_copy">Copy all</string>
+</resources>

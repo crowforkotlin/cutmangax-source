@@ -171,6 +171,10 @@ internal fun NovelPagedContent(
     /** 顶栏与底部胶囊共享的实时显示状态 */
     displayState: NovelPagedDisplayState = remember { NovelPagedDisplayState() },
     modifier: Modifier = Modifier,
+    /** 段落选中回调：由顶层持有选区弹窗状态 */
+    onParagraphSelected: (String) -> Unit = {},
+    /** 段落选区是否激活：激活期间停止点击与音量键翻页 */
+    paragraphSelectionActive: Boolean = false,
 ) {
     val density = LocalDensity.current
     val fontResolver = LocalFontFamilyResolver.current
@@ -439,6 +443,7 @@ internal fun NovelPagedContent(
     val latestOnRegisterKeyHandler by rememberUpdatedState(onRegisterKeyHandler)
     val latestOnPrevChapter by rememberUpdatedState(onPrevChapter)
     val latestOnNextChapter by rememberUpdatedState(onNextChapter)
+    val latestParagraphSelectionActive by rememberUpdatedState(paragraphSelectionActive)
 
     // 三章窗口的后台预分页：经 Activity 正文回调按章节下标取列表引用，每个任务独立创建
     // TextMeasurer，不碰主线程测量器或 Compose 缓存。窗口滚动时保留仍在窗口内的在途任务，
@@ -887,7 +892,8 @@ internal fun NovelPagedContent(
     }
 
     fun canTurnNow(): Boolean =
-        pages.isNotEmpty() &&
+        !latestParagraphSelectionActive &&
+            pages.isNotEmpty() &&
             window.pageCount > 0 &&
             !restoring &&
             !pendingSyncReport &&
@@ -901,6 +907,8 @@ internal fun NovelPagedContent(
             binding?.contentKey == centerContentKey
 
     fun applyTurnRequest(direction: Int) {
+        // 选区打开期间不累积也不执行翻页请求，避免关闭弹窗后补翻。
+        if (latestParagraphSelectionActive) return
         if (pages.isEmpty() || window.pageCount <= 0) return
         // 首次恢复尚未建立绑定时忽略点击，避免把加载中的点击误当成翻页。
         if (restoring && binding == null) return
@@ -931,6 +939,15 @@ internal fun NovelPagedContent(
     // 点击、音量键共用的翻页动作：累计到同一个目标页，由下面的单个动画 effect 驱动。
     val turnPage: (Int) -> Unit = { direction -> applyTurnRequest(direction) }
     val latestTurnPage = rememberUpdatedState(turnPage)
+
+    // 选区激活时清空累积翻页目标与暂存方向，关闭弹窗后不补翻。
+    LaunchedEffect(paragraphSelectionActive) {
+        if (paragraphSelectionActive) {
+            turnTargetKey = null
+            turnOverflow = 0
+            queuedTurnNet = 0
+        }
+    }
 
     // 用户手指接管时取消累计目标与暂存翻页，避免程序化动画与手势互相拉扯。
     LaunchedEffect(pagerDragged) {
@@ -968,6 +985,7 @@ internal fun NovelPagedContent(
         userGestureActive,
         turnTargetKey,
         turnOverflow,
+        paragraphSelectionActive,
     ) {
         if (queuedTurnNet == 0) return@LaunchedEffect
         if (!canTurnNow()) return@LaunchedEffect
@@ -1013,9 +1031,12 @@ internal fun NovelPagedContent(
         programmaticRaw,
         pagerDragged,
         userGestureActive,
+        paragraphSelectionActive,
     ) {
         val targetKey = turnTargetKey ?: return@LaunchedEffect
-        if (restoring || pendingSyncReport || pagerDragged || userGestureActive) return@LaunchedEffect
+        if (restoring || pendingSyncReport || pagerDragged || userGestureActive || paragraphSelectionActive) {
+            return@LaunchedEffect
+        }
         val targetRaw = window.rawIndexFor(targetKey) ?: return@LaunchedEffect
         val alreadyThere =
             pagerState.currentPage == targetRaw && pagerState.currentPageOffsetFraction == 0f
@@ -1041,6 +1062,7 @@ internal fun NovelPagedContent(
                         !userGestureActive &&
                         !restoring &&
                         !pendingSyncReport &&
+                        !latestParagraphSelectionActive &&
                         latestWindow.rawIndexFor(targetKey) != null
                 if (!keepTarget) turnTargetKey = null
             }
@@ -1066,6 +1088,7 @@ internal fun NovelPagedContent(
         queuedTurnNet,
         pagerDragged,
         userGestureActive,
+        paragraphSelectionActive,
     ) {
         if (turnOverflow == 0 || turnTargetKey != null || queuedTurnNet != 0) return@LaunchedEffect
         if (pages.isEmpty() || window.pageCount <= 0) return@LaunchedEffect
@@ -1075,7 +1098,8 @@ internal fun NovelPagedContent(
             programmaticRaw >= 0 ||
             pagerScrolling ||
             pagerDragged ||
-            userGestureActive
+            userGestureActive ||
+            paragraphSelectionActive
         ) {
             return@LaunchedEffect
         }
@@ -1119,6 +1143,9 @@ internal fun NovelPagedContent(
                 .fillMaxSize()
                 .pointerInput(pagerState, tapToPage, tapZones) {
                     detectTapGestures { offset ->
+                        if (latestParagraphSelectionActive) {
+                            return@detectTapGestures
+                        }
                         val direction = tapZones.direction(offset.x, offset.y, size.width, size.height)
                         if (!tapToPage || direction == 0) {
                             latestOnToggleToolbar()
@@ -1133,6 +1160,7 @@ internal fun NovelPagedContent(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 1,
+                userScrollEnabled = !paragraphSelectionActive,
                 // Pager key 必须是 Android 可保存的稳定 Long（章节与页号打包），不能用自定义数据类
                 key = { index -> window.stableKeyAt(index) ?: (Long.MIN_VALUE + index.toLong()) },
                 flingBehavior =
@@ -1154,6 +1182,7 @@ internal fun NovelPagedContent(
                         palette = palette,
                         textStyle = textStyle,
                         density = density,
+                        onParagraphSelected = onParagraphSelected,
                         // 转屏/分屏后可用区会变，这里跟着更新才能重新分页
                         onAreaChanged = { width, height ->
                             if (width > 0 && height > 0) {
@@ -1271,8 +1300,27 @@ private fun NovelPageView(
     palette: NovelPalette,
     textStyle: TextStyle,
     density: Density,
+    onParagraphSelected: (String) -> Unit,
     onAreaChanged: ((width: Int, height: Int) -> Unit)? = null,
 ) {
+    // 正文颜色变化时复用同一份样式，避免每个段落块在重组时重复复制样式。
+    val bodyTextStyle =
+        remember(textStyle, palette.text) {
+            textStyle.copy(color = palette.text)
+        }
+    val firstLineIndent = typography.firstLineIndent
+    // 只创建一个跨段落复用的回调；长按实际触发时才剥离排版缩进，避免渲染阶段提前复制字符串。
+    val onParagraphSelect: (String) -> Unit =
+        remember(firstLineIndent, onParagraphSelected) {
+            { renderedText ->
+                onParagraphSelected(
+                    stripNovelParagraphIndent(
+                        text = renderedText,
+                        firstLineIndent = firstLineIndent,
+                    ),
+                )
+            }
+        }
     PageContentArea(sidePadding = typography.sidePadding, onSizeChanged = onAreaChanged) {
         Row(modifier = Modifier.fillMaxSize()) {
             page.columns.forEachIndexed { columnIndex, column ->
@@ -1289,16 +1337,26 @@ private fun NovelPageView(
                             .clipToBounds(),
                 ) {
                     column.blocks.forEach { block ->
+                        // 注册排版文本本身，选区触发后由共享回调还原正文；空白段不注册。
+                        val selectionModifier =
+                            if (block.text.isNotBlank()) {
+                                Modifier.novelParagraphSelection(
+                                    text = block.text,
+                                    onSelect = onParagraphSelect,
+                                )
+                            } else {
+                                Modifier
+                            }
                         Text(
                             text = block.text,
-                            style = textStyle.copy(color = palette.text),
+                            style = bodyTextStyle,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     // 整段按它在整章里的位置摆放，超出本栏的部分由上层裁掉
                                     .offset {
                                         IntOffset(0, (block.top - column.top).roundToInt())
-                                    },
+                                    }.then(selectionModifier),
                         )
                     }
                 }
@@ -1306,6 +1364,22 @@ private fun NovelPageView(
         }
     }
 }
+
+/**
+ * 还原供复制使用的段落正文：仅在启用首行缩进且渲染文本带有分页附加的固定前缀时剥离一次。
+ *
+ * 分页阶段把两个全角空格并入排版文本，这里只处理该固定前缀；
+ * 原文自带的全角空格、普通空格与换行均原样保留，不做 trim 或重复剥离。
+ */
+internal fun stripNovelParagraphIndent(
+    text: String,
+    firstLineIndent: Boolean,
+): String =
+    if (firstLineIndent && text.startsWith(NOVEL_FIRST_LINE_INDENT)) {
+        text.removePrefix(NOVEL_FIRST_LINE_INDENT)
+    } else {
+        text
+    }
 
 /**
  * 正文区域：唯一的「可用区」定义处。
@@ -1344,6 +1418,9 @@ private fun PageContentArea(
 
 /** 分页结果缓存保留的章数：够覆盖当前章与相邻章，又不会无限增长 */
 private const val PAGE_CACHE_LIMIT = 8
+
+/** 分页器启用首行缩进时并入 block.text 的固定前缀，与 NovelPaginationCore 的文本构造保持一致。 */
+private const val NOVEL_FIRST_LINE_INDENT = "\u3000\u3000"
 
 /** 点击/音量键翻页动画时长：短促跟手，快速连翻时由新目标直接改向 */
 private const val PAGE_TURN_ANIMATION_MS = 180

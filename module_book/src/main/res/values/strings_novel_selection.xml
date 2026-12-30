@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_selection_title">段落选择</string>
+    <string name="novel_selection_long_click">长按选择段落</string>
+    <string name="novel_selection_copy">复制整段</string>
+</resources>
