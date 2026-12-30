@@ -4,8 +4,10 @@
     <string name="bookshelf_filter_all">全部</string>
     <string name="bookshelf_filter_unread">未读</string>
     <string name="bookshelf_filter_read">读过</string>
+    <string name="bookshelf_filter_reading">阅读中</string>
     <string name="bookshelf_filter_caught_up">已追平</string>
     <string name="bookshelf_filter_has_update">有更新</string>
+    <string name="bookshelf_filter_downloaded">已下载</string>
     <string name="bookshelf_filter_continue">继续加载</string>
     <string name="bookshelf_filter_load_previous">加载前页</string>
     <string name="bookshelf_filter_loading">加载中…</string>

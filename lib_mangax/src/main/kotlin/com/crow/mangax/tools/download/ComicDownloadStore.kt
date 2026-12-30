@@ -56,9 +56,9 @@ object ComicDownloadStore {
     /** 返回有效清单引用的页文件名；缺失、损坏或符号链接清单返回 null，供只读预览判定额外图片。 */
     internal fun manifestPageNames(dir: File): Set<String>? {
         val manifest = File(dir, MANIFEST)
-        val canonicalDir = canonicalOrNull(dir) ?: return null
+        val canonicalDir = DownloadStoreScan.canonicalOrNull(dir) ?: return null
         if (!manifest.isFile || manifest.length() == 0L) return null
-        val canonicalManifest = canonicalOrNull(manifest) ?: return null
+        val canonicalManifest = DownloadStoreScan.canonicalOrNull(manifest) ?: return null
         if (canonicalManifest != canonicalDir.resolve(MANIFEST)) return null
         val pages = manifestPages(dir, readJson(manifest))
         return pages.takeIf { it.isNotEmpty() }?.mapTo(HashSet()) { it.name }
@@ -119,7 +119,7 @@ object ComicDownloadStore {
                     currentCoroutineContext().ensureActive()
                     count++
                     val expectedFile = expected.resolve(file.name)
-                    val canonical = canonicalOrNull(file)
+                    val canonical = DownloadStoreScan.canonicalOrNull(file)
                     val pathIntact = file.isFile && file.length() > 0 && canonical == expectedFile
                     if (pathIntact && readableOrFalse(file, readable)) continue
                     damaged++
@@ -135,13 +135,6 @@ object ComicDownloadStore {
         }
         return Audit(count, damaged, invalid, repairable)
     }
-
-    private fun canonicalOrNull(file: File): File? =
-        try {
-            file.canonicalFile
-        } catch (e: IOException) {
-            null
-        }
 
     private fun readableOrFalse(
         file: File,
@@ -196,6 +189,66 @@ object ComicDownloadStore {
     }
 
     private fun root(context: Context): File = DownloadStorage.root(context, ROOT)
+
+    /** 在书架候选中筛出已下载漫画（原始 bookUuid）；空候选不访问磁盘，整批只切换一次 IO。 */
+    suspend fun downloadedBookKeys(
+        context: Context,
+        candidates: Set<String>,
+    ): Set<String> =
+        DownloadStoreScan.downloadedBookKeys(
+            candidates = candidates,
+            resolveRoot = { root(context) },
+        ) { canonicalRoot, raw ->
+            isDownloadedCandidate(canonicalRoot, raw)
+        }
+
+    internal suspend fun downloadedBookKeys(
+        root: File,
+        candidates: Set<String>,
+    ): Set<String> =
+        DownloadStoreScan.downloadedBookKeys(
+            candidates = candidates,
+            resolveRoot = { root },
+        ) { canonicalRoot, raw ->
+            isDownloadedCandidate(canonicalRoot, raw)
+        }
+
+    private suspend fun isDownloadedCandidate(
+        root: File,
+        raw: String,
+    ): Boolean {
+        val book = DownloadStoreScan.verifiedChild(root, raw, ::sanitise) ?: return false
+        if (!book.isDirectory) return false
+        return DownloadStoreScan.anyDownloadedEntry(book.listFiles()) { chapter ->
+            hasCompletePageSet(book, chapter)
+        }
+    }
+
+    private suspend fun hasCompletePageSet(
+        book: File,
+        chapter: File,
+    ): Boolean {
+        if (!chapter.isDirectory) return false
+        val canonicalChapter = DownloadStoreScan.canonicalOrNull(chapter) ?: return false
+        if (canonicalChapter != book.resolve(chapter.name)) return false
+        val manifestFile = File(canonicalChapter, MANIFEST)
+        val canonicalManifest = DownloadStoreScan.canonicalOrNull(manifestFile) ?: return false
+        if (canonicalManifest != canonicalChapter.resolve(MANIFEST) ||
+            !manifestFile.isFile ||
+            manifestFile.length() == 0L
+        ) {
+            return false
+        }
+        // 复用既有清单解析与页面命名规则，只读检查每页是否非空且仍是章节目录内的直接文件。
+        val manifest = readJson(manifestFile) ?: return false
+        val pages = manifestPages(canonicalChapter, manifest)
+        if (pages.isEmpty()) return false
+        return DownloadStoreScan.allValidEntries(pages) { page ->
+            DownloadStoreScan.canonicalOrNull(page) == canonicalChapter.resolve(page.name) &&
+                page.isFile &&
+                page.length() > 0L
+        }
+    }
 
     fun chapterDir(
         context: Context,
@@ -535,11 +588,7 @@ object ComicDownloadStore {
         root: File,
         bookUuid: String,
     ): BookSummary? {
-        if (bookUuid.isBlank() || bookUuid == "." || bookUuid == ".." ||
-            bookUuid.any { it == '/' || it == '\\' || it == '\u0000' }
-        ) {
-            return null
-        }
+        if (!DownloadStoreScan.isSafeKey(bookUuid)) return null
         return runCatching {
             val book = File(root, sanitise(bookUuid))
             if (book.canonicalFile != root.canonicalFile.resolve(book.name)) return null

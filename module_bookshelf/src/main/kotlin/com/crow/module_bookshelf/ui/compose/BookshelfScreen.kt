@@ -620,4 +620,6 @@ private fun BookshelfFilter.labelRes(): Int =
         BookshelfFilter.READ -> R.string.bookshelf_filter_read
         BookshelfFilter.CAUGHT_UP -> R.string.bookshelf_filter_caught_up
         BookshelfFilter.HAS_UPDATE -> R.string.bookshelf_filter_has_update
+        BookshelfFilter.DOWNLOADED -> R.string.bookshelf_filter_downloaded
+        BookshelfFilter.READING -> R.string.bookshelf_filter_reading
     }

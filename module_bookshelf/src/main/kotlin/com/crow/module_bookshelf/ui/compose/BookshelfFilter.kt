@@ -2,16 +2,20 @@ package com.crow.module_bookshelf.ui.compose
 
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 
-/** 书架阅读状态筛选。 */
+/** 书架筛选：阅读状态与已下载互相独立，已下载由下载存储结果单独判定。 */
 enum class BookshelfFilter {
     ALL,
     UNREAD,
     READ,
     CAUGHT_UP,
     HAS_UPDATE,
+    DOWNLOADED,
+
+    // 追加在末尾以保持既有枚举名与序号不变，兼容按名称或序号持久化的历史数据
+    READING,
     ;
 
-    /** 读过包含已追平与有更新，未读只对应无阅读记录。 */
+    /** 读过包含已追平与有更新；阅读中只取真正在读与有更新，排除未读和已追平；已下载不按阅读状态命中。 */
     fun matches(state: BookshelfReadState): Boolean =
         when (this) {
             ALL -> true
@@ -19,6 +23,8 @@ enum class BookshelfFilter {
             READ -> state != BookshelfReadState.UNREAD
             CAUGHT_UP -> state == BookshelfReadState.CAUGHT_UP
             HAS_UPDATE -> state == BookshelfReadState.HAS_UPDATE
+            DOWNLOADED -> false
+            READING -> state == BookshelfReadState.READ || state == BookshelfReadState.HAS_UPDATE
         }
 }
 
@@ -43,6 +49,37 @@ internal fun bookshelfReadName(
 ): String {
     val localReadName = bookshelfReadRecordKey(item)?.let { key -> localReadNames[key] }.orEmpty()
     return localReadName.ifBlank { item.mLastBrowerName.orEmpty() }
+}
+
+/** 已下载查询的原始键：漫画取 mUuid，小说取 mPathword；空白键不参与查询也不参与匹配。 */
+internal fun bookshelfDownloadKey(
+    item: MangaAdapterBean,
+    isComic: Boolean,
+): String? {
+    val rawKey = if (isComic) item.mUuid else item.mPathword
+    return rawKey?.takeIf { it.isNotBlank() }
+}
+
+/** 从已加载分页快照收集去重后的候选原始键，保持首次出现顺序，避免重复批量查询。 */
+internal fun bookshelfDownloadCandidates(
+    items: List<MangaAdapterBean>,
+    isComic: Boolean,
+): Set<String> =
+    items.mapNotNullTo(LinkedHashSet()) { item ->
+        bookshelfDownloadKey(item, isComic)
+    }
+
+/** 已下载结果只保留候选快照中命中原始键的条目，不改变快照顺序。 */
+internal fun filterDownloadedBookshelfItems(
+    items: List<MangaAdapterBean>,
+    isComic: Boolean,
+    downloadedKeys: Set<String>,
+): List<MangaAdapterBean> {
+    if (downloadedKeys.isEmpty()) return emptyList()
+    return items.filter { item ->
+        val key = bookshelfDownloadKey(item, isComic)
+        key != null && key in downloadedKeys
+    }
 }
 
 /** 使用与角标相同的判断逻辑分类，保证“有更新”与角标一致。 */

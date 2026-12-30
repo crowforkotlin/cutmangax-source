@@ -39,6 +39,72 @@ object NovelDownloadStore {
 
     private fun root(context: Context): File = DownloadStorage.root(context, ROOT)
 
+    /** 在书架候选中筛出已主动下载整卷的轻小说（原始 pathword）；空候选不访问磁盘，整批只切换一次 IO。 */
+    suspend fun downloadedBookKeys(
+        context: Context,
+        candidates: Set<String>,
+    ): Set<String> =
+        DownloadStoreScan.downloadedBookKeys(
+            candidates = candidates,
+            resolveRoot = { root(context) },
+        ) { canonicalRoot, raw ->
+            hasDownloadedVolume(canonicalRoot, raw)
+        }
+
+    internal suspend fun downloadedBookKeys(
+        root: File,
+        candidates: Set<String>,
+    ): Set<String> =
+        DownloadStoreScan.downloadedBookKeys(
+            candidates = candidates,
+            resolveRoot = { root },
+        ) { canonicalRoot, raw ->
+            hasDownloadedVolume(canonicalRoot, raw)
+        }
+
+    private suspend fun hasDownloadedVolume(
+        root: File,
+        raw: String,
+    ): Boolean {
+        val bookDir = DownloadStoreScan.verifiedChild(root, raw, ::sanitise) ?: return false
+        if (!bookDir.isDirectory) return false
+        return DownloadStoreScan.anyDownloadedEntry(bookDir.listFiles()) { volume ->
+            isDownloadedVolumeReadOnly(bookDir, volume)
+        }
+    }
+
+    private suspend fun isDownloadedVolumeReadOnly(
+        bookDir: File,
+        volume: File,
+    ): Boolean {
+        if (!volume.isDirectory) return false
+        val canonicalVolume = DownloadStoreScan.canonicalOrNull(volume) ?: return false
+        if (canonicalVolume != bookDir.resolve(volume.name)) return false
+        // 未完成事务与旧版备份需恢复流程处理，只读筛选不猜测完整性。
+        if (File(canonicalVolume, TRANSACTION).exists()) return false
+        if (listOf(TEXT, META).any { File(canonicalVolume, "$it.bak").exists() }) return false
+        if (!isRegularChild(canonicalVolume, DOWNLOADED)) return false
+        val files = listOf(File(canonicalVolume, TEXT), File(canonicalVolume, META))
+        val filesValid =
+            DownloadStoreScan.allValidEntries(files) { file ->
+                DownloadStoreScan.canonicalOrNull(file) == canonicalVolume.resolve(file.name)
+            }
+        if (!filesValid) {
+            return false
+        }
+        // 复用既有双文件完整性规则，只看非空普通文件。
+        return hasPair(canonicalVolume)
+    }
+
+    private fun isRegularChild(
+        dir: File,
+        name: String,
+    ): Boolean {
+        val file = File(dir, name)
+        val canonical = DownloadStoreScan.canonicalOrNull(file) ?: return false
+        return canonical == dir.resolve(name) && file.isFile
+    }
+
     /** 作品信息独立于卷正文，补全旧下载时不需要重写正文。 */
     @Synchronized
     fun writeBookInfo(
@@ -387,10 +453,10 @@ object NovelDownloadStore {
         volumeId: String,
     ): Boolean {
         // 只信任存储根的规范路径，先校验书目录再逐层校验卷，避免把书链接当成可信根。
-        val rootCanonical = canonicalRoot(root) ?: return false
-        val bookDir = verifiedChild(rootCanonical, pathword) ?: return false
+        val rootCanonical = DownloadStoreScan.canonicalOrNull(root) ?: return false
+        val bookDir = DownloadStoreScan.verifiedChild(rootCanonical, pathword, ::sanitise) ?: return false
         if (!bookDir.isDirectory) return false
-        val volumeDir = verifiedChild(bookDir, volumeId) ?: return false
+        val volumeDir = DownloadStoreScan.verifiedChild(bookDir, volumeId, ::sanitise) ?: return false
         val deleted = deleteTree(volumeDir)
         if (deleted && bookDir.listFiles()?.all { !it.isDirectory && it.name in BOOK_META_FILES } == true) {
             deleteChild(rootCanonical, pathword)
@@ -605,28 +671,9 @@ object NovelDownloadStore {
         raw: String,
     ): Boolean {
         // 父目录可能是带 ./ 或 sub/../ 的存储根别名，只信任其规范路径。
-        val parentCanonical = canonicalRoot(parent) ?: return false
-        val dir = verifiedChild(parentCanonical, raw) ?: return false
+        val parentCanonical = DownloadStoreScan.canonicalOrNull(parent) ?: return false
+        val dir = DownloadStoreScan.verifiedChild(parentCanonical, raw, ::sanitise) ?: return false
         return deleteTree(dir)
-    }
-
-    private fun canonicalRoot(root: File): File? = runCatching { root.canonicalFile }.getOrNull()
-
-    private fun safeName(raw: String): String? {
-        if (raw.isBlank() || raw == "." || raw == "..") return null
-        if (raw.any { it == '/' || it == '\\' || it == '\u0000' }) return null
-        return sanitise(raw).takeIf { it != "." && it != ".." }
-    }
-
-    private fun verifiedChild(
-        parent: File,
-        raw: String,
-    ): File? {
-        val name = safeName(raw) ?: return null
-        val expected = parent.resolve(name)
-        // 逐层校验规范路径必须等于已验证父目录下的安全名称，符号链接与越界都会被拒绝。
-        val actual = runCatching { expected.canonicalFile }.getOrNull() ?: return null
-        return actual.takeIf { it == expected }
     }
 
     private fun deleteTree(dir: File): Boolean {

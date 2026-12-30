@@ -4,8 +4,10 @@
     <string name="bookshelf_filter_all">All</string>
     <string name="bookshelf_filter_unread">Unread</string>
     <string name="bookshelf_filter_read">Read</string>
+    <string name="bookshelf_filter_reading">Reading</string>
     <string name="bookshelf_filter_caught_up">Caught up</string>
     <string name="bookshelf_filter_has_update">Has update</string>
+    <string name="bookshelf_filter_downloaded">Downloaded</string>
     <string name="bookshelf_filter_continue">Load more</string>
     <string name="bookshelf_filter_load_previous">Load previous</string>
     <string name="bookshelf_filter_loading">Loading…</string>

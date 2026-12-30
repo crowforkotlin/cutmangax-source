@@ -110,6 +110,97 @@ class BookshelfFilterTest {
     }
 
     @Test
+    fun downloadedFilterDoesNotMatchReadStates() {
+        BookshelfReadState.values().forEach { state ->
+            assertFalse(BookshelfFilter.DOWNLOADED.matches(state))
+        }
+    }
+
+    @Test
+    fun readingFilterMatchesOnlyReadAndUpdateStates() {
+        assertFalse(BookshelfFilter.READING.matches(BookshelfReadState.UNREAD))
+        assertTrue(BookshelfFilter.READING.matches(BookshelfReadState.READ))
+        assertFalse(BookshelfFilter.READING.matches(BookshelfReadState.CAUGHT_UP))
+        assertTrue(BookshelfFilter.READING.matches(BookshelfReadState.HAS_UPDATE))
+    }
+
+    @Test
+    fun filterEnumKeepsExistingNamesAndOrderForPersistence() {
+        assertEquals(
+            listOf("ALL", "UNREAD", "READ", "CAUGHT_UP", "HAS_UPDATE", "DOWNLOADED", "READING"),
+            BookshelfFilter.values().map { it.name },
+        )
+    }
+
+    @Test
+    fun downloadKeyUsesUuidForComicAndPathwordForNovel() {
+        val comic = item(uuid = "comic-uuid", pathword = "comic-path")
+        val novel = item(uuid = "novel-uuid", pathword = "novel-path", isComic = false)
+
+        assertEquals("comic-uuid", bookshelfDownloadKey(comic, isComic = true))
+        assertEquals("novel-path", bookshelfDownloadKey(novel, isComic = false))
+    }
+
+    @Test
+    fun downloadKeySkipsBlankValuesAndKeepsOriginalText() {
+        assertNull(bookshelfDownloadKey(item(uuid = null), isComic = true))
+        assertNull(bookshelfDownloadKey(item(uuid = ""), isComic = true))
+        assertNull(bookshelfDownloadKey(item(uuid = "   "), isComic = true))
+        assertNull(bookshelfDownloadKey(item(pathword = null, isComic = false), isComic = false))
+        assertNull(bookshelfDownloadKey(item(pathword = ""), isComic = false))
+        assertNull(bookshelfDownloadKey(item(pathword = " \t "), isComic = false))
+        assertEquals(" comic ", bookshelfDownloadKey(item(uuid = " comic "), isComic = true))
+        assertEquals(" path ", bookshelfDownloadKey(item(pathword = " path "), isComic = false))
+    }
+
+    @Test
+    fun downloadCandidatesDeduplicateLoadedKeysByType() {
+        val comics =
+            listOf(
+                item(uuid = "u1", pathword = "p1"),
+                item(uuid = "u1", pathword = "p2"),
+                item(uuid = "  "),
+                item(uuid = null),
+                item(uuid = "u2"),
+            )
+        assertEquals(setOf("u1", "u2"), bookshelfDownloadCandidates(comics, isComic = true))
+
+        val novels =
+            listOf(
+                item(pathword = "p1"),
+                item(pathword = "p1"),
+                item(pathword = ""),
+                item(pathword = null),
+                item(pathword = "p2"),
+            )
+        assertEquals(listOf("p1", "p2"), bookshelfDownloadCandidates(novels, isComic = false).toList())
+    }
+
+    @Test
+    fun filterDownloadedItemsMatchesOriginalKeysAndExcludesOthers() {
+        val comics =
+            listOf(
+                item(uuid = "u1", pathword = "p2", name = "漫画一"),
+                item(uuid = "u2", pathword = "p1", name = "漫画二"),
+                item(uuid = "   ", name = "空白键"),
+            )
+        assertEquals(
+            listOf("漫画二"),
+            filterDownloadedBookshelfItems(comics, isComic = true, downloadedKeys = setOf("u2", "missing"))
+                .map { it.mName },
+        )
+        assertTrue(filterDownloadedBookshelfItems(comics, isComic = true, downloadedKeys = emptySet()).isEmpty())
+
+        val novels = listOf(item(uuid = "u1", pathword = "p1", name = "小说一"))
+        assertTrue(filterDownloadedBookshelfItems(novels, isComic = false, downloadedKeys = setOf("u1")).isEmpty())
+        assertEquals(
+            listOf("小说一"),
+            filterDownloadedBookshelfItems(novels, isComic = false, downloadedKeys = setOf("p1"))
+                .map { it.mName },
+        )
+    }
+
+    @Test
     fun loadedIndexBoundariesAccountForPlaceholders() {
         assertNull(lastLoadedItemIndex(placeholdersBefore = 0, loadedItemCount = 0, totalItemCount = 0))
         assertNull(lastLoadedItemIndex(placeholdersBefore = -1, loadedItemCount = 2, totalItemCount = 5))
@@ -127,12 +218,16 @@ class BookshelfFilterTest {
 
     private fun item(
         uuid: String? = "uuid",
+        pathword: String? = null,
+        name: String? = null,
         remoteRead: String? = null,
         latest: String? = null,
         isComic: Boolean? = true,
     ): MangaAdapterBean =
         MangaAdapterBean(
             mUuid = uuid,
+            mPathword = pathword,
+            mName = name,
             mLastBrowerName = remoteRead,
             mLastChapterName = latest,
             mIsComic = isComic,
