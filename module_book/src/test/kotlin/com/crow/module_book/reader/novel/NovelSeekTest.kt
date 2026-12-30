@@ -1,10 +1,64 @@
 package com.crow.module_book.reader.novel
 
+import com.crow.module_book.ui.helper.NovelProgressStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NovelSeekTest {
+    @Test
+    fun settledPositionWaitsForConsumptionAndMatchingChapter() {
+        val old = novelChapterStart(2, NovelProgressStore.MODE_SCROLL)
+        val replacement = old.copy(index = 3)
+        assertFalse(acceptNovelSettledChapter(1, old, old))
+        assertFalse(acceptNovelSettledChapter(2, old, null))
+        assertFalse(acceptNovelSettledChapter(2, replacement, old))
+        assertFalse(acceptNovelSettledChapter(2, old.copy(), old))
+        assertTrue(acceptNovelSettledChapter(2, replacement, replacement))
+        assertTrue(acceptNovelSettledChapter(3, null, null))
+    }
+
+    @Test
+    fun chapterButtonsAndPageTurnsUseDifferentPreviousTargets() {
+        for (mode in listOf(NovelProgressStore.MODE_PAGED, NovelProgressStore.MODE_SCROLL)) {
+            assertEquals(
+                novelChapterStart(1, mode),
+                novelChapterStep(2, 4, -1, pageTurn = false, mode = mode),
+            )
+            assertEquals(
+                NovelProgressStore.Progress(1, NovelProgressStore.AT_END, 0, mode),
+                novelChapterStep(2, 4, -1, pageTurn = true, mode = mode),
+            )
+            assertEquals(novelChapterStart(3, mode), novelChapterStep(2, 4, 1, true, mode))
+            assertNull(novelChapterStep(0, 4, -1, false, mode))
+            assertNull(novelChapterStep(3, 4, 1, true, mode))
+        }
+    }
+
+    @Test
+    fun seekProgressValidatesModeOriginAndScrollEnd() {
+        val scroll = NovelSeekTarget(NovelSeekScope.CHAPTER, 2, 2, itemIndex = 2)
+        assertEquals(
+            NovelLocation(2, 1, 0),
+            novelSeekProgress(scroll, 2, 4, paged = false, paragraphCount = 4)?.location,
+        )
+        assertEquals(
+            NovelProgressStore.AT_END,
+            novelSeekProgress(scroll.copy(itemIndex = 4), 2, 4, false, 4)?.index,
+        )
+        assertNull(novelSeekProgress(scroll, 3, 4, false, 4))
+        assertNull(novelSeekProgress(scroll, 2, 4, true, 4))
+        assertNull(novelSeekProgress(scroll, 2, 4, false, 0))
+        val page = NovelSeekTarget(NovelSeekScope.CHAPTER, 2, 2, pageIndex = 3)
+        assertEquals(3, novelSeekProgress(page, 2, 4, true, 4)?.index)
+        assertNull(novelSeekProgress(page, 2, 4, false, 4))
+        val volume = NovelSeekTarget(NovelSeekScope.VOLUME, 2, 0)
+        assertEquals(novelChapterStart(0, NovelProgressStore.MODE_SCROLL), novelSeekProgress(volume, 2, 4, false, 4))
+        assertNull(novelSeekProgress(volume.copy(chapterIndex = 4), 2, 4, false, 4))
+    }
+
     @Test
     fun stopCountCoversRangeAndEmpty() {
         assertEquals(0, novelSeekStopCount(NovelSeekScope.CHAPTER, true, 0, 0, 0))

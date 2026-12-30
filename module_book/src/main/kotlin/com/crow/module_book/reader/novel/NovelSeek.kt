@@ -25,6 +25,71 @@ internal data class NovelSeekPreview(
     val percent: Int,
 )
 
+/** 章首统一带位置，避免旧版页号在切换阅读模式时影响定位。 */
+internal fun novelChapterStart(
+    chapter: Int,
+    mode: Int,
+): NovelProgressStore.Progress = NovelProgressStore.Progress(chapter, 0, 0, mode, NovelLocation(chapter, 0, 0))
+
+/** 恢复请求只有在正文消费并落到目标章后才允许写入进度。 */
+internal fun acceptNovelSettledChapter(
+    chapter: Int,
+    pending: NovelProgressStore.Progress?,
+    consumed: NovelProgressStore.Progress?,
+): Boolean = pending == null || (pending === consumed && pending.chapterIndex == chapter)
+
+/** 正文向前退页时落在上一章末尾，目录和上下章按钮始终落在章首。 */
+internal fun novelChapterStep(
+    current: Int,
+    chapterCount: Int,
+    delta: Int,
+    pageTurn: Boolean,
+    mode: Int,
+): NovelProgressStore.Progress? {
+    if (delta != -1 && delta != 1) return null
+    val chapter = current + delta
+    if (chapter !in 0 until chapterCount) return null
+    return if (delta < 0 && pageTurn) {
+        NovelProgressStore.Progress(chapter, NovelProgressStore.AT_END, 0, mode)
+    } else {
+        novelChapterStart(chapter, mode)
+    }
+}
+
+/** 拖动目标在落位前按当前模式和正文范围校验，滚动末端使用章尾哨兵。 */
+internal fun novelSeekProgress(
+    target: NovelSeekTarget,
+    currentChapter: Int,
+    chapterCount: Int,
+    paged: Boolean,
+    paragraphCount: Int,
+): NovelProgressStore.Progress? {
+    val chapter = target.chapterIndex
+    if (target.originChapterIndex != currentChapter || chapter !in 0 until chapterCount) return null
+    val mode = if (paged) NovelProgressStore.MODE_PAGED else NovelProgressStore.MODE_SCROLL
+    if (target.scope == NovelSeekScope.VOLUME) return novelChapterStart(chapter, mode)
+    if (chapter != currentChapter) return null
+    val page = target.pageIndex
+    if (page != null) {
+        if (!paged || page < 0) return null
+        return NovelProgressStore.Progress(chapter, page, 0, mode)
+    }
+    val item = target.itemIndex ?: return null
+    if (paged || paragraphCount <= 0) return null
+    return when {
+        item <= 0 -> novelChapterStart(chapter, mode)
+        item >= paragraphCount -> NovelProgressStore.Progress(chapter, NovelProgressStore.AT_END, 0, mode)
+        else ->
+            NovelProgressStore.Progress(
+                chapter,
+                item,
+                0,
+                mode,
+                if (item == 1) null else NovelLocation(chapter, item - 1, 0),
+            )
+    }
+}
+
 /** 拖动条停靠点总数；空内容返回 0，滚动章内额外包含章首与章尾停靠点。 */
 internal fun novelSeekStopCount(
     scope: NovelSeekScope,
