@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 删除按钮朗读需带具体词条，避免读屏时每条都只报同一个“删除” -->
+    <string name="home_search_history_remove_entry">删除搜索历史“%1$s”</string>
+</resources>

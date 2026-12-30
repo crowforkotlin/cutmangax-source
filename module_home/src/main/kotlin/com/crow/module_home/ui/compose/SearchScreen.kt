@@ -16,13 +16,16 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
@@ -30,8 +33,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,10 +55,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -194,6 +204,8 @@ private fun SearchTips(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    // 小屏或大字号下提示区可能超过可视高度，纵向滚动保证历史词条都能到达
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -230,33 +242,59 @@ private fun SearchTips(
                     verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp4)),
                 ) {
                     history.forEach { entry ->
-                        InputChip(
-                            selected = false,
-                            onClick = { onHistoryClick(entry) },
-                            label = {
-                                Text(
-                                    text = entry,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            trailingIcon = {
+                        // 用带描边的 Surface 承载两个并列点击区：搜索与删除互不嵌套，
+                        // 删除点击不会冒泡触发搜索；文字与按钮共用同一容器边界，避免超长词挤掉按钮
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border =
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outline,
+                                ),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier =
                                         Modifier
-                                            .size(dimensionResource(baseR.dimen.base_dp24))
-                                            .clickable { onHistoryRemove(entry) },
-                                    contentAlignment = Alignment.Center,
+                                            // fill=false 让短词按内容收紧，长词最多占满剩余宽度并省略
+                                            .weight(1f, fill = false)
+                                            // 固定 48dp 热区不随 screenMatch 尺寸缩放，保证最小触控面积
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .clickable(role = Role.Button) { onHistoryClick(entry) }
+                                            .padding(start = 12.dp, end = 4.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Text(
+                                        text = entry,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        // 视觉省略不影响读屏语义，语义层始终保留完整词条
+                                        modifier =
+                                            Modifier.clearAndSetSemantics {
+                                                text = AnnotatedString(entry)
+                                            },
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onHistoryRemove(entry) },
+                                    modifier = Modifier.size(48.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = stringResource(R.string.home_search_history_remove),
+                                        contentDescription =
+                                            stringResource(
+                                                R.string.home_search_history_remove_entry,
+                                                entry,
+                                            ),
                                         modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp16)),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                            },
-                        )
+                            }
+                        }
                     }
                 }
             }
