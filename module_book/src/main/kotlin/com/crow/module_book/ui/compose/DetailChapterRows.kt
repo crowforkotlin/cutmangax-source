@@ -7,14 +7,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.DetailGridTile
+import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.module_book.R
 import com.crow.base.R as baseR
+
+// 窄屏头部固定占 4 个槽位，标签槽位下标为 3，章节行从 4 开始
+private const val DETAIL_NARROW_HEADER_SLOTS = 4
+private const val DETAIL_TABS_SLOT_INDEX = 3
 
 /**
  * 纯规则：按条目数和列数计算网格行数，空列表返回 0，非法列数按 1 列处理。
@@ -38,6 +45,113 @@ internal fun detailGridSlotIndex(
 ): Int {
     val safeColumns = columns.coerceAtLeast(1)
     return row.coerceAtLeast(0) * safeColumns + column.coerceAtLeast(0)
+}
+
+/**
+ * 纯规则：判断窄屏标签行是否尚未吸顶。
+ *
+ * tabsSlotOffset 为 null 表示标签槽位未出现在可见项中，此时仅当首个可见项仍在头部时视为未吸顶。
+ */
+internal fun detailTabsNotPinned(
+    buttonsHeightPx: Int,
+    firstVisibleIndex: Int,
+    tabsSlotOffset: Int?,
+): Boolean {
+    if (tabsSlotOffset != null) return tabsSlotOffset > buttonsHeightPx
+    return firstVisibleIndex < DETAIL_NARROW_HEADER_SLOTS
+}
+
+/**
+ * 纯映射：把旧列数下的章节行号映射为新列数下的行号。
+ *
+ * 先取旧行首项下标，再按新列数折算，使目标行包含同一首项；空表、负行号或陈旧行号返回 null。
+ */
+internal fun detailGridAnchorTargetRow(
+    row: Int,
+    count: Int,
+    oldColumns: Int,
+    newColumns: Int,
+): Int? {
+    if (count <= 0 || row < 0) return null
+    val safeOldColumns = oldColumns.coerceAtLeast(1)
+    val safeNewColumns = newColumns.coerceAtLeast(1)
+    if (row >= detailGridRowCount(count, safeOldColumns)) return null
+    val firstItemIndex = detailGridSlotIndex(row, 0, safeOldColumns)
+    if (firstItemIndex >= count) return null
+    return firstItemIndex / safeNewColumns
+}
+
+/**
+ * 列表/网格切换按钮点击时记录旧模式首个可见章节行，并同步对齐新布局的目标行。
+ *
+ * grid 为切换前的模式；pinned 为 null 表示宽屏且无头部遮挡。窄屏标签尚未吸顶或列表未测量时
+ * 不滚动，已吸顶与宽屏直接按可见项映射并调用 requestScrollToItem，避免监听与异步偏移。
+ */
+internal fun LazyListState.requestDetailGridAnchor(
+    grid: Boolean,
+    count: Int,
+    density: Density,
+    pinned: BookPinnedStackState? = null,
+) {
+    if (count <= 0) return
+    val info = layoutInfo
+    val visibleItems = info.visibleItemsInfo
+    val viewportWidthPx = info.viewportSize.width
+    val viewportHeightPx = info.viewportSize.height
+    if (
+        visibleItems.isEmpty() ||
+        viewportWidthPx <= 0 ||
+        viewportHeightPx <= 0 ||
+        !density.density.isFinite() ||
+        density.density <= 0f
+    ) {
+        return
+    }
+
+    val widthDp = viewportWidthPx.toFloat() / density.density
+    val oldColumns = detailColumnCount(widthDp, density.fontScale, grid)
+    val newColumns = detailColumnCount(widthDp, density.fontScale, !grid)
+    val headerCount = if (pinned == null) 0 else DETAIL_NARROW_HEADER_SLOTS
+    val oldRowCount = detailGridRowCount(count, oldColumns)
+    // 刷新期间布局项总数可能与当前数据不一致，继续使用旧布局会按陈旧行号定位
+    if (info.totalItemsCount != headerCount + oldRowCount) return
+
+    val obstructionHeightPx =
+        if (pinned == null) {
+            0
+        } else {
+            pinned.buttonsHeightPx + pinned.tabsHeightPx
+        }
+    if (pinned != null) {
+        val tabsSlotOffset =
+            visibleItems.firstOrNull { it.index == DETAIL_TABS_SLOT_INDEX }?.offset
+        if (
+            detailTabsNotPinned(
+                pinned.buttonsHeightPx,
+                visibleItems.first().index,
+                tabsSlotOffset,
+            )
+        ) {
+            return
+        }
+    }
+
+    val row =
+        visibleItems
+            .firstOrNull { item ->
+                val itemRow = item.index - headerCount
+                // 跳过头部、陈旧行、零高度项以及完全位于视口外或被遮挡的项
+                itemRow in 0 until oldRowCount &&
+                    item.size > 0 &&
+                    item.offset < viewportHeightPx &&
+                    item.offset + item.size > obstructionHeightPx
+            }?.let { it.index - headerCount }
+            ?: return
+    val targetRow = detailGridAnchorTargetRow(row, count, oldColumns, newColumns) ?: return
+    requestScrollToItem(
+        index = headerCount + targetRow,
+        scrollOffset = -obstructionHeightPx,
+    )
 }
 
 /**

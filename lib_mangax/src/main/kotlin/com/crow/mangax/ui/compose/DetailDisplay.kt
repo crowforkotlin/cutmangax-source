@@ -165,7 +165,7 @@ private fun DisplayModeButton(
  *
  * 列表模式固定单列；网格按容器宽度与字体缩放折算，至少保留一列。
  */
-internal fun detailColumnCount(
+public fun detailColumnCount(
     widthDp: Float,
     fontScale: Float,
     grid: Boolean,

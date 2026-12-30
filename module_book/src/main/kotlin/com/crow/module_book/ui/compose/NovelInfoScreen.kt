@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import com.crow.mangax.ui.compose.DetailDisplayActions
@@ -79,6 +80,7 @@ fun NovelInfoScreen(
     onChapterTabSelect: (Int) -> Unit,
     onVolumeClick: (NovelChapterResult) -> Unit,
 ) {
+    val density = LocalDensity.current
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
     // 显示偏好只保留在界面层：默认列表、默认升序，旋转或重建后仍由 rememberSaveable 恢复
     var grid by rememberSaveable { mutableStateOf(false) }
@@ -120,7 +122,11 @@ fun NovelInfoScreen(
                         descending = descending,
                         grid = grid,
                         onToggleSort = { descending = !descending },
-                        onToggleGrid = { grid = !grid },
+                        onToggleGrid = {
+                            // 切换前先按首个可见章节定位，列数变化后仍停在原处
+                            listState.requestDetailGridAnchor(grid, displayVolumes.size, density)
+                            grid = !grid
+                        },
                     )
                     // 宽屏卷列表是独立的一栏，可以直接做整页左右滑动
                     TabSlideContent(
@@ -229,7 +235,16 @@ fun NovelInfoScreen(
                                     descending = descending,
                                     grid = grid,
                                     onToggleSort = { descending = !descending },
-                                    onToggleGrid = { grid = !grid },
+                                    onToggleGrid = {
+                                        // 窄屏列表含头部条目，需交给吸附状态一并换算位置
+                                        listState.requestDetailGridAnchor(
+                                            grid,
+                                            displayVolumes.size,
+                                            density,
+                                            pinnedState,
+                                        )
+                                        grid = !grid
+                                    },
                                 )
                             },
                         )

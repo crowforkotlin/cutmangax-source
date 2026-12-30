@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -89,10 +90,15 @@ fun ComicInfoScreen(
     onChapterSortToggle: () -> Unit = {},
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
+    val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     // 漫画详情默认列表显示，使用可保存状态保证旋转或重建后仍保留用户选择
     var chapterGrid by rememberSaveable { mutableStateOf(false) }
-    val onGridToggle: () -> Unit = { chapterGrid = !chapterGrid }
+
+    fun onGridToggle(pinned: BookPinnedStackState?) {
+        listState.requestDetailGridAnchor(chapterGrid, chapters.size, density, pinned)
+        chapterGrid = !chapterGrid
+    }
     val onSortToggle: () -> Unit = {
         onChapterSortToggle()
         if (isWide && chapters.isNotEmpty()) {
@@ -135,7 +141,7 @@ fun ComicInfoScreen(
                         onMoreTabSelect = onMoreTabSelect,
                         onChapterTabSelect = onChapterTabSelect,
                         onChapterSortToggle = onSortToggle,
-                        onChapterGridToggle = onGridToggle,
+                        onChapterGridToggle = { onGridToggle(null) },
                     )
                     // 宽屏章节列表是独立的一栏，可以直接做整页左右滑动
                     TabSlideContent(
@@ -249,7 +255,7 @@ fun ComicInfoScreen(
                                     onMoreTabSelect = onMoreTabSelect,
                                     onChapterTabSelect = onChapterTabSelect,
                                     onChapterSortToggle = onSortToggle,
-                                    onChapterGridToggle = onGridToggle,
+                                    onChapterGridToggle = { onGridToggle(pinnedState) },
                                 )
                             },
                         )
