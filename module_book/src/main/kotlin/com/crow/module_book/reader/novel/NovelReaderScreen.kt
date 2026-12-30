@@ -3,6 +3,8 @@ package com.crow.module_book.reader.novel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.crow.module_book.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -135,6 +140,11 @@ fun NovelReaderScreen(
     listState: LazyListState = rememberLazyListState(),
     /** 打开书签面板；仅由当前卷回调触发 */
     onOpenBookmarks: () -> Unit = {},
+    /** 自动滚动运行态由上层统一受生命周期与覆盖层控制，默认关闭 */
+    autoScrollRunning: Boolean = false,
+    onAutoScrollRunningChange: (Boolean) -> Unit = {},
+    /** 自动滚动有效移动时的低频阅读会话通知，不承担每帧状态更新 */
+    onAutoScrollInteraction: () -> Unit = {},
 ) {
     var toolbarVisible by remember { mutableStateOf(true) }
     // 逐页显示状态由正文组件写入，顶栏只读取自己关心的那一小块
@@ -225,6 +235,161 @@ fun NovelReaderScreen(
     val scrollSettleGate = remember { NovelSettleGate() }
     val latestOnPositionSettled by rememberUpdatedState(onPositionSettled)
     val latestOnRestoreConsumed by rememberUpdatedState(onRestoreConsumed)
+
+    // 自动滚动默认停止；运行闸门、面板与续读标记只属于当前卷组合子树。
+    val autoScrollRunGate = remember { NovelAutoScrollRunGate() }
+    val autoScrollTouchGate = remember { NovelAutoScrollTouchGate() }
+    var autoScrollPanelVisible by remember { mutableStateOf(false) }
+    var autoScrollResumable by remember { mutableStateOf(false) }
+    var autoScrollSpeed by remember { mutableStateOf(NovelAutoScrollSpeed.NORMAL) }
+    val latestOnAutoScrollRunningChange by rememberUpdatedState(onAutoScrollRunningChange)
+    val latestOnAutoScrollInteraction by rememberUpdatedState(onAutoScrollInteraction)
+    val latestAutoScrollSpeed by rememberUpdatedState(autoScrollSpeed)
+    val latestAutoScrollDensity by rememberUpdatedState(density.density)
+    val autoScrollEligible =
+        !paged && !loading && paragraphs.isNotEmpty() && restore == null && !scrollRestoring
+
+    // 停稳保存与自动滚动低频保存共用同一落位逻辑，保留逐页、恢复/重排与空正文保护，
+    // 只在真正需要落盘时调用，避免复制两段大逻辑或每帧写入。
+    fun persistSettledScrollPosition() {
+        if (paged || scrollRestoring || paragraphs.isEmpty()) return
+        val first = listState.layoutInfo.visibleItemsInfo.firstOrNull() ?: return
+        val itemIndex = first.index
+        val pixelOffset = listState.firstVisibleItemScrollOffset.coerceAtLeast(0)
+        val location: NovelLocation
+        val legacyItem: Int
+        val legacyOffset: Int
+        if (itemIndex <= 0) {
+            location = NovelLocation(chapterIndex, 0, 0)
+            legacyItem = 0
+            legacyOffset = 0
+        } else {
+            val paragraphIndex = (itemIndex - 1).coerceIn(0, paragraphs.lastIndex)
+            val raw = paragraphs[paragraphIndex]
+            val metrics = paragraphLayouts[paragraphIndex] ?: metricsForParagraph(paragraphIndex)
+            val charOffset =
+                NovelLocationMapper.charOffsetAtY(
+                    metrics = metrics,
+                    yPx = pixelOffset.toFloat(),
+                    rawLength = raw.length,
+                )
+            location = NovelLocation(chapterIndex, paragraphIndex, charOffset)
+            legacyItem = itemIndex
+            legacyOffset = pixelOffset
+        }
+        val sig =
+            "$scrollLayoutKey|$scrollContentKey|$chapterIndex|${location.paragraphIndex}|" +
+                "${location.charOffset}|$legacyItem|$legacyOffset"
+        if (!scrollSettleGate.shouldEmit(sig)) return
+        scrollBinding =
+            NovelScrollBinding(
+                chapterIndex = chapterIndex,
+                layoutKey = scrollLayoutKey,
+                contentKey = scrollContentKey,
+                paragraphIndex = location.paragraphIndex,
+                charOffset = location.charOffset,
+            )
+        scrollAnchor = location
+        latestOnPositionSettled(
+            NovelSettledPosition(
+                location = location,
+                pageIndex = 0,
+                pageTotal = 0,
+                legacyIndex = legacyItem,
+                legacyOffset = legacyOffset,
+            ),
+        )
+    }
+    // 自动滚动协程跨重组存活，经最新状态引用调用，避免捕获旧章节或旧布局参数。
+    val latestPersistSettledScrollPosition by rememberUpdatedState<() -> Unit>(
+        { persistSettledScrollPosition() },
+    )
+
+    LaunchedEffect(autoScrollRunning) {
+        if (autoScrollRunning) {
+            // 自动滚动运行期间收起上下工具栏，避免遮挡正文
+            toolbarVisible = false
+        } else {
+            autoScrollRunGate.stop()
+            // 外部停止自动滚动时恢复工具栏，避免界面停留在无工具栏状态
+            toolbarVisible = true
+        }
+    }
+
+    // 切模式、恢复/重排、换章或正文变化都结束本轮自动滚动；需要继续时只能由用户再次显式开启。
+    LaunchedEffect(
+        paged,
+        loading,
+        chapterIndex,
+        scrollContentKey,
+        scrollLayoutKey,
+        restore != null,
+        paragraphs.isEmpty(),
+    ) {
+        autoScrollPanelVisible = false
+        autoScrollResumable = false
+        if (autoScrollRunning || autoScrollRunGate.isRunning()) {
+            autoScrollRunGate.stop()
+            latestOnAutoScrollRunningChange(false)
+            // 切模式、换章或正文重排导致停止时恢复工具栏
+            toolbarVisible = true
+        }
+    }
+
+    LaunchedEffect(toolbarVisible) {
+        if (!toolbarVisible) autoScrollPanelVisible = false
+    }
+
+    // 自动滚动只保留一个 listState.scroll 协程：同一滚动互斥域内逐帧等待并提交小步长，
+    // 循环内只在既有节流点低频落位，不逐帧写状态或落盘；停止后由停稳流补最终落位。
+    LaunchedEffect(autoScrollRunning, paged, listState) {
+        if (!autoScrollRunning || paged) return@LaunchedEffect
+        val run = autoScrollRunGate.activeRun() ?: return@LaunchedEffect
+        try {
+            listState.scroll {
+                var previousFrameNanos = 0L
+                val interactionGate = NovelAutoScrollInteractionGate()
+                while (autoScrollRunGate.isActive(run)) {
+                    val frameNanos = withFrameNanos { it }
+                    if (!autoScrollRunGate.isActive(run)) break
+                    val frameDeltaNanos =
+                        novelAutoScrollFrameDeltaNanos(previousFrameNanos, frameNanos)
+                    previousFrameNanos = frameNanos
+                    if (frameDeltaNanos <= 0L) continue
+                    val stepPx =
+                        novelAutoScrollStepPx(
+                            frameDeltaNanos = frameDeltaNanos,
+                            dpPerSecond = latestAutoScrollSpeed.dpPerSecond,
+                            density = latestAutoScrollDensity,
+                        )
+                    if (stepPx <= 0f) continue
+                    val consumedPx = scrollBy(stepPx)
+                    if (shouldStopNovelAutoScrollAtEnd(consumedPx, listState.canScrollForward)) {
+                        autoScrollRunGate.stop()
+                        latestOnAutoScrollRunningChange(false)
+                        // 章末停止自动滚动后恢复上下工具栏
+                        toolbarVisible = true
+                        break
+                    }
+                    if (shouldNotifyNovelAutoScrollInteraction(consumedPx, frameNanos, interactionGate)) {
+                        latestOnAutoScrollInteraction()
+                        // 持续滚动时 isScrollInProgress 保持 true，停稳流不会触发落盘；
+                        // 复用停稳落位函数，在既有 15 秒有效移动节流点低频保存整段进度。
+                        latestPersistSettledScrollPosition()
+                    }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            // 其他滚动操作抢占列表或生命周期取消时同步清运行态，避免按钮仍显示为暂停。
+            if (autoScrollRunGate.isActive(run)) {
+                autoScrollRunGate.stop()
+                latestOnAutoScrollRunningChange(false)
+                // 自动滚动被取消后恢复工具栏
+                toolbarVisible = true
+            }
+            throw cancelled
+        }
+    }
 
     // 滚动模式定位/恢复/重排：统一在同一个 effect 里完成，先定位、等一帧、再消费恢复并上报，
     // 避免首帧把位置写成 0，也避免恢复 pending 被提前清掉后旧位置又被覆盖。
@@ -317,55 +482,7 @@ fun NovelReaderScreen(
     LaunchedEffect(listState, paged, chapterIndex, scrollContentKey, scrollLayoutKey, paragraphs) {
         if (paged) return@LaunchedEffect
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (scrolling) return@collect
-            if (paged || scrollRestoring) return@collect
-            if (paragraphs.isEmpty()) return@collect
-            val first = listState.layoutInfo.visibleItemsInfo.firstOrNull() ?: return@collect
-            val itemIndex = first.index
-            val pixelOffset = listState.firstVisibleItemScrollOffset.coerceAtLeast(0)
-            val location: NovelLocation
-            val legacyItem: Int
-            val legacyOffset: Int
-            if (itemIndex <= 0) {
-                location = NovelLocation(chapterIndex, 0, 0)
-                legacyItem = 0
-                legacyOffset = 0
-            } else {
-                val paragraphIndex = (itemIndex - 1).coerceIn(0, paragraphs.lastIndex)
-                val raw = paragraphs[paragraphIndex]
-                val metrics = paragraphLayouts[paragraphIndex] ?: metricsForParagraph(paragraphIndex)
-                val charOffset =
-                    NovelLocationMapper.charOffsetAtY(
-                        metrics = metrics,
-                        yPx = pixelOffset.toFloat(),
-                        rawLength = raw.length,
-                    )
-                location = NovelLocation(chapterIndex, paragraphIndex, charOffset)
-                legacyItem = itemIndex
-                legacyOffset = pixelOffset
-            }
-            val sig =
-                "$scrollLayoutKey|$scrollContentKey|$chapterIndex|${location.paragraphIndex}|" +
-                    "${location.charOffset}|$legacyItem|$legacyOffset"
-            if (!scrollSettleGate.shouldEmit(sig)) return@collect
-            scrollBinding =
-                NovelScrollBinding(
-                    chapterIndex = chapterIndex,
-                    layoutKey = scrollLayoutKey,
-                    contentKey = scrollContentKey,
-                    paragraphIndex = location.paragraphIndex,
-                    charOffset = location.charOffset,
-                )
-            scrollAnchor = location
-            latestOnPositionSettled(
-                NovelSettledPosition(
-                    location = location,
-                    pageIndex = 0,
-                    pageTotal = 0,
-                    legacyIndex = legacyItem,
-                    legacyOffset = legacyOffset,
-                ),
-            )
+            if (!scrolling) latestPersistSettledScrollPosition()
         }
     }
 
@@ -467,11 +584,29 @@ fun NovelReaderScreen(
                             viewportWidth = it.width
                             onViewportHeightChanged(it.height)
                         }
+                        // 自动滚动中正文落指先停本轮并记下吞点击标记，不消费拖动事件；
+                        // 随后的点击分区读取该标记，避免停止手势被误当成翻页或工具栏切换。
+                        .pointerInput(autoScrollTouchGate, autoScrollRunGate) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                val wasAutoScrolling = autoScrollRunGate.isRunning()
+                                autoScrollTouchGate.onBodyTouch(wasAutoScrolling)
+                                if (wasAutoScrolling) {
+                                    autoScrollRunGate.stop()
+                                    latestOnAutoScrollRunningChange(false)
+                                    // 触碰正文停止自动滚动并恢复工具栏，本次点击由吞点击标记拦截
+                                    toolbarVisible = true
+                                }
+                            }
+                        }
                         // 点击分区。LazyColumn 只消费拖动、不消费点击，所以这个外层手势能拿到单击事件。
                         // scrollDistance 必须进 key：pointerInput 的块只在 key 变化时重建，
                         // 漏了它的话，改完翻页距离后点击仍在用旧的捕获值。
                         .pointerInput(tapToPage, tapZones, scrollDistance) {
                             detectTapGestures { offset ->
+                                if (autoScrollTouchGate.consumeSuppressedTap()) {
+                                    return@detectTapGestures
+                                }
                                 val direction = tapZones.direction(offset.x, offset.y, size.width, size.height)
                                 if (!tapToPage || direction == 0) {
                                     toolbarVisible = !toolbarVisible
@@ -687,6 +822,24 @@ fun NovelReaderScreen(
                             )
                         }
                     }
+                    if (!paged && autoScrollPanelVisible) {
+                        NovelAutoScrollPanel(
+                            speed = autoScrollSpeed,
+                            resumable = autoScrollResumable,
+                            startEnabled = autoScrollEligible,
+                            onSpeedChange = { autoScrollSpeed = it },
+                            onStart = {
+                                if (autoScrollEligible) {
+                                    autoScrollPanelVisible = false
+                                    autoScrollResumable = true
+                                    // 开始自动滚动时收起上下工具栏，让正文不被遮挡
+                                    toolbarVisible = false
+                                    autoScrollRunGate.start()
+                                    latestOnAutoScrollRunningChange(true)
+                                }
+                            },
+                        )
+                    }
                     NovelSeekBar(
                         paged = paged,
                         chapterIndex = chapterIndex,
@@ -719,6 +872,41 @@ fun NovelReaderScreen(
                             onClick = onOpenBookmarks,
                             modifier = Modifier.weight(1f),
                         )
+                        if (!paged) {
+                            ReaderBarAction(
+                                icon = { tint ->
+                                    Icon(
+                                        imageVector =
+                                            if (autoScrollRunning) {
+                                                Icons.Filled.Pause
+                                            } else {
+                                                Icons.Filled.PlayArrow
+                                            },
+                                        // 下方已有可见文字标签，图标对读屏标为装饰，避免重复朗读
+                                        contentDescription = null,
+                                        tint = tint,
+                                        // 固定图标尺寸，保持与其他栏按钮一致的触控宽度
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                },
+                                label =
+                                    if (autoScrollRunning) {
+                                        uiString(R.string.book_novel_auto_scroll_pause)
+                                    } else {
+                                        uiString(R.string.book_novel_auto_scroll_action)
+                                    },
+                                onClick = {
+                                    if (autoScrollRunning) {
+                                        autoScrollRunGate.stop()
+                                        latestOnAutoScrollRunningChange(false)
+                                        toolbarVisible = true
+                                    } else {
+                                        autoScrollPanelVisible = !autoScrollPanelVisible
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         ReaderBarAction(
                             icon = { tint ->
                                 Icon(
@@ -739,6 +927,93 @@ fun NovelReaderScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+/** 轻量自动阅读面板：档位与开始/继续都收在工具栏内，按权重均分以适配窄屏和大字号。 */
+@Composable
+private fun NovelAutoScrollPanel(
+    speed: NovelAutoScrollSpeed,
+    resumable: Boolean,
+    startEnabled: Boolean,
+    onSpeedChange: (NovelAutoScrollSpeed) -> Unit,
+    onStart: () -> Unit,
+) {
+    val startLabel =
+        uiString(
+            if (resumable) {
+                R.string.book_novel_auto_scroll_resume
+            } else {
+                R.string.book_novel_auto_scroll_start
+            },
+        )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = dimensionResource(baseR.dimen.base_dp10),
+                    vertical = dimensionResource(baseR.dimen.base_dp2_5),
+                ),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+        ) {
+            for (option in NovelAutoScrollSpeed.entries) {
+                val label =
+                    uiString(
+                        when (option) {
+                            NovelAutoScrollSpeed.SLOW -> R.string.book_novel_auto_scroll_speed_slow
+                            NovelAutoScrollSpeed.NORMAL -> R.string.book_novel_auto_scroll_speed_normal
+                            NovelAutoScrollSpeed.FAST -> R.string.book_novel_auto_scroll_speed_fast
+                        },
+                    )
+                val selected = option == speed
+                val contentColor =
+                    if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                TextButton(
+                    onClick = { onSpeedChange(option) },
+                    contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp2_5)),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentColor,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            TextButton(
+                onClick = onStart,
+                enabled = startEnabled,
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+                modifier = Modifier.weight(1.2f),
+            ) {
+                Text(
+                    text = startLabel,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

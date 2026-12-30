@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_auto_scroll_action">Auto</string>
+    <string name="book_novel_auto_scroll_pause">Pause</string>
+    <string name="book_novel_auto_scroll_speed_slow">Slow</string>
+    <string name="book_novel_auto_scroll_speed_normal">Mid</string>
+    <string name="book_novel_auto_scroll_speed_fast">Fast</string>
+    <string name="book_novel_auto_scroll_start">Start</string>
+    <string name="book_novel_auto_scroll_resume">Resume</string>
+</resources>

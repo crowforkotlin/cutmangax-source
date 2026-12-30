@@ -198,6 +198,9 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mPaged by mutableStateOf(ReaderSetting.mNovelPaged)
     private var mDualColumn by mutableStateOf(ReaderSetting.mNovelDualColumn)
 
+    /** 滚动模式自动阅读运行态；默认关闭，仅由轻量面板显式开启，生命周期与覆盖层可直接停止。 */
+    private var mAutoScrollRunning by mutableStateOf(false)
+
     private var mBackgroundCustom by mutableIntStateOf(ReaderSetting.mNovelBackgroundCustom)
     private var mTextColor by mutableIntStateOf(ReaderSetting.mNovelTextColor)
 
@@ -262,10 +265,16 @@ class NovelReaderActivity : BaseActivityImpl() {
     }
 
     override fun onPause() {
+        stopAutoScroll()
         prefetchForeground = false
         nextVolumePrefetcher.onTargetChanged()
         clearReaderKeepScreenOn()
         super.onPause()
+    }
+
+    override fun onStop() {
+        stopAutoScroll()
+        super.onStop()
     }
 
     override fun getView(): View {
@@ -413,6 +422,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 // 底部上一章：卷内固定回章首；卷首则加载上一卷
                                 onPrevChapterButton = {
                                     if (volumeId == mVolumeId && mChapters.isNotEmpty()) {
+                                        stopAutoScroll()
                                         if (mCurrentIndex > 0) {
                                             val target = mCurrentIndex - 1
                                             mCurrentIndex = target
@@ -431,6 +441,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 // 底部下一章：卷内固定到章首；卷尾则加载下一卷
                                 onNextChapterButton = {
                                     if (volumeId == mVolumeId && mChapters.isNotEmpty()) {
+                                        stopAutoScroll()
                                         if (mCurrentIndex < mChapters.lastIndex) {
                                             val target = mCurrentIndex + 1
                                             mCurrentIndex = target
@@ -455,9 +466,24 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 onReturnOriginal = {
                                     if (volumeId == mVolumeId) returnToOriginal()
                                 },
-                                onOpenChapters = { if (volumeId == mVolumeId) mChaptersVisible = true },
-                                onOpenBookmarks = { if (volumeId == mVolumeId) openBookmarks() },
-                                onOpenSettings = { if (volumeId == mVolumeId) mSettingsVisible = true },
+                                onOpenChapters = {
+                                    if (volumeId == mVolumeId) {
+                                        stopAutoScroll()
+                                        mChaptersVisible = true
+                                    }
+                                },
+                                onOpenBookmarks = {
+                                    if (volumeId == mVolumeId) {
+                                        stopAutoScroll()
+                                        openBookmarks()
+                                    }
+                                },
+                                onOpenSettings = {
+                                    if (volumeId == mVolumeId) {
+                                        stopAutoScroll()
+                                        mSettingsVisible = true
+                                    }
+                                },
                                 onToggleNight = {
                                     if (volumeId == mVolumeId) {
                                         mReaderTheme = toggleNight(mReaderTheme, darkTheme)
@@ -508,6 +534,13 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     evaluateNextVolumePrefetch(progress)
                                 },
                                 listState = listState,
+                                autoScrollRunning = mAutoScrollRunning,
+                                onAutoScrollRunningChange = { running ->
+                                    if (volumeId == mVolumeId) mAutoScrollRunning = running
+                                },
+                                onAutoScrollInteraction = {
+                                    if (volumeId == mVolumeId) readingSession.onUserInteraction()
+                                },
                             )
                         }
 
@@ -649,6 +682,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             },
                             onPagedChange = { value ->
                                 if (value != mPaged) {
+                                    stopAutoScroll()
                                     ReaderSetting.saveNovelPaged(value)
                                     val location = mCurrentLocation ?: NovelLocation(mCurrentIndex, 0, 0)
                                     mPaged = value
@@ -783,6 +817,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         ) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 readingSession.onUserInteraction()
+                stopAutoScroll()
                 // 上键往回翻、下键往后翻，与系统音量键的方向一致
                 val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) -1 else 1
                 if (mPaged) {
@@ -888,6 +923,11 @@ class NovelReaderActivity : BaseActivityImpl() {
             else -> ReaderSetting.THEME_DARK
         }
 
+    /** 停止自动阅读但保留当前位置；需要继续时只能由用户再次显式开启。 */
+    private fun stopAutoScroll() {
+        if (mAutoScrollRunning) mAutoScrollRunning = false
+    }
+
     /** 只有正文真正落在屏幕上才登记历史，打开失败或中途退出都不覆盖上一次记录。 */
     private fun recordVisibleVolume() {
         if (recorded) return
@@ -916,6 +956,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         targetId: String = mVolumeId,
         jump: NovelVolumeJump? = null,
     ) {
+        stopAutoScroll()
         val action =
             decideNovelVolumeLoadAction(
                 targetId = targetId,
@@ -1243,6 +1284,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     }
 
     private fun move(delta: Int) {
+        stopAutoScroll()
         val target = mCurrentIndex + delta
         if (target !in mChapters.indices) {
             // 跨章到卷边界同样基于待切/在切目标递进；反向回到当前卷时由 load 撤销切换
@@ -1287,6 +1329,7 @@ class NovelReaderActivity : BaseActivityImpl() {
      * 同章跳转也覆盖旧的待恢复请求，由正文组件落位并消费后再统一落盘，拖动过程不预写位置。
      */
     private fun seekTo(target: NovelSeekTarget) {
+        stopAutoScroll()
         if (mLoading || mChapters.isEmpty()) return
         if (!accountMatches()) return
         if (target.originChapterIndex != mCurrentIndex) return
@@ -1369,6 +1412,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         recordReturn: Boolean,
         consumeReturn: Boolean = false,
     ): Boolean {
+        stopAutoScroll()
         if (!accountMatches()) return false
         if (targetVolumeId.isBlank() || progress.chapterIndex < 0) return false
         if (targetVolumeId == mVolumeId) {
@@ -1458,6 +1502,7 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     /** 仅在面板打开时按需读取书签；同一账号与作品已加载成功后不重复读盘，失败后可重试。 */
     private fun openBookmarks() {
+        stopAutoScroll()
         if (!accountMatches()) return
         if (mPathWord.isBlank()) return
         mBookmarksVisible = true

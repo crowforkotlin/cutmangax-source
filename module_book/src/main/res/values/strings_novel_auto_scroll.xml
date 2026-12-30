@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_auto_scroll_action">自动</string>
+    <string name="book_novel_auto_scroll_pause">暂停</string>
+    <string name="book_novel_auto_scroll_speed_slow">慢</string>
+    <string name="book_novel_auto_scroll_speed_normal">中</string>
+    <string name="book_novel_auto_scroll_speed_fast">快</string>
+    <string name="book_novel_auto_scroll_start">开始</string>
+    <string name="book_novel_auto_scroll_resume">继续</string>
+</resources>
