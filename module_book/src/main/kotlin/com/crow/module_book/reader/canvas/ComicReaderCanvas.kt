@@ -25,11 +25,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -45,12 +47,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crow.module_book.model.entity.comic.reader.ReaderContent
 import com.crow.module_book.reader.chrome.pagedReadPercent
 import com.crow.module_book.reader.chrome.stripReadPercent
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.viewmodel.ComicViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -250,6 +256,11 @@ private fun ComicStripCanvas(
     val scope = rememberCoroutineScope()
     val prefetchPolicy = remember { ComicAdaptivePrefetchPolicy() }
     val boundaryTracker = remember { AdjacentBoundaryTracker() }
+    val progressTracker = remember { ComicCanvasProgressTracker() }
+    val resumeGeneration = rememberComicResumeGeneration()
+    val itemsIdentity = ComicItemsIdentity(items)
+    val viewportAnchor = remember { ComicViewportAnchor() }
+    var alignedItems by remember { mutableStateOf(items, referentialEqualityPolicy()) }
     val initialIndex =
         remember {
             val targetPos = initialRestore?.first ?: anchorPagePos
@@ -257,15 +268,8 @@ private fun ComicStripCanvas(
         }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
 
-    var prevHeadChapterId by remember {
-        mutableIntStateOf(
-            items.firstOrNull { it is ComicCanvasItem.SinglePage }?.chapterId ?: -1,
-        )
-    }
-    var prevHeadFirstPageIdx by remember {
-        mutableIntStateOf(
-            items.indexOfFirst { it is ComicCanvasItem.SinglePage }.coerceAtLeast(0),
-        )
+    var previousStandardChapter by remember {
+        mutableIntStateOf(items.firstOrNull { it is ComicCanvasItem.SinglePage }?.chapterId ?: -1)
     }
     var restoreApplied by remember { mutableStateOf(false) }
     val restore = initialRestore?.takeUnless { restoreApplied }
@@ -281,8 +285,10 @@ private fun ComicStripCanvas(
     var navigated by remember { mutableStateOf(false) }
 
     // 占位图只有半屏，直接套用长图偏移会滚到后面几页。先显示目标页，等正文测量后再定位。
-    LaunchedEffect(items, initialRestore, restoreIndex) {
+    LaunchedEffect(itemsIdentity, initialRestore, restoreIndex) {
+        val head = items.firstOrNull { it is ComicCanvasItem.SinglePage }
         if (restore != null && restoreIndex != null) {
+            alignedItems = items
             listState.scrollToItem(restoreIndex)
             if (targetKey != null && restore.second < 0) {
                 val offset =
@@ -293,37 +299,30 @@ private fun ComicStripCanvas(
             }
             restoreApplied = true
             onRestoreConsumed()
-        } else {
-            val currentHeadPage = items.withIndex().firstOrNull { it.value is ComicCanvasItem.SinglePage }
-            if (currentHeadPage != null && prevHeadChapterId != -1 && currentHeadPage.value.chapterId != prevHeadChapterId) {
-                if (isStandard) {
-                    // 经典单章模式下切换上/下一话时，列表整体替换为新章节，直接落到新章第 1 页
-                    val firstPageIdx = resolveTargetIndex(items, currentHeadPage.value.chapterId, 1)
-                    listState.scrollToItem(firstPageIdx, 0)
-                } else {
-                    val oldHeadNewIdx =
-                        items.indexOfFirst {
-                            it is ComicCanvasItem.SinglePage && it.chapterId == prevHeadChapterId
-                        }
-                    if (oldHeadNewIdx > prevHeadFirstPageIdx) {
-                        val shift = oldHeadNewIdx - prevHeadFirstPageIdx
-                        listState.scrollToItem(
-                            index = (listState.firstVisibleItemIndex + shift).coerceIn(0, items.lastIndex),
-                            scrollOffset = listState.firstVisibleItemScrollOffset,
-                        )
-                    }
-                }
+            if (head != null) previousStandardChapter = head.chapterId
+            return@LaunchedEffect
+        } else if (isStandard && head != null && previousStandardChapter != -1 &&
+            head.chapterId != previousStandardChapter
+        ) {
+            listState.requestScrollToItem(resolveTargetIndex(items, head.chapterId, 1))
+        } else if (!isStandard && alignedItems !== items) {
+            // 优先采用仍属于旧列表的实时布局，避免滚动中使用过时的偏移。
+            val current = listState.firstVisibleItemIndex
+            val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current }
+            if (visible != null && comicLayoutKeyMatches(alignedItems, current, visible.key)) {
+                (visible.key as? String)?.let { viewportAnchor.record(it, listState.firstVisibleItemScrollOffset) }
+            }
+            val target = resolveComicAnchorIndex(items, viewportAnchor.key, current)
+            if (target != null && target != current) {
+                listState.requestScrollToItem(target, viewportAnchor.offset)
             }
         }
-        val newHead = items.withIndex().firstOrNull { it.value is ComicCanvasItem.SinglePage }
-        if (newHead != null) {
-            prevHeadChapterId = newHead.value.chapterId
-            prevHeadFirstPageIdx = newHead.index
-        }
+        alignedItems = items
+        if (head != null) previousStandardChapter = head.chapterId
     }
 
     // 注册滑块跳页与区域/音量键翻页入口
-    LaunchedEffect(listState, items, scrollMode, scrollValue, areaAnimation) {
+    LaunchedEffect(listState, itemsIdentity, scrollMode, scrollValue, areaAnimation) {
         actions.seekToPage = { page1Based ->
             navigated = true
             val currentItems = items
@@ -377,7 +376,7 @@ private fun ComicStripCanvas(
     }
 
     // 监听视口中心页、回写阅读进度、预取前后图片并在边界预加载上一章/下一章
-    LaunchedEffect(listState, items, prefetchCount, restore) {
+    LaunchedEffect(listState, itemsIdentity, prefetchCount, restore, resumeGeneration) {
         prefetchPolicy.resetForListRestart()
         if (prefetchCount <= 0) clearComicImagePrefetches()
         // 占位布局和目标页顶端都是过渡状态，不能覆盖上次保存的页内位置。
@@ -390,8 +389,10 @@ private fun ComicStripCanvas(
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
             val visible = layoutInfo.visibleItemsInfo
+            // 对齐完成前不把新列表的旧下标回写为阅读位置。
+            if (alignedItems !== items) return@snapshotFlow null
             // 列表替换后首帧可能仍持有旧布局索引，逐项核对可见条目键，不一致就跳过该帧等待新布局。
-            if (visible.isEmpty() || visible.any { info -> items.getOrNull(info.index)?.key != info.key }) {
+            if (visible.isEmpty() || visible.any { info -> !comicLayoutKeyMatches(items, info.index, info.key) }) {
                 null
             } else {
                 val firstVisibleIndex = listState.firstVisibleItemIndex
@@ -439,7 +440,10 @@ private fun ComicStripCanvas(
         }.distinctUntilChanged()
             .collect { state ->
                 if (state == null) return@collect
-                onProgress(state.chapterId, state.pagePos, -state.firstOffset, state.percent)
+                items.getOrNull(state.firstIndex)?.let { viewportAnchor.record(it.key, state.firstOffset) }
+                if (progressTracker.update(state.chapterId, state.pagePos, -state.firstOffset, state.percent)) {
+                    onProgress(state.chapterId, state.pagePos, -state.firstOffset, state.percent)
+                }
                 val movedForward =
                     when {
                         lastFirstIndex == -1 -> prefetchPolicy.recentDirectionForward
@@ -563,6 +567,11 @@ private fun ComicPagedCanvas(
     val scope = rememberCoroutineScope()
     val prefetchPolicy = remember { ComicAdaptivePrefetchPolicy() }
     val boundaryTracker = remember { AdjacentBoundaryTracker() }
+    val progressTracker = remember { ComicCanvasProgressTracker() }
+    val resumeGeneration = rememberComicResumeGeneration()
+    val itemsIdentity = ComicItemsIdentity(items)
+    val viewportAnchor = remember { ComicViewportAnchor() }
+    var alignedItems by remember { mutableStateOf(items, referentialEqualityPolicy()) }
     val initialIndex =
         remember {
             val targetPos = initialRestore?.first ?: anchorPagePos
@@ -574,60 +583,32 @@ private fun ComicPagedCanvas(
             pageCount = { items.size },
         )
 
-    var prevHeadChapterId by remember {
-        mutableIntStateOf(
-            items
-                .firstOrNull {
-                    it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
-                }?.chapterId ?: -1,
-        )
-    }
-    var prevHeadFirstPageIdx by remember {
-        mutableIntStateOf(
-            items
-                .indexOfFirst {
-                    it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread
-                }.coerceAtLeast(0),
-        )
-    }
     var restoreApplied by remember { mutableStateOf(false) }
 
-    LaunchedEffect(items, initialRestore) {
+    LaunchedEffect(itemsIdentity, initialRestore) {
         if (initialRestore != null && !restoreApplied) {
+            alignedItems = items
             val targetIdx = resolveTargetIndex(items, anchorChapterId, initialRestore.first)
             pagerState.scrollToPage(targetIdx)
             restoreApplied = true
             onRestoreConsumed()
-        } else {
-            val currentHeadPage =
-                items.withIndex().firstOrNull {
-                    it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
-                }
-            if (currentHeadPage != null && prevHeadChapterId != -1 && currentHeadPage.value.chapterId != prevHeadChapterId) {
-                val oldHeadNewIdx =
-                    items.indexOfFirst {
-                        (it is ComicCanvasItem.SinglePage || it is ComicCanvasItem.DoubleSpread) &&
-                            it.chapterId == prevHeadChapterId
-                    }
-                if (oldHeadNewIdx > prevHeadFirstPageIdx) {
-                    val shift = oldHeadNewIdx - prevHeadFirstPageIdx
-                    pagerState.scrollToPage(
-                        (pagerState.currentPage + shift).coerceIn(0, items.lastIndex),
-                    )
-                }
+            return@LaunchedEffect
+        } else if (alignedItems !== items) {
+            val current = pagerState.currentPage
+            val visible = pagerState.layoutInfo.visiblePagesInfo.firstOrNull { it.index == current }
+            if (visible != null && comicLayoutKeyMatches(alignedItems, current, visible.key)) {
+                (visible.key as? String)?.let { viewportAnchor.record(it, fraction = pagerState.currentPageOffsetFraction) }
+            }
+            val target = resolveComicAnchorIndex(items, viewportAnchor.key, current)
+            // 只在绝对下标确实改变时滚动，避免打断正常翻页。
+            if (target != null && target != current) {
+                pagerState.requestScrollToPage(target, pageOffsetFraction = viewportAnchor.fraction)
             }
         }
-        val newHead =
-            items.withIndex().firstOrNull {
-                it.value is ComicCanvasItem.SinglePage || it.value is ComicCanvasItem.DoubleSpread
-            }
-        if (newHead != null) {
-            prevHeadChapterId = newHead.value.chapterId
-            prevHeadFirstPageIdx = newHead.index
-        }
+        alignedItems = items
     }
 
-    LaunchedEffect(pagerState, items, areaAnimation) {
+    LaunchedEffect(pagerState, itemsIdentity, areaAnimation) {
         actions.seekToPage = { page1Based ->
             val currentChapterId = items.getOrNull(pagerState.currentPage)?.chapterId ?: anchorChapterId
             val targetIdx = resolveTargetIndex(items, currentChapterId, page1Based)
@@ -643,7 +624,7 @@ private fun ComicPagedCanvas(
         }
     }
 
-    LaunchedEffect(pagerState, items, prefetchCount) {
+    LaunchedEffect(pagerState, itemsIdentity, prefetchCount, resumeGeneration) {
         prefetchPolicy.resetForListRestart()
         if (prefetchCount <= 0) clearComicImagePrefetches()
         boundaryTracker.onListRestart()
@@ -651,10 +632,25 @@ private fun ComicPagedCanvas(
         var hasValidCenterSample = false
         var restoreSettled = initialRestore == null || restoreApplied
         var settleScheduled = false
-        snapshotFlow { pagerState.currentPage to restoreApplied }
+        snapshotFlow {
+            val page = pagerState.currentPage
+            // 列表替换时索引可能已更新而布局仍属于旧条目，等键匹配后才报告进度。
+            val matches =
+                pagerState.layoutInfo.visiblePagesInfo.any {
+                    it.index == page && comicLayoutKeyMatches(items, page, it.key)
+                }
+            when {
+                alignedItems !== items || !matches -> Int.MIN_VALUE
+                initialRestore != null && !restoreApplied -> -(page + 1)
+                else -> page + 1
+            }
+        }.filter { it != Int.MIN_VALUE }
             .distinctUntilChanged()
-            .collect { (pageIdx, restored) ->
+            .collect { sample ->
+                val pageIdx = if (sample < 0) -sample - 1 else sample - 1
+                val restored = sample > 0
                 val item = items.getOrNull(pageIdx) ?: return@collect
+                viewportAnchor.record(item.key, fraction = pagerState.currentPageOffsetFraction)
                 val pageChanged = pageIdx != lastPage
                 // 列表重启或恢复完成后的首个有效中心采样沿用最近阅读方向预热。
                 val isForward =
@@ -664,7 +660,7 @@ private fun ComicPagedCanvas(
                         pageIdx >= lastPage
                     }
                 val anchorKey = item.key
-                if (pageChanged) {
+                if ((pageChanged || !hasValidCenterSample) && (initialRestore == null || restored)) {
                     val totalPages = chapterTotals[item.chapterId] ?: 0
                     val percent =
                         when (item) {
@@ -688,7 +684,9 @@ private fun ComicPagedCanvas(
                             }
                             else -> null
                         }
-                    onProgress(item.chapterId, item.pagePos, percent)
+                    if (progressTracker.update(item.chapterId, item.pagePos, 0, percent)) {
+                        onProgress(item.chapterId, item.pagePos, percent)
+                    }
                 }
                 val restoreReady = initialRestore == null || restored
                 if (!restoreReady) {
@@ -1033,3 +1031,18 @@ private data class StripLayoutState(
     val pagePos: Int,
     val percent: Int,
 )
+
+@Composable
+private fun rememberComicResumeGeneration(): Int {
+    val owner = LocalLifecycleOwner.current
+    var generation by remember(owner) { mutableIntStateOf(0) }
+    DisposableEffect(owner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) generation++
+            }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return generation
+}
