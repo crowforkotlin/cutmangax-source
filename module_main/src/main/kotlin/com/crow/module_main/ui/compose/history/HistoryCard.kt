@@ -50,7 +50,9 @@ import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as baseR
+import com.crow.module_main.R as mainR
 
 /**
  * 浏览历史卡片的显示内容。
@@ -127,7 +129,18 @@ fun HistoryCard(
                         .weight(1f)
                         .padding(start = 10.dp),
             ) {
-                HistoryLine(name, screenMatchedSp(baseR.dimen.base_sp11))
+                // 标题与来源角标同行，标题占剩余宽度，窄屏或大字号时优先省略标题
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HistoryLine(
+                        text = name,
+                        fontSize = screenMatchedSp(baseR.dimen.base_sp11),
+                        modifier = Modifier.weight(1f),
+                    )
+                    HistorySourceBadge(text = uiString(mainR.string.main_history_source_cloud))
+                }
                 Spacer(Modifier.height(10.dp))
                 HistoryLine(state.author, screenMatchedSp(baseR.dimen.base_sp10))
                 Spacer(Modifier.height(10.dp))
@@ -150,6 +163,7 @@ fun HistoryCard(
 private fun HistoryLine(
     text: String,
     fontSize: TextUnit,
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     Text(
         text = text,
@@ -158,7 +172,7 @@ private fun HistoryLine(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     )
 }
 

@@ -150,13 +150,7 @@ fun LocalHistoryCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text =
-                    androidx.compose.ui.res
-                        .stringResource(com.crow.base.R.string.base_action_local),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            HistorySourceBadge(text = uiString(R.string.main_history_source_local))
             if (onDelete != null) {
                 IconButton(onClick = onDelete) {
                     Icon(
