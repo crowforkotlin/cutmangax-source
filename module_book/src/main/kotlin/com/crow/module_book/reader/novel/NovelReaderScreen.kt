@@ -697,12 +697,17 @@ fun NovelReaderScreen(
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        NovelTopBarTitle(
-                            chapterTitle = chapterTitle,
-                            paged = paged,
-                            pagedDisplay = pagedDisplayState,
-                            chapterTitleFor = chapterTitleFor,
-                        )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                NovelTopBarTitle(
+                                    chapterTitle = chapterTitle,
+                                    paged = paged,
+                                    pagedDisplay = pagedDisplayState,
+                                    chapterTitleFor = chapterTitleFor,
+                                )
+                            }
+                            NovelDeviceInfo()
+                        }
                         // 「已读」单独占一格且不允许省略：书名很长时被截掉的应该是书名，
                         // 而不是进度——进度是这行里唯一随时在变的信息。
                         // 三段用颜色与间距区分，不用「·」之类的分隔符：
@@ -721,17 +726,21 @@ fun NovelReaderScreen(
                                 // fill = true：把右侧两段推到最右边，而不是紧跟在书名后面
                                 modifier = Modifier.weight(1f),
                             )
-                            NovelTopBarChapter(
-                                chapterIndex = chapterIndex,
-                                chapterCount = chapterCount,
-                                paged = paged,
-                                pagedDisplay = pagedDisplayState,
-                            )
-                            NovelTopBarPage(
-                                paged = paged,
-                                pagedDisplay = pagedDisplayState,
-                                percent = { percent },
-                            )
+                            if (NovelInfoOptions.enabled(NovelInfoOptions.CHAPTER)) {
+                                NovelTopBarChapter(
+                                    chapterIndex = chapterIndex,
+                                    chapterCount = chapterCount,
+                                    paged = paged,
+                                    pagedDisplay = pagedDisplayState,
+                                )
+                            }
+                            if (NovelInfoOptions.enabled(NovelInfoOptions.PROGRESS)) {
+                                NovelTopBarPage(
+                                    paged = paged,
+                                    pagedDisplay = pagedDisplayState,
+                                    percent = { percent },
+                                )
+                            }
                         }
                     }
                 }

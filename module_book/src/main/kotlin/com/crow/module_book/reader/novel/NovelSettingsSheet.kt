@@ -527,6 +527,30 @@ fun NovelSettingsSheet(
                 checked = keepScreenOn,
                 onCheckedChange = onKeepScreenOnChange,
             )
+
+            // ===== 顶栏信息 =====
+            // 小说顶栏独立于漫画：状态与持久化都走 NovelInfoOptions，
+            // 点击 FilterChip 立即写入并触发重排，不需要确认或重建阅读器。
+            ReaderGroupTitle(stringResource(R.string.book_novel_info_options))
+            ReaderHint(stringResource(R.string.book_novel_info_options_hint))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp2_5)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                novelInfoOptions.forEach { (flag, labelRes) ->
+                    FilterChip(
+                        selected = NovelInfoOptions.enabled(flag),
+                        onClick = { NovelInfoOptions.toggle(flag) },
+                        label = {
+                            Text(
+                                text = stringResource(labelRes),
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                    )
+                }
+            }
         }
 
         // 取色器是 AlertDialog（独立窗口），放在可滚动 Column 的**兄弟**位置：
@@ -777,6 +801,15 @@ private val novelThemes =
         ReaderSetting.THEME_FOLLOW to R.string.book_reader_theme_follow,
         ReaderSetting.THEME_LIGHT to R.string.book_reader_theme_light,
         ReaderSetting.THEME_DARK to R.string.book_reader_theme_dark,
+    )
+
+/** 小说顶栏可切换的信息项，顺序固定，默认状态由 NovelInfoOptions 决定。 */
+private val novelInfoOptions =
+    listOf(
+        NovelInfoOptions.TIME to R.string.book_reader_info_time,
+        NovelInfoOptions.BATTERY to R.string.book_novel_info_battery,
+        NovelInfoOptions.CHAPTER to R.string.book_reader_info_chapter,
+        NovelInfoOptions.PROGRESS to R.string.book_reader_info_progress,
     )
 
 @Composable

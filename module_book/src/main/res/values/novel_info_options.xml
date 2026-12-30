@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_info_options">顶栏信息</string>
+    <string name="book_novel_info_options_hint">选择小说阅读器顶栏显示的信息</string>
+    <string name="book_novel_info_battery">电量</string>
+</resources>

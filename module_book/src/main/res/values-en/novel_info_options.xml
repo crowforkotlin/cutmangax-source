@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_info_options">Top bar info</string>
+    <string name="book_novel_info_options_hint">Choose which details appear in the novel reader top bar</string>
+    <string name="book_novel_info_battery">Battery</string>
+</resources>
