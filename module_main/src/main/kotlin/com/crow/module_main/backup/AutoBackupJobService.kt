@@ -2,101 +2,87 @@ package com.crow.module_main.backup
 
 import android.app.job.JobParameters
 import android.app.job.JobService
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-// JobService 只负责把备份放到后台线程执行，不依赖界面启动，也不在后台弹窗或发通知。
+// 周期备份与云端重试分别取消，系统停止其中一个任务时不影响另一个。
 class AutoBackupJobService : JobService() {
-    private val stateLock = Any()
-    private val worker: ExecutorService =
-        Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "auto-backup-job")
-        }
-    private var activeJob: ActiveJob? = null
+    private val worker = Executors.newFixedThreadPool(2)
+    private val lock = Any()
+    private val active = mutableMapOf<Int, ActiveJob>()
 
     override fun onStartJob(params: JobParameters): Boolean {
-        val appContext = applicationContext
-        val cancellation = AutoBackupCancellation()
-        val active = ActiveJob(cancellation)
-        synchronized(stateLock) {
-            activeJob = active
-        }
-        val future =
-            worker.submit {
-                try {
-                    // 执行前再次校验开关，避免停用后残留的系统任务继续写入备份。
-                    if (AutoBackupRepository.loadSettings(appContext).enabled) {
-                        // Job 开始前固定云端授权指纹；执行期间换账号配置或新启用都不在本次上传。
-                        val cloudBinding =
-                            runCatching {
-                                AutoBackupCloud.state(appContext).takeIf { it.enabled }?.binding
-                            }.getOrNull()
-                        AutoBackupRepository.performBackup(appContext, cancellation) { jsonContent ->
-                            // 仅系统定时任务在本地完整成功后上传云端，手动立即备份不传回调。
-                            if (!cancellation.isCancelled()) {
-                                AutoBackupCloud.uploadAfterLocalSuccess(
-                                    appContext,
-                                    jsonContent,
-                                    cancellation,
-                                    cloudBinding,
-                                )
+        val job = ActiveJob(AutoBackupCancellation(), params.extras.getString(AutoBackupScheduler.RETRY_TOKEN))
+        synchronized(lock) {
+            active.remove(params.jobId)?.stop()
+            active[params.jobId] = job
+            job.future =
+                worker.submit {
+                    var retry = false
+                    try {
+                        if (params.jobId == AutoBackupScheduler.RETRY_JOB_ID) {
+                            val token = params.extras.getString(AutoBackupScheduler.RETRY_TOKEN)
+                            if (token != null) {
+                                retry =
+                                    try {
+                                        AutoBackupRetry.run(applicationContext, token, job.cancellation)
+                                    } catch (_: Exception) {
+                                        if (!job.cancellation.isCancelled()) AutoBackupRetry.fail(applicationContext, token)
+                                        false
+                                    }
+                            }
+                        } else if (params.jobId == AutoBackupScheduler.JOB_ID) {
+                            val context = applicationContext
+                            if (AutoBackupRepository.loadSettings(context).enabled) {
+                                val binding = AutoBackupCloud.authorization(context)
+                                AutoBackupRepository.performBackup(context, job.cancellation, cloudBinding = binding)
                             }
                         }
-                    }
-                } finally {
-                    val shouldFinish =
-                        synchronized(stateLock) {
-                            if (activeJob === active) {
-                                activeJob = null
+                    } finally {
+                        synchronized(lock) {
+                            if (active[params.jobId] === job) {
+                                active.remove(params.jobId)
+                                jobFinished(params, retry && !job.cancellation.isCancelled())
                             }
-                            !active.stopped
                         }
-                    if (shouldFinish) {
-                        jobFinished(params, false)
                     }
                 }
-            }
-        active.future = future
-        synchronized(stateLock) {
-            if (active.stopped) {
-                future.cancel(true)
-            }
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        cancelActiveJob()
-        // 返回 true 交由系统按周期任务策略重试；本次执行被取消后不再调用 jobFinished。
-        return true
+        synchronized(lock) {
+            val job = active[params.jobId]
+            if (job != null && job.token == params.extras.getString(AutoBackupScheduler.RETRY_TOKEN)) {
+                active.remove(params.jobId)?.stop()
+            }
+        }
+        return if (params.jobId == AutoBackupScheduler.RETRY_JOB_ID) {
+            AutoBackupRetry.isCurrent(applicationContext, params.extras.getString(AutoBackupScheduler.RETRY_TOKEN))
+        } else {
+            AutoBackupRepository.loadSettings(applicationContext).enabled
+        }
     }
 
     override fun onDestroy() {
-        cancelActiveJob()
+        synchronized(lock) {
+            active.values.forEach { it.stop() }
+            active.clear()
+        }
         worker.shutdownNow()
         super.onDestroy()
     }
 
-    private fun cancelActiveJob() {
-        val active =
-            synchronized(stateLock) {
-                activeJob?.also {
-                    it.stopped = true
-                    it.cancellation.cancel()
-                    activeJob = null
-                }
-            }
-        active?.future?.cancel(true)
-    }
-
     private class ActiveJob(
         val cancellation: AutoBackupCancellation,
+        val token: String?,
     ) {
-        @Volatile
-        var stopped: Boolean = false
-
-        @Volatile
         var future: Future<*>? = null
+
+        fun stop() {
+            cancellation.cancel()
+            future?.cancel(true)
+        }
     }
 }

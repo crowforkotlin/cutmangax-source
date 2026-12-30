@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="auto_backup_cloud_status_retry_pending">远端备份等待网络或自动重试，重试次数有限。</string>
     <string name="auto_backup_cloud_title">远端同步</string>
     <string name="auto_backup_cloud_enable">定时备份远端同步</string>
     <string name="auto_backup_cloud_enable_summary">仅在系统定时备份本地成功后上传并覆盖远端独立文件，手动备份不会触发</string>

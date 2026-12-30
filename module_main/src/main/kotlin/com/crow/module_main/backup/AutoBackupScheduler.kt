@@ -4,10 +4,50 @@ import android.app.job.JobInfo
 import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
+import android.os.PersistableBundle
 
 // 使用系统 JobScheduler 持久化周期任务；setPersisted 依赖 Manifest 中的 RECEIVE_BOOT_COMPLETED。
 object AutoBackupScheduler {
     const val JOB_ID = 0x4155544F
+    const val RETRY_JOB_ID = 0x41555450
+    const val RETRY_TOKEN = "token"
+
+    fun scheduleRetry(
+        context: Context,
+        token: String,
+    ): Boolean =
+        try {
+            val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+            val extras = PersistableBundle().apply { putString(RETRY_TOKEN, token) }
+            val job =
+                JobInfo
+                    .Builder(RETRY_JOB_ID, ComponentName(context, AutoBackupJobService::class.java))
+                    .setExtras(extras)
+                    .setPersisted(true)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setBackoffCriteria(AutoBackupRetryPolicy.INITIAL_BACKOFF_MS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .build()
+            scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
+        } catch (_: RuntimeException) {
+            false
+        }
+
+    fun cancelRetry(context: Context) {
+        runCatching {
+            (context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler)?.cancel(RETRY_JOB_ID)
+        }
+    }
+
+    fun hasRetry(
+        context: Context,
+        token: String,
+    ): Boolean? =
+        try {
+            val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+            scheduler.allPendingJobs.any { it.id == RETRY_JOB_ID && it.extras.getString(RETRY_TOKEN) == token }
+        } catch (_: RuntimeException) {
+            null
+        }
 
     fun schedule(
         context: Context,

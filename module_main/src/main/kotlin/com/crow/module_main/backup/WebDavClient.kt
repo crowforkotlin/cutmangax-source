@@ -10,8 +10,14 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
+
+internal class WebDavHttpException(
+    val code: Int,
+    message: String,
+) : IllegalStateException(message)
 
 private const val APP_WEBDAV_URL = "A-WEBDAV-URL"
 private const val APP_WEBDAV_USER = "A-WEBDAV-USER"
@@ -43,15 +49,29 @@ object WebDavPrefs {
                     .ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
         )
 
-    fun save(config: WebDavConfig) {
-        baseMMKV.putString(APP_WEBDAV_URL, config.serverUrl.trim())
-        baseMMKV.putString(APP_WEBDAV_USER, config.username.trim())
-        SecretStore.save(APP_WEBDAV_PASS, config.password)
-        baseMMKV.putString(
-            APP_WEBDAV_FILE,
-            config.remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
-        )
-    }
+    fun save(config: WebDavConfig) =
+        synchronized(AutoBackupCloud) {
+            val previous = load()
+            if (previous != config) {
+                // 配置代际独立于密码，修改后改回也不能恢复旧任务授权。
+                baseMMKV.putString(
+                    "A-WEBDAV-REVISION",
+                    java.util.UUID
+                        .randomUUID()
+                        .toString(),
+                )
+                AutoBackupRetry.interrupt()
+            }
+            baseMMKV.putString(APP_WEBDAV_URL, config.serverUrl.trim())
+            baseMMKV.putString(APP_WEBDAV_USER, config.username.trim())
+            SecretStore.save(APP_WEBDAV_PASS, config.password)
+            baseMMKV.putString(
+                APP_WEBDAV_FILE,
+                config.remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
+            )
+        }
+
+    fun revision(): String = baseMMKV.getString("A-WEBDAV-REVISION", "").orEmpty()
 }
 
 /**
@@ -130,6 +150,18 @@ object WebDavClient {
     suspend fun upload(
         config: WebDavConfig,
         jsonContent: String,
+    ): Result<String> = uploadBody(config, null) { jsonContent.toRequestBody(jsonMediaType) }
+
+    internal suspend fun upload(
+        config: WebDavConfig,
+        jsonContent: ByteArray,
+        cancellation: AutoBackupCancellation,
+    ): Result<String> = uploadBody(config, cancellation) { jsonContent.toRequestBody(jsonMediaType) }
+
+    private suspend fun uploadBody(
+        config: WebDavConfig,
+        cancellation: AutoBackupCancellation?,
+        body: () -> RequestBody,
     ): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -138,13 +170,13 @@ object WebDavClient {
                 // 首次使用子目录时先顺手建目录；服务端已有目录或不支持 MKCOL（405）均放行继续 PUT
                 runCatching {
                     val mkcol = requestBuilder(dirUrl, config).method("MKCOL", emptyBody).build()
-                    client.newCall(mkcol).execute().close()
+                    execute(mkcol, cancellation).close()
                 }
                 val put =
                     requestBuilder(fileUrl, config)
-                        .put(jsonContent.toRequestBody(jsonMediaType))
+                        .put(body())
                         .build()
-                val code = client.newCall(put).execute().use { it.code }
+                val code = execute(put, cancellation).use { it.code }
                 ensureHttpOk(code, allowMultiStatus = false)
                 AppMessage.DAV_SAVED(code)
             }
@@ -176,17 +208,35 @@ object WebDavClient {
         return builder
     }
 
+    private fun execute(
+        request: Request,
+        cancellation: AutoBackupCancellation?,
+    ): okhttp3.Response {
+        val call = client.newCall(request)
+        if (cancellation != null && !cancellation.attach(call)) {
+            call.cancel()
+            throw java.io.InterruptedIOException()
+        }
+        return try {
+            call.execute()
+        } finally {
+            cancellation?.detach(call)
+        }
+    }
+
     private fun ensureHttpOk(
         code: Int,
         allowMultiStatus: Boolean,
     ) {
         val ok = (code in 200..299) || (allowMultiStatus && code == 207)
         if (ok) return
-        when (code) {
-            401, 403 -> error(AppMessage.DAV_AUTH(code))
-            404 -> error(AppMessage.DAV_FOLDER())
-            409 -> error(AppMessage.DAV_PARENT())
-            else -> error(AppMessage.DAV_FAILED(code))
-        }
+        val message =
+            when (code) {
+                401, 403 -> AppMessage.DAV_AUTH(code)
+                404 -> AppMessage.DAV_FOLDER()
+                409 -> AppMessage.DAV_PARENT()
+                else -> AppMessage.DAV_FAILED(code)
+            }
+        throw WebDavHttpException(code, message)
     }
 }

@@ -3,13 +3,12 @@ package com.crow.module_main.backup
 import android.content.Context
 import android.content.SharedPreferences
 import com.crow.mangax.model.MangaXPreferencesConfig
-import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.MessageDigest
 
 internal const val AUTO_BACKUP_CLOUD_REMOTE_FILE = "cutmangax-auto-backup.json"
 
-internal enum class AutoBackupCloudStatus { NONE, SUCCESS, FAILED, CONFIG_CHANGED }
+internal enum class AutoBackupCloudStatus { NONE, SUCCESS, FAILED, CONFIG_CHANGED, RETRY_PENDING }
 
 internal data class AutoBackupCloudState(
     val enabled: Boolean,
@@ -100,6 +99,7 @@ internal object AutoBackupCloud {
     private const val KEY_BINDING = "binding"
     private const val KEY_STATUS = "status"
     private const val KEY_TIME_MS = "time_ms"
+    private const val KEY_AUTH_EPOCH = "auth_epoch"
     private val EMPTY_RECORD = AutoBackupCloudRecord(false, null, AutoBackupCloudStatus.NONE, 0L)
 
     // 状态读取与失效落盘共用对象锁，避免并发关闭或换绑时读到过期记录后回写旧值。
@@ -115,8 +115,15 @@ internal object AutoBackupCloud {
         if (endpointResult.isSuccess && invalidate) {
             // 立即落盘撤销授权，避免改回旧配置后自动恢复启用。
             writeRecord(appContext, record.copy(enabled = resolved.enabled, status = resolved.status))
+            if (!resolved.enabled) AutoBackupRetry.cancel(appContext)
         }
-        return resolved
+        val pending = AutoBackupRetry.hasPending(appContext)
+        return when {
+            resolved.enabled && pending -> resolved.copy(status = AutoBackupCloudStatus.RETRY_PENDING)
+            resolved.status == AutoBackupCloudStatus.RETRY_PENDING && !pending ->
+                resolved.copy(status = AutoBackupCloudStatus.NONE, timestamp = 0L)
+            else -> resolved
+        }
     }
 
     // 启用以当前状态为前置条件，锁内完成校验与写入，防止与关闭或换绑交错。
@@ -140,92 +147,102 @@ internal object AutoBackupCloud {
                 status = if (preserve) previous.status else AutoBackupCloudStatus.NONE,
                 timestamp = if (preserve) previous.timestamp else 0L,
             )
-        return writeRecord(appContext, updated)
+        return writeRecord(
+            appContext,
+            updated,
+            java.util.UUID
+                .randomUUID()
+                .toString(),
+        )
     }
 
     // 显式清除启用位、绑定与结果，避免残留状态在后续读取时被误判为有效授权。
     @Synchronized
     fun disable(context: Context) {
+        AutoBackupRetry.cancel(context)
         runCatching {
             val appContext = context.applicationContext
-            val record = readRecord(appContext)
-            if (record != EMPTY_RECORD) writeRecord(appContext, EMPTY_RECORD)
+            writeRecord(
+                appContext,
+                EMPTY_RECORD,
+                java.util.UUID
+                    .randomUUID()
+                    .toString(),
+            )
         }
     }
 
-    // 定时任务在启动前记录的授权指纹传入此处，避免任务执行期间新启用或换配置后仍然上传。
-    // 此入口不持锁，联网过程不得处于对象锁内。
-    fun uploadAfterLocalSuccess(
-        context: Context,
-        jsonContent: String,
-        cancellation: AutoBackupCancellation,
-        authorizedBinding: String?,
-    ) {
-        // 云端失败、配置读取异常都在此吸收，不能影响已完成的本地备份结果。
-        runCatching { tryUpload(context, jsonContent, cancellation, authorizedBinding) }
-    }
-
-    private fun tryUpload(
-        context: Context,
-        jsonContent: String,
-        cancellation: AutoBackupCancellation,
-        authorizedBinding: String?,
-    ) {
-        if (authorizedBinding.isNullOrEmpty() || cancellation.isCancelled()) return
-        val appContext = context.applicationContext
-        if (!AutoBackupRepository.loadSettings(appContext).enabled) return
-        val config = WebDavPrefs.load()
-        val endpoint =
-            resolveAutoBackupCloudEndpoint(
-                rawUrl = config.serverUrl,
-                username = config.username,
-                manualFileName = config.remoteFileName,
-                copyName = MangaXPreferencesConfig.mCopyName,
-            ) ?: return
-        if (endpoint.binding != authorizedBinding) return
-        if (!isUploadAuthorized(appContext, authorizedBinding, cancellation)) return
-        // 仅覆盖固定独立文件，直接复用原始 JSON；此调用位于本地备份锁之外的后台线程。
-        val targetConfig = config.copy(remoteFileName = AUTO_BACKUP_CLOUD_REMOTE_FILE)
-        val uploaded =
-            runCatching {
-                runBlocking { WebDavClient.upload(targetConfig, jsonContent) }
-            }.getOrNull()?.isSuccess == true
-        updateUploadResult(appContext, authorizedBinding, cancellation, uploaded)
-    }
-
-    // 联网前后仅在短临界区内复核授权，读取当前状态与记录，避免锁覆盖网络等待。
     @Synchronized
-    private fun isUploadAuthorized(
-        appContext: Context,
-        authorizedBinding: String,
-        cancellation: AutoBackupCancellation,
-    ): Boolean {
-        if (cancellation.isCancelled()) return false
-        val current = state(appContext)
-        if (!current.enabled || current.binding != authorizedBinding) return false
-        val record = readRecord(appContext)
-        return record.enabled &&
-            record.binding == authorizedBinding &&
-            !cancellation.isCancelled()
-    }
-
-    // 网络返回后独立在对象锁内复核授权仍启用、绑定一致且未取消，只更新结果状态与时间。
-    @Synchronized
-    private fun updateUploadResult(
-        appContext: Context,
-        authorizedBinding: String,
-        cancellation: AutoBackupCancellation,
-        uploaded: Boolean,
-    ) {
-        if (!isUploadAuthorized(appContext, authorizedBinding, cancellation)) return
-        val record = readRecord(appContext)
+    fun localDisabled(context: Context) {
+        AutoBackupRetry.cancel(context)
+        val record = readRecord(context)
+        val updated =
+            if (record.status == AutoBackupCloudStatus.RETRY_PENDING) {
+                record.copy(status = AutoBackupCloudStatus.NONE, timestamp = 0L)
+            } else {
+                record
+            }
         writeRecord(
-            appContext,
-            record.copy(
-                status = if (uploaded) AutoBackupCloudStatus.SUCCESS else AutoBackupCloudStatus.FAILED,
-                timestamp = System.currentTimeMillis(),
-            ),
+            context,
+            updated,
+            java.util.UUID
+                .randomUUID()
+                .toString(),
         )
+    }
+
+    @Synchronized
+    fun enqueue(
+        context: Context,
+        name: String,
+        binding: String?,
+        digest: String,
+    ) {
+        if (binding == null || authorizedConfig(context, binding) == null) return
+        when (AutoBackupRetry.enqueue(context, name, binding, digest)) {
+            AutoBackupRetry.EnqueueResult.SCHEDULED -> updateStatus(context, binding, AutoBackupCloudStatus.RETRY_PENDING)
+            AutoBackupRetry.EnqueueResult.FAILED -> updateStatus(context, binding, AutoBackupCloudStatus.FAILED)
+            AutoBackupRetry.EnqueueResult.SUPERSEDED -> Unit
+        }
+    }
+
+    @Synchronized
+    fun authorization(context: Context): String? {
+        val current = state(context)
+        if (!current.enabled || !AutoBackupRepository.loadSettings(context).enabled) return null
+        val epoch = prefs(context).getString(KEY_AUTH_EPOCH, null)
+        return if (epoch == null) current.binding else "${current.binding}:$epoch"
+    }
+
+    @Synchronized
+    fun authorizedConfig(
+        context: Context,
+        binding: String,
+    ): WebDavConfig? {
+        val current = authorization(context)
+        if (!AutoBackupRetryPolicy.isAuthorized(binding, current, current != null)) return null
+        return WebDavPrefs.load().copy(remoteFileName = AUTO_BACKUP_CLOUD_REMOTE_FILE)
+    }
+
+    @Synchronized
+    fun updateStatus(
+        context: Context,
+        binding: String,
+        status: AutoBackupCloudStatus,
+    ) {
+        if (authorizedConfig(context, binding) == null) return
+        val record = readRecord(context)
+        writeRecord(context, record.copy(status = status, timestamp = System.currentTimeMillis()))
+    }
+
+    @Synchronized
+    fun complete(
+        context: Context,
+        token: String,
+        binding: String,
+        status: AutoBackupCloudStatus,
+    ) {
+        if (AutoBackupRetry.finish(context, token)) updateStatus(context, binding, status)
     }
 
     private fun loadEndpoint(): AutoBackupCloudEndpoint? {
@@ -235,11 +252,21 @@ internal object AutoBackupCloud {
             username = config.username,
             manualFileName = config.remoteFileName,
             copyName = MangaXPreferencesConfig.mCopyName,
-        )
+        )?.let {
+            val configRevision = WebDavPrefs.revision()
+            val accountRevision = MangaXPreferencesConfig.copyNameRevision()
+            if (configRevision.isEmpty() && accountRevision.isEmpty()) {
+                it
+            } else {
+                it.copy(binding = "${it.binding}:$configRevision:$accountRevision")
+            }
+        }
     }
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun observePreferences(context: Context): SharedPreferences = prefs(context)
 
     private fun readRecord(context: Context): AutoBackupCloudRecord =
         runCatching {
@@ -259,6 +286,7 @@ internal object AutoBackupCloud {
     private fun writeRecord(
         context: Context,
         record: AutoBackupCloudRecord,
+        epoch: String? = null,
     ): Boolean =
         runCatching {
             prefs(context)
@@ -267,6 +295,7 @@ internal object AutoBackupCloud {
                 .putString(KEY_BINDING, record.binding)
                 .putString(KEY_STATUS, record.status.name)
                 .putLong(KEY_TIME_MS, record.timestamp)
+                .apply { if (epoch != null) putString(KEY_AUTH_EPOCH, epoch) }
                 .commit()
         }.getOrDefault(false)
 }

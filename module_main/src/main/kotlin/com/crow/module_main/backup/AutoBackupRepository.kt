@@ -63,8 +63,24 @@ class AutoBackupCancellation {
     @Volatile
     private var cancelled = false
 
+    private var call: okhttp3.Call? = null
+
+    @Synchronized
+    fun attach(value: okhttp3.Call): Boolean {
+        if (cancelled) return false
+        call = value
+        return true
+    }
+
+    @Synchronized
+    fun detach(value: okhttp3.Call) {
+        if (call === value) call = null
+    }
+
+    @Synchronized
     fun cancel() {
         cancelled = true
+        call?.cancel()
     }
 
     fun isCancelled(): Boolean = cancelled
@@ -102,6 +118,7 @@ object AutoBackupRepository {
             // 先落盘禁用再取消任务，任务执行前也会再次校验开关，避免停用后仍产生备份。
             saveSettings(appContext, updated)
             AutoBackupScheduler.cancel(appContext)
+            AutoBackupCloud.localDisabled(appContext)
             return true
         }
         // 先持久化再调度；调度失败则回滚，避免界面显示已启用但没有周期任务。
@@ -153,6 +170,7 @@ object AutoBackupRepository {
     fun reconcile(context: Context) {
         val appContext = context.applicationContext
         AutoBackupScheduler.reconcile(appContext, loadSettings(appContext))
+        AutoBackupRetry.reconcile(appContext)
     }
 
     fun loadSettings(context: Context): AutoBackupSettings {
@@ -192,35 +210,14 @@ object AutoBackupRepository {
         context: Context,
         cancellation: AutoBackupCancellation = AutoBackupCancellation(),
         nowMs: Long = System.currentTimeMillis(),
-        onLocalSuccess: ((String) -> Unit)? = null,
-    ): AutoBackupRunResult {
-        val appContext = context.applicationContext
-        var encodedForCallback: String? = null
-        val result =
-            performBackupLocked(appContext, cancellation, nowMs) { encoded ->
-                // 仅完整备份成功时保留已生成的 JSON，回调在释放互斥锁后执行，避免持锁联网。
-                encodedForCallback = encoded
-            }
-        val jsonContent = encodedForCallback
-        if (
-            result is AutoBackupRunResult.Success &&
-            jsonContent != null &&
-            onLocalSuccess != null &&
-            !cancellation.isCancelled()
-        ) {
-            // 回调复用原始 JSON 不二次编码；云端取消、离线或异常均不影响已完成的本地结果。
-            runCatching {
-                onLocalSuccess(jsonContent)
-            }
-        }
-        return result
-    }
+        cloudBinding: String? = null,
+    ): AutoBackupRunResult = performBackupLocked(context.applicationContext, cancellation, nowMs, cloudBinding)
 
     private fun performBackupLocked(
         appContext: Context,
         cancellation: AutoBackupCancellation,
         nowMs: Long,
-        onEncodedSuccess: (String) -> Unit,
+        cloudBinding: String?,
     ): AutoBackupRunResult {
         try {
             ioLock.lockInterruptibly()
@@ -266,9 +263,10 @@ object AutoBackupRepository {
             val target = File(dir, fileName)
             val temp = File(dir, tempName)
             tempFile = temp
+            val bytes = encoded.toByteArray(Charsets.UTF_8)
             try {
                 FileOutputStream(temp).use { output ->
-                    output.write(encoded.toByteArray(Charsets.UTF_8))
+                    output.write(bytes)
                     output.flush()
                     output.fd.sync()
                 }
@@ -292,9 +290,11 @@ object AutoBackupRepository {
             val omittedFonts = snapshot.omittedFonts
             val omittedBackground = snapshot.omittedBackground
             recordSuccess(appContext, nowMs, omittedFonts, omittedBackground)
-            if (omittedFonts == 0 && !omittedBackground) {
-                // 缺字体或背景的降级备份只保留本地结果，不上传云端。
-                onEncodedSuccess(encoded)
+            if (cloudBinding != null && omittedFonts == 0 && !omittedBackground) {
+                // 云端调度失败不能影响已完成的本地备份。
+                runCatching {
+                    AutoBackupCloud.enqueue(appContext, fileName, cloudBinding, AutoBackupRetryPolicy.digest(bytes))
+                }
             }
             return AutoBackupRunResult.Success(
                 fileName = fileName,
@@ -355,6 +355,29 @@ object AutoBackupRepository {
 
     // 备份目录固定在应用私有 noBackupFilesDir 子目录，卸载应用会随私有数据清除。
     private fun backupDir(context: Context): File = File(context.applicationContext.noBackupFilesDir, AutoBackupPolicy.BACKUP_DIR_NAME)
+
+    internal fun readManagedBackup(
+        context: Context,
+        name: String,
+        digest: String,
+    ): ByteArray? {
+        if (!AutoBackupPolicy.isOwnBackupFileName(name)) return null
+        return runCatching {
+            val root = context.applicationContext.noBackupFilesDir.canonicalFile
+            val dir = File(root, AutoBackupPolicy.BACKUP_DIR_NAME)
+            val file = File(dir, name)
+            if (dir.canonicalFile != dir.absoluteFile || file.canonicalFile != file.absoluteFile) return null
+            if (file.canonicalFile.parentFile != dir.canonicalFile || !file.isFile) return null
+            val size = file.length()
+            if (!AutoBackupRetryPolicy.validSize(size)) return null
+            val content = ByteArray(size.toInt())
+            java.io.DataInputStream(file.inputStream()).use {
+                it.readFully(content)
+                if (it.read() != -1) return null
+            }
+            content.takeIf { AutoBackupRetryPolicy.matches(it, digest) }
+        }.getOrNull()
+    }
 
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

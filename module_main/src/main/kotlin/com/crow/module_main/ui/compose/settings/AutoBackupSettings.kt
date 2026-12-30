@@ -1,5 +1,6 @@
 package com.crow.module_main.ui.compose.settings
 
+import android.content.SharedPreferences
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,6 +17,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,14 @@ fun AutoBackupSettings() {
     var cloudBusy by remember { mutableStateOf(false) }
     var cloudNotice by remember { mutableStateOf<Int?>(null) }
     var cloudConfirm by remember { mutableStateOf<AutoBackupCloudState?>(null) }
+    var cloudRevision by remember { mutableStateOf(0) }
+
+    DisposableEffect(appContext) {
+        val preferences = AutoBackupCloud.observePreferences(appContext)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> cloudRevision++ }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     fun applySettingsChange(change: () -> Boolean) {
         scope.launch {
@@ -119,6 +129,10 @@ fun AutoBackupSettings() {
         } catch (e: Exception) {
             null
         }
+
+    LaunchedEffect(cloudRevision) {
+        if (loaded) cloudState = withContext(Dispatchers.IO) { loadCloudState() }
+    }
 
     fun runCloud(
         operation: CloudOperation,
@@ -603,6 +617,8 @@ private fun AutoBackupCloudStatusText(
             state == null -> stringResource(R.string.auto_backup_cloud_state_unavailable)
             state.host == null -> stringResource(hostRes)
             state.status == AutoBackupCloudStatus.NONE -> stringResource(waitingRes)
+            state.status == AutoBackupCloudStatus.RETRY_PENDING ->
+                stringResource(R.string.auto_backup_cloud_status_retry_pending)
             state.status == AutoBackupCloudStatus.SUCCESS && state.timestamp > 0L ->
                 stringResource(
                     R.string.auto_backup_cloud_status_success_time,

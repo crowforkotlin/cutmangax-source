@@ -454,10 +454,38 @@ object MangaXPreferencesConfig {
     @Volatile var mCopyName: String = ""
         private set
 
-    @Synchronized
+    private val copyNameListeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    fun addCopyNameListener(listener: () -> Unit) {
+        copyNameListeners.add(listener)
+    }
+
+    fun removeCopyNameListener(listener: () -> Unit) {
+        copyNameListeners.remove(listener)
+    }
+
+    fun copyNameRevision(): String = baseMMKV.getString("A-COPY-NAME-REVISION", "").orEmpty()
+
     fun saveCopyName(value: String) {
-        baseMMKV.putString(APP_COPY_NAME, value)
-        mCopyName = value
+        val changed =
+            synchronized(this) {
+                val changed = mCopyName != value
+                if (changed) {
+                    // 退出后重新登录同名账号也必须撤销旧绑定。
+                    baseMMKV.putString(
+                        "A-COPY-NAME-REVISION",
+                        java.util.UUID
+                            .randomUUID()
+                            .toString(),
+                    )
+                }
+                baseMMKV.putString(APP_COPY_NAME, value)
+                mCopyName = value
+                changed
+            }
+        if (changed) {
+            copyNameListeners.forEach { listener -> runCatching { listener() } }
+        }
         com.crow.mangax.tools.download.DownloadQueue
             .switchAccount(value)
     }

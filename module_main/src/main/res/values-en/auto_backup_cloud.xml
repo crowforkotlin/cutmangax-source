@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="auto_backup_cloud_status_retry_pending">Remote backup is waiting for a connection or an automatic retry. Retries are limited.</string>
     <string name="auto_backup_cloud_title">Remote sync</string>
     <string name="auto_backup_cloud_enable">Remote sync for scheduled backups</string>
     <string name="auto_backup_cloud_enable_summary">Uploads and overwrites the separate remote file only after a scheduled system backup succeeds locally; manual backups do not trigger it</string>
