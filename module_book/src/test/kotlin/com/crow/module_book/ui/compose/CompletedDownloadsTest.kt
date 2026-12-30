@@ -22,18 +22,41 @@ class CompletedDownloadsTest {
 
     @Test fun progressChangesDoNotInvalidateCatalog() {
         val running = task.copy(status = DownloadStatus.RUNNING)
-        assertTrue(completedDownloads(listOf(running, running.copy(saved = 3))).isEmpty())
+        assertTrue(summarizeDownloadQueue(listOf(running, running.copy(saved = 3))).completed.isEmpty())
     }
 
     @Test fun sameCountCanRepresentNewDownloads() {
-        val before = completedDownloads(listOf(task))
+        val before = summarizeDownloadQueue(listOf(task)).completed
         val replacement = task.copy(key = "comic:2")
-        assertTrue(completedDownloads(listOf(replacement)).any { it !in before })
-        assertTrue(completedDownloads(listOf(task.copy(enqueuedAt = 11L))).any { it !in before })
+        assertTrue(summarizeDownloadQueue(listOf(replacement)).completed.any { it !in before })
+        assertTrue(summarizeDownloadQueue(listOf(task.copy(enqueuedAt = 11L))).completed.any { it !in before })
     }
 
     @Test fun orderAndDuplicatesDoNotMatter() {
         val other = task.copy(key = "comic:2")
-        assertEquals(completedDownloads(listOf(task, other)), completedDownloads(listOf(other, task, task)))
+        assertEquals(summarizeDownloadQueue(listOf(task, other)).completed, summarizeDownloadQueue(listOf(other, task, task)).completed)
+    }
+
+    @Test fun summaryCountsEachStatusAndTracksCompletedIdentity() {
+        val items =
+            listOf(
+                task,
+                task.copy(key = "queued", status = DownloadStatus.QUEUED),
+                task.copy(key = "running", status = DownloadStatus.RUNNING),
+                task.copy(key = "paused", status = DownloadStatus.PAUSED),
+                task.copy(key = "failed", status = DownloadStatus.FAILED),
+            )
+        val summary = summarizeDownloadQueue(items)
+        assertEquals(2, summary.active)
+        assertEquals(1, summary.paused)
+        assertEquals(1, summary.failed)
+        assertEquals(setOf(task.key to task.enqueuedAt), summary.completed)
+        assertEquals(summary, summarizeDownloadQueue(items.reversed()))
+    }
+
+    @Test fun summaryIgnoresProgressButTracksCompletion() {
+        val running = task.copy(status = DownloadStatus.RUNNING)
+        assertEquals(summarizeDownloadQueue(listOf(running)), summarizeDownloadQueue(listOf(running.copy(saved = 3))))
+        assertEquals(setOf(task.key to task.enqueuedAt), summarizeDownloadQueue(listOf(task)).completed)
     }
 }

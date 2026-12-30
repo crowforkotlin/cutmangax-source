@@ -93,10 +93,10 @@ class DownloadIncrementalRefreshTest {
     }
 
     @Test fun sameCountReplacementStillTargetsNewBook() {
-        val before = completedDownloads(listOf(task))
+        val before = summarizeDownloadQueue(listOf(task)).completed
         val replacement = task.copy(key = "comic:2", bookKey = "book-b")
         val after = listOf(replacement)
-        assertEquals(before.size, completedDownloads(after).size)
+        assertEquals(before.size, summarizeDownloadQueue(after).completed.size)
         assertEquals(
             setOf(DownloadRefreshTarget(DownloadKind.COMIC, "book-b")),
             newCompletedTargets(after, before),

@@ -176,14 +176,11 @@ fun DownloadManagerRoute(
         }
 
     val queueMap by DownloadQueue.items.collectAsStateWithLifecycle()
-    val queueList =
-        remember(queueMap) {
-            queueMap.values.sortedWith(downloadQueueComparator)
-        }
-    val activeCount = queueList.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
-    val pausedCount = queueList.count { it.status == DownloadStatus.PAUSED }
-    val failedCount = queueList.count { it.status == DownloadStatus.FAILED }
-    val completed = remember(queueMap) { completedDownloads(queueMap.values) }
+    val queueSummary = remember(queueMap) { summarizeDownloadQueue(queueMap.values) }
+    val activeCount = queueSummary.active
+    val pausedCount = queueSummary.paused
+    val failedCount = queueSummary.failed
+    val completed = queueSummary.completed
     val queueBadgeCount = activeCount + pausedCount + failedCount
 
     // 多选按 key + enqueuedAt 保存，不依赖列表位置；进度刷新时只更新队列快照，不重置选择。
@@ -728,7 +725,7 @@ fun DownloadManagerRoute(
                 when (tabIndex) {
                     0 -> scanVersion > 0 && comicVisible.isEmpty()
                     1 -> scanVersion > 0 && novelVisible.isEmpty()
-                    else -> queueList.isEmpty()
+                    else -> queueMap.isEmpty()
                 },
             noMatches =
                 when (tabIndex) {
@@ -784,7 +781,7 @@ fun DownloadManagerRoute(
                             onExit = ::clearSelection,
                             onAction = ::runBatchAction,
                         )
-                    } else if (queueList.isNotEmpty()) {
+                    } else if (queueMap.isNotEmpty()) {
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth(),
@@ -900,6 +897,7 @@ fun DownloadManagerRoute(
                 // 漫画 / 小说 / 队列三栏按左右滑动切换，方向随栏位下标
                 TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) { page ->
                     if (page == 2) {
+                        val queueList = remember(queueMap) { queueMap.values.sortedWith(downloadQueueComparator) }
                         LazyColumn(
                             state = queueScroll,
                             modifier = Modifier.fillMaxSize(),
@@ -1632,12 +1630,29 @@ private data class DownloadFullScan(
     val novelTotalBytes: Long,
 )
 
-internal fun completedDownloads(items: Collection<DownloadQueueItem>): Set<Pair<String, Long>> =
-    items
-        .asSequence()
-        .filter { it.status == DownloadStatus.COMPLETED }
-        .map { it.key to it.enqueuedAt }
-        .toSet()
+internal data class DownloadQueueSummary(
+    val active: Int,
+    val paused: Int,
+    val failed: Int,
+    val completed: Set<Pair<String, Long>>,
+)
+
+// 一次遍历同时计算角标与完成项，避免进度刷新时重复扫描队列。
+internal fun summarizeDownloadQueue(items: Collection<DownloadQueueItem>): DownloadQueueSummary {
+    var active = 0
+    var paused = 0
+    var failed = 0
+    val completed = mutableSetOf<Pair<String, Long>>()
+    for (item in items) {
+        when (item.status) {
+            DownloadStatus.QUEUED, DownloadStatus.RUNNING -> active++
+            DownloadStatus.PAUSED -> paused++
+            DownloadStatus.FAILED -> failed++
+            DownloadStatus.COMPLETED -> completed.add(item.key to item.enqueuedAt)
+        }
+    }
+    return DownloadQueueSummary(active, paused, failed, completed)
+}
 
 /** 仅运行中或排队中的下载会阻塞残留预览，其余状态不阻止只读扫描。 */
 internal fun isActiveDownloadStatus(status: DownloadStatus): Boolean = status == DownloadStatus.RUNNING || status == DownloadStatus.QUEUED

@@ -77,27 +77,7 @@ fun ReaderChrome(
         // 信息栏：四个角可选，关闭时不绘制。
         // 控件层展开时藏起来——顶栏会盖住顶部两个位置，底部滑块会盖住下面两个。
         if (!controller.visible) {
-            ReaderInfoBar(
-                position = controller.infoPosition,
-                showPage = controller.infoShowPage,
-                showTime = controller.infoShowTime,
-                showProgress = controller.infoShowProgress,
-                showChapter = controller.infoShowChapter,
-                page = controller.infoPage,
-                total = controller.infoTotal,
-                percent = controller.infoPercent,
-                chapterIndex = controller.infoChapterIndex,
-                chapterCount = controller.infoChapterCount,
-                modifier =
-                    Modifier.align(
-                        when (controller.infoPosition) {
-                            1 -> Alignment.TopEnd
-                            2 -> Alignment.BottomStart
-                            3 -> Alignment.BottomEnd
-                            else -> Alignment.TopStart
-                        },
-                    ),
-            )
+            ReaderChromeInfo(controller)
         }
 
         AnimatedVisibility(
@@ -186,6 +166,37 @@ fun ReaderChrome(
         onKeepScreenOnChange = onKeepScreenOnChange,
         onInfoPositionChange = onInfoPositionChange,
         onInfoContentChange = onInfoContentChange,
+    )
+}
+
+@Composable
+private fun BoxScope.ReaderChromeInfo(controller: ReaderChromeController) {
+    val position = controller.infoPosition
+    val showPage = controller.infoShowPage
+    val showTime = controller.infoShowTime
+    val showProgress = controller.infoShowProgress
+    val showChapter = controller.infoShowChapter
+    if (position !in 0..3 || !(showPage || showTime || showProgress || showChapter)) return
+    ReaderInfoBar(
+        position = position,
+        showPage = showPage,
+        showTime = showTime,
+        showProgress = showProgress,
+        showChapter = showChapter,
+        page = if (showPage) controller.infoPage else 0,
+        total = if (showPage) controller.infoTotal else 0,
+        percent = if (showProgress) controller.infoPercent else 0,
+        chapterIndex = if (showChapter) controller.infoChapterIndex else 0,
+        chapterCount = if (showChapter) controller.infoChapterCount else 0,
+        modifier =
+            Modifier.align(
+                when (position) {
+                    1 -> Alignment.TopEnd
+                    2 -> Alignment.BottomStart
+                    3 -> Alignment.BottomEnd
+                    else -> Alignment.TopStart
+                },
+            ),
     )
 }
 

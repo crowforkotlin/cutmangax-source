@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -143,7 +144,7 @@ fun Recommend(
     onClick: (name: String, pathword: String) -> Unit,
     onLoadMore: () -> Unit,
 ) {
-    val recommend by remember { _recommend }
+    val recommend by remember(_recommend) { derivedStateOf { _recommend.value.take(HOME_REC_LIMIT) } }
     val listState = rememberLazyListState()
     // 用 snapshotFlow 真正监听横向滚动末项索引，避免 LaunchedEffect 只在首帧跑一次
     LaunchedEffect(listState) {
@@ -168,7 +169,7 @@ fun Recommend(
             contentPadding = PaddingValues(horizontal = dimen10),
             horizontalArrangement = Arrangement.spacedBy(dimen5),
         ) {
-            itemsIndexed(recommend.take(HOME_REC_LIMIT)) { _, rec ->
+            itemsIndexed(recommend) { _, rec ->
                 val comic = rec.mComic ?: return@itemsIndexed
                 InfoCard(
                     model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
@@ -188,12 +189,12 @@ fun Topic(
     dimen10: Dp,
     onClickTopic: (topic: Topices) -> Unit,
 ) {
-    val topics by _topics
-    val visibleTopics = topics.take(4)
+    val visibleTopics by remember(_topics) { derivedStateOf { _topics.value.take(4) } }
     if (visibleTopics.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isWide = maxWidth >= WindowSizeClass.WIDTH_MEDIUM.dp
         if (isWide) {
+            val topicRows = remember(visibleTopics) { visibleTopics.chunked(2) }
             // 宽屏改为紧凑双列，避免 4 张 550×180 横幅铺满全宽纵向撑太高
             Column(
                 modifier =
@@ -202,7 +203,7 @@ fun Topic(
                         .padding(start = dimen10, end = dimen10, bottom = dimen10),
                 verticalArrangement = Arrangement.spacedBy(dimen10),
             ) {
-                visibleTopics.chunked(2).forEach { rowItems ->
+                topicRows.forEach { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(dimen10),
