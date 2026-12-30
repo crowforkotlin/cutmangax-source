@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_profiles_title">阅读预设</string>
+    <string name="novel_profiles_day">日间</string>
+    <string name="novel_profiles_night">夜间</string>
+    <string name="novel_profiles_eye">护眼</string>
+    <string name="novel_profiles_manage">管理预设</string>
+    <string name="novel_profiles_empty">暂无自定义预设</string>
+    <string name="novel_profiles_selected">当前样式</string>
+    <string name="novel_profiles_more">%1$s的更多操作</string>
+    <string name="novel_profiles_update">用当前样式更新</string>
+    <string name="novel_profiles_close">关闭</string>
+    <string name="novel_profiles_save">保存当前样式</string>
+    <string name="novel_profiles_name">预设名称（最多 20 字符）</string>
+    <string name="novel_profiles_cancel">取消</string>
+    <string name="novel_profiles_save_short">保存</string>
+    <string name="novel_profiles_invalid">请输入有效名称，最多 20 个字符</string>
+    <string name="novel_profiles_full">最多保存 6 个自定义预设</string>
+    <string name="novel_profiles_failed">预设保存失败，请重试</string>
+    <string name="novel_profiles_overwrite">覆盖预设</string>
+    <string name="novel_profiles_overwrite_confirm">用当前样式覆盖“%1$s”？</string>
+    <string name="novel_profiles_delete_title">删除预设</string>
+    <string name="novel_profiles_delete_confirm">确定删除“%1$s”？</string>
+    <string name="novel_profiles_confirm">确认</string>
+</resources>

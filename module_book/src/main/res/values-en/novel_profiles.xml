@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_profiles_title">Reading presets</string>
+    <string name="novel_profiles_day">Day</string>
+    <string name="novel_profiles_night">Night</string>
+    <string name="novel_profiles_eye">Eye care</string>
+    <string name="novel_profiles_manage">Manage presets</string>
+    <string name="novel_profiles_empty">No custom presets yet</string>
+    <string name="novel_profiles_selected">Current style</string>
+    <string name="novel_profiles_more">More options for %1$s</string>
+    <string name="novel_profiles_update">Update with current style</string>
+    <string name="novel_profiles_close">Close</string>
+    <string name="novel_profiles_save">Save current style</string>
+    <string name="novel_profiles_name">Preset name (up to 20 characters)</string>
+    <string name="novel_profiles_cancel">Cancel</string>
+    <string name="novel_profiles_save_short">Save</string>
+    <string name="novel_profiles_invalid">Enter a valid name of up to 20 characters</string>
+    <string name="novel_profiles_full">You can save up to 6 custom presets</string>
+    <string name="novel_profiles_failed">Could not save the preset. Please try again.</string>
+    <string name="novel_profiles_overwrite">Overwrite preset</string>
+    <string name="novel_profiles_overwrite_confirm">Replace “%1$s” with the current style?</string>
+    <string name="novel_profiles_delete_title">Delete preset</string>
+    <string name="novel_profiles_delete_confirm">Delete “%1$s”?</string>
+    <string name="novel_profiles_confirm">Confirm</string>
+</resources>

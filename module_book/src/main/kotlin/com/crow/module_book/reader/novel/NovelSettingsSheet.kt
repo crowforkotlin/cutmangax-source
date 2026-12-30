@@ -40,7 +40,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -248,6 +247,39 @@ fun NovelSettingsSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
 
+            val currentStyle =
+                NovelReadingStyle(
+                    fontId,
+                    fontSize,
+                    lineHeight,
+                    paragraphSpacing,
+                    sidePadding,
+                    firstLineIndent,
+                    justify,
+                    readerTheme,
+                    background,
+                    backgroundCustom,
+                    textColor,
+                    backgroundDim,
+                )
+            NovelProfileSection(
+                current = currentStyle,
+                onApply = { style ->
+                    if (style.fontId != fontId) onFontIdChange(style.fontId)
+                    if (style.fontSize != fontSize) onFontSizeChange(style.fontSize)
+                    if (style.lineHeight != lineHeight) onLineHeightChange(style.lineHeight)
+                    if (style.paragraphSpacing != paragraphSpacing) onParagraphSpacingChange(style.paragraphSpacing)
+                    if (style.sidePadding != sidePadding) onSidePaddingChange(style.sidePadding)
+                    if (style.firstLineIndent != firstLineIndent) onFirstLineIndentChange(style.firstLineIndent)
+                    if (style.justify != justify) onJustifyChange(style.justify)
+                    if (style.readerTheme != readerTheme) onReaderThemeChange(style.readerTheme)
+                    if (style.backgroundCustom != backgroundCustom) onBackgroundCustomChange(style.backgroundCustom)
+                    if (style.background != background) onBackgroundChange(style.background)
+                    if (style.textColor != textColor) onTextColorChange(style.textColor)
+                    if (style.backgroundDim != backgroundDim) onBackgroundDimChange(style.backgroundDim)
+                },
+            )
+
             // ===== 背景 =====
             ReaderGroupTitle(stringResource(R.string.book_novel_group_background))
 
@@ -263,14 +295,15 @@ fun NovelSettingsSheet(
                         index = index,
                         selected = background == index,
                         customArgb = backgroundCustom,
-                        onClick = { onBackgroundChange(index) },
+                        onClick = {
+                            if (index == NovelAppearance.CUSTOM) {
+                                pickerTarget = PickerTarget.Background
+                            } else {
+                                onBackgroundChange(index)
+                            }
+                        },
                     )
                 }
-            }
-
-            // 点「自定义」那一格时先打开取色器，选完再切到自定义
-            LaunchedEffect(background) {
-                if (background == NovelAppearance.CUSTOM) pickerTarget = PickerTarget.Background
             }
 
             ReaderSectionTitle(stringResource(R.string.book_novel_text_color))
