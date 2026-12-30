@@ -2,7 +2,6 @@ package com.crow.module_book.reader.novel
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -40,7 +39,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -63,7 +61,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** 逐页阅读实时显示状态：顶栏与底部胶囊共享同一份窗口映射结果，只在翻到最近页时更新。 */
@@ -266,17 +263,14 @@ internal fun NovelPagedContent(
     var cacheRevision by remember { mutableIntStateOf(0) }
     var pagerScrolling by remember { mutableStateOf(false) }
     // 用户拖动/惯性滑动期间不接收点击翻页，避免把停止滑动的触摸误当成翻页。
-    var userGestureActive by remember { mutableStateOf(false) }
+    val turns = remember { NovelPagingTurnState() }
     if (diagnostics != null) {
-        LaunchedEffect(pagerScrolling, userGestureActive) {
-            diagnostics.interaction(pagerScrolling || userGestureActive)
+        LaunchedEffect(pagerScrolling, turns.gestureActive) {
+            diagnostics.interaction(pagerScrolling || turns.gestureActive)
         }
     }
     // 连续翻页累计目标：以稳定页标识记录，动画期间再次点击/音量键只改目标，不叠加动画。
-    var turnTargetKey by remember { mutableStateOf<NovelPageKey?>(null) }
-    var turnOverflow by remember { mutableIntStateOf(0) }
     // 换章重定位/恢复尚未就绪时先暂存净翻页方向，就绪后再按顺序套用，避免请求丢失。
-    var queuedTurnNet by remember { mutableIntStateOf(0) }
 
     // 三章滚动窗口的中心章节：连续滑动跨入相邻章时在停稳前滚动窗口；
     // Activity 的 chapterIndex 仍是已提交章节，只在停稳回调后更新。
@@ -290,9 +284,7 @@ internal fun NovelPagedContent(
         lastPropChapter = chapterIndex
         if (windowChapter == previous || windowChapter == chapterIndex || externalRestore) {
             if (windowChapter != chapterIndex) {
-                turnTargetKey = null
-                turnOverflow = 0
-                queuedTurnNet = 0
+                turns.clear()
                 windowChapter = chapterIndex
             }
         }
@@ -457,7 +449,6 @@ internal fun NovelPagedContent(
     val latestOnPositionSettled by rememberUpdatedState(onPositionSettled)
     val latestOnRestoreConsumed by rememberUpdatedState(onRestoreConsumed)
     val latestOnToggleToolbar by rememberUpdatedState(onToggleToolbar)
-    val latestOnRegisterKeyHandler by rememberUpdatedState(onRegisterKeyHandler)
     val latestOnPrevChapter by rememberUpdatedState(onPrevChapter)
     val latestOnNextChapter by rememberUpdatedState(onNextChapter)
     val latestParagraphSelectionActive by rememberUpdatedState(paragraphSelectionActive)
@@ -558,18 +549,14 @@ internal fun NovelPagedContent(
             if (restoreLoc != null) {
                 if (anchorLocation != restoreLoc) anchorLocation = restoreLoc
                 settleGate.reset()
-                turnTargetKey = null
-                turnOverflow = 0
-                queuedTurnNet = 0
+                turns.clear()
                 restoring = true
                 pendingSyncReport = true
             }
             return@LaunchedEffect
         }
         // 外部换章、重排或恢复：旧窗口里的翻页目标和暂存方向已失效，直接清空。
-        turnTargetKey = null
-        turnOverflow = 0
-        queuedTurnNet = 0
+        turns.clear()
         val previous = current
         val externalChapter = previous == null || previous.chapterIndex != centerChapter
         val sameChapterReflow =
@@ -600,7 +587,7 @@ internal fun NovelPagedContent(
             return@SideEffect
         }
         if (syncSignature == appliedSyncSignature) return@SideEffect
-        if (pagerState.isScrollInProgress || pagerScrolling || pagerDragged || turnTargetKey != null) {
+        if (pagerState.isScrollInProgress || pagerScrolling || pagerDragged || turns.target != null) {
             return@SideEffect
         }
         appliedSyncSignature = syncSignature
@@ -613,25 +600,25 @@ internal fun NovelPagedContent(
     }
 
     val settleEpoch = userSettleEpoch
-    LaunchedEffect(pagerState, desiredRaw, syncSignature, settleEpoch, turnTargetKey) {
+    LaunchedEffect(pagerState, desiredRaw, syncSignature, settleEpoch, turns.target) {
         if (desiredRaw < 0 || pages.isEmpty() || window.pageCount <= 0) return@LaunchedEffect
-        if (turnTargetKey != null) return@LaunchedEffect
+        if (turns.target != null) return@LaunchedEffect
         if (syncSignature == appliedSyncSignature) return@LaunchedEffect
         if (!pagerState.isScrollInProgress && !pagerScrolling && pagerState.currentPage == desiredRaw) {
             appliedSyncSignature = syncSignature
             programmaticRaw = -1
             return@LaunchedEffect
         }
-        if (pagerState.isScrollInProgress || pagerScrolling || turnTargetKey != null) {
+        if (pagerState.isScrollInProgress || pagerScrolling || turns.target != null) {
             snapshotFlow {
-                pagerState.isScrollInProgress || pagerScrolling || turnTargetKey != null
+                pagerState.isScrollInProgress || pagerScrolling || turns.target != null
             }.first { !it }
         }
         // 等待期间若已有真实手势落位，旧目标已失效，交给新绑定后的重组处理。
         if (userSettleEpoch != settleEpoch) return@LaunchedEffect
         if (latestDesiredRaw != desiredRaw || latestSyncSignature != syncSignature) return@LaunchedEffect
         if (syncSignature == appliedSyncSignature) return@LaunchedEffect
-        if (pagerState.isScrollInProgress || pagerScrolling || turnTargetKey != null) return@LaunchedEffect
+        if (pagerState.isScrollInProgress || pagerScrolling || turns.target != null) return@LaunchedEffect
         appliedSyncSignature = syncSignature
         if (pagerState.currentPage == desiredRaw) {
             programmaticRaw = -1
@@ -681,7 +668,7 @@ internal fun NovelPagedContent(
             NovelPagerObservation(
                 raw = pagerState.currentPage,
                 scrolling = pagerState.isScrollInProgress,
-                target = turnTargetKey,
+                target = turns.target,
                 window = latestWindow,
                 desiredRaw = latestDesiredRaw,
                 preferTarget = restoring || pendingSyncReport || programmaticRaw >= 0,
@@ -747,7 +734,7 @@ internal fun NovelPagedContent(
                 // 还有累计目标未落位：这次空闲只是动画切换的间隙，不提前换章/上报。
                 // 已到达目标时在这里同步清空并继续落位，避免绑定与窗口重定位之间出现空档。
                 if (entry?.key != target) return@collect
-                turnTargetKey = null
+                turns.arrived(target)
             }
             if (restoring || pendingSyncReport) return@collect
             if (programmaticRaw >= 0) {
@@ -793,12 +780,12 @@ internal fun NovelPagedContent(
         syncSignature,
         restoreForCurrent,
         pages.isEmpty(),
-        turnTargetKey,
+        turns.target,
     ) {
         if (!pendingSyncReport) return@LaunchedEffect
         if (pages.isEmpty() || desiredRaw < 0) return@LaunchedEffect
         snapshotFlow {
-            Triple(pagerState.currentPage, pagerState.isScrollInProgress, turnTargetKey)
+            Triple(pagerState.currentPage, pagerState.isScrollInProgress, turns.target)
         }.first { (raw, scrolling, target) -> !scrolling && target == null && raw == desiredRaw }
         if (latestDesiredRaw != desiredRaw || latestSyncSignature != syncSignature) return@LaunchedEffect
         val pendingRestore = latestRestoreForCurrent
@@ -851,7 +838,7 @@ internal fun NovelPagedContent(
         pendingSyncReport,
         restoring,
         pagerScrolling,
-        turnTargetKey,
+        turns.target,
     ) {
         val pending = restoreForCurrent ?: return@LaunchedEffect
         if (pages.isEmpty() || desiredRaw < 0) return@LaunchedEffect
@@ -860,7 +847,7 @@ internal fun NovelPagedContent(
             programmaticRaw >= 0 ||
             pagerState.isScrollInProgress ||
             pagerScrolling ||
-            turnTargetKey != null
+            turns.target != null
         ) {
             return@LaunchedEffect
         }
@@ -927,8 +914,8 @@ internal fun NovelPagedContent(
             !pendingSyncReport &&
             programmaticRaw < 0 &&
             !pagerDragged &&
-            !userGestureActive &&
-            (!pagerScrolling || turnTargetKey != null) &&
+            !turns.gestureActive &&
+            (!pagerScrolling || turns.target != null) &&
             binding != null &&
             binding?.chapterIndex == centerChapter &&
             binding?.layoutKey == layoutKey &&
@@ -941,26 +928,15 @@ internal fun NovelPagedContent(
         // 首次恢复尚未建立绑定时忽略点击，避免把加载中的点击误当成翻页。
         if (restoring && binding == null) return
         // 用户正在拖动或惯性滑动时忽略点击/音量键，避免与手势竞争或产生幻影翻页。
-        if (userGestureActive) return
+        if (turns.gestureActive) return
         if (!canTurnNow()) {
-            queuedTurnNet += direction
+            turns.queue(direction)
             return
         }
         val settledKey = currentLogicalPageKey() ?: return
-        val decision =
-            NovelPagingTurnPlanner.request(
-                window = window,
-                settled = settledKey,
-                currentTarget = turnTargetKey,
-                currentOverflow = turnOverflow,
-                direction = direction,
-                hasPrevChapter = hasPrevChapter,
-                hasNextChapter = hasNextChapter,
-            )
-        if (turnTargetKey != decision.target) turnTargetKey = decision.target
-        if (turnOverflow != decision.overflow) turnOverflow = decision.overflow
-        if (decision.chapterDelta != 0) {
-            if (decision.chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
+        val chapterDelta = turns.request(NovelTurnContext(window, settledKey, hasPrevChapter, hasNextChapter), direction)
+        if (chapterDelta != 0) {
+            if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
         }
     }
 
@@ -968,35 +944,19 @@ internal fun NovelPagedContent(
     val turnPage: (Int) -> Unit = { direction -> applyTurnRequest(direction) }
     val latestTurnPage = rememberUpdatedState(turnPage)
 
-    // 选区激活时清空累积翻页目标与暂存方向，关闭弹窗后不补翻。
-    LaunchedEffect(paragraphSelectionActive) {
-        if (paragraphSelectionActive) {
-            turnTargetKey = null
-            turnOverflow = 0
-            queuedTurnNet = 0
-        }
-    }
-
-    // 用户手指接管时取消累计目标与暂存翻页，避免程序化动画与手势互相拉扯。
-    LaunchedEffect(pagerDragged) {
-        if (pagerDragged) {
-            turnTargetKey = null
-            turnOverflow = 0
-            queuedTurnNet = 0
-        }
-    }
-
-    LaunchedEffect(pagerDragged, pagerScrolling) {
-        if (pagerDragged) {
-            userGestureActive = true
-        } else if (!pagerScrolling) {
-            userGestureActive = false
-        }
-    }
+    NovelPagedInputEffects(
+        pagerKey = pagerState,
+        turns = turns,
+        dragged = pagerDragged,
+        scrolling = pagerScrolling,
+        selection = paragraphSelectionActive,
+        registerKeyHandler = onRegisterKeyHandler,
+        onTurn = latestTurnPage,
+    )
 
     // 换章重定位/恢复完成后，按净方向消费等待中的点击/音量键请求。
     LaunchedEffect(
-        queuedTurnNet,
+        turns.queued,
         window,
         centerChapter,
         layoutKey,
@@ -1010,37 +970,15 @@ internal fun NovelPagedContent(
         programmaticRaw,
         pagerScrolling,
         pagerDragged,
-        userGestureActive,
-        turnTargetKey,
-        turnOverflow,
+        turns.gestureActive,
+        turns.target,
+        turns.overflow,
         paragraphSelectionActive,
     ) {
-        if (queuedTurnNet == 0) return@LaunchedEffect
+        if (turns.queued == 0) return@LaunchedEffect
         if (!canTurnNow()) return@LaunchedEffect
-        val pending = queuedTurnNet
         val settledKey = currentLogicalPageKey() ?: return@LaunchedEffect
-        queuedTurnNet = 0
-        var target = turnTargetKey
-        var overflow = turnOverflow
-        var chapterDelta = 0
-        val step = if (pending > 0) 1 else -1
-        repeat(abs(pending)) {
-            val decision =
-                NovelPagingTurnPlanner.request(
-                    window = window,
-                    settled = settledKey,
-                    currentTarget = target,
-                    currentOverflow = overflow,
-                    direction = step,
-                    hasPrevChapter = hasPrevChapter,
-                    hasNextChapter = hasNextChapter,
-                )
-            target = decision.target
-            overflow = decision.overflow
-            if (decision.chapterDelta != 0) chapterDelta = decision.chapterDelta
-        }
-        if (turnTargetKey != target) turnTargetKey = target
-        if (turnOverflow != overflow) turnOverflow = overflow
+        val chapterDelta = turns.drain(NovelTurnContext(window, settledKey, hasPrevChapter, hasNextChapter))
         if (chapterDelta != 0) {
             if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
         }
@@ -1049,7 +987,7 @@ internal fun NovelPagedContent(
     // 单一翻页动画：目标变化会取消旧 effect 并从当前位置转向新目标，不叠加多个动画。
     // 正常到达目标后由落位收集器同步清空目标并上报/换章，避免中途被旧绑定拉回。
     LaunchedEffect(
-        turnTargetKey,
+        turns.target,
         window,
         centerChapter,
         layoutKey,
@@ -1058,11 +996,11 @@ internal fun NovelPagedContent(
         pendingSyncReport,
         programmaticRaw,
         pagerDragged,
-        userGestureActive,
+        turns.gestureActive,
         paragraphSelectionActive,
     ) {
-        val targetKey = turnTargetKey ?: return@LaunchedEffect
-        if (restoring || pendingSyncReport || pagerDragged || userGestureActive || paragraphSelectionActive) {
+        val targetKey = turns.target ?: return@LaunchedEffect
+        if (restoring || pendingSyncReport || pagerDragged || turns.gestureActive || paragraphSelectionActive) {
             return@LaunchedEffect
         }
         val targetRaw = window.rawIndexFor(targetKey) ?: return@LaunchedEffect
@@ -1084,15 +1022,15 @@ internal fun NovelPagedContent(
         } finally {
             // 目标被新点击替换时保留新目标；窗口滚动导致 effect 重启且目标仍在新窗口时也保留，
             // 让新 effect 继续动画；被触摸/手势打断或目标已离开窗口时清空以免卡死。
-            if (!completed && turnTargetKey == targetKey) {
+            if (!completed && turns.target == targetKey) {
                 val keepTarget =
                     !pagerDragged &&
-                        !userGestureActive &&
+                        !turns.gestureActive &&
                         !restoring &&
                         !pendingSyncReport &&
                         !latestParagraphSelectionActive &&
                         latestWindow.rawIndexFor(targetKey) != null
-                if (!keepTarget) turnTargetKey = null
+                turns.interrupted(targetKey, keepTarget)
             }
         }
     }
@@ -1100,8 +1038,8 @@ internal fun NovelPagedContent(
     // 跑道用尽或换章重定位后，继续消费 overflow 中暂存的翻页方向；
     // 相邻章尚未预分页完成时保持等待，等窗口跑道补齐后自动继续。
     LaunchedEffect(
-        turnOverflow,
-        turnTargetKey,
+        turns.overflow,
+        turns.target,
         window,
         centerChapter,
         layoutKey,
@@ -1113,12 +1051,12 @@ internal fun NovelPagedContent(
         pendingSyncReport,
         programmaticRaw,
         pagerScrolling,
-        queuedTurnNet,
+        turns.queued,
         pagerDragged,
-        userGestureActive,
+        turns.gestureActive,
         paragraphSelectionActive,
     ) {
-        if (turnOverflow == 0 || turnTargetKey != null || queuedTurnNet != 0) return@LaunchedEffect
+        if (turns.overflow == 0 || turns.target != null || turns.queued != 0) return@LaunchedEffect
         if (pages.isEmpty() || window.pageCount <= 0) return@LaunchedEffect
         if (
             restoring ||
@@ -1126,7 +1064,7 @@ internal fun NovelPagedContent(
             programmaticRaw >= 0 ||
             pagerScrolling ||
             pagerDragged ||
-            userGestureActive ||
+            turns.gestureActive ||
             paragraphSelectionActive
         ) {
             return@LaunchedEffect
@@ -1144,44 +1082,24 @@ internal fun NovelPagedContent(
         val settledKey =
             window.entryAt(desired)?.key
                 ?: NovelPageKey(currentBinding.chapterIndex, currentBinding.pageIndex)
-        val decision =
-            NovelPagingTurnPlanner.resume(
-                window = window,
-                settled = settledKey,
-                currentOverflow = turnOverflow,
-                hasPrevChapter = hasPrevChapter,
-                hasNextChapter = hasNextChapter,
-            )
-        if (turnOverflow != decision.overflow) turnOverflow = decision.overflow
-        if (decision.target != null) {
-            turnTargetKey = decision.target
-        } else if (decision.chapterDelta != 0) {
-            if (decision.chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
+        val chapterDelta = turns.resume(NovelTurnContext(window, settledKey, hasPrevChapter, hasNextChapter))
+        if (turns.target == null && chapterDelta != 0) {
+            if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
         }
-    }
-
-    // 音量键：在组合作用域里驱动动画，避免 Activity 侧没有 MonotonicFrameClock。
-    LaunchedEffect(pagerState) {
-        latestOnRegisterKeyHandler.invoke { direction -> latestTurnPage.value.invoke(direction) }
     }
 
     Box(
         modifier =
             modifier
                 .fillMaxSize()
-                .pointerInput(pagerState, tapToPage, tapZones) {
-                    detectTapGestures { offset ->
-                        if (latestParagraphSelectionActive) {
-                            return@detectTapGestures
-                        }
-                        val direction = tapZones.direction(offset.x, offset.y, size.width, size.height)
-                        if (!tapToPage || direction == 0) {
-                            latestOnToggleToolbar()
-                        } else {
-                            latestTurnPage.value.invoke(direction)
-                        }
-                    }
-                },
+                .novelPagedTapInput(
+                    pagerKey = pagerState,
+                    tapToPage = tapToPage,
+                    tapZones = tapZones,
+                    selectionActive = { latestParagraphSelectionActive },
+                    toggleToolbar = { latestOnToggleToolbar() },
+                    onTurn = { latestTurnPage.value.invoke(it) },
+                ),
     ) {
         if (pages.isNotEmpty() && window.pageCount > 0) {
             HorizontalPager(
