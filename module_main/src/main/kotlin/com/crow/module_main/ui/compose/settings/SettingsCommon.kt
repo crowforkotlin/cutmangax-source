@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.reader.chrome.ReaderSliderThumb
@@ -423,6 +425,7 @@ private fun BoxScope.SettingSelectMenu(
     ) {
         options.forEachIndexed { index, label ->
             DropdownMenuItem(
+                modifier = Modifier.semantics { selected = label == value },
                 text = {
                     Text(
                         text = label,

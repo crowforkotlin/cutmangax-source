@@ -23,7 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -61,6 +63,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.crow.module_book.R
+import com.crow.module_book.reader.chrome.ReaderControlsAccessibility
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.ui.res.stringResource as uiString
@@ -700,6 +705,10 @@ fun NovelReaderScreen(
         }
 
         // ===== 顶部工具栏 =====
+        if (paragraphs.isNotEmpty()) {
+            ReaderControlsAccessibility { toolbarVisible = !toolbarVisible }
+        }
+
         if (toolbarVisible && paragraphs.isNotEmpty()) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -799,7 +808,8 @@ fun NovelReaderScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .windowInsetsPadding(WindowInsets.navigationBars),
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .verticalScroll(rememberScrollState()),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1036,7 +1046,7 @@ private fun NovelAutoScrollPanel(
                 TextButton(
                     onClick = { onSpeedChange(option) },
                     contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp2_5)),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { this.selected = option == speed },
                 ) {
                     Text(
                         text = label,

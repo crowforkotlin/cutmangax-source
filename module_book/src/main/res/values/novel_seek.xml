@@ -2,8 +2,8 @@
 <resources>
     <string name="book_novel_seek_scope_chapter">章内</string>
     <string name="book_novel_seek_scope_volume">全卷</string>
-    <string name="book_novel_seek_scope_switch">切换拖动范围，当前%1$s</string>
-    <string name="book_novel_seek_slider_description">章节进度拖动条</string>
+    <string name="book_novel_seek_scope_switch">切换进度范围</string>
+    <string name="book_novel_seek_slider_description">%1$s进度拖动条</string>
     <string name="book_novel_seek_page_short">%1$d/%2$d页</string>
     <string name="book_novel_seek_paragraph_short">第%1$d/%2$d段</string>
     <string name="book_novel_seek_chapter_short">第%1$d/%2$d章</string>

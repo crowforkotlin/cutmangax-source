@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_reader_toggle_controls">Show or hide reader controls</string>
+    <string-array name="book_novel_background_labels">
+        <item>Follow theme</item>
+        <item>Paper</item>
+        <item>White</item>
+        <item>Green</item>
+        <item>Light gray</item>
+        <item>Dark gray</item>
+        <item>Black</item>
+        <item>Custom background color</item>
+    </string-array>
+    <string name="book_reader_remove_from_shelf">Remove from shelf</string>
+</resources>

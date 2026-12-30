@@ -4,7 +4,6 @@ package com.crow.module_book.reader.chrome
 
 import android.view.MotionEvent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -16,14 +15,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -47,13 +49,79 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
+import com.crow.module_book.R
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import com.crow.base.R as baseR
+
+/** 读屏的微小调节也必须跨过至少一个整数刻度。 */
+internal fun readerSeekTarget(
+    requested: Float,
+    current: Int,
+    first: Int,
+    last: Int,
+    enabled: Boolean,
+): Int? {
+    if (!enabled || first >= last || current !in first..last || !requested.isFinite()) return null
+    val clamped = requested.coerceIn(first.toFloat(), last.toFloat())
+    val rounded = clamped.roundToInt().coerceIn(first, last)
+    val target =
+        if (rounded != current) {
+            rounded
+        } else {
+            when {
+                clamped > current.toFloat() && current < last -> current + 1
+                clamped < current.toFloat() && current > first -> current - 1
+                else -> current
+            }
+        }
+    return target.takeIf { it != current }
+}
+
+internal fun Modifier.readerSeekAccessibility(
+    description: String,
+    state: String,
+    current: Int,
+    first: Int,
+    last: Int,
+    enabled: Boolean,
+    onSeek: (Int) -> Unit,
+): Modifier =
+    semantics {
+        contentDescription = description
+        stateDescription = state
+        if (enabled && first < last && current in first..last) {
+            progressBarRangeInfo =
+                ProgressBarRangeInfo(
+                    current = current.toFloat(),
+                    range = first.toFloat()..last.toFloat(),
+                    steps = (last.toLong() - first - 1).coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                )
+            setProgress { requested ->
+                val target = readerSeekTarget(requested, current, first, last, enabled)
+                if (target == null) {
+                    false
+                } else {
+                    onSeek(target)
+                    true
+                }
+            }
+        }
+    }
 
 /** 缩略图尺寸：按常见单页的 3:2 比例，并相对屏幕高度收窄一档，保证一屏能排下十来张。 */
 private val ThumbnailWidth = 64.dp
@@ -239,19 +307,26 @@ private fun ReaderPageThumbnails(
                 .padding(top = dimensionResource(baseR.dimen.base_dp5)),
     ) {
         itemsIndexed(pageUrls) { index, url ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val pageDescription = stringResource(R.string.book_recent_page, index + 1)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier =
+                    Modifier
+                        .selectable(
+                            selected = displayPage == index + 1,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            role = Role.Button,
+                            onClick = { onPick(index + 1) },
+                        ).semantics { contentDescription = pageDescription },
+            ) {
                 Box(
                     modifier =
                         Modifier
                             .width(ThumbnailWidth)
                             .height(ThumbnailHeight)
                             .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp5)))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .clickable(
-                                // 缩略图没有水波纹：拖动预览条时水波会闪，观感比点击反馈更吵
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) { onPick(index + 1) },
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     AsyncImage(
                         model = url,
@@ -265,7 +340,7 @@ private fun ReaderPageThumbnails(
                     modifier =
                         Modifier
                             .padding(top = dimensionResource(baseR.dimen.base_dp2_5))
-                            .width(dimensionResource(baseR.dimen.base_dp20))
+                            .widthIn(min = 20.dp, max = ThumbnailWidth)
                             .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)))
                             .background(
                                 if (displayPage == index + 1) {
@@ -277,6 +352,8 @@ private fun ReaderPageThumbnails(
                 ) {
                     Text(
                         text = (index + 1).toString(),
+                        modifier = Modifier.clearAndSetSemantics {}.padding(horizontal = 3.dp),
+                        maxLines = 1,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
@@ -323,12 +400,14 @@ private fun ReaderPageSlider(
     val displayValue = dragValue ?: value
     val displayPage = targetPage ?: page.toInt()
 
+    val description = stringResource(R.string.book_reader_info_progress)
+    val progressState = stringResource(R.string.book_reader_progress, displayPage, totalPages)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(dimensionResource(baseR.dimen.base_dp44)),
+                .heightIn(min = 48.dp),
     ) {
         Text(
             text = if (reverse) end.toInt().toString() else displayPage.toString(),
@@ -338,8 +417,9 @@ private fun ReaderPageSlider(
             textAlign = TextAlign.Center,
             modifier =
                 Modifier
-                    .width(dimensionResource(baseR.dimen.base_dp40))
-                    .padding(start = dimensionResource(baseR.dimen.base_dp10)),
+                    .widthIn(min = 40.dp)
+                    .clearAndSetSemantics {}
+                    .padding(horizontal = 4.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
             Slider(
@@ -358,7 +438,18 @@ private fun ReaderPageSlider(
                             if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
                                 preview.cancel()
                             }
-                        }
+                        }.readerSeekAccessibility(
+                            description = description,
+                            state = progressState,
+                            current = displayPage.coerceIn(1, totalPages),
+                            first = 1,
+                            last = totalPages,
+                            enabled = canDrag,
+                            onSeek = { target ->
+                                preview.cancel()
+                                onSeek(target)
+                            },
+                        )
                         // 右到左：滑块整体翻转 180°，拖动方向与翻页方向一致
                         .graphicsLayer { if (reverse) rotationZ = 180f }
                         .fillMaxWidth()
@@ -393,8 +484,9 @@ private fun ReaderPageSlider(
             textAlign = TextAlign.Center,
             modifier =
                 Modifier
-                    .width(dimensionResource(baseR.dimen.base_dp40))
-                    .padding(end = dimensionResource(baseR.dimen.base_dp10)),
+                    .widthIn(min = 40.dp)
+                    .clearAndSetSemantics {}
+                    .padding(horizontal = 4.dp),
         )
     }
 }

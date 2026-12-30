@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_reader_toggle_controls">显示或隐藏阅读工具栏</string>
+    <string-array name="book_novel_background_labels">
+        <item>跟随主题</item>
+        <item>米黄</item>
+        <item>纯白</item>
+        <item>护眼绿</item>
+        <item>浅灰</item>
+        <item>深灰</item>
+        <item>纯黑</item>
+        <item>自定义背景色</item>
+    </string-array>
+    <string name="book_reader_remove_from_shelf">取消收藏</string>
+</resources>

@@ -4,11 +4,13 @@ import android.view.MotionEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -28,13 +30,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
+import com.crow.module_book.reader.chrome.readerSeekAccessibility
 
 /** 底部章节进度拖动条：拖动只更新本组件预览，松手且未取消时通过 [onSeek] 提交一次。 */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -88,7 +88,6 @@ internal fun NovelSeekBar(
 
     val scopeLabel =
         stringResource(if (isChapter) R.string.book_novel_seek_scope_chapter else R.string.book_novel_seek_scope_volume)
-    val toggleDescription = stringResource(R.string.book_novel_seek_scope_switch, scopeLabel)
     val previewPrimary =
         if (preview != null && !isChapter) {
             chapterTitleFor(preview.stop).ifBlank { stringResource(R.string.book_novel_seek_untitled_chapter, preview.stop + 1) }
@@ -104,8 +103,15 @@ internal fun NovelSeekBar(
             else -> stringResource(R.string.book_novel_seek_paragraph_short, preview.stop, preview.stopCount - 1)
         }
     val previewPercent = if (preview == null) "" else stringResource(R.string.book_novel_seek_percent, preview.percent)
-    val sliderDescription = stringResource(R.string.book_novel_seek_slider_description)
+    val sliderDescription = stringResource(R.string.book_novel_seek_slider_description, scopeLabel)
     val previewState = listOf(previewPrimary, previewDetail, previewPercent).filter { it.isNotEmpty() }.joinToString(" ")
+
+    fun submitSeek(raw: Float) {
+        if (canSeek) {
+            novelSeekTarget(effectiveScope, raw, chapterIndex, paged, pageCount, paragraphCount, chapterCount)
+                ?.let(onSeek)
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         Row(
@@ -113,26 +119,45 @@ internal fun NovelSeekBar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            SeekLabel(
-                text = scopeLabel,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                bold = true,
+            Box(
                 modifier =
                     Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clickable(
                             enabled = chapterCount > 1,
-                            onClickLabel = toggleDescription,
+                            onClickLabel = stringResource(R.string.book_novel_seek_scope_switch),
                             role = Role.Button,
                             onClick = { volumeScope = !volumeScope },
-                        ).semantics { contentDescription = toggleDescription }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-            SeekLabel(previewPrimary, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-            SeekLabel(text = previewDetail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (previewPercent.isNotEmpty()) {
-                SeekLabel(text = previewPercent, color = MaterialTheme.colorScheme.primary, bold = true)
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                SeekLabel(
+                    text = scopeLabel,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    bold = true,
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                SeekLabel(previewPrimary, MaterialTheme.colorScheme.onSurface)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    SeekLabel(
+                        text = previewDetail,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (previewPercent.isNotEmpty()) {
+                        SeekLabel(text = previewPercent, color = MaterialTheme.colorScheme.primary, bold = true)
+                    }
+                }
             }
         }
         Slider(
@@ -141,14 +166,22 @@ internal fun NovelSeekBar(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(32.dp)
+                    .heightIn(min = 48.dp)
                     // 仅旁路观察原始触摸取消事件，不消费事件，保证 Slider 自身手势完整
                     .motionEventSpy { event ->
                         if (event.actionMasked == MotionEvent.ACTION_CANCEL) dragValue = null
-                    }.semantics {
-                        contentDescription = sliderDescription
-                        stateDescription = previewState
-                    },
+                    }.readerSeekAccessibility(
+                        description = sliderDescription,
+                        state = previewState,
+                        current = preview?.stop ?: currentStop,
+                        first = 0,
+                        last = maxStop,
+                        enabled = canSeek,
+                        onSeek = { stop ->
+                            dragValue = null
+                            submitSeek(stop.toFloat())
+                        },
+                    ),
             enabled = canSeek,
             valueRange = if (canSeek) 0f..maxStop.toFloat() else 0f..1f,
             // 停靠点较密时隐藏刻度，避免窄屏拥挤；预览与提交仍按整数停靠点换算
@@ -156,10 +189,7 @@ internal fun NovelSeekBar(
             onValueChangeFinished = {
                 val raw = dragValue
                 dragValue = null
-                if (raw != null && canSeek) {
-                    novelSeekTarget(effectiveScope, raw, chapterIndex, paged, pageCount, paragraphCount, chapterCount)
-                        ?.let(onSeek)
-                }
+                if (raw != null) submitSeek(raw)
             },
         )
     }

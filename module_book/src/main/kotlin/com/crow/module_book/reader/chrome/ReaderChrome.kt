@@ -7,12 +7,23 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import com.crow.base.tools.extensions.BASE_ANIM_300L
+import com.crow.module_book.R
 
 /**
  * 阅读器控件层。
@@ -175,5 +186,24 @@ fun ReaderChrome(
         onKeepScreenOnChange = onKeepScreenOnChange,
         onInfoPositionChange = onInfoPositionChange,
         onInfoContentChange = onInfoContentChange,
+    )
+}
+
+/** 中间点按切换工具栏，读屏需要独立节点才能发现该操作。 */
+@Composable
+internal fun BoxScope.ReaderControlsAccessibility(onToggle: () -> Unit) {
+    val label = stringResource(R.string.book_reader_toggle_controls)
+    Spacer(
+        Modifier
+            .align(Alignment.Center)
+            .size(48.dp)
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                onClick {
+                    onToggle()
+                    true
+                }
+            },
     )
 }

@@ -2,8 +2,8 @@
 <resources>
     <string name="book_novel_seek_scope_chapter">Chapter</string>
     <string name="book_novel_seek_scope_volume">Volume</string>
-    <string name="book_novel_seek_scope_switch">Switch seek range, current %1$s</string>
-    <string name="book_novel_seek_slider_description">Chapter progress slider</string>
+    <string name="book_novel_seek_scope_switch">Switch seek range</string>
+    <string name="book_novel_seek_slider_description">%1$s progress slider</string>
     <string name="book_novel_seek_page_short">p.%1$d/%2$d</string>
     <string name="book_novel_seek_paragraph_short">para. %1$d/%2$d</string>
     <string name="book_novel_seek_chapter_short">ch. %1$d/%2$d</string>

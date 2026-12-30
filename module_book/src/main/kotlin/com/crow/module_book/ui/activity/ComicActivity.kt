@@ -91,6 +91,7 @@ import com.crow.module_book.reader.canvas.resolveComicThumbnailUrl
 import com.crow.module_book.reader.canvas.resumeComicImagePrefetches
 import com.crow.module_book.reader.chrome.ReaderChrome
 import com.crow.module_book.reader.chrome.ReaderChromeController
+import com.crow.module_book.reader.chrome.ReaderControlsAccessibility
 import com.crow.module_book.reader.mode.clearPerComicReaderMode
 import com.crow.module_book.reader.mode.isValidReaderMode
 import com.crow.module_book.reader.mode.perComicReaderModeKey
@@ -254,6 +255,10 @@ class ComicActivity : BaseActivityImpl() {
                             },
                             canHandleTap = { offset -> !mChrome.hitTest(offset.x, offset.y) },
                         )
+
+                        if (chapters.isNotEmpty()) {
+                            ReaderControlsAccessibility { toggleChrome() }
+                        }
 
                         ComicGestureTipOverlay(
                             visible = mGestureTipVisible,

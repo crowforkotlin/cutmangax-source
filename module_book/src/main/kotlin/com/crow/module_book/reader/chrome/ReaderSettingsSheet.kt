@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -34,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -510,6 +515,7 @@ private fun ReaderDirectionRow(
             ) {
                 readingDirections.forEach { (mode, labelRes) ->
                     DropdownMenuItem(
+                        modifier = Modifier.semantics { selected = readingMode == mode },
                         text = { Text(stringResource(labelRes)) },
                         onClick = {
                             expanded = false
@@ -544,7 +550,9 @@ internal fun ReaderSwitchRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(top = dimensionResource(baseR.dimen.base_dp10)),
+                .padding(top = dimensionResource(baseR.dimen.base_dp10))
+                .heightIn(min = 48.dp)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -560,7 +568,7 @@ internal fun ReaderSwitchRow(
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
         )
     }
 }

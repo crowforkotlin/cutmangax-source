@@ -4,7 +4,6 @@ package com.crow.module_book.reader.novel
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -40,9 +40,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -192,6 +196,7 @@ fun NovelSettingsSheet(
 
             ReaderSectionTitle(stringResource(R.string.book_novel_background))
             ReaderHint(stringResource(R.string.book_novel_background_hint))
+            val backgroundLabels = stringArrayResource(R.array.book_novel_background_labels)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
@@ -200,6 +205,7 @@ fun NovelSettingsSheet(
                 for (index in 0 until NovelAppearance.count) {
                     NovelBackgroundSwatch(
                         index = index,
+                        label = backgroundLabels.getOrNull(index) ?: stringResource(R.string.book_novel_background) + " " + (index + 1),
                         selected = background == index,
                         customArgb = backgroundCustom,
                         onClick = {
@@ -575,6 +581,7 @@ private enum class PickerTarget { Background, Text }
 @Composable
 private fun NovelBackgroundSwatch(
     index: Int,
+    label: String,
     selected: Boolean,
     customArgb: Int,
     onClick: () -> Unit,
@@ -585,46 +592,56 @@ private fun NovelBackgroundSwatch(
     val fill = NovelAppearance.backgroundColor(index, customArgb)
 
     Box(
-        contentAlignment = Alignment.Center,
         modifier =
             Modifier
-                .size(dimensionResource(baseR.dimen.base_dp36))
-                .background(fill, CircleShape)
-                .border(
-                    width = if (selected) dimensionResource(baseR.dimen.base_dp2_5) else dimensionResource(baseR.dimen.base_dp1),
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    shape = CircleShape,
-                ).clickable(onClick = onClick),
+                .size(48.dp)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
-        when {
-            selected ->
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp18)),
-                )
-            // 跟随主题：画一个"T"，表示由主题决定，而不是某个固定色
-            isFollowTheme ->
-                Text(
-                    text = "T",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            // 自定义：画一个"+"，点开取色器
-            isCustom ->
-                Text(
-                    text = "+",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier =
+                Modifier
+                    .clearAndSetSemantics {}
+                    .size(dimensionResource(baseR.dimen.base_dp36))
+                    .background(fill, CircleShape)
+                    .border(
+                        width = if (selected) dimensionResource(baseR.dimen.base_dp2_5) else dimensionResource(baseR.dimen.base_dp1),
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        shape = CircleShape,
+                    ),
+        ) {
+            when {
+                selected ->
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp18)),
+                    )
+                // 跟随主题：画一个"T"，表示由主题决定，而不是某个固定色
+                isFollowTheme ->
+                    Text(
+                        text = "T",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                // 自定义：画一个"+"，点开取色器
+                isCustom ->
+                    Text(
+                        text = "+",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+            }
         }
     }
 }
@@ -686,6 +703,7 @@ private fun NovelFontRow(
             ) {
                 installed.forEach { font ->
                     DropdownMenuItem(
+                        modifier = Modifier.semantics { selected = font.id == current.id },
                         text = {
                             Text(
                                 text = font.name,

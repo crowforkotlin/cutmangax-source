@@ -1,6 +1,8 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,22 +10,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -96,18 +101,30 @@ fun BookActionRow(
                         ActionIcon(R.drawable.book_comment_24dp)
                     }
                 }
-                val collectLabel = stringResource(R.string.book_comic_add_to_bookshelf)
-                FilledIconButton(
-                    onClick = onCollect,
-                    modifier = Modifier.size(ACTION_HEIGHT).semantics { contentDescription = collectLabel },
-                    shape = CircleShape,
-                ) {
-                    Icon(
-                        imageVector = if (state.isCollected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
+                val collectLabel =
+                    stringResource(
+                        if (state.isCollected) R.string.book_reader_remove_from_shelf else R.string.book_comic_add_to_bookshelf,
                     )
+                Box(
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .toggleable(value = state.isCollected, role = Role.Button, onValueChange = { onCollect() })
+                            .semantics { contentDescription = collectLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier.size(ACTION_HEIGHT).background(MaterialTheme.colorScheme.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (state.isCollected) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
+                        )
+                    }
                 }
             }
             Button(
@@ -167,7 +184,7 @@ internal fun shouldStackBookActions(
 /** 操作行里主按钮与圆形按钮的统一高度（40dp = Material3 按钮默认最小高度） */
 private val ACTION_HEIGHT = 40.dp
 
-/** 紧凑图标按钮：36dp 触摸区 + 20dp 图标，不带文字说明 */
+/** 图标保留原尺寸，触控区满足最小触控尺寸。 */
 @Composable
 private fun CompactAction(
     onClick: () -> Unit,
@@ -178,7 +195,7 @@ private fun CompactAction(
         onClick = onClick,
         modifier =
             Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .semantics { this.contentDescription = contentDescription },
     ) {
         content()
