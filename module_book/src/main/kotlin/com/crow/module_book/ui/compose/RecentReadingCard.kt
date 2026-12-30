@@ -2,10 +2,16 @@ package com.crow.module_book.ui.compose
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -14,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +29,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +78,15 @@ private data class ReadingDetails(
     val today: ReadingDay,
 )
 
+// 卡片横滑到边界后，剩余横向位移由卡片消费，不向父层标签分页继续传递。
+private object RecentReadingHorizontalNestedScrollConnection : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = if (available.x != 0f) Offset(x = available.x, y = 0f) else Offset.Zero
+}
+
 @Composable
 fun RecentReadingCard(
     account: String,
@@ -84,74 +106,179 @@ private fun AccountRecentReading(
     selected: Boolean,
 ) {
     val type = if (novel) BookType.NOVEL else BookType.COMIC
-    val latest = remember { appMangaXDatabase.mChapterDao.observeLatest(account, type) }
-    val chapter by latest.collectAsStateWithLifecycle(initialValue = null)
-    val current = chapter?.takeIf { it.mAccount == account } ?: return
-    if (account != MangaXPreferencesConfig.mCopyName) return
-    // 只隐藏当前记录。切换标签或重启后保持隐藏，读过新章节后再次显示。
-    val hideKey = "recent-hidden:${account.length}:$account:$type"
+    val recentFlow = remember(account, type) { appMangaXDatabase.mChapterDao.observeLatest(account, type) }
+    val rows by recentFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val entries =
+        remember(rows, account) {
+            selectRecentReadingItems(
+                expectedAccount = account,
+                items = rows,
+                accountOf = { it.mAccount },
+                bookUuidOf = { it.mBookUuid },
+            )
+        }
+    val latest = entries.firstOrNull()
+    val hideKey = recentReadingHideKey(account, type)
     var dismissed by remember(hideKey) { mutableStateOf(baseMMKV.getLong(hideKey, -1L)) }
-    if (dismissed == current.mUpdatedAt.time) return
-    key(current) {
-        val context = LocalContext.current
-        val owner = LocalLifecycleOwner.current
-        val details by produceState<ReadingDetails?>(null, owner) {
+    if (account != MangaXPreferencesConfig.mCopyName) return
+    if (latest == null) return
+    val latestUpdatedAt = latest.mUpdatedAt.time
+    // 隐藏整个续读栏只认最近一条的时间戳；读过新章节后时间戳变化会重新显示。
+    if (shouldHideRecentReading(dismissed, latestUpdatedAt)) return
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    // 最新一条的书目或时间变化时重建分页状态并回到最新一册；切换标签不改变 key，保留各槽位页码。
+    key(RecentReadingStamp(bookUuid = latest.mBookUuid, updatedAt = latestUpdatedAt)) {
+        val pagerState = rememberPagerState(initialPage = 0, pageCount = { entries.size })
+        // 只跟随停稳后的页码读取详情，滚动过程不反复触发数据库读取。
+        val currentIndex = recentReadingPageIndex(pagerState.settledPage, entries.size)
+        val current = entries[currentIndex]
+        // 只为当前展示项读取详情，滚动换页时重建为 null，避免短暂显示上一本的统计。
+        val detailsState = remember(current) { mutableStateOf<ReadingDetails?>(null) }
+        LaunchedEffect(current, owner) {
             owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                value =
+                detailsState.value =
                     withContext(Dispatchers.IO) {
                         runCatching { current.details(context.applicationContext) }.getOrNull()
                     }
             }
         }
-        // 详情状态先于选中判断保留，未选中的槽位继续按原生命周期收集，但不绘制旧书内容；内联 key 的 lambda 禁止 return，改用正向条件包裹文案与卡片。
         if (selected) {
-            val extra = details
-            val position =
-                extra?.number?.let {
-                    stringResource(if (novel) R.string.book_recent_chapter else R.string.book_recent_page, it)
-                }
-            val offline = if (extra?.offline == true) stringResource(R.string.book_recent_offline) else null
-            val label = listOfNotNull(readingLabel(current.mChapterName).takeIf { it.isNotBlank() }, position, offline).joinToString(" · ")
-            Surface(
-                onClick = {
-                    if (account == MangaXPreferencesConfig.mCopyName) current.openReader(context)
+            LaunchedEffect(currentIndex, entries.size) {
+                if (pagerState.currentPage != currentIndex) pagerState.scrollToPage(currentIndex)
+            }
+            RecentReadingPager(
+                account = account,
+                novel = novel,
+                entries = entries,
+                pagerState = pagerState,
+                currentIndex = currentIndex,
+                details = detailsState.value,
+                onHide = {
+                    if (account == MangaXPreferencesConfig.mCopyName) {
+                        dismissed = latestUpdatedAt
+                        baseMMKV.putLong(hideKey, latestUpdatedAt)
+                    }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
-                    Column(modifier = Modifier.weight(1f).padding(vertical = 9.dp)) {
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentReadingPager(
+    account: String,
+    novel: Boolean,
+    entries: List<MangaXChapterEntity>,
+    pagerState: PagerState,
+    currentIndex: Int,
+    details: ReadingDetails?,
+    onHide: () -> Unit,
+) {
+    val context = LocalContext.current
+    val multiple = entries.size > 1
+    val pagerModifier =
+        if (multiple) {
+            Modifier.fillMaxWidth().nestedScroll(RecentReadingHorizontalNestedScrollConnection)
+        } else {
+            Modifier.fillMaxWidth()
+        }
+    HorizontalPager(
+        state = pagerState,
+        modifier = pagerModifier,
+        key = { index -> entries.getOrNull(index)?.mBookUuid ?: "missing:$index" },
+        userScrollEnabled = multiple,
+    ) { page ->
+        if (page in entries.indices) {
+            val item = entries[page]
+            RecentReadingCardItem(
+                item = item,
+                details = if (page == currentIndex) details else null,
+                novel = novel,
+                page = page,
+                pageCount = entries.size,
+                onClick = {
+                    // 点击时再次核对账号与条目归属，拦截切换账号瞬间的旧组合误触。
+                    if (account == MangaXPreferencesConfig.mCopyName && item.mAccount == account) {
+                        item.openReader(context)
+                    }
+                },
+                onHide = onHide,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentReadingCardItem(
+    item: MangaXChapterEntity,
+    details: ReadingDetails?,
+    novel: Boolean,
+    page: Int,
+    pageCount: Int,
+    onClick: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val extra = details
+    val position =
+        extra?.number?.let {
+            stringResource(if (novel) R.string.book_recent_chapter else R.string.book_recent_page, it)
+        }
+    val offline = if (extra?.offline == true) stringResource(R.string.book_recent_offline) else null
+    val label =
+        listOfNotNull(readingLabel(item.mChapterName).takeIf { it.isNotBlank() }, position, offline)
+            .joinToString(" · ")
+    val stats =
+        if (extra != null) {
+            stringResource(R.string.book_today_stats, extra.today.elapsed / 60_000L, extra.today.sections.size)
+        } else {
+            // 详情未到时用空文本占位，保持统计行高度稳定。
+            ""
+        }
+    val showPager = pageCount > 1
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp, end = 4.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = 9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.book_recent_continue, readingLabel(item.mBookName)),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    // 单条记录不显示页数提示也不启用横滑，避免出现多余控件和手势。
+                    if (showPager) {
+                        val pagerDescription =
+                            stringResource(R.string.book_recent_pager_description, page + 1, pageCount)
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            stringResource(R.string.book_recent_continue, readingLabel(current.mBookName)),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (extra != null) {
-                                stringResource(R.string.book_today_stats, extra.today.elapsed / 60_000L, extra.today.sections.size)
-                            } else {
-                                // 详情未到时用空文本占位，保持统计行高度稳定。
-                                ""
-                            },
+                            text = stringResource(R.string.book_recent_pager_position, page + 1, pageCount),
+                            modifier = Modifier.semantics { contentDescription = pagerDescription },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            dismissed = current.mUpdatedAt.time
-                            baseMMKV.putLong(hideKey, dismissed)
-                        },
-                    ) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.book_recent_hide))
-                    }
                 }
+                Text(label, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stats,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = onHide) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.book_recent_hide))
             }
         }
     }

@@ -21,16 +21,17 @@ interface MangaXChapterDao {
     @Query("SELECT book_type, book_uuid, chapter_name FROM copymanga_book_chapter_table WHERE account = :account")
     fun observeReadNames(account: String): Flow<List<ReadName>>
 
+    // 续读栏沿用原有效筛选与稳定排序，只把读取条数放宽到最近 3 本，不新增表结构。
     @Query(
         """SELECT * FROM copymanga_book_chapter_table
            WHERE account = :account AND book_type = :bookType AND path_word IS NOT NULL
            AND TRIM(path_word) != '' AND TRIM(chapter_uuid) != ''
-           ORDER BY update_at DESC, book_uuid LIMIT 1""",
+           ORDER BY update_at DESC, book_uuid LIMIT 3""",
     )
     fun observeLatest(
         account: String,
         bookType: Int,
-    ): Flow<MangaXChapterEntity?>
+    ): Flow<List<MangaXChapterEntity>>
 
     @Query("SELECT * FROM copymanga_book_chapter_table")
     fun getAll(): MutableList<MangaXChapterEntity>
