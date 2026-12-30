@@ -1,6 +1,7 @@
 package com.crow.base.ui.viewmodel.mvi
 
 import com.crow.base.ui.viewmodel.BaseViewState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -46,7 +47,31 @@ class BaseMviViewModelTest {
         val payload: Int = 0,
     ) : BaseMviIntent()
 
-    private class SampleViewModel : BaseMviViewModel<SampleIntent>()
+    private class SampleViewModel : BaseMviViewModel<SampleIntent>() {
+        suspend fun collectPrepared(source: () -> kotlinx.coroutines.flow.Flow<Int>) {
+            collectRequest(SampleIntent(), source) { SampleIntent(it) }
+        }
+    }
+
+    @Test
+    fun preparationFailurePublishesErrorAndCancellationDoesNot() =
+        runBlocking {
+            val vm = SampleViewModel()
+            val states = mutableListOf<BaseViewState>()
+            val collector = launch(Dispatchers.Unconfined) { vm.effects.collect { states.add(it.mViewState) } }
+            vm.collectPrepared { error("prepare failed") }
+            assertTrue(states[0] is BaseViewState.Loading)
+            assertEquals("prepare failed", (states[1] as BaseViewState.Error).msg)
+            states.clear()
+            try {
+                vm.collectPrepared { throw CancellationException("cancelled") }
+                fail("Expected cancellation")
+            } catch (_: CancellationException) {
+                assertEquals(listOf(BaseViewState.Loading), states)
+            } finally {
+                collector.cancel()
+            }
+        }
 
     @Test
     fun cancellingCallerCancelsUpstreamFlowWithoutEmittingError() =

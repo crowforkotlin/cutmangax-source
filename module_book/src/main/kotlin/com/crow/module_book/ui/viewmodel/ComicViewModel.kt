@@ -8,6 +8,7 @@ import androidx.paging.cachedIn
 import com.crow.base.application.AppMessage
 import com.crow.base.application.app
 import com.crow.base.kotlin.BaseNotNullVar
+import com.crow.base.tools.coroutine.LatestRequest
 import com.crow.base.tools.extensions.baseMMKV
 import com.crow.base.tools.extensions.toJsonElement
 import com.crow.base.tools.extensions.toTypeEntity
@@ -19,6 +20,7 @@ import com.crow.mangax.R
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.database.entity.MangaXMineReaderComicEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
 import com.crow.mangax.tools.download.ComicDownloadStore
@@ -41,7 +43,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,7 +80,7 @@ class ComicViewModel(
     var mChapterNextUuid: String? = null
     var mLoadingJob: Job? = null
 
-    private var mIsNext: Boolean = false
+    private val foregroundRequest = LatestRequest<List<String>>(viewModelScope)
 
     private val mChapterLoader = ComicChapterLoader()
 
@@ -129,7 +133,21 @@ class ComicViewModel(
     override fun dispatcher(intent: BookIntent) {
         when (intent) {
             is BookIntent.GetComicPage -> {
-                viewModelScope.launch { getComicPage(intent, intent.isNext.takeIf { intent.isReloadEnable }) }
+                mLoadingJob?.cancel()
+                mLoadingJob = null
+                foregroundRequest.launch(
+                    listOf(
+                        intent.pathword,
+                        intent.uuid,
+                        intent.isReloadEnable.toString(),
+                        intent.isNext.toString(),
+                        MangaXPreferencesConfig.mCopyName,
+                        MangaXPreferencesConfig.mCopyToken.hashCode().toString(),
+                        MangaXStrings.URL.CopyMangaDetail,
+                    ),
+                ) {
+                    getComicPage(intent, intent.isNext.takeIf { intent.isReloadEnable })
+                }
             }
             is BookIntent.GetComicComment -> getComment(intent)
             is BookIntent.SubmitComment -> submitComment(intent)
@@ -188,6 +206,7 @@ class ComicViewModel(
         intent: BookIntent.GetComicPage,
         isNext: Boolean? = null,
     ) {
+        val requestContext = currentCoroutineContext()
         // 已下载章节直接从磁盘读取，组装成与网络一致的响应信封复用同一处理分支，避免断网无法阅读。
         val offline = withContext(Dispatchers.IO) { buildOfflineComicPage(intent) }
         if (offline == null && mComicInfo.offlineOnly) {
@@ -203,7 +222,7 @@ class ComicViewModel(
                 val tree = offline.toJsonElement()
                 flowOf(MangaXResultResp(mCode = 200, mMessage = LOCAL_SOURCE, mResults = tree))
             } else {
-                if (isNext == null) {
+                if (isNext == null || intent.isReloadEnable) {
                     repository.getComicPage(intent.pathword, intent.uuid)
                 } else {
                     repository.getBackgroundComicPage(intent.pathword, intent.uuid)
@@ -212,6 +231,7 @@ class ComicViewModel(
 
         try {
             flowResult(source, intent) { value ->
+                requestContext.ensureActive()
                 if (value.mCode == 210 && value.mMessage != LOCAL_SOURCE) {
                     toast(
                         "\\d+"
@@ -235,7 +255,23 @@ class ComicViewModel(
                                 toTypeEntity<ComicPageResp>(value.mResults)
                                     ?: error(app.getString(R.string.mangax_loading_error))
                             ).apply {
-                                val reader = mChapterLoader.obtainReaderContent(isNext, this)
+                                val adjacent =
+                                    if (isNext == true) {
+                                        mChapterLoader.chapterPageList
+                                            .lastOrNull()
+                                            ?.second
+                                            ?.mChapterInfo
+                                            ?.mNextUUID == intent.uuid
+                                    } else {
+                                        mChapterLoader.chapterPageList
+                                            .firstOrNull()
+                                            ?.second
+                                            ?.mChapterInfo
+                                            ?.mPrevUUID == intent.uuid
+                                    }
+                                // 仅跳到无法连接的章节时替换缓存，连续翻章保留原页。
+                                if (intent.isReloadEnable && !adjacent) mChapterLoader.clear()
+                                val reader = mChapterLoader.obtainReaderContent(isNext.takeIf { !intent.isReloadEnable || adjacent }, this)
                                 mChapterPrevUuid = mChapterLoader.mLoadPrevUuid
                                 mChapterNextUuid = mChapterLoader.mLoadNextUuid
                                 _mChapterPages.value = mChapterLoader.chapterPageList.toList()
@@ -384,6 +420,10 @@ class ComicViewModel(
         // 如果该章已经在内存中，直接切换指针，避免重复网络请求
         val cached = mChapterLoader.chapterPageList.firstOrNull { it.second.mChapterInfo.mChapterUuid == uuid }
         if (cached != null) {
+            // 缓存命中也会改变当前目标，旧的网络请求必须失效。
+            foregroundRequest.cancel()
+            mLoadingJob?.cancel()
+            mLoadingJob = null
             mCurrentChapterPageKey = cached.first
             _mUnitPages.value = cached.first
             return
@@ -401,13 +441,13 @@ class ComicViewModel(
         isNext: Boolean,
         explicitUuid: String? = null,
     ) {
+        if (foregroundRequest.isRunning) return
         val prevJob = mLoadingJob
         if (prevJob?.isActive == true) return
         mLoadingJob =
             launchJob {
                 prevJob?.join()
                 if (isActive) {
-                    mIsNext = isNext
                     val uuid =
                         explicitUuid ?: if (isNext) {
                             mChapterNextUuid

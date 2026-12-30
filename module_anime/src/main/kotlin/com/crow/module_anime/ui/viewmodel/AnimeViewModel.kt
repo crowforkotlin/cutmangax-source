@@ -10,6 +10,7 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.crow.base.application.AppMessage
+import com.crow.base.tools.coroutine.LatestRequest
 import com.crow.base.tools.extensions.DataStoreAgent
 import com.crow.base.tools.extensions.asyncDecode
 import com.crow.base.tools.extensions.error
@@ -47,6 +48,28 @@ import java.net.HttpURLConnection
 class AnimeViewModel(
     val repository: AnimeRepository,
 ) : BaseMviViewModel<AnimeIntent>() {
+    private val infoRequest = LatestRequest<List<String>>(viewModelScope)
+    private val chapterRequest = LatestRequest<List<String>>(viewModelScope)
+    private var selectedContext: List<String>? = null
+
+    private fun readRequest(
+        request: LatestRequest<List<String>>,
+        path: String,
+        block: suspend () -> Unit,
+    ) {
+        val context = listOf(path, currentHotHost, MangaXPreferencesConfig.mHotToken.hashCode().toString())
+        if (selectedContext != context) {
+            infoRequest.cancel()
+            chapterRequest.cancel()
+            selectedContext = context
+            mInfoPage = null
+            mInfoPathword = null
+            mChaptersCache = emptyList()
+            mAnimeThemePaths = emptyMap()
+        }
+        request.launch(context) { block() }
+    }
+
     suspend fun searchUpdateTime(pathword: String): String? {
         val response = repository.getAnimeInfoPage(pathword).first()
         if (response.mCode == 404) return null
@@ -244,14 +267,26 @@ class AnimeViewModel(
     }
 
     private fun onChapterListIntent(intent: AnimeIntent.ChapterListIntent) {
-        flowResult(intent, repository.getAnimeChapterList(intent.pathword)) { resp ->
+        readRequest(chapterRequest, intent.pathword) {
+            loadChapterList(intent)
+        }
+    }
+
+    private suspend fun loadChapterList(intent: AnimeIntent.ChapterListIntent) {
+        collectRequest(intent, { repository.getAnimeChapterList(intent.pathword) }) { resp ->
             mChaptersCache = resp.mResults.mList
             intent.copy(chapters = resp.mResults)
         }
     }
 
     private fun onPageInfoIntent(intent: AnimeIntent.PageInfoIntent) {
-        flowResult(intent, repository.getAnimeInfoPage(intent.pathword)) { resp ->
+        readRequest(infoRequest, intent.pathword) {
+            loadPageInfo(intent)
+        }
+    }
+
+    private suspend fun loadPageInfo(intent: AnimeIntent.PageInfoIntent) {
+        collectRequest(intent, { repository.getAnimeInfoPage(intent.pathword) }) { resp ->
             intent.copy(
                 info =
                     resp.mResults.also {

@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
+import java.io.IOException
 import java.net.UnknownHostException
 
 /*************************
@@ -41,9 +42,14 @@ internal fun <R> ProducerScope<R>.callEnqueueFlow(call: Call<R>) {
                 call: Call<R>,
                 t: Throwable,
             ) {
+                if (t is CancellationException || call.isCanceled) {
+                    cancel(t as? CancellationException ?: CancellationException("Call cancelled", t))
+                    return
+                }
                 if (BuildConfig.DEBUG) t.stackTraceToString().error()
                 if (t is UnknownHostException) {
                     close(ViewStateException(AppMessage.DNS(), t))
+                    return
                 }
                 close(t)
             }
@@ -56,32 +62,33 @@ internal fun <R> ProducerScope<R>.callFlow(call: Call<R>) {
     runCatching {
         processing(call.execute())
     }.onFailure {
-        cancel(CancellationException(it.localizedMessage, it))
+        if (it is CancellationException) cancel(it) else close(it)
     }
 }
 
-internal fun <R> ProducerScope<R>.processing(response: Response<R>) {
-    // HttpCode 为 200
-    if (response.isSuccessful) {
-        val body = response.body()
-        val code = response.code()
-        // 204: 执行成功但是没有返回数据
-        if (body == null || code == 204) {
-            cancel(CancellationException("HTTP status code: $code"))
-        } else {
-            trySendBlocking(body)
-                .onSuccess { close() }
-                .onClosed { cancel(CancellationException(it?.localizedMessage, it)) }
-                .onFailure { cancel(CancellationException(it?.localizedMessage, it)) }
-        }
-    } else {
-        if (response.code() == 403) {
-            cancel(CancellationException(AppMessage.RATE_LIMIT()))
-        } else {
-            val msg = response.errorBody()?.string()
-            cancel(CancellationException((msg ?: response.message())))
-        }
+internal fun responseFailure(
+    code: Int,
+    hasBody: Boolean,
+    rateLimit: () -> String,
+): IOException? =
+    when {
+        code == 403 -> IOException(rateLimit())
+        code !in 200..299 || code == 204 || !hasBody -> IOException("HTTP status code: $code")
+        else -> null
     }
+
+internal fun <R> ProducerScope<R>.processing(response: Response<R>) {
+    val body = response.body()
+    val failure = responseFailure(response.code(), body != null) { AppMessage.RATE_LIMIT() }
+    if (failure != null) {
+        response.errorBody()?.close()
+        close(failure)
+        return
+    }
+    trySendBlocking(requireNotNull(body))
+        .onSuccess { close() }
+        .onClosed { cancel(CancellationException(it?.localizedMessage, it)) }
+        .onFailure { cancel(CancellationException(it?.localizedMessage, it)) }
 }
 
 suspend fun <T> Flow<T?>.onNotnull(notNull: suspend (T) -> Unit) {

@@ -19,10 +19,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.take
@@ -73,28 +77,43 @@ abstract class BaseMviViewModel<I : BaseMviIntent> : ViewModel() {
         result: BaseMviFlowResult<I, T>,
     ) {
         viewModelScope.launch {
-            flow
-                .onStart { publish(intent.also { it.mViewState = Loading }) }
-                .catch { catch ->
-                    if (catch is CancellationException) throw catch
-                    publish(
-                        intent.also {
-                            it.mViewState =
-                                Error(
-                                    if (catch is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT,
-                                    msg = catch.message,
-                                )
-                        },
-                    )
-                }.collect {
-                    runCatching {
-                        publish(result.onResult(it).also { event -> event.mViewState = Success })
-                    }.onFailure { cause ->
-                        if (cause is CancellationException) throw cause
-                        publish(intent.also { it.mViewState = Error(Error.DEFAULT, msg = cause.message) })
-                    }
-                }
+            collectRequest(intent, { flow }, result)
         }
+    }
+
+    /** 在调用方作用域中准备并收集请求，取消后不再发布状态或处理结果。 */
+    protected suspend fun <T> collectRequest(
+        intent: I,
+        source: () -> Flow<T>,
+        result: BaseMviFlowResult<I, T>,
+    ) {
+        val context = currentCoroutineContext()
+        flow { emitAll(source()) }
+            .onStart {
+                context.ensureActive()
+                publish(intent.also { it.mViewState = Loading })
+            }.catch { catch ->
+                if (catch is CancellationException) throw catch
+                context.ensureActive()
+                publish(
+                    intent.also {
+                        it.mViewState =
+                            Error(
+                                if (catch is ViewStateException) Error.UNKNOW_HOST else Error.DEFAULT,
+                                msg = catch.message,
+                            )
+                    },
+                )
+            }.collect {
+                context.ensureActive()
+                runCatching {
+                    publish(result.onResult(it).also { event -> event.mViewState = Success })
+                }.onFailure { cause ->
+                    if (cause is CancellationException) throw cause
+                    context.ensureActive()
+                    publish(intent.also { it.mViewState = Error(Error.DEFAULT, msg = cause.message) })
+                }
+            }
     }
 
     /**

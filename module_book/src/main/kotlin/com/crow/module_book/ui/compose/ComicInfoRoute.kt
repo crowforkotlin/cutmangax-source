@@ -116,6 +116,7 @@ fun ComicInfoRoute(
     // ---- 页面状态（与 Fragment 版字段一一对应）----
     var title by remember { mutableStateOf(name) }
     var isRefreshing by remember { mutableStateOf(false) }
+    var chapterRefreshPending by remember { mutableStateOf(false) }
     var isError by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
     var coverState by remember { mutableStateOf(BookCoverState()) }
@@ -191,14 +192,16 @@ fun ComicInfoRoute(
     fun addBookMoreSelector(groups: Map<String, Group>?) {
         // 只在第一次填充：后续切分组时标签保留已添加的
         if (groups == null || isMoreTabAlreadyAdded) return
-        moreTabPathWords = groups.values.map { it.mPathWord }
-        moreTabLabels = groups.values.map { it.mName }
+        val defaultGroup = vm.defaultChapterGroup()
+        val ordered = groups.entries.sortedBy { it.key != defaultGroup }
+        moreTabPathWords = ordered.map { it.value.mPathWord }
+        moreTabLabels = ordered.map { it.value.mName }
         moreTabSelected = 0
         isMoreTabAlreadyAdded = true
         // 分组名可能是繁体：原 tryConvert 是 LifecycleScope 扩展 Route 用不了，直接一次批量转
         if (chineseConvert) {
             scope.launch {
-                moreTabLabels = groups.values.map { MangaXChineseConverter.convert(it.mName) }
+                moreTabLabels = ordered.map { MangaXChineseConverter.convert(it.value.mName) }
             }
         }
     }
@@ -346,14 +349,23 @@ fun ComicInfoRoute(
 
     // ---- 交互回调 ----
 
+    fun resetChapterTabs() {
+        isMoreTabAlreadyAdded = false
+        isTabAlreadyAdded = false
+        moreTabSelected = 0
+        chapterTabSelected = 0
+        moreTabLabels = emptyList()
+        chapterTabLabels = emptyList()
+        moreTabPathWords = emptyList()
+    }
+
     fun onRefresh() {
         if (isRefreshing) return
         // 离线入口同样允许下拉刷新尝试联网拉取最新详情与目录；失败再回到本地缓存
         isError = false
         isRefreshing = true
-        isMoreTabAlreadyAdded = false
-        isTabAlreadyAdded = false
-        vm.mChapterCache.clear()
+        chapterRefreshPending = true
+        vm.cancelChapterRequest()
         if (shelfKey() != null) {
             if (shelfUndo.needsSync) {
                 syncShelf()
@@ -532,38 +544,39 @@ fun ComicInfoRoute(
     }
 
     fun onMoreTabSelected(index: Int) {
+        if (chapterRefreshPending) return
         // trailing lambda 命中 BaseEventExt.kt:67 的 fun-interface 重载，与 Fragment 版写法一致
         baseEvent.interval {
             if (!isMoreTabAlreadyAdded) return@interval
             val groupPathword = moreTabPathWords.getOrNull(index) ?: return@interval
             moreTabSelected = index
+            chapterTabSelected = 0
             // 命中缓存就直接用：切回来不该再请求一次，也不该点亮整页刷新
-            val cached = vm.mChapterCache[vm.chapterCacheKey(groupPathword, 0)]
+            val cached = vm.cachedChapter(pathword, groupPathword, 0)
             if (cached != null) {
-                vm.reCountPos(index)
+                isRefreshing = false
                 showChapterPage(cached, null, true)
                 return@interval
             }
-            vm.reCountPos(index)
             vm.input(BookIntent.GetComicChapter(pathword, groupPathword, 0, true))
         }
     }
 
     fun onChapterTabSelected(index: Int) {
+        if (chapterRefreshPending) return
         baseEvent.interval {
             if (!isTabAlreadyAdded) return@interval
             if (index >= chapterTabLabels.size) return@interval
             chapterTabSelected = index
             // 分段命中缓存就直接显示；没取过的这一段才请求，且不点亮整页刷新
             val groupPathword = moreTabPathWords.getOrNull(moreTabSelected).orEmpty()
-            val cached = vm.mChapterCache[vm.chapterCacheKey(groupPathword, index * 100)]
+            val cached = vm.cachedChapter(pathword, groupPathword, index)
             if (cached != null) {
-                vm.reCountPos(index)
+                isRefreshing = false
                 showChapterPage(cached, null, false)
                 return@interval
             }
-            vm.reCountPos(index)
-            vm.input(BookIntent.GetComicChapter(pathword))
+            vm.input(BookIntent.GetComicChapter(pathword, groupPathword, index))
         }
     }
 
@@ -658,9 +671,11 @@ fun ComicInfoRoute(
     LaunchedEffect(vm, shelfUndo) {
         vm.output { intent ->
             when (intent) {
-                is BookIntent.GetComicInfoPage ->
+                is BookIntent.GetComicInfoPage -> {
+                    if (intent.pathword != pathword) return@output
                     intent.mViewState
                         .doOnError { _, message ->
+                            chapterRefreshPending = false
                             val reason = DetailFailure.display(message)
                             if (chapterItems.isNotEmpty()) {
                                 isRefreshing = false
@@ -670,6 +685,7 @@ fun ComicInfoRoute(
                             }
                         }.doOnSuccess {
                             val info = intent.comicInfo
+                            if (info !== vm.mComicInfoPage) return@doOnSuccess
                             comicInfoPage = info
                             showComicInfoPage()
                             // 本机存在离线下载时顺便更新磁盘 comic.json，保证离线看到的封面/最新话也是最新
@@ -691,10 +707,13 @@ fun ComicInfoRoute(
                             // 详情成功后链发章节请求（原 doOnBookPageIntent 语义）
                             vm.input(BookIntent.GetComicChapter(intent.pathword))
                         }
+                }
 
-                is BookIntent.GetComicChapter ->
+                is BookIntent.GetComicChapter -> {
+                    if (!vm.isCurrentChapter(intent)) return@output
                     intent.mViewState
                         .doOnError { _, _ ->
+                            chapterRefreshPending = false
                             // Fragment 版：finishRefreshAnimation 先跑；刷新中先盖一次错误层，
                             // 收起动画结束后（300ms）再无条件置一次，保证刷新收起后错误层可见
                             val wasRefreshing = isRefreshing
@@ -713,10 +732,17 @@ fun ComicInfoRoute(
                                 }
                             }
                         }.doOnSuccess {
+                            if (chapterRefreshPending && intent.comicChapter != null) {
+                                resetChapterTabs()
+                                vm.commitChapterRefresh(intent)
+                                addBookMoreSelector(comicInfoPage?.mGroups)
+                            }
+                            chapterRefreshPending = false
                             isRefreshing = false
                             showChapterPage(intent.comicChapter, intent.invalidResp, intent.isChangeGroup)
                             refreshCachedChapterIds()
                         }
+                }
 
                 is BookIntent.AddComicToBookshelf ->
                     intent.mViewState
@@ -877,11 +903,12 @@ fun ComicInfoRoute(
         }
         // 从下载页 / 阅读器返回时，这个目的地会被重新组合：VM 还活着就说明数据已在内存里，
         // 直接用它重建页面，不再请求一次（否则返回一次就刷新一次）
-        val cachedInfo = vm.mComicInfoPage
+        val cachedInfo = vm.cachedComicInfo(pathword)
         if (cachedInfo != null) {
+            resetChapterTabs()
             comicInfoPage = cachedInfo
             showComicInfoPage()
-            val chapters = vm.mComicChapterResp
+            val chapters = vm.cachedChapter(pathword, moreTabPathWords.firstOrNull().orEmpty().ifBlank { "default" }, 0)
             if (chapters != null) {
                 showChapterPage(chapters, null, false)
             } else {

@@ -7,6 +7,7 @@ import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import com.crow.base.application.AppMessage
 import com.crow.base.application.app
+import com.crow.base.tools.coroutine.LatestRequest
 import com.crow.base.tools.coroutine.baseCoroutineException
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toTypeEntity
@@ -16,6 +17,7 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
 import com.crow.mangax.model.resp.isWorkGone
@@ -43,12 +45,87 @@ import java.net.HttpURLConnection
 class BookViewModel(
     val repository: BookRepository,
 ) : BaseMviViewModel<BookIntent>() {
-    /**
-     * 检索章节 起始位置
-     *
-     * 2023-06-28 22:05:36 周三 下午
-     */
-    private var mChapterStartIndex = 0
+    private val comicInfoRequest = LatestRequest<List<String>>(viewModelScope)
+    private val comicChapterRequest = LatestRequest<List<String>>(viewModelScope)
+    private val novelInfoRequest = LatestRequest<List<String>>(viewModelScope)
+    private val novelChapterRequest = LatestRequest<List<String>>(viewModelScope)
+    private var comicContext: List<String>? = null
+    private var novelContext: List<String>? = null
+
+    private fun selectNovel(path: String): List<String> {
+        val context = readKey(path)
+        if (novelContext == context) return context
+        novelInfoRequest.cancel()
+        novelChapterRequest.cancel()
+        val contextChanged = novelContext != null
+        novelContext = context
+        if (mNovelInfoPage?.mNovel?.mPathWord != path || contextChanged) {
+            mNovelInfoPage = null
+            mUuid = null
+        }
+        mNovelChapterResp = null
+        return context
+    }
+
+    private fun readKey(path: String) =
+        listOf(
+            path,
+            MangaXPreferencesConfig.mCopyName,
+            MangaXPreferencesConfig.mCopyToken.hashCode().toString(),
+            MangaXStrings.URL.CopyManga,
+            MangaXStrings.URL.CopyMangaDetail,
+        )
+
+    private fun selectComic(path: String): List<String> {
+        val context = readKey(path)
+        if (comicContext == context) return context
+        comicInfoRequest.cancel()
+        cancelChapterRequest()
+        val contextChanged = comicContext != null
+        comicContext = context
+        if (mComicInfoPage?.mComic?.mPathWord != path || contextChanged) {
+            mComicInfoPage = null
+            mUuid = null
+        }
+        mChapterCache.clear()
+        return context
+    }
+
+    private var chapterTarget: Triple<String, String, Int>? = null
+    private var activeChapterPage: ComicChapterResp? = null
+
+    fun cachedChapter(
+        path: String,
+        group: String,
+        index: Int,
+    ): ComicChapterResp? {
+        selectComic(path)
+        val cached = mChapterCache[chapterCacheKey(resolveChapterGroup(group), index * 100)] ?: return null
+        comicChapterRequest.cancel()
+        chapterTarget = Triple(path, group, index)
+        activeChapterPage = null
+        return cached
+    }
+
+    fun cachedComicInfo(path: String): ComicInfoResp? {
+        selectComic(path)
+        return mComicInfoPage
+    }
+
+    fun isCurrentChapter(intent: BookIntent.GetComicChapter): Boolean =
+        chapterTarget == Triple(intent.pathword, intent.mGroupPathword, intent.pos.coerceAtLeast(0)) &&
+            (intent.comicChapter == null || intent.comicChapter === activeChapterPage)
+
+    fun cancelChapterRequest() {
+        chapterTarget = null
+        activeChapterPage = null
+        comicChapterRequest.cancel()
+    }
+
+    fun commitChapterRefresh(intent: BookIntent.GetComicChapter) {
+        val page = intent.comicChapter ?: return
+        mChapterCache.entries.removeAll { it.value !== page }
+    }
 
     /**
      * 页面UUID (Comic,  Novel)
@@ -61,18 +138,15 @@ class BookViewModel(
     /** 漫画信息页 */
     var mComicInfoPage: ComicInfoResp? = null
 
-    /** 最近一次章节回包：从别的页面返回详情页时用它重建列表，避免再请求一次 */
-    var mComicChapterResp: ComicChapterResp? = null
-
     /**
      * 已取回的章节回包缓存，key = 分组 pathword + 起始位置。
      *
      * 详情页的两个标签栏（分组、分段）本质是同一份章节列表的不同切片，
      * 命中缓存就不再请求，切回来时也不会重新加载。
      */
-    val mChapterCache = mutableMapOf<String, ComicChapterResp>()
+    private val mChapterCache = mutableMapOf<String, ComicChapterResp>()
 
-    fun chapterCacheKey(
+    private fun chapterCacheKey(
         group: String,
         startPos: Int,
     ) = "$group#$startPos"
@@ -117,11 +191,31 @@ class BookViewModel(
      */
     override fun dispatcher(intent: BookIntent) {
         when (intent) {
-            is BookIntent.GetComicInfoPage -> getComicInfoPage(intent)
-            is BookIntent.GetComicChapter -> getComicChapter(intent)
+            is BookIntent.GetComicInfoPage -> {
+                val context = selectComic(intent.pathword)
+                comicInfoRequest.launch(context) { getComicInfoPage(intent) }
+            }
+            is BookIntent.GetComicChapter -> {
+                val context = selectComic(intent.pathword)
+                chapterTarget = Triple(intent.pathword, intent.mGroupPathword, intent.pos.coerceAtLeast(0))
+                val start = intent.pos.coerceAtLeast(0) * 100
+                val group = resolveChapterGroup(intent.mGroupPathword)
+                comicChapterRequest.launch(
+                    context + listOf(intent.mGroupPathword, group, start.toString(), intent.isChangeGroup.toString()),
+                ) {
+                    activeChapterPage = null
+                    getComicChapter(intent, group, start)
+                }
+            }
             is BookIntent.GetComicBrowserHistory -> getComicBrowserHistory(intent)
-            is BookIntent.GetNovelInfoPage -> getNovelInfoPage(intent)
-            is BookIntent.GetNovelChapter -> getNovelChapter(intent)
+            is BookIntent.GetNovelInfoPage -> {
+                val context = selectNovel(intent.pathword)
+                novelInfoRequest.launch(context) { getNovelInfoPage(intent) }
+            }
+            is BookIntent.GetNovelChapter -> {
+                val context = selectNovel(intent.pathword)
+                novelChapterRequest.launch(context) { getNovelChapter(intent) }
+            }
             is BookIntent.GetNovelPage -> getNovelPage(intent)
             is BookIntent.GetNovelBrowserHistory -> getNovelBrowserHistory(intent)
             is BookIntent.AddComicToBookshelf -> addComicToBookshelf(intent)
@@ -193,6 +287,7 @@ class BookViewModel(
      * 与 [getComicInfoOnce] 的区别：不发请求。调用方负责从磁盘读 JSON 并反序列化。
      */
     fun applyCachedComicInfo(info: ComicInfoResp) {
+        info.mComic?.mPathWord?.let { selectComic(it) }
         mComicInfoPage = info
         mUuid = info.mComic?.mUuid
     }
@@ -258,15 +353,6 @@ class BookViewModel(
             }
     }
 
-    /**
-     * 重新计数（位置）
-     *
-     * 2023-06-28 22:27:27 周三 下午
-     */
-    fun reCountPos(pos: Int) {
-        mChapterStartIndex = pos * 100
-    }
-
     private fun addNovelToBookshelf(intent: BookIntent.AddNovelToBookshelf) {
         flowResult(
             intent,
@@ -292,8 +378,8 @@ class BookViewModel(
         }
     }
 
-    private fun getComicInfoPage(intent: BookIntent.GetComicInfoPage) {
-        flowResult(intent, repository.getComicInfo(intent.pathword)) { value ->
+    private suspend fun getComicInfoPage(intent: BookIntent.GetComicInfoPage) {
+        collectRequest(intent, { repository.getComicInfo(intent.pathword) }) { value ->
             // 在覆盖已有详情、写缓存或发起目录请求之前先校验业务结果。
             DetailFailure
                 .fromResponse(value.mCode, value.mMessage, value.mResults.mComic?.mUuid)
@@ -311,10 +397,12 @@ class BookViewModel(
             DetailFailure.fromResponse(value.mCode, value.mMessage, null)?.hint ?: DetailFailure.UNAVAILABLE.hint
         }
 
-    private fun getComicChapter(intent: BookIntent.GetComicChapter) {
-        val startPos = if (intent.pos == -1) mChapterStartIndex else 0
-        val group = resolveChapterGroup(intent.mGroupPathword)
-        flowResult(intent, repository.getComicChapter(intent.pathword, group, startPos, 100)) { value ->
+    private suspend fun getComicChapter(
+        intent: BookIntent.GetComicChapter,
+        group: String,
+        startPos: Int,
+    ) {
+        collectRequest(intent, { repository.getComicChapter(intent.pathword, group, startPos, 100) }) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
                 // The chapter response is the one the app used to drop on the floor: the
                 // request answers 200 with a full body, the adapter stays empty, and the
@@ -328,12 +416,9 @@ class BookViewModel(
                         "items=${parsed?.mList?.size ?: -1} total=${parsed?.mTotal ?: -1} " +
                         "resultsClass=${value.mResults?.let { it::class.java.name }}",
                 )
-                mComicChapterResp = parsed
                 parsed?.let { resp ->
-                    // 分组可能被 resolveChapterGroup 纠正过：按实际分组与请求值各存一份，
-                    // 切换时无论用哪个都能命中
+                    activeChapterPage = resp
                     mChapterCache[chapterCacheKey(group, startPos)] = resp
-                    mChapterCache[chapterCacheKey(intent.mGroupPathword.orEmpty(), startPos)] = resp
                 }
                 intent.copy(comicChapter = parsed)
             } else {
@@ -367,8 +452,10 @@ class BookViewModel(
         return best?.key ?: requested
     }
 
-    private fun getNovelInfoPage(intent: BookIntent.GetNovelInfoPage) {
-        flowResult(intent, repository.getNovelInfo(intent.pathword)) { value ->
+    fun defaultChapterGroup(): String = resolveChapterGroup("default")
+
+    private suspend fun getNovelInfoPage(intent: BookIntent.GetNovelInfoPage) {
+        collectRequest(intent, { repository.getNovelInfo(intent.pathword) }) { value ->
             // 在覆盖已有详情、写缓存或发起目录请求之前先校验业务结果。
             DetailFailure
                 .fromResponse(value.mCode, value.mMessage, value.mResults.mNovel?.mUuid)
@@ -379,8 +466,8 @@ class BookViewModel(
         }
     }
 
-    private fun getNovelChapter(intent: BookIntent.GetNovelChapter) {
-        flowResult(intent, repository.getNovelChapter(intent.pathword)) { value ->
+    private suspend fun getNovelChapter(intent: BookIntent.GetNovelChapter) {
+        collectRequest(intent, { repository.getNovelChapter(intent.pathword) }) { value ->
             if (value.mCode == HttpURLConnection.HTTP_OK) {
                 val novelChapterResp = toTypeEntity<NovelChapterResp>(value.mResults)
                 mNovelChapterResp = novelChapterResp
