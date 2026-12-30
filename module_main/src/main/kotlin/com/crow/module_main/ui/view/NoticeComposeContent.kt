@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,14 +22,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -85,8 +87,9 @@ internal class NoticeUiController {
     fun showContent(
         notice: Notice,
         skipForce: Boolean,
+        cached: Boolean = false,
     ) {
-        state = state.afterContentLoaded(notice = notice, skipForce = skipForce)
+        state = state.afterContentLoaded(notice = notice, skipForce = skipForce, cached = cached)
     }
 
     fun showFailure() {
@@ -149,6 +152,7 @@ internal fun NoticeComposeContent(controller: NoticeUiController) {
                     NoticeContentPanel(
                         notice = state.notice,
                         skipForce = state.skipForce,
+                        cached = state.cached,
                         onDismiss = controller::dismiss,
                     )
                 }
@@ -303,18 +307,24 @@ private fun NoticeLoadingBody() {
 
 @Composable
 private fun NoticeFailureBody(onRetry: () -> Unit) {
-    Box(
+    Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 32.dp),
-        contentAlignment = Alignment.Center,
     ) {
+        Text(
+            text = stringResource(id = R.string.main_notice_load_failed),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
         NoticeActionButton(
             text = stringResource(id = com.crow.base.R.string.base_retry),
             enabled = true,
             onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
+            leadingIcon = Icons.Filled.Refresh,
         )
     }
 }
@@ -323,20 +333,19 @@ private fun NoticeFailureBody(onRetry: () -> Unit) {
 private fun NoticeContentPanel(
     notice: Notice,
     skipForce: Boolean,
+    cached: Boolean,
     onDismiss: () -> Unit,
 ) {
-    val countdownState =
-        remember(notice, skipForce) {
-            mutableStateOf(initialNoticeCountdown(notice.forceSeconds, skipForce))
-        }
-    val countdown = countdownState.value
+    var countdown by remember(notice, skipForce) {
+        mutableStateOf(initialNoticeCountdown(notice.forceSeconds, skipForce))
+    }
     // 单个协程绑定当前组合；离开窗口销毁组合时自动取消，重组不会重启计时。
     LaunchedEffect(notice, skipForce) {
         while (true) {
-            val current = countdownState.value
+            val current = countdown
             if (current !is NoticeCountdown.Counting) break
             delay(NOTICE_COUNTDOWN_TICK_MS)
-            countdownState.value = advanceNoticeCountdown(current)
+            countdown = advanceNoticeCountdown(current)
         }
     }
     val unlocked = countdown is NoticeCountdown.Idle
@@ -348,6 +357,7 @@ private fun NoticeContentPanel(
             notice = notice,
             countdown = countdown,
             actionEnabled = unlocked,
+            cached = cached,
             onAction = onDismiss,
         )
     }
@@ -358,6 +368,7 @@ private fun NoticeBody(
     notice: Notice,
     countdown: NoticeCountdown,
     actionEnabled: Boolean,
+    cached: Boolean,
     onAction: () -> Unit,
 ) {
     val actionText =
@@ -400,6 +411,15 @@ private fun NoticeBody(
                     )
                 }
             }
+        }
+        if (cached) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = stringResource(id = R.string.main_notice_cached_hint),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(modifier = Modifier.height(16.dp))
         val content = notice.content.orEmpty()
@@ -474,19 +494,34 @@ private fun NoticeActionButton(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
 ) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
-        enabled = enabled,
-        shape = MaterialTheme.shapes.medium,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.CenterEnd,
     ) {
-        Text(
-            text = text,
-            modifier = Modifier.fillMaxWidth(),
-            style = MaterialTheme.typography.labelLarge,
-            textAlign = TextAlign.Center,
-        )
+        TextButton(
+            onClick = onClick,
+            modifier =
+                Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp),
+            enabled = enabled,
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = LocalContentColor.current,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = TextAlign.End,
+            )
+        }
     }
 }

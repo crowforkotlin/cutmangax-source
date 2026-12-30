@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="main_notice_title">Notice</string>
+    <string name="main_notice_load_failed">Unable to load the notice. Please try again later.</string>
+    <string name="main_notice_cached_hint">Unable to connect. Showing the last loaded notice.</string>
 </resources>

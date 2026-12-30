@@ -11,7 +11,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 /**
  * 配置读取链路：验签 → 解密 → 反序列化。
@@ -24,6 +26,9 @@ import org.junit.Test
  * 真实的加解密由 native 完成，这里用可注入的 Opener 验证调用顺序与失败传播。
  */
 class ConfigRepositoryTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     private fun conditionalRepository(
         mirrors: List<String> = listOf("https://one.invalid/"),
         respond: (okhttp3.Request, Response.Builder) -> Unit,
@@ -288,5 +293,190 @@ class ConfigRepositoryTest {
         val result = repository.read("site.json", kotlinx.serialization.serializer<Payload>())
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()!!.message!!.contains("HTTP 404"))
+    }
+
+    @Test
+    fun `成功联网后缓存文件只写签名与密文`() {
+        val cacheFile = temporaryFolder.newFile()
+        val result =
+            conditionalRepository { _, _ -> }
+                .read("notice.json", kotlinx.serialization.serializer<Payload>(), cacheFile)
+        assertEquals("ok", result.getOrThrow().value)
+        // 缓存布局固定为 64 字节签名后接密文，不能落盘明文。
+        val cached = cacheFile.readBytes()
+        assertEquals(66, cached.size)
+        assertTrue(cached.take(64).all { it == 0.toByte() })
+        assertEquals("ok", cached.copyOfRange(64, cached.size).decodeToString())
+        assertTrue(!cached.decodeToString().contains("""{"value":"ok"}"""))
+    }
+
+    @Test
+    fun `有效快照纯本地读取不发起请求`() {
+        var requests = 0
+        val repo = conditionalRepository { _, _ -> requests++ }
+        val cacheFile = temporaryFolder.newFile()
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        assertEquals("ok", repo.read("notice.json", serializer, cacheFile).getOrThrow().value)
+        assertEquals(2, requests)
+        assertEquals("ok", repo.readCached("notice.json", serializer, cacheFile, 60_000).getOrThrow().value)
+        assertEquals(2, requests)
+    }
+
+    @Test
+    fun `过期和未来时间戳的快照均被拒绝`() {
+        var requests = 0
+        val repo = conditionalRepository { _, _ -> requests++ }
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        val expired = temporaryFolder.newFile()
+        val future = temporaryFolder.newFile()
+        repo.read("old.json", serializer, expired).getOrThrow()
+        repo.read("future.json", serializer, future).getOrThrow()
+        val before = requests
+        val now = System.currentTimeMillis()
+        assertTrue(expired.setLastModified(now - 60_000))
+        assertTrue(future.setLastModified(now + 60_000))
+        assertTrue(repo.readCached("old.json", serializer, expired, 1_000).isFailure)
+        assertTrue(repo.readCached("future.json", serializer, future, 60_000).isFailure)
+        assertEquals(before, requests)
+    }
+
+    @Test
+    fun `受损快照本地读取重新校验并失败`() {
+        val repo = conditionalRepository { _, _ -> }
+        val cacheFile = temporaryFolder.newFile()
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        repo.read("notice.json", serializer, cacheFile).getOrThrow()
+        val damaged = cacheFile.readBytes().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        cacheFile.writeBytes(damaged)
+        assertTrue(repo.readCached("notice.json", serializer, cacheFile, 60_000).isFailure)
+    }
+
+    @Test
+    fun `no-store 响应丢弃已有快照`() {
+        var round = 0
+        val repo =
+            conditionalRepository { _, response ->
+                if (round > 0) response.header("Cache-Control", "no-store")
+            }
+        val cacheFile = temporaryFolder.newFile()
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        assertEquals("ok", repo.read("notice.json", serializer, cacheFile).getOrThrow().value)
+        round++
+        assertEquals("ok", repo.read("notice.json", serializer, cacheFile).getOrThrow().value)
+        assertTrue(repo.readCached("notice.json", serializer, cacheFile, 60_000).isFailure)
+    }
+
+    @Test
+    fun `304 no-store 丢弃本地快照`() {
+        var round = 0
+        val repo =
+            conditionalRepository { _, response ->
+                if (round > 0) {
+                    response
+                        .code(304)
+                        .header("Cache-Control", "no-store")
+                        .body("".toResponseBody())
+                }
+            }
+        val cacheFile = temporaryFolder.newFile()
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        assertEquals("ok", repo.read("notice.json", serializer, cacheFile).getOrThrow().value)
+        round++
+        assertEquals("ok", repo.read("notice.json", serializer, cacheFile).getOrThrow().value)
+        assertTrue(repo.readCached("notice.json", serializer, cacheFile, 60_000).isFailure)
+    }
+
+    @Test
+    fun `截断的快照本地读取失败`() {
+        val repo = conditionalRepository { _, _ -> }
+        val cacheFile = temporaryFolder.newFile()
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        repo.read("notice.json", serializer, cacheFile).getOrThrow()
+        val truncated = cacheFile.readBytes().let { it.copyOf(it.size - 1) }
+        cacheFile.writeBytes(truncated)
+        assertTrue(repo.readCached("notice.json", serializer, cacheFile, 60_000).isFailure)
+    }
+
+    @Test
+    fun `默认 cacheFile 为 null 时不改写原调用者异常类型`() {
+        val repo =
+            conditionalRepository(listOf("https://one.invalid/", "https://two.invalid/")) { _, _ ->
+                throw java.net.UnknownHostException("dns")
+            }
+        val result = repo.read("notice.json", kotlinx.serialization.serializer<Payload>())
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is java.net.UnknownHostException)
+        assertTrue(result.exceptionOrNull() !is ConfigTransportUnavailable)
+    }
+
+    @Test
+    fun `全部镜像传输异常或 5xx 时报告传输不可用`() {
+        val hosts = mutableSetOf<String>()
+        val mirrors = listOf("https://one.invalid/", "https://two.invalid/", "https://three.invalid/")
+        val repo =
+            conditionalRepository(mirrors) { request, response ->
+                hosts += request.url.host
+                when (request.url.host) {
+                    "one.invalid" -> throw java.net.UnknownHostException("dns")
+                    "two.invalid" -> throw java.net.SocketTimeoutException("timeout")
+                    else -> response.code(503).message("Service Unavailable").body("".toResponseBody())
+                }
+            }
+        val result = repo.read("notice.json", kotlinx.serialization.serializer<Payload>(), temporaryFolder.newFile())
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is ConfigTransportUnavailable)
+        assertEquals(setOf("one.invalid", "two.invalid", "three.invalid"), hosts)
+    }
+
+    @Test
+    fun `404 与传输异常混合时不算传输不可用`() {
+        val hosts = mutableSetOf<String>()
+        val repo =
+            conditionalRepository(listOf("https://one.invalid/", "https://two.invalid/")) { request, response ->
+                hosts += request.url.host
+                if (request.url.host == "one.invalid") {
+                    response.code(404).message("Not Found").body("".toResponseBody())
+                } else {
+                    throw java.net.UnknownHostException("dns")
+                }
+            }
+        val result = repo.read("notice.json", kotlinx.serialization.serializer<Payload>(), temporaryFolder.newFile())
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() !is ConfigTransportUnavailable)
+        assertEquals(setOf("one.invalid", "two.invalid"), hosts)
+    }
+
+    @Test
+    fun `坏签名失败不归类为传输不可用`() {
+        val repo =
+            conditionalRepository { request, response ->
+                if (request.url.encodedPath.endsWith(".sig")) {
+                    response.body("zz".toResponseBody())
+                }
+            }
+        val result = repo.read("notice.json", kotlinx.serialization.serializer<Payload>(), temporaryFolder.newFile())
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() !is ConfigTransportUnavailable)
+    }
+
+    @Test
+    fun `损坏旧缓存被在线替换且无法校验的更新不覆盖有效快照`() {
+        val cacheFile = temporaryFolder.newFile()
+        // 旧内容不足最小快照长度，用于确认在线读取会替换损坏的本地文件。
+        cacheFile.writeBytes("bad-old-cache".toByteArray())
+        var rejectUpdate = false
+        val repo =
+            conditionalRepository { request, response ->
+                if (rejectUpdate && !request.url.encodedPath.endsWith(".sig")) {
+                    response.header("ETag", "\"changed\"").body("invalid".toResponseBody())
+                }
+            }
+        val serializer = kotlinx.serialization.serializer<Payload>()
+        assertEquals("ok", repo.read("notice.json", serializer, cacheFile).getOrThrow().value)
+        assertEquals("ok", repo.readCached("notice.json", serializer, cacheFile, 60_000).getOrThrow().value)
+        rejectUpdate = true
+        assertTrue(repo.read("notice.json", serializer, cacheFile).isFailure)
+        // 校验失败不得落盘，原有有效快照仍需可供本地读取。
+        assertEquals("ok", repo.readCached("notice.json", serializer, cacheFile, 60_000).getOrThrow().value)
     }
 }

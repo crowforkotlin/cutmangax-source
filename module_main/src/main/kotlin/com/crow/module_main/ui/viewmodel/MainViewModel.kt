@@ -1,6 +1,5 @@
 package com.crow.module_main.ui.viewmodel
 
-import androidx.lifecycle.viewModelScope
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -9,6 +8,7 @@ import com.crow.module_main.model.config.HeaderPatch
 import com.crow.module_main.model.config.Notice
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.network.AppRepository
+import com.crow.module_main.network.NoticeDisplay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -36,7 +36,6 @@ class MainViewModel(
             is AppIntent.GetUpdate -> load(intent) { intent.copy(resp = repository.update().getOrThrow()) }
             is AppIntent.GetGroup -> load(intent) { intent.copy(resp = repository.group().getOrThrow()) }
             is AppIntent.GetSite -> load(intent) { intent.copy(resp = repository.site().getOrThrow()) }
-            is AppIntent.GetNotice -> load(intent) { intent.copy(resp = repository.notice().getOrThrow()) }
             is AppIntent.GetHeaderCopy ->
                 load(intent) {
                     val patch = repository.headerCopy().getOrThrow()
@@ -56,12 +55,19 @@ class MainViewModel(
      * 前台主动取一次公告。失败返回 null，调用方静默跳过。
      *
      * 走 suspend 通道而不是 [dispatcher]：调用方只需要结果，不需要多一条意图输出，
-     * 也就不会和已有的 GetNotice 流程争同一个弹窗。
+     * 也不会和手动查看流程争同一个弹窗。
      */
     suspend fun getNoticeOnce(): Notice? =
         withContext(Dispatchers.IO) {
             repository.notice().getOrNull()
         }
+
+    /**
+     * 手动查看公告时直接透传仓库结果。
+     *
+     * 并发合并与网络失败处理都在仓库完成，这里不再重复转换或吞错。
+     */
+    suspend fun noticeForDisplay(): NoticeDisplay? = repository.noticeForDisplay()
 
     /**
      * 把一次取数包装成 Loading → Success/Error 的意图流。

@@ -26,6 +26,7 @@ import com.crow.module_main.ui.view.NoticeDialog
 import com.crow.module_mine.network.MineRepository
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import java.io.File
 
 /**
  * ⦁ 工厂模块
@@ -37,7 +38,7 @@ val factoryModule =
     module {
         factory { HomeRepository(get()) }
         single { ConfigRepository(get(publicHttp), com.crow.base.tools.extensions.baseJson, MangaXStrings.Repository.MIRRORS) }
-        single { AppRepository(get()) }
+        single { AppRepository(get(), File(com.crow.base.application.app.cacheDir, "verified-notice-v1.bin")) }
         factory { MainRepository(get()) }
         factory { BookRepository(get()) }
         factory { MineRepository(get()) }

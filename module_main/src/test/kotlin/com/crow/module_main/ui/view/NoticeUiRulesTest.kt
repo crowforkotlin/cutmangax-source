@@ -45,11 +45,19 @@ class NoticeUiRulesTest {
     }
 
     @Test
-    fun readyLabelOnlyFallsBackForNullOrEmptyText() {
+    fun readyLabelFallsBackForBlankTextAndKeepsNonBlankText() {
         assertNull(NoticeActionLabel.Ready(remoteText = null).resolveRemoteText())
         assertNull(NoticeActionLabel.Ready(remoteText = "").resolveRemoteText())
-        assertEquals("  ", NoticeActionLabel.Ready(remoteText = "  ").resolveRemoteText())
-        assertEquals("确定\n按钮", NoticeActionLabel.Ready(remoteText = "确定\n按钮").resolveRemoteText())
+        assertNull(NoticeActionLabel.Ready(remoteText = "  ").resolveRemoteText())
+        assertNull(NoticeActionLabel.Ready(remoteText = "\n\t ").resolveRemoteText())
+        assertEquals(
+            "确定\n按钮",
+            NoticeActionLabel.Ready(remoteText = "确定\n按钮").resolveRemoteText(),
+        )
+        assertEquals(
+            "  确定  \n",
+            NoticeActionLabel.Ready(remoteText = "  确定  \n").resolveRemoteText(),
+        )
     }
 
     @Test
@@ -76,7 +84,40 @@ class NoticeUiRulesTest {
     fun contentStateKeepsSkipForceAndFullNotice() {
         val notice = sampleNotice()
         val state = NoticeUiState.Loading(closeAllowed = true).afterContentLoaded(notice, skipForce = true)
-        assertEquals(NoticeUiState.Content(notice = notice, skipForce = true), state)
+        assertEquals(NoticeUiState.Content(notice = notice, skipForce = true, cached = false), state)
+    }
+
+    @Test
+    fun contentStateCarriesCachedFlagAndKeepsItAfterLateFailure() {
+        val notice = sampleNotice()
+        val state =
+            NoticeUiState.Loading(closeAllowed = false).afterContentLoaded(
+                notice = notice,
+                skipForce = false,
+                cached = true,
+            )
+        assertEquals(
+            NoticeUiState.Content(notice = notice, skipForce = false, cached = true),
+            state,
+        )
+        assertEquals(state, state.afterLoadFailed())
+        assertNull(state.afterRetryRequested())
+    }
+
+    @Test
+    fun retryCanLoadCachedContentAfterFailure() {
+        val failed = NoticeUiState.Loading(closeAllowed = false).afterLoadFailed()
+        assertEquals(NoticeUiState.Failure(closeAllowed = false), failed)
+        val content =
+            failed.afterRetryRequested()?.afterContentLoaded(
+                notice = sampleNotice(),
+                skipForce = false,
+                cached = true,
+            )
+        assertEquals(
+            NoticeUiState.Content(notice = sampleNotice(), skipForce = false, cached = true),
+            content,
+        )
     }
 
     @Test

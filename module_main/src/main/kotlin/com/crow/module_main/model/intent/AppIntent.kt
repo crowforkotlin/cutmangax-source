@@ -4,7 +4,6 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
 import com.crow.module_main.model.config.Changelog
 import com.crow.module_main.model.config.GroupLink
 import com.crow.module_main.model.config.HeaderPatch
-import com.crow.module_main.model.config.Notice
 import com.crow.module_main.model.config.SiteList
 import com.crow.module_main.model.config.UpdateInfo
 
@@ -27,11 +26,6 @@ open class AppIntent : BaseMviIntent() {
     /** 动态站点列表，来自 `site.json`。 */
     data class GetSite(
         val resp: SiteList? = null,
-    ) : AppIntent()
-
-    /** 公告，来自 `notice.json`。 */
-    data class GetNotice(
-        val resp: Notice? = null,
     ) : AppIntent()
 
     /** 拷贝站点请求头补丁，来自 `header-copy.json`。 */

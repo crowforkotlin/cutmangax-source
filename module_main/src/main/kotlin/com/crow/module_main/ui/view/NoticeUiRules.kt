@@ -16,6 +16,7 @@ internal sealed interface NoticeUiState {
     data class Content(
         val notice: Notice,
         val skipForce: Boolean,
+        val cached: Boolean = false,
     ) : NoticeUiState
 }
 
@@ -41,7 +42,8 @@ internal sealed interface NoticeActionLabel {
 internal fun NoticeUiState.afterContentLoaded(
     notice: Notice,
     skipForce: Boolean,
-): NoticeUiState = NoticeUiState.Content(notice = notice, skipForce = skipForce)
+    cached: Boolean = false,
+): NoticeUiState = NoticeUiState.Content(notice = notice, skipForce = skipForce, cached = cached)
 
 // 只在加载阶段提示失败，已有内容不被迟到的失败回调覆盖。
 internal fun NoticeUiState.afterLoadFailed(): NoticeUiState =
@@ -91,8 +93,8 @@ internal fun noticeActionLabel(
         NoticeCountdown.Idle -> NoticeActionLabel.Ready(remoteText = remoteText)
     }
 
-// 空按钮才使用资源回退，非空的远端文案原样保留（包含空白与换行）。
-internal fun NoticeActionLabel.Ready.resolveRemoteText(): String? = remoteText?.takeIf { it.isNotEmpty() }
+// 空白按钮文案回退确认，非空白远端文案原样保留（包含首尾空白与换行）。
+internal fun NoticeActionLabel.Ready.resolveRemoteText(): String? = remoteText?.takeIf { it.isNotBlank() }
 
 // 本地已读版本可能高于远端，写回时只能单调递增。
 internal fun monotonicNoticeVersion(

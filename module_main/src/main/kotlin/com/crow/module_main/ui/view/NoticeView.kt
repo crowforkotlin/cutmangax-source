@@ -85,7 +85,7 @@ fun Context.showNoticeDialog(
             },
             onRetry = {},
         )
-        controller.showContent(notice = response, skipForce = false)
+        lifecycleScope.initContent(binding = binding, resp = response)
         noticeDialog =
             newMaterialDialog { dialog ->
                 dialog.setCancelable(false)
@@ -98,9 +98,14 @@ fun LifecycleCoroutineScope.initContent(
     binding: MainNoticeLayoutBinding,
     resp: Notice,
     skipForce: Boolean = false,
+    cached: Boolean = false,
 ) {
-    // 倒计时由 Compose 组合内协程负责，这里只同步内容状态并保留原有扩展签名。
-    binding.noticeControllerOrNull()?.showContent(notice = resp, skipForce = skipForce)
+    // 倒计时由 Compose 组合内协程负责，这里只同步内容与缓存展示状态。
+    binding.noticeControllerOrNull()?.showContent(
+        notice = resp,
+        skipForce = skipForce,
+        cached = cached,
+    )
 }
 
 fun MainNoticeLayoutBinding.initFailureView() {
