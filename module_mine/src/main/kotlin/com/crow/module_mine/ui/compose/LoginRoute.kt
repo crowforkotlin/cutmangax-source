@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -106,7 +107,7 @@ fun LoginRoute(
                         // 登录回包里的账号可能没有头像地址，补拉一次账号信息（与「个人信息」页同一个请求）,
                         // 否则顶栏要等用户进过个人信息页才显示头像
                         vm.input(MineIntent.GetAccountUpdateInfo())
-                        toast(context.getString(R.string.mine_login_ok))
+                        successFeedback(context.getString(R.string.mine_login_ok))
                         onBack()
                     } else {
                         state = state.copy(isLoading = false)

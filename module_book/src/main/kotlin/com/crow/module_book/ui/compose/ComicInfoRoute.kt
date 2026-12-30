@@ -33,6 +33,7 @@ import com.crow.base.tools.extensions.removeWhiteSpace
 import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.view.event.BaseEvent
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
@@ -732,7 +733,7 @@ fun ComicInfoRoute(
                             if (shelfUndo.finish(intent.requestId, shelfKey(), success, uncertain = response == null)) {
                                 if (success) {
                                     actionState = actionState.copy(isCollected = intent.isCollect == 1)
-                                    if (intent.isCollect == 1) toast(context.getString(R.string.book_add_success))
+                                    if (intent.isCollect == 1) successFeedback(context.getString(R.string.book_add_success))
                                 } else {
                                     toast(
                                         response?.mMessage?.takeIf { it.isNotBlank() }

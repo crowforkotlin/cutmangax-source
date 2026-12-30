@@ -97,6 +97,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.SuccessFeedbackHost
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
@@ -327,6 +328,7 @@ fun AppRoot() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        SuccessFeedbackHost()
         // ---- 第一层：常驻一级框架 ----
         Scaffold(
             containerColor = MangaXThemeDefaults.pageBackground,

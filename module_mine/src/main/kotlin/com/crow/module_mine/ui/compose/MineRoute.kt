@@ -35,6 +35,7 @@ import com.crow.base.tools.extensions.asyncEncode
 import com.crow.base.tools.extensions.newMaterialDialog
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.dialog.BaseLoadingFragment
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
@@ -145,7 +146,7 @@ fun MineRoute(onBack: () -> Unit) {
     fun exitAccount() {
         scope.launch {
             globalVm.clearAccountCacheData()
-            toast(context.getString(R.string.mine_exit_success))
+            successFeedback(context.getString(R.string.mine_exit_success))
             onBack()
         }
     }

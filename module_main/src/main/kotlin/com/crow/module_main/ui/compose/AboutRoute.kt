@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.crow.base.tools.extensions.base64DecodeToString
 import com.crow.base.tools.extensions.getCurrentVersionName
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.module_main.R
 import com.crow.module_main.model.config.GroupLink
@@ -115,7 +116,7 @@ fun AboutRoute(onBack: () -> Unit) {
             return
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("QQGroup", text))
-        toast(context.getString(UiR.string.base_ui_copied, text))
+        successFeedback(context.getString(UiR.string.base_ui_copied, text))
     }
 
     fun openExternalUrl(

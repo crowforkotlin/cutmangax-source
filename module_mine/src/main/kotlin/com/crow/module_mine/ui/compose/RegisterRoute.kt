@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -98,13 +99,13 @@ fun RegisterRoute(
                             regPending = false
                             if (intent.mineResultsResp != null) {
                                 if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
-                                    toast(context.getString(R.string.mine_reg_login_auto))
+                                    successFeedback(context.getString(R.string.mine_reg_login_auto))
                                     // 注册响应里没有 token，必须拿刚校验过的账号密码再发一次登录；
                                     // 这里刻意不关掉 isLoading：进度条一直转到自动登录出结果
                                     loginPending = true
                                     vm.input(MineIntent.Login(username = username, password = password))
                                 } else {
-                                    toast(context.getString(R.string.mine_reg_ok))
+                                    successFeedback(context.getString(R.string.mine_reg_ok))
                                     onBack()
                                 }
                             } else {
@@ -134,7 +135,7 @@ fun RegisterRoute(
                             val account = intent.mineResultOkResp
                             if (account != null) {
                                 globalVm.updateAccount(account)
-                                toast(context.getString(R.string.mine_login_ok))
+                                successFeedback(context.getString(R.string.mine_login_ok))
                             } else if (intent.mineResultErrorResp != null) {
                                 toast(
                                     intent.mineResultErrorResp

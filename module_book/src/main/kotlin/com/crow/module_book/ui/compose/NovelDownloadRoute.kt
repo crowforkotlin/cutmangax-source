@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.tools.download.DownloadKind
@@ -254,7 +255,7 @@ fun NovelDownloadRoute(
             if (deleted) {
                 // 删除成功保持已移除；仅当此前扫描被取消时补扫，避免无条件全书扫描
                 if (!downloadedReady) refreshDownloaded()
-                toast(context.getString(R.string.book_download_removed))
+                successFeedback(context.getString(R.string.book_download_removed))
             } else {
                 // 删除失败按磁盘重新检查结果恢复状态，并提示失败原因
                 refreshDownloaded()
@@ -290,20 +291,20 @@ fun NovelDownloadRoute(
             if (!downloadedReady) return@NovelDownloadScreen
             val selectedCount = visible.count { selected[it.id] == true }
             if (selectedCount == 0) {
-                showDownloadEnqueueToast(context, summarizeDownloadEnqueue(0, 0))
+                showDownloadEnqueueFeedback(context, summarizeDownloadEnqueue(0, 0))
                 return@NovelDownloadScreen
             }
             // 仅按磁盘已下载与正在删除过滤；队列重复交由逐项当前 key 判重与入队锁内最终判断。
             val target = visible.filter { it.id !in downloadedIds && it.id !in deletedVolumeIds && selected[it.id] == true }
             if (target.isEmpty()) {
-                showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, 0))
+                showDownloadEnqueueFeedback(context, summarizeDownloadEnqueue(selectedCount, 0))
                 return@NovelDownloadScreen
             }
             var added = 0
             target.forEach { volume ->
                 if (enqueueVolumeDownload(volume)) added++
             }
-            showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, added))
+            showDownloadEnqueueFeedback(context, summarizeDownloadEnqueue(selectedCount, added))
             target.forEach { selected[it.id.orEmpty()] = false }
         },
         list = {

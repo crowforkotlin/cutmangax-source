@@ -30,6 +30,7 @@ import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -404,7 +405,7 @@ private class SettingsHostActions(
                     }
                     appMangaXDatabase.mChapterDao.clearByType(account, if (comic) BookType.COMIC else BookType.NOVEL)
                 }
-                toast(done)
+                successFeedback(done)
             } finally {
                 // 页面退出会取消这个作用域；标志位留在 true 的话，「清除中…」
                 mIsClearing.value = false

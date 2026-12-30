@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import coil3.imageLoader
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.mangax.tools.ImageCacheCleanup
 import com.crow.mangax.tools.download.formatDownloadBytes
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,7 @@ fun StorageSettingsScreen(
                 val cleared = clearImageCacheFiles()
                 imageCacheBytes = readImageCacheBytes()
                 if (cleared) {
-                    toast(app.getString(UiR.string.base_ui_image_cache_cleared))
+                    successFeedback(app.getString(UiR.string.base_ui_image_cache_cleared))
                 } else {
                     toast(app.getString(MainR.string.image_cache_cleanup_manual_failed))
                 }

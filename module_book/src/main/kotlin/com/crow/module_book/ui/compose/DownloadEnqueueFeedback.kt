@@ -2,6 +2,7 @@ package com.crow.module_book.ui.compose
 
 import android.content.Context
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.module_book.R
 
 /** 一次入队操作的结果分类，统一漫画与小说选章页的提示口径。 */
@@ -30,8 +31,8 @@ internal fun summarizeDownloadEnqueue(
     }
 }
 
-/** 两个选章页共用同一套 toast 反馈，避免重复维护文案分支。 */
-internal fun showDownloadEnqueueToast(
+/** 仅在实际加入队列时显示成功反馈。 */
+internal fun showDownloadEnqueueFeedback(
     context: Context,
     summary: DownloadEnqueueSummary,
 ) {
@@ -40,8 +41,8 @@ internal fun showDownloadEnqueueToast(
         DownloadEnqueueOutcome.NOTHING_ADDED ->
             toast(context.getString(R.string.book_download_enqueue_nothing_added, summary.skipped))
         DownloadEnqueueOutcome.ADDED ->
-            toast(context.getString(R.string.book_download_enqueue_added, summary.added))
+            successFeedback(context.getString(R.string.book_download_enqueue_added, summary.added))
         DownloadEnqueueOutcome.PARTIAL ->
-            toast(context.getString(R.string.book_download_enqueue_partial, summary.added, summary.skipped))
+            successFeedback(context.getString(R.string.book_download_enqueue_partial, summary.added, summary.skipped))
     }
 }

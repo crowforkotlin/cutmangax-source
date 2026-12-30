@@ -49,6 +49,8 @@ import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.activity.BaseActivityImpl
+import com.crow.base.ui.compose.SuccessFeedbackHost
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -219,6 +221,7 @@ class ComicActivity : BaseActivityImpl() {
                                 .fillMaxSize()
                                 .background(MangaXThemeDefaults.pageBackground),
                     ) {
+                        SuccessFeedbackHost()
                         ComicReaderCanvas(
                             chapters = chapters,
                             activeChapterId = mActiveChapterId,
@@ -442,7 +445,7 @@ class ComicActivity : BaseActivityImpl() {
                                     mCommentSubmitting = false
                                     if (intent.resp?.mCode == 200) {
                                         mCommentInput = ""
-                                        toast(getString(R.string.book_comment_success))
+                                        successFeedback(getString(R.string.book_comment_success))
                                         refreshComments(showIndicator = false)
                                     } else {
                                         val msg = intent.resp?.mMessage
@@ -1104,7 +1107,7 @@ class ComicActivity : BaseActivityImpl() {
                 mBookmarkLoadedKey = key
                 mBookmarkLoadedSnapshot = snapshot
                 mBookmarkLoadFailed = false
-                toast(getString(R.string.book_bookmarks_added))
+                successFeedback(getString(R.string.book_bookmarks_added))
             }
             ComicBookmarkWriteResult.Duplicate ->
                 toast(getString(R.string.book_bookmarks_duplicate))
@@ -1113,7 +1116,7 @@ class ComicActivity : BaseActivityImpl() {
                 mBookmarkLoadedKey = key
                 mBookmarkLoadedSnapshot = snapshot
                 mBookmarkLoadFailed = false
-                toast(getString(R.string.book_bookmarks_deleted))
+                successFeedback(getString(R.string.book_bookmarks_deleted))
             }
             ComicBookmarkWriteResult.Corrupted -> {
                 mBookmarkLoadFailed = true

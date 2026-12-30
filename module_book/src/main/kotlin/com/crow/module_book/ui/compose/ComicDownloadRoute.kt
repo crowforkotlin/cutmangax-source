@@ -280,14 +280,14 @@ fun ComicDownloadRoute(
         if (downloaded == null) return
         val selectedCount = selection.ids.size
         if (selectedCount == 0) {
-            showDownloadEnqueueToast(context, summarizeDownloadEnqueue(0, 0))
+            showDownloadEnqueueFeedback(context, summarizeDownloadEnqueue(0, 0))
             return
         }
         // 仅按磁盘已有过滤；队列重复交由逐项当前 key 判重与入队锁内最终判断。
         val chosen = selection.excluding(existing).inOrder(catalog)
         if (chosen.isEmpty()) {
             selections[group] = selection.excluding(existing)
-            showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, 0))
+            showDownloadEnqueueFeedback(context, summarizeDownloadEnqueue(selectedCount, 0))
             return
         }
         // 只捕获 repository 与 applicationContext，确保退出页面后 ViewModel 清理不影响后台队列续传
@@ -322,7 +322,7 @@ fun ComicDownloadRoute(
             // 仅实际入队后补作品信息，避免重复请求；执行器缺信息时自身也会补齐。
             BookDownloadRunner.ensureComicBookInfo(appContext, repo, bookUuid, pathword)
         }
-        showDownloadEnqueueToast(context, summarizeDownloadEnqueue(selectedCount, added))
+        showDownloadEnqueueFeedback(context, summarizeDownloadEnqueue(selectedCount, added))
         selections.remove(group)
     }
 

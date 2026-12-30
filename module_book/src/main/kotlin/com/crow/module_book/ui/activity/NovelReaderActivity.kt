@@ -24,6 +24,8 @@ import androidx.lifecycle.lifecycleScope
 import com.crow.base.tools.extensions.toDataNullable
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.activity.BaseActivityImpl
+import com.crow.base.ui.compose.SuccessFeedbackHost
+import com.crow.base.ui.compose.successFeedback
 import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.font.MangaXFontProvider
@@ -353,6 +355,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                     val hasNextVolume = volumeIndex >= 0 && volumeIndex < mVolumeIds.lastIndex
 
                     Surface(modifier = Modifier.fillMaxSize()) {
+                        SuccessFeedbackHost()
                         // 卷切换后重建正文子树，让滚动位置与逐页状态随新卷重新创建
                         key(mVolumeId) {
                             val volumeId = mVolumeId
@@ -1738,7 +1741,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                         mBookmarks = snapshot
                         mBookmarkLoadedKey = key
                         mBookmarkLoadFailed = false
-                        toast(getString(successRes))
+                        successFeedback(getString(successRes))
                     } else {
                         toast(getString(failureRes))
                     }

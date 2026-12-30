@@ -60,6 +60,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -291,7 +292,7 @@ fun AnimeBrowsePane(
                             if (!MangaXPreferencesConfig.mHotToken.isEmpty() && tokenDialogVisible) {
                                 tokenDialogVisible = false
                                 vm.finishHotInit()
-                                toast(context.getString(R.string.anime_token_ok))
+                                successFeedback(context.getString(R.string.anime_token_ok))
                             }
                         }.doOnError { _, _ -> onRetryError() }
                 }

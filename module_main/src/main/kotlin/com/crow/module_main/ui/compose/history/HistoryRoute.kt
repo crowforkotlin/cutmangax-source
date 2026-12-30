@@ -59,6 +59,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
+import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.appMangaXDatabase
@@ -368,7 +369,7 @@ private fun AccountHistory(
             local = updated
         }
         clearUndoState()
-        toast(context.getString(R.string.main_history_local_deleted))
+        successFeedback(context.getString(R.string.main_history_local_deleted))
         loadLocalRecords()
     }
 
@@ -429,7 +430,7 @@ private fun AccountHistory(
                 toast(context.getString(R.string.main_history_local_clear_failed))
                 return@launch
             }
-            toast(context.getString(R.string.main_history_local_cleared))
+            successFeedback(context.getString(R.string.main_history_local_cleared))
             loadLocalRecords()
         }
     }
@@ -571,7 +572,7 @@ private fun AccountHistory(
                     vm.localSnapshot = updated
                     local = updated
                     localBusy = false
-                    toast(context.getString(R.string.main_history_batch_deleted, expected.size))
+                    successFeedback(context.getString(R.string.main_history_batch_deleted, expected.size))
                 }
             }
         }
