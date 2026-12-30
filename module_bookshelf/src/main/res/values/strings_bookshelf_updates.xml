@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="bookshelf_update_badge_description_exact">
+        <item quantity="one">有 %1$d 项更新</item>
+        <item quantity="other">有 %1$d 项更新</item>
+    </plurals>
+    <plurals name="bookshelf_update_badge_description_estimated">
+        <item quantity="one">估计有 %1$d 项更新</item>
+        <item quantity="other">估计有 %1$d 项更新</item>
+    </plurals>
+    <string name="bookshelf_update_badge_description_unknown">有更新</string>
+</resources>

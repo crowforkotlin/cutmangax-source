@@ -1,7 +1,6 @@
 package com.crow.module_bookshelf.ui.compose
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -29,16 +28,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,8 +63,12 @@ data class BookshelfCardUiState(
     val name: String = "",
     val time: String = "",
     val cover: String = "",
-    /** 有未读更新时在封面右上角打角标；未登录时调用方直接传 false */
+    /** 决定是否显示角标；未登录或无需提醒时调用方直接传 false */
     val showNew: Boolean = false,
+    /** 精确更新数量；null 表示数量未知，退回通用 NEW 角标 */
+    val updateCount: Int? = null,
+    /** 数量是否由编号差推算；仅用于展示估算语义，不改变显隐 */
+    val isEstimated: Boolean = false,
 )
 
 /**
@@ -95,7 +101,7 @@ fun BookshelfCard(
                 .fillMaxWidth()
                 .padding(horizontal = 5.dp, vertical = 7.5.dp),
     ) {
-        // 用 BoxWithConstraints 拿到封面的实际宽度：NEW 角标的所有尺寸都按
+        // 用 BoxWithConstraints 拿到封面的实际宽度：更新角标的所有尺寸都按
         // scale = 封面宽 / 120dp 等比缩放，而不是固定 dp/sp（否则小卡片上会显得过大）
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             val badgeScale = (maxWidth / BADGE_BASE_WIDTH).coerceIn(0.5f, 3f)
@@ -121,8 +127,11 @@ fun BookshelfCard(
                 )
             }
             if (state.showNew) {
-                NewBadge(
+                UpdateBadge(
                     scale = badgeScale,
+                    maxWidth = (maxWidth - BADGE_EDGE_OFFSET * badgeScale).coerceAtLeast(0.dp),
+                    updateCount = state.updateCount,
+                    isEstimated = state.isEstimated,
                     modifier =
                         Modifier
                             .align(Alignment.TopEnd)
@@ -237,37 +246,85 @@ private fun screenMatchedSp(
 }
 
 /**
- * 封面右上角的 NEW 角标。
+ * 封面右上角的更新角标。
  *
  * 尺寸全部由 [scale] 决定（[scale] = 封面宽度 / 120dp），所以不同屏幕宽度、
  * 不同网格列数下角标与封面的比例保持一致；这里直接缩放 dp/sp 数值，
  * 而不是用 Modifier.scale()——后者不改变布局测量尺寸，会与相邻元素对不齐。
  *
- * 配色固定为品牌粉 + 白字白描边，深浅主题一致；不改动封面图片本身。
+ * 背景取主题 primary，文字与描边取 onPrimary，随深浅主题切换；不改动封面图片。
+ * 文字按可用宽度收缩并限制大字放大倍数，避免窄卡片或大字号下裁掉数字。
  */
 @Composable
-private fun NewBadge(
+private fun UpdateBadge(
     scale: Float,
+    maxWidth: Dp,
+    updateCount: Int?,
+    isEstimated: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // 文本映射与语义类型只在数量或估算标记变化时重算，降低频繁重组成本。
+    val badge =
+        remember(updateCount, isEstimated) {
+            bookshelfUpdateBadgeContent(updateCount, isEstimated)
+        }
+    val description =
+        when (badge.kind) {
+            BookshelfUpdateBadgeKind.EXACT -> {
+                val count = badge.count ?: 0
+                pluralStringResource(
+                    R.plurals.bookshelf_update_badge_description_exact,
+                    count,
+                    count,
+                )
+            }
+            BookshelfUpdateBadgeKind.ESTIMATED -> {
+                val count = badge.count ?: 0
+                pluralStringResource(
+                    R.plurals.bookshelf_update_badge_description_estimated,
+                    count,
+                    count,
+                )
+            }
+            BookshelfUpdateBadgeKind.UNKNOWN -> {
+                stringResource(R.string.bookshelf_update_badge_description_unknown)
+            }
+        }
     val shape = RoundedCornerShape(percent = 50)
+    val systemFontScale = LocalDensity.current.fontScale.coerceAtLeast(MIN_BADGE_FONT_SCALE)
+    val cappedFontScale = systemFontScale.coerceAtMost(MAX_BADGE_FONT_SCALE)
+    // 先用主题字号与受限的大字倍率得到期望字号，再按三字符最坏宽度反算上限。
+    val preferredFontSize = BADGE_FONT_SIZE.value * scale * cappedFontScale
+    val horizontalPadding =
+        minOf(BADGE_PADDING_H * scale, maxWidth * BADGE_MAX_HORIZONTAL_PADDING_RATIO)
+    val textWidth = (maxWidth - horizontalPadding * 2f).coerceAtLeast(0.dp).value
+    val widthBoundFontSize = textWidth / BADGE_MAX_LABEL_GLYPHS
+    val effectiveFontSize =
+        minOf(preferredFontSize, widthBoundFontSize).coerceAtLeast(MIN_BADGE_FONT_SIZE)
+    val fontSize = (effectiveFontSize / systemFontScale).sp
     Box(
         modifier =
             modifier
                 .shadow(elevation = BADGE_SHADOW * scale, shape = shape, clip = false)
-                .background(color = BADGE_BACKGROUND, shape = shape)
-                .border(width = BADGE_BORDER * scale, color = Color.White, shape = shape)
-                .padding(
-                    horizontal = BADGE_PADDING_H * scale,
+                .background(color = MaterialTheme.colorScheme.primary, shape = shape)
+                .border(
+                    width = BADGE_BORDER * scale,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    shape = shape,
+                ).padding(
+                    horizontal = horizontalPadding,
                     vertical = BADGE_PADDING_V * scale,
-                ),
+                ).clearAndSetSemantics { contentDescription = description },
     ) {
         Text(
-            text = "NEW",
-            color = Color.White,
-            fontSize = (BADGE_FONT_SIZE.value * scale).sp,
+            text = badge.label,
+            color = MaterialTheme.colorScheme.onPrimary,
+            fontSize = fontSize,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            softWrap = false,
+            // 已按可用宽度计算字号上限，不省略也不裁切，确保数字完整显示。
+            overflow = TextOverflow.Visible,
         )
     }
 }
@@ -280,4 +337,8 @@ private val BADGE_PADDING_V = 3.dp
 private val BADGE_BORDER = 1.5.dp
 private val BADGE_SHADOW = 2.dp
 private val BADGE_EDGE_OFFSET = 5.dp
-private val BADGE_BACKGROUND = Color(0xFFF02B91)
+private const val BADGE_MAX_LABEL_GLYPHS = 3f
+private const val BADGE_MAX_HORIZONTAL_PADDING_RATIO = 0.16f
+private const val MIN_BADGE_FONT_SCALE = 0.01f
+private const val MAX_BADGE_FONT_SCALE = 1.25f
+private const val MIN_BADGE_FONT_SIZE = 1f

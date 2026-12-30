@@ -28,6 +28,7 @@ import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
+import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
@@ -202,6 +203,7 @@ fun NovelInfoRoute(
     fun showChapterPage(
         chapterResp: NovelChapterResp?,
         invalidResp: String?,
+        isOfflineAssembled: Boolean = false,
     ) {
         if (chapterResp == null) {
             processChapterFailureResult(invalidResp)
@@ -211,6 +213,17 @@ fun NovelInfoRoute(
         isError = false
         volumes = chapterResp.mList
         chapterTabSelected = directory.selectedIndex(chapterTabSelected)
+        // 离线组装的卷目录不录入；真实目录只保存当前作品的末页标题副本
+        if (!isOfflineAssembled) {
+            ChapterUpdateIndex.record(
+                isComic = false,
+                pathword = pathword,
+                offset = chapterResp.mOffset,
+                total = chapterResp.mTotal,
+                items = chapterResp.mList,
+                name = { volume -> volume.name.takeIf { volume.bookPathWord == pathword } },
+            )
+        }
     }
 
     /**
@@ -290,6 +303,7 @@ fun NovelInfoRoute(
                     mOffset = 0,
                 ),
                 null,
+                isOfflineAssembled = true,
             )
             return true
         }

@@ -39,6 +39,7 @@ import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
+import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
@@ -294,6 +295,29 @@ fun ComicInfoRoute(
         addBookChapterSlector(chapterResp.mTotal, isChangeGroup)
         // 保留章节来源顺序，展示方向由页面派生状态统一处理，避免多次反转
         chapterItems = chapterResp.mList
+        // 仅主分组真实目录写入共享索引，并按作品身份与默认组过滤章节
+        if (moreTabSelected == 0) {
+            val currentComicId = comicInfoPage?.mComic?.mUuid?.takeIf { it.isNotBlank() }
+            val defaultGroup = moreTabPathWords.firstOrNull().orEmpty().ifBlank { "default" }
+            ChapterUpdateIndex.record(
+                isComic = true,
+                pathword = pathword,
+                offset = chapterResp.mOffset,
+                total = chapterResp.mTotal,
+                items = chapterResp.mList,
+            ) { chapter ->
+                val comicPathWord = chapter.comicPathWord.orEmpty().ifBlank { null }
+                val comicId = chapter.comicId.orEmpty().ifBlank { null }
+                val pathWordMatches = comicPathWord == pathword
+                val comicIdMatches = comicId != null && comicId == currentComicId
+                val conflict =
+                    (comicPathWord != null && !pathWordMatches) ||
+                        (comicId != null && currentComicId != null && !comicIdMatches)
+                val groupPathWord = chapter.groupPathWord.orEmpty().ifBlank { "default" }
+                val matched = pathWordMatches || comicIdMatches
+                if (matched && !conflict && groupPathWord == defaultGroup) chapter.name else null
+            }
+        }
     }
 
     // ---- 交互回调 ----

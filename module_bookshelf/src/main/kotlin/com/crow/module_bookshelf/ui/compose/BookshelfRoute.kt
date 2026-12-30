@@ -57,6 +57,7 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
+import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
@@ -654,6 +655,24 @@ private fun BookshelfItem(
     // 阅读名由 bookshelfReadName 统一合并，登录态由上层一次传入，避免逐项读取全局状态。
     val latest = item.mLastChapterName.orEmpty()
     val showNew = showUpdateBadge(loggedIn, latest, readName)
+    val chapterUpdate =
+        if (showNew) {
+            val isComic = item.mIsComic == true
+            val pathword = item.mPathword.orEmpty()
+            // 仅在显示角标时按条目身份与目录修订号缓存，宽屏并排详情切换条目时不会复用旧结果。
+            remember(isComic, pathword, latest, readName, ChapterUpdateIndex.revision) {
+                val catalogCount = ChapterUpdateIndex.count(isComic, pathword, latest, readName)
+                if (catalogCount != null) {
+                    catalogCount to false
+                } else {
+                    // 目录数量缺失时只计算一次编号差，并标记为估算值。
+                    bookshelfNumberGap(latest, readName)?.let { gap -> gap to true }
+                }
+            }
+        } else {
+            // 不显示角标时不读取目录，也不比较编号。
+            null
+        }
     BookshelfCard(
         state =
             BookshelfCardUiState(
@@ -661,6 +680,8 @@ private fun BookshelfItem(
                 time = item.mDatetimeUpdated.orEmpty(),
                 cover = item.mCover.orEmpty(),
                 showNew = showNew,
+                updateCount = chapterUpdate?.first,
+                isEstimated = chapterUpdate?.second == true,
             ),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
