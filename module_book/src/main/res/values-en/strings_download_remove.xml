@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_remove_selected">Remove selected</string>
+    <string name="download_remove_confirm">Remove</string>
+    <plurals name="download_remove_title">
+        <item quantity="one">Remove %1$d selected task?</item>
+        <item quantity="other">Remove %1$d selected tasks?</item>
+    </plurals>
+    <plurals name="download_remove_message">
+        <item quantity="one">Stop and remove %1$d selected task from the download queue. Downloaded files will be kept.</item>
+        <item quantity="other">Stop and remove %1$d selected tasks from the download queue. Downloaded files will be kept.</item>
+    </plurals>
+    <plurals name="download_remove_result">
+        <item quantity="one">Removed %1$d task</item>
+        <item quantity="other">Removed %1$d tasks</item>
+    </plurals>
+</resources>

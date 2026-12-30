@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -189,6 +190,8 @@ fun DownloadManagerRoute(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedTasks by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var selectionGeneration by remember { mutableStateOf(0L) }
+    // 移除确认冻结打开弹窗时的账号代次与 key+enqueuedAt 快照，后续队列刷新不改写待确认内容。
+    var pendingRemove by remember { mutableStateOf<DownloadRemoveRequest?>(null) }
     val selectionGenerationValid = selectionMode && DownloadQueue.generation == selectionGeneration
     val activeSelection =
         remember(selectedTasks, queueMap, selectionGenerationValid) {
@@ -198,11 +201,15 @@ fun DownloadManagerRoute(
                 emptyMap<String, Long>()
             }
         }
+    // 账号切换、退出多选或切页时立即隐藏确认框，避免旧快照落到新队列；状态清理由下方副作用收尾。
+    val activeRemoveRequest =
+        pendingRemove?.takeIf { selectionMode && tabIndex == 2 && selectionGenerationValid }
 
     fun clearSelection() {
         selectionMode = false
         selectedTasks = emptyMap()
         selectionGeneration = 0L
+        pendingRemove = null
     }
 
     // 队列变化后把剔除结果同步回状态；无变化时 prune 返回原实例，避免进度刷新触发额外分配。
@@ -213,6 +220,13 @@ fun DownloadManagerRoute(
     // 账号切换会递增队列代次；发现代次变化时立即退出选择，执行时还会在队列锁内复核。
     LaunchedEffect(selectionGenerationValid) {
         if (selectionMode && !selectionGenerationValid) clearSelection()
+    }
+
+    // 条件失效时清掉待确认快照，避免重新进入多选后旧弹窗复活。
+    LaunchedEffect(selectionMode, tabIndex, selectionGenerationValid) {
+        if (pendingRemove != null && (!selectionMode || tabIndex != 2 || !selectionGenerationValid)) {
+            pendingRemove = null
+        }
     }
 
     var hasSelectable = false
@@ -269,8 +283,54 @@ fun DownloadManagerRoute(
         selectedTasks = all
     }
 
+    fun requestRemoveSelection() {
+        if (!selectionMode || tabIndex != 2) return
+        val generation = selectionGeneration
+        if (!selectionGenerationValid || DownloadQueue.generation != generation) {
+            clearSelection()
+            return
+        }
+        // 打开确认前用最新队列复核快照，已完成、被替换或无效项不会进入弹窗。
+        val snapshot = pruneDownloadSelection(selectedTasks, DownloadQueue.items.value)
+        if (snapshot.isEmpty()) return
+        pendingRemove = DownloadRemoveRequest(generation, LinkedHashMap(snapshot))
+    }
+
+    fun confirmRemoveSelection() {
+        val request = pendingRemove ?: return
+        // 先消费待确认请求，避免快速连点或重组导致同一批次重复执行。
+        pendingRemove = null
+        if (!selectionMode || tabIndex != 2) return
+        val generation = request.generation
+        // 账号代次在弹窗期间变化时直接放弃，不能把旧选择应用到新账号队列。
+        if (DownloadQueue.generation != generation || selectionGeneration != generation) {
+            clearSelection()
+            return
+        }
+        // 按最新队列再过滤已完成、enqueuedAt 变化或已失效的项；锁内仍由 batchAction 复核。
+        val snapshot = pruneDownloadSelection(request.selection, DownloadQueue.items.value)
+        val removed =
+            if (snapshot.isEmpty()) {
+                0
+            } else {
+                DownloadQueue.batchAction(DownloadBatchAction.REMOVE, snapshot, generation)
+            }
+        val message =
+            context.resources.getQuantityString(
+                R.plurals.download_remove_result,
+                removed,
+                removed,
+            )
+        toast(message)
+        clearSelection()
+    }
+
     fun runBatchAction(action: DownloadBatchAction) {
         if (!selectionMode) return
+        if (action == DownloadBatchAction.REMOVE) {
+            requestRemoveSelection()
+            return
+        }
         val generation = selectionGeneration
         // 锁外先核对账号代次，队列内还会在锁内二次核对，避免切换账号后误操作新队列。
         if (DownloadQueue.generation != generation) {
@@ -637,6 +697,31 @@ fun DownloadManagerRoute(
                 },
             )
         }
+        activeRemoveRequest?.let { request ->
+            val count = request.selection.size
+            AlertDialog(
+                onDismissRequest = { pendingRemove = null },
+                title = {
+                    Text(pluralStringResource(R.plurals.download_remove_title, count, count))
+                },
+                text = {
+                    Text(pluralStringResource(R.plurals.download_remove_message, count, count))
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRemove = null }) {
+                        Text(stringResource(R.string.book_download_cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = ::confirmRemoveSelection) {
+                        Text(
+                            text = stringResource(R.string.download_remove_confirm),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+            )
+        }
         DownloadManagerScreen(
             tab = tabIndex,
             isEmpty =
@@ -694,6 +779,7 @@ fun DownloadManagerRoute(
                             canPause = canPauseSelected,
                             canResume = canResumeSelected,
                             canRetryFailed = canRetryFailedSelected,
+                            canRemove = activeSelection.isNotEmpty(),
                             onToggleSelectAll = ::toggleSelectAll,
                             onExit = ::clearSelection,
                             onAction = ::runBatchAction,
@@ -1210,12 +1296,24 @@ internal fun pruneDownloadSelection(
     var pruned: MutableMap<String, Long>? = null
     for ((key, enqueuedAt) in selected) {
         val item = items[key]
-        if (item != null && item.enqueuedAt == enqueuedAt && item.status != DownloadStatus.COMPLETED) continue
+        if (key.isNotBlank() &&
+            item != null &&
+            item.enqueuedAt == enqueuedAt &&
+            item.status != DownloadStatus.COMPLETED
+        ) {
+            continue
+        }
         val target = pruned ?: LinkedHashMap(selected).also { pruned = it }
         target.remove(key)
     }
     return pruned ?: selected
 }
+
+/** 移除确认使用的冻结快照：账号代次决定队列归属，key+enqueuedAt 唯一定位任务实例。 */
+private data class DownloadRemoveRequest(
+    val generation: Long,
+    val selection: Map<String, Long>,
+)
 
 @Composable
 private fun DownloadSelectionHeader(
@@ -1225,6 +1323,7 @@ private fun DownloadSelectionHeader(
     canPause: Boolean,
     canResume: Boolean,
     canRetryFailed: Boolean,
+    canRemove: Boolean,
     onToggleSelectAll: () -> Unit,
     onExit: () -> Unit,
     onAction: (DownloadBatchAction) -> Unit,
@@ -1268,6 +1367,7 @@ private fun DownloadSelectionHeader(
                 canPause = canPause,
                 canResume = canResume,
                 canRetryFailed = canRetryFailed,
+                canRemove = canRemove,
                 onAction = onAction,
             )
             TextButton(onClick = onExit) {
@@ -1282,9 +1382,10 @@ private fun DownloadBatchActionMenu(
     canPause: Boolean,
     canResume: Boolean,
     canRetryFailed: Boolean,
+    canRemove: Boolean,
     onAction: (DownloadBatchAction) -> Unit,
 ) {
-    val hasAction = canPause || canResume || canRetryFailed
+    val hasAction = canPause || canResume || canRetryFailed || canRemove
     var expanded by remember { mutableStateOf(false) }
     Box {
         TextButton(
@@ -1329,6 +1430,19 @@ private fun DownloadBatchActionMenu(
                     },
                 )
             }
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.download_remove_selected),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onAction(DownloadBatchAction.REMOVE)
+                },
+                enabled = canRemove,
+            )
         }
     }
 }

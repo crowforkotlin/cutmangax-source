@@ -37,8 +37,8 @@ enum class DownloadKind { COMIC, NOVEL }
 @Serializable
 enum class DownloadStatus { QUEUED, RUNNING, PAUSED, FAILED, COMPLETED }
 
-/** 队列多选可执行的批量动作；批量删除与取消不在支持范围内。 */
-enum class DownloadBatchAction { PAUSE, RESUME, RETRY_FAILED }
+/** 队列多选可执行的批量动作；移除会取消运行中任务但保留本机文件。 */
+enum class DownloadBatchAction { PAUSE, RESUME, RETRY_FAILED, REMOVE }
 
 /**
  * 进程级下载队列里的单个任务快照。
@@ -357,6 +357,13 @@ object DownloadQueue {
         return job ?: owner
     }
 
+    // 单项取消与批量移除共用锁内清理，确保执行器、移动网络放行资格与作业归属同时移除。
+    private fun discardTaskLocked(key: String): Job? {
+        executors.remove(key)
+        mobileAllowed.remove(key)
+        return detachJobLocked(key)
+    }
+
     private var progressJob: Job? = null
     private var queuedWrite: DownloadQueueStore? = null
 
@@ -596,12 +603,13 @@ object DownloadQueue {
     }
 
     /**
-     * 批量执行暂停、继续或重试失败。
+     * 批量执行暂停、移除、继续或重试失败。
      *
      * 选中项以 key + enqueuedAt 定位，调用方传入进入选择时读取的账号代次。
-     * 动作只在锁内核对一次代次、更新一次队列并持久化一次；暂停的协程取消放到锁外，
+     * 动作只在锁内核对一次代次、更新一次队列并持久化一次；暂停与移除的协程取消放到锁外，
+     * 移除只清理队列与执行归属，不删除本机已下载文件；
      * 继续与重试复用现有执行器解析、网络等待和并发调度入口。
-     * 返回实际改变的任务数，状态不符、执行器缺失或已被替换的选中项保持原样。
+     * 返回实际改变的任务数，状态不符、执行器缺失、已完成或已被替换的选中项保持原样。
      */
     fun batchAction(
         action: DownloadBatchAction,
@@ -643,10 +651,21 @@ object DownloadQueue {
                                 )
                             count++
                         }
+                        DownloadBatchAction.REMOVE -> {
+                            // 已完成任务保留在队列供查看，只有未完成状态允许移除。
+                            if (current.status == DownloadStatus.COMPLETED) continue
+                            val target = updated ?: _items.value.toMutableMap().also { updated = it }
+                            target.remove(key)
+                            discardTaskLocked(key)?.let { toCancel.add(it) }
+                            count++
+                        }
                     }
                 }
                 val next = updated ?: return@synchronized 0
-                if (action != DownloadBatchAction.PAUSE) _isPausedAll.value = false
+                // 只有继续与重试失败会解除全局暂停，移除与暂停不能改变原调度状态。
+                if (action == DownloadBatchAction.RESUME || action == DownloadBatchAction.RETRY_FAILED) {
+                    _isPausedAll.value = false
+                }
                 _items.value = next
                 persistLocked()
                 dispatchLocked()
@@ -729,9 +748,7 @@ object DownloadQueue {
         val jobToCancel: Job?
         synchronized(lock) {
             _items.value = _items.value - key
-            executors.remove(key)
-            mobileAllowed.remove(key)
-            jobToCancel = detachJobLocked(key)
+            jobToCancel = discardTaskLocked(key)
             persistLocked()
             dispatchLocked()
         }

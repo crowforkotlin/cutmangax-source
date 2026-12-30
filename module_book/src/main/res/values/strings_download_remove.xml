@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_remove_selected">移除所选</string>
+    <string name="download_remove_confirm">移除</string>
+    <plurals name="download_remove_title">
+        <item quantity="other">移除所选的 %1$d 项任务？</item>
+    </plurals>
+    <plurals name="download_remove_message">
+        <item quantity="other">将停止并移出下载队列中的 %1$d 项任务，已下载的文件会保留。</item>
+    </plurals>
+    <plurals name="download_remove_result">
+        <item quantity="other">已移除 %1$d 项任务</item>
+    </plurals>
+</resources>
