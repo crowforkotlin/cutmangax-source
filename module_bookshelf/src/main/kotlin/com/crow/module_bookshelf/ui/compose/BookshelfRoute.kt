@@ -25,10 +25,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -147,6 +151,26 @@ fun BookshelfRoute(
     var novelGroup by remember(readingAccount, isLoggedIn) { mutableStateOf<BookshelfGroupSelection>(BookshelfGroupSelection.All) }
     var managingGroups by remember(readingAccount, isLoggedIn) { mutableStateOf(false) }
     val controller = vm.groupController
+    val snackbar = remember { SnackbarHostState() }
+    val undoOffer = controller.pendingUndo
+    val undoMessage =
+        stringResource(
+            if (undoOffer?.undo is BookshelfGroupUndo.Deleted) R.string.bookshelf_groups_deleted else R.string.bookshelf_groups_removed,
+        )
+    val undoLabel = stringResource(R.string.bookshelf_groups_undo)
+    DisposableEffect(active, tabIndex, readingAccount, isLoggedIn) {
+        onDispose { controller.clearUndo() }
+    }
+    LaunchedEffect(undoOffer, active, managingGroups) {
+        if (undoOffer != null && active && !managingGroups) {
+            val result = snackbar.showSnackbar(undoMessage, undoLabel, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) {
+                controller.undo(undoOffer)
+            } else if (controller.pendingUndo === undoOffer) {
+                controller.clearUndo()
+            }
+        }
+    }
     val annotationsController = vm.annotationsController
     val annotationState by annotationsController.state.collectAsState()
     LaunchedEffect(isLoggedIn, readingAccount) {
@@ -371,6 +395,7 @@ fun BookshelfRoute(
         )
     }
     BookshelfScreen(
+        snackbarHostState = snackbar,
         tabIndex = tabIndex,
         onTabSelect = { tabIndex = it },
         sort = sort,
@@ -398,7 +423,10 @@ fun BookshelfRoute(
                     groups = groups,
                     selection = currentSelection,
                     onSelect = { if (tabIndex == 0) comicGroup = it else novelGroup = it },
-                    onManage = { managingGroups = true },
+                    onManage = {
+                        controller.clearUndo()
+                        managingGroups = true
+                    },
                 )
             } else if (readingAccount.isNotBlank() && failure > 0) {
                 TextButton(onClick = { controller.retry() }) { Text(stringResource(R.string.bookshelf_filter_retry)) }
@@ -511,7 +539,9 @@ fun BookshelfRoute(
     )
     if (active && groups != null && managingGroups) {
         BookshelfGroupManager(groups.groups, { managingGroups = false }) { change ->
-            controller.change(readingAccount, change)
+            controller.change(readingAccount, change) { success ->
+                if (success && change is BookshelfGroupChange.Delete) managingGroups = false
+            }
         }
     }
     val keys = selectionUi.pickingKeys

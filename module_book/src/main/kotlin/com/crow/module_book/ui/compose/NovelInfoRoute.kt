@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.tools.extensions.removeWhiteSpace
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.view.event.BaseEvent
+import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -36,6 +37,7 @@ import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.R
 import com.crow.module_book.model.BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED
 import com.crow.module_book.model.entity.BookType
@@ -80,6 +82,11 @@ fun NovelInfoRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val vm: BookViewModel = koinViewModel()
+    val globalVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
+    val account by globalVm.mAccount.collectAsStateWithLifecycle()
+    val accountName = account?.mUsername.orEmpty()
+    val accountRevision = rememberShelfAccountRevision()
+    val shelfUndo = remember(pathword, accountName, accountRevision) { ShelfUndoController(accountName) }
 
     // ---- 页面状态（与 Fragment 版字段一一对应）----
     var title by remember { mutableStateOf(name) }
@@ -315,6 +322,24 @@ fun NovelInfoRoute(
         return false
     }
 
+    fun shelfKey(): ShelfKey? =
+        novelInfoPage
+            ?.mNovel
+            ?.takeIf { !offlineOnly && it.mPathWord == pathword }
+            ?.mUuid
+            ?.takeIf {
+                it.isNotBlank() && accountName.isNotBlank() && accountName == MangaXPreferencesConfig.mCopyName &&
+                    accountRevision == MangaXPreferencesConfig.copyNameRevision()
+            }?.let { ShelfKey(accountName, it, accountRevision) }
+
+    fun submitShelf(request: ShelfMutation) {
+        vm.input(BookIntent.AddNovelToBookshelf(request.key.book, if (request.collect) 1 else 0, requestId = request.id))
+    }
+
+    fun syncShelf() {
+        if (shelfUndo.beginSync()) vm.input(BookIntent.GetNovelBrowserHistory(pathword, shelfRevision = shelfUndo.historyRevision))
+    }
+
     // ---- 交互回调 ----
 
     fun onRefresh() {
@@ -322,8 +347,12 @@ fun NovelInfoRoute(
         // 离线入口同样允许下拉刷新尝试联网同步最新详情与卷目录；无网时自动回到本地缓存
         isError = false
         isRefreshing = true
-        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
-            vm.input(BookIntent.GetNovelBrowserHistory(pathword))
+        if (shelfKey() != null) {
+            if (shelfUndo.needsSync) {
+                syncShelf()
+            } else {
+                vm.input(BookIntent.GetNovelBrowserHistory(pathword, shelfRevision = shelfUndo.historyRevision))
+            }
         }
         vm.input(BookIntent.GetNovelInfoPage(pathword))
     }
@@ -342,9 +371,12 @@ fun NovelInfoRoute(
             toast(context.getString(R.string.book_add_invalid))
             return
         }
-        if (novelInfoPage == null) return
-        val uuid = vm.mUuid ?: return
-        vm.input(BookIntent.AddNovelToBookshelf(uuid, if (actionState.isCollected) 0 else 1))
+        val key = shelfKey() ?: return
+        if (shelfUndo.needsSync) {
+            syncShelf()
+            return
+        }
+        shelfUndo.begin(key, !actionState.isCollected)?.let { submitShelf(it) }
     }
 
     fun onCommentClick() {
@@ -467,7 +499,7 @@ fun NovelInfoRoute(
     }
 
     // ---- 意图输出分发（对应 initObserver 的 onOutput）----
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, shelfUndo) {
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetNovelInfoPage ->
@@ -539,21 +571,46 @@ fun NovelInfoRoute(
                 is BookIntent.AddNovelToBookshelf ->
                     intent.mViewState
                         .doOnError { _, _ ->
-                            toast(context.getString(mangaR.string.mangax_unknow_error))
+                            if (shelfUndo.finish(intent.requestId, shelfKey(), success = false, uncertain = true)) {
+                                toast(context.getString(R.string.book_shelf_sync_required))
+                                syncShelf()
+                            }
                         }.doOnSuccess {
-                            if (intent.isCollect == 1) {
-                                toast(context.getString(R.string.book_add_success))
-                                actionState = actionState.copy(isCollected = true)
-                            } else {
-                                toast(context.getString(R.string.book_remove_success))
-                                actionState = actionState.copy(isCollected = false)
+                            val response = intent.baseResultResp
+                            val success = response?.mCode == 200
+                            if (shelfUndo.finish(intent.requestId, shelfKey(), success, uncertain = response == null)) {
+                                if (success) {
+                                    actionState = actionState.copy(isCollected = intent.isCollect == 1)
+                                    if (intent.isCollect == 1) toast(context.getString(R.string.book_add_success))
+                                } else {
+                                    toast(
+                                        response?.mMessage?.takeIf { it.isNotBlank() }
+                                            ?: context.getString(mangaR.string.mangax_unknow_error),
+                                    )
+                                    if (response == null) syncShelf()
+                                }
                             }
                         }
 
                 is BookIntent.GetNovelBrowserHistory ->
                     intent.mViewState
-                        .doOnSuccess {
-                            val browser = intent.novelBrowser ?: return@doOnSuccess
+                        .doOnError { _, _ ->
+                            if (intent.pathword == pathword) {
+                                shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = false)
+                                if (shelfUndo.needsSync && shelfUndo.acceptsHistory(intent.shelfRevision, shelfKey())) {
+                                    toast(context.getString(mangaR.string.mangax_unknow_error))
+                                }
+                            }
+                        }.doOnSuccess {
+                            if (intent.pathword != pathword) return@doOnSuccess
+                            shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = false)
+                            if (!shelfUndo.acceptsHistory(intent.shelfRevision, shelfKey())) return@doOnSuccess
+                            val browser =
+                                intent.novelBrowser ?: run {
+                                    shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = false)
+                                    return@doOnSuccess
+                                }
+                            shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = true)
                             // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏。
                             actionState =
                                 if (browser.mCollect == null || browser.mCollect <= 0) {
@@ -592,16 +649,18 @@ fun NovelInfoRoute(
     }
 
     // ---- 首次进入（对应 onInitData）----
-    // 小说版浏览历史只在进入页面时查一次（Fragment 无 onResume 补查；漫画版才有）
+    LaunchedEffect(shelfUndo, novelInfoPage?.mNovel?.mUuid, offlineOnly) {
+        if (!offlineOnly && shelfKey() != null) syncShelf()
+    }
+    LaunchedEffect(shelfUndo) {
+        actionState = actionState.copy(isCollected = false)
+    }
     LaunchedEffect(pathword) {
         if (offlineOnly) {
             if (!loadCachedInfo(silentOnEmpty = true)) {
                 processChapterErrorResult(context.getString(R.string.book_download_detail_unavailable))
             }
             return@LaunchedEffect
-        }
-        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
-            vm.input(BookIntent.GetNovelBrowserHistory(pathword))
         }
         if (vm.mNovelInfoPage == null) {
             // 详情成功后会加载目录，首次进入不再并发发出第二次目录请求。
@@ -630,42 +689,44 @@ fun NovelInfoRoute(
             if (readVolumeId == null && readChapter == null) null else resolveNovelVolume(volumes, readVolumeId, readChapter)?.id
         }
     MangaXTheme {
-        NovelInfoScreen(
-            title = title,
-            isRefreshing = isRefreshing,
-            isError = isError,
-            errorText = errorText,
-            coverState = coverState,
-            metaState = metaState,
-            actionState = actionState,
-            descState = descState,
-            fontScale = detailFontScale,
-            chapterTabLabels = directory.labels,
-            chapterTabSelected = selected,
-            volumes = directory.entries(selected),
-            readVolumeId = currentVolume,
-            cachedVolumeIds = cachedVolumeIds,
-            listState = listState,
-            onBack = onBack,
-            onRefresh = { onRefresh() },
-            onRetry = { onRefresh() },
-            onCoverClick = { onCoverClick() },
-            onCollect = { onCollectClick() },
-            onDownload = { onDownloadClick() },
-            onComment = { onCommentClick() },
-            onReadNow = { onReadNowClick() },
-            onThemeClick = { themeName ->
-                // 分类接口要 pathword：按名字在作品主题表里查回来
-                val theme =
-                    vm.mNovelInfoPage
-                        ?.mNovel
-                        ?.mTheme
-                        ?.firstOrNull { it.mName == themeName }
-                onTagClick(themeName, theme?.mPathWord.orEmpty())
-            },
-            onChapterTabSelect = { onChapterTabSelected(it) },
-            onVolumeClick = ::openReader,
-        )
+        ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
+            NovelInfoScreen(
+                title = title,
+                isRefreshing = isRefreshing,
+                isError = isError,
+                errorText = errorText,
+                coverState = coverState,
+                metaState = metaState,
+                actionState = actionState,
+                descState = descState,
+                fontScale = detailFontScale,
+                chapterTabLabels = directory.labels,
+                chapterTabSelected = selected,
+                volumes = directory.entries(selected),
+                readVolumeId = currentVolume,
+                cachedVolumeIds = cachedVolumeIds,
+                listState = listState,
+                onBack = onBack,
+                onRefresh = { onRefresh() },
+                onRetry = { onRefresh() },
+                onCoverClick = { onCoverClick() },
+                onCollect = { onCollectClick() },
+                onDownload = { onDownloadClick() },
+                onComment = { onCommentClick() },
+                onReadNow = { onReadNowClick() },
+                onThemeClick = { themeName ->
+                    // 分类接口要 pathword：按名字在作品主题表里查回来
+                    val theme =
+                        vm.mNovelInfoPage
+                            ?.mNovel
+                            ?.mTheme
+                            ?.firstOrNull { it.mName == themeName }
+                    onTagClick(themeName, theme?.mPathWord.orEmpty())
+                },
+                onChapterTabSelect = { onChapterTabSelected(it) },
+                onVolumeClick = ::openReader,
+            )
+        }
     }
 }
 

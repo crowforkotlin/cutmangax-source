@@ -92,4 +92,38 @@ class BookshelfGroupsTest {
         assertFalse(first == BookshelfAccountStorage.key("account-a", "notes_v1"))
         assertTrue(runCatching { BookshelfAccountStorage.key(" ", "groups_v1") }.isFailure)
     }
+
+    @Test
+    fun deletedGroupRestoresPositionAndOnlyUnchangedAssignments() {
+        val a = BookshelfGroup("a", "A")
+        val b = BookshelfGroup("b", "B")
+        val c = BookshelfGroup("c", "C")
+        val before = BookshelfGroups(listOf(a, b, c), mapOf(comic to "b", novel to "b"))
+        val change = BookshelfGroupChange.Delete("b")
+        val undo = requireNotNull(captureBookshelfGroupUndo(before, change))
+        val deleted = changeBookshelfGroups(before, change)
+        assertEquals(before, restoreBookshelfGroupUndo(deleted, undo))
+        val later = deleted.copy(assignments = mapOf(comic to "c"))
+        val restored = restoreBookshelfGroupUndo(later, undo)
+        assertEquals(listOf(a, b, c), restored.groups)
+        assertEquals(mapOf(comic to "c", novel to "b"), restored.assignments)
+        val duplicate = deleted.copy(groups = deleted.groups + BookshelfGroup("other", "b"))
+        assertEquals(duplicate, restoreBookshelfGroupUndo(duplicate, undo))
+    }
+
+    @Test
+    fun removalRestoresOnlyExistingGroupsAndUnassignedBooks() {
+        val a = BookshelfGroup("a", "A")
+        val b = BookshelfGroup("b", "B")
+        val before = BookshelfGroups(listOf(a, b), mapOf(comic to "a", novel to "b"))
+        val change = BookshelfGroupChange.Assign(setOf(comic, novel), null)
+        val undo = requireNotNull(captureBookshelfGroupUndo(before, change))
+        val removed = changeBookshelfGroups(before, change)
+        assertEquals(before, restoreBookshelfGroupUndo(removed, undo))
+        val later = removed.copy(groups = listOf(a), assignments = mapOf(comic to "a"))
+        assertEquals(later, restoreBookshelfGroupUndo(later, undo))
+        val renamed = removed.copy(groups = listOf(a.copy(name = "New"), b))
+        assertEquals(mapOf(novel to "b"), restoreBookshelfGroupUndo(renamed, undo).assignments)
+        assertNull(captureBookshelfGroupUndo(removed, change))
+    }
 }

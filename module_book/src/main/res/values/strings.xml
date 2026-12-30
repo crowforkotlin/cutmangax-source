@@ -20,6 +20,8 @@
     <string name="book_no_prev">暂无上一章节！</string>
     <string name="book_add_success">添加成功！</string>
     <string name="book_remove_success">已从书架中移除！</string>
+    <string name="book_shelf_undo">撤销</string>
+    <string name="book_shelf_sync_required">操作结果尚未确认，正在刷新收藏状态。</string>
     <string name="book_add_invalid">登录后才可添加至书架喔！</string>
 
 	<string name="book_comic_page_horizontal_ltr">翻页从左到右</string>

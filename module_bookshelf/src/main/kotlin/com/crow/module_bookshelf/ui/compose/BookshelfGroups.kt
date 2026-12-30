@@ -7,9 +7,9 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-private const val MAX_GROUPS = 64
+internal const val MAX_GROUPS = 64
 private const val MAX_GROUP_NAME = 40
-private const val MAX_ASSIGNMENTS = 20_000
+internal const val MAX_ASSIGNMENTS = 20_000
 private const val MAX_KEY_LENGTH = 512
 private const val MAX_JSON_LENGTH = 12_000_000
 

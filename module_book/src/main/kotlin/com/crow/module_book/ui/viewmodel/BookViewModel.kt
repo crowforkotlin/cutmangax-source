@@ -285,6 +285,7 @@ class BookViewModel(
             intent,
             repository.getComicBrowserHistory(intent.pathword),
         ) { value ->
+            check(value.mCode == 200) { value.mMessage }
             mComicBrowser = value.mResults.mBrowse
             intent.copy(comicBrowser = value.mResults)
         }
@@ -384,6 +385,7 @@ class BookViewModel(
 
     private fun getNovelBrowserHistory(intent: BookIntent.GetNovelBrowserHistory) {
         flowResult(intent, repository.getNovelBrowserHistory(intent.pathword)) { value ->
+            check(value.mCode == 200) { value.mMessage }
             intent.copy(novelBrowser = value.mResults)
         }
     }

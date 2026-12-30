@@ -18,4 +18,7 @@
     <string name="bookshelf_groups_failed">分组读取或保存失败</string>
     <string name="bookshelf_groups_selected">当前分组：%1$s</string>
     <string name="bookshelf_groups_clear">清除分组筛选</string>
+    <string name="bookshelf_groups_deleted">分组已删除</string>
+    <string name="bookshelf_groups_removed">书籍已移出分组</string>
+    <string name="bookshelf_groups_undo">撤销</string>
 </resources>

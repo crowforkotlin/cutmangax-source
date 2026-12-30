@@ -42,6 +42,7 @@ open class BookIntent : BaseMviIntent() {
     data class GetComicBrowserHistory(
         val pathword: String = "",
         val comicBrowser: ComicBrowserResp? = null,
+        val shelfRevision: Long = 0,
     ) : BookIntent()
 
     data class GetNovelInfoPage(
@@ -58,6 +59,7 @@ open class BookIntent : BaseMviIntent() {
     data class GetNovelBrowserHistory(
         val pathword: String = "",
         val novelBrowser: NovelBrowserResp? = null,
+        val shelfRevision: Long = 0,
     ) : BookIntent()
 
     data class GetNovelPage(
@@ -70,12 +72,14 @@ open class BookIntent : BaseMviIntent() {
         val comicId: String = "",
         val isCollect: Int = 0,
         val baseResultResp: MangaXNullableResultResp<JsonElement?>? = null,
+        val requestId: Long = 0,
     ) : BookIntent()
 
     data class AddNovelToBookshelf(
         val novelId: String = "",
         val isCollect: Int = 0,
         val baseResultResp: MangaXNullableResultResp<JsonElement?>? = null,
+        val requestId: Long = 0,
     ) : BookIntent()
 
     data class GetComicComment(

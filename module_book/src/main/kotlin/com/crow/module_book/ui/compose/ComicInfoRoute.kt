@@ -34,6 +34,7 @@ import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.view.event.BaseEvent
+import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -49,6 +50,7 @@ import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.mangax.ui.compose.theme.MangaXTheme
+import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.R
 import com.crow.module_book.model.BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED
 import com.crow.module_book.model.entity.BookType
@@ -97,6 +99,11 @@ fun ComicInfoRoute(
     val activity = context as? AppCompatActivity
     val scope = rememberCoroutineScope()
     val vm: BookViewModel = koinViewModel()
+    val globalVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
+    val account by globalVm.mAccount.collectAsStateWithLifecycle()
+    val accountName = account?.mUsername.orEmpty()
+    val accountRevision = rememberShelfAccountRevision()
+    val shelfUndo = remember(pathword, accountName, accountRevision) { ShelfUndoController(accountName) }
     // 评论弹层用独立的 ViewModel 实例：与详情页那份共用时，两条 output 流会互相收到对方的意图结果
     val commentVm: BookViewModel = koinViewModel(key = "comic-comment")
 
@@ -320,6 +327,24 @@ fun ComicInfoRoute(
         }
     }
 
+    fun shelfKey(): ShelfKey? =
+        comicInfoPage
+            ?.mComic
+            ?.takeIf { !offlineOnly && it.mPathWord == pathword }
+            ?.mUuid
+            ?.takeIf {
+                it.isNotBlank() && accountName.isNotBlank() && accountName == MangaXPreferencesConfig.mCopyName &&
+                    accountRevision == MangaXPreferencesConfig.copyNameRevision()
+            }?.let { ShelfKey(accountName, it, accountRevision) }
+
+    fun submitShelf(request: ShelfMutation) {
+        vm.input(BookIntent.AddComicToBookshelf(request.key.book, if (request.collect) 1 else 0, requestId = request.id))
+    }
+
+    fun syncShelf() {
+        if (shelfUndo.beginSync()) vm.input(BookIntent.GetComicBrowserHistory(pathword, shelfRevision = shelfUndo.historyRevision))
+    }
+
     // ---- 交互回调 ----
 
     fun onRefresh() {
@@ -330,8 +355,12 @@ fun ComicInfoRoute(
         isMoreTabAlreadyAdded = false
         isTabAlreadyAdded = false
         vm.mChapterCache.clear()
-        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
-            vm.input(BookIntent.GetComicBrowserHistory(pathword))
+        if (shelfKey() != null) {
+            if (shelfUndo.needsSync) {
+                syncShelf()
+            } else {
+                vm.input(BookIntent.GetComicBrowserHistory(pathword, shelfRevision = shelfUndo.historyRevision))
+            }
         }
         vm.input(BookIntent.GetComicInfoPage(pathword))
     }
@@ -349,9 +378,12 @@ fun ComicInfoRoute(
             toast(context.getString(R.string.book_add_invalid))
             return
         }
-        if (comicInfoPage == null) return
-        val uuid = vm.mUuid ?: return
-        vm.input(BookIntent.AddComicToBookshelf(uuid, if (actionState.isCollected) 0 else 1))
+        val key = shelfKey() ?: return
+        if (shelfUndo.needsSync) {
+            syncShelf()
+            return
+        }
+        shelfUndo.begin(key, !actionState.isCollected)?.let { submitShelf(it) }
     }
 
     /** 评论对象的 uuid：详情回来之前 vm.mUuid 还是空的，退回已加载的详情实体 */
@@ -624,7 +656,7 @@ fun ComicInfoRoute(
     }
 
     // ---- 意图输出分发（对应 initObserver 的 onOutput）----
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, shelfUndo) {
         vm.output { intent ->
             when (intent) {
                 is BookIntent.GetComicInfoPage ->
@@ -690,21 +722,46 @@ fun ComicInfoRoute(
                 is BookIntent.AddComicToBookshelf ->
                     intent.mViewState
                         .doOnError { _, _ ->
-                            toast(context.getString(mangaR.string.mangax_unknow_error))
+                            if (shelfUndo.finish(intent.requestId, shelfKey(), success = false, uncertain = true)) {
+                                toast(context.getString(R.string.book_shelf_sync_required))
+                                syncShelf()
+                            }
                         }.doOnSuccess {
-                            if (intent.isCollect == 1) {
-                                toast(context.getString(R.string.book_add_success))
-                                actionState = actionState.copy(isCollected = true)
-                            } else {
-                                toast(context.getString(R.string.book_remove_success))
-                                actionState = actionState.copy(isCollected = false)
+                            val response = intent.baseResultResp
+                            val success = response?.mCode == 200
+                            if (shelfUndo.finish(intent.requestId, shelfKey(), success, uncertain = response == null)) {
+                                if (success) {
+                                    actionState = actionState.copy(isCollected = intent.isCollect == 1)
+                                    if (intent.isCollect == 1) toast(context.getString(R.string.book_add_success))
+                                } else {
+                                    toast(
+                                        response?.mMessage?.takeIf { it.isNotBlank() }
+                                            ?: context.getString(mangaR.string.mangax_unknow_error),
+                                    )
+                                    if (response == null) syncShelf()
+                                }
                             }
                         }
 
                 is BookIntent.GetComicBrowserHistory ->
                     intent.mViewState
-                        .doOnSuccess {
-                            val browser = intent.comicBrowser ?: return@doOnSuccess
+                        .doOnError { _, _ ->
+                            if (intent.pathword == pathword) {
+                                shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = false)
+                                if (shelfUndo.needsSync && shelfUndo.acceptsHistory(intent.shelfRevision, shelfKey())) {
+                                    toast(context.getString(mangaR.string.mangax_unknow_error))
+                                }
+                            }
+                        }.doOnSuccess {
+                            if (intent.pathword != pathword) return@doOnSuccess
+                            shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = false)
+                            if (!shelfUndo.acceptsHistory(intent.shelfRevision, shelfKey())) return@doOnSuccess
+                            val browser =
+                                intent.comicBrowser ?: run {
+                                    shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = false)
+                                    return@doOnSuccess
+                                }
+                            shelfUndo.endSync(intent.shelfRevision, shelfKey(), success = true)
                             // collect 为 null 或 0 都表示未收藏；只有给出收藏 id 才算已收藏
                             actionState =
                                 if (browser.mCollectId == null || browser.mCollectId <= 0) {
@@ -784,13 +841,22 @@ fun ComicInfoRoute(
 
     // onResume 等价：从下载页/阅读器返回时同步刷新本地已缓存章节标识；离线入口不查阅读历史。
     // lifecycle-runtime-compose 依赖无保证（module_book 依赖清单无此条目），改手写 LifecycleEventObserver
-    DisposableEffect(activity) {
+    DisposableEffect(activity, shelfUndo, pathword) {
+        var initialResume = true
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     refreshCachedChapterIds()
-                    if (!offlineOnly && MangaXPreferencesConfig.mCopyToken.isNotEmpty()) {
-                        vm.input(BookIntent.GetComicBrowserHistory(pathword))
+                    if (initialResume) {
+                        initialResume = false
+                        return@LifecycleEventObserver
+                    }
+                    if (!offlineOnly && shelfKey() != null) {
+                        if (shelfUndo.needsSync) {
+                            syncShelf()
+                        } else {
+                            vm.input(BookIntent.GetComicBrowserHistory(pathword, shelfRevision = shelfUndo.historyRevision))
+                        }
                     }
                 }
             }
@@ -799,6 +865,12 @@ fun ComicInfoRoute(
     }
 
     // ---- 首次进入（对应 onInitData）----
+    LaunchedEffect(shelfUndo, comicInfoPage?.mComic?.mUuid, offlineOnly) {
+        if (!offlineOnly && shelfKey() != null) syncShelf()
+    }
+    LaunchedEffect(shelfUndo) {
+        actionState = actionState.copy(isCollected = false)
+    }
     LaunchedEffect(pathword) {
         if (offlineOnly) {
             loadCachedInfo()
@@ -824,49 +896,51 @@ fun ComicInfoRoute(
     }
 
     MangaXTheme {
-        ComicInfoScreen(
-            title = title,
-            isRefreshing = isRefreshing,
-            isError = isError,
-            errorText = errorText,
-            coverState = coverState,
-            metaState = metaState,
-            actionState = actionState,
-            descState = descState,
-            fontScale = detailFontScale,
-            moreTabLabels = moreTabLabels,
-            moreTabSelected = moreTabSelected,
-            chapterTabLabels = chapterTabLabels,
-            chapterTabSelected = chapterTabSelected,
-            chapters = displayChapters,
-            readChapter = readChapter,
-            cachedChapterIds = cachedChapterIds,
-            listState = listState,
-            onBack = onBack,
-            onRefresh = { onRefresh() },
-            onRetry = { onRefresh() },
-            onCoverClick = { onCoverClick() },
-            onCollect = { onCollectClick() },
-            onDownload = { onDownloadClick() },
-            onComment = { onCommentClick() },
-            onReadNow = { onReadNowClick() },
-            onThemeClick = { themeName ->
-                // 分类接口要的是 pathword，这里按名字在作品的主题表里查回来
-                val theme =
-                    vm.mComicInfoPage
-                        ?.mComic
-                        ?.mTheme
-                        ?.firstOrNull { it.mName == themeName }
-                onTagClick(themeName, theme?.mPathWord.orEmpty())
-            },
-            onMoreTabSelect = { onMoreTabSelected(it) },
-            onChapterTabSelect = { onChapterTabSelected(it) },
-            onChapterClick = { onChapterClick(it) },
-            chapterDescending = chapterDescending,
-            chapterGrid = displayState.grid,
-            onChapterSortToggle = { displayState.toggleSort() },
-            onChapterGridToggle = { displayState.toggleGrid() },
-        )
+        ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
+            ComicInfoScreen(
+                title = title,
+                isRefreshing = isRefreshing,
+                isError = isError,
+                errorText = errorText,
+                coverState = coverState,
+                metaState = metaState,
+                actionState = actionState,
+                descState = descState,
+                fontScale = detailFontScale,
+                moreTabLabels = moreTabLabels,
+                moreTabSelected = moreTabSelected,
+                chapterTabLabels = chapterTabLabels,
+                chapterTabSelected = chapterTabSelected,
+                chapters = displayChapters,
+                readChapter = readChapter,
+                cachedChapterIds = cachedChapterIds,
+                listState = listState,
+                onBack = onBack,
+                onRefresh = { onRefresh() },
+                onRetry = { onRefresh() },
+                onCoverClick = { onCoverClick() },
+                onCollect = { onCollectClick() },
+                onDownload = { onDownloadClick() },
+                onComment = { onCommentClick() },
+                onReadNow = { onReadNowClick() },
+                onThemeClick = { themeName ->
+                    // 分类接口要的是 pathword，这里按名字在作品的主题表里查回来
+                    val theme =
+                        vm.mComicInfoPage
+                            ?.mComic
+                            ?.mTheme
+                            ?.firstOrNull { it.mName == themeName }
+                    onTagClick(themeName, theme?.mPathWord.orEmpty())
+                },
+                onMoreTabSelect = { onMoreTabSelected(it) },
+                onChapterTabSelect = { onChapterTabSelected(it) },
+                onChapterClick = { onChapterClick(it) },
+                chapterDescending = chapterDescending,
+                chapterGrid = displayState.grid,
+                onChapterSortToggle = { displayState.toggleSort() },
+                onChapterGridToggle = { displayState.toggleGrid() },
+            )
+        }
     }
 
     // 评论弹层：用 ModalBottomSheet 承载，展开后占满整屏（旧弹层同样是 STATE_EXPANDED + MATCH_PARENT）

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -28,6 +29,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -151,6 +154,7 @@ fun BookshelfScreen(
     onTagFilter: (() -> Unit)? = null,
     tagFiltered: Boolean = false,
     tagReadFailed: Boolean = false,
+    snackbarHostState: SnackbarHostState? = null,
 ) {
     // 横滑挂到根 Column：续读卡、排序与标签等非列表区域起滑也先由本页识别；
     // 列表消费横滑/竖滚时退出，首尾向外滑不消费，才交给外层主页。
@@ -347,6 +351,17 @@ fun BookshelfScreen(
                         Modifier
                             .align(Alignment.Center)
                             .padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                )
+            }
+            if (snackbarHostState != null) {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = 640.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }

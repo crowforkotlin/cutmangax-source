@@ -18,4 +18,7 @@
     <string name="bookshelf_groups_failed">Could not read or save groups</string>
     <string name="bookshelf_groups_selected">Current group: %1$s</string>
     <string name="bookshelf_groups_clear">Clear group filter</string>
+    <string name="bookshelf_groups_deleted">Group deleted</string>
+    <string name="bookshelf_groups_removed">Books removed from groups</string>
+    <string name="bookshelf_groups_undo">Undo</string>
 </resources>

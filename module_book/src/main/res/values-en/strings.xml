@@ -19,6 +19,8 @@
     <string name="book_no_prev">No previous chapter</string>
     <string name="book_add_success">Added to shelf</string>
     <string name="book_remove_success">Removed from shelf</string>
+    <string name="book_shelf_undo">Undo</string>
+    <string name="book_shelf_sync_required">The result is unconfirmed. Refreshing shelf status.</string>
     <string name="book_add_invalid">Sign in to add titles to your shelf.</string>
     <string name="book_comic_page_horizontal_ltr">Left to right</string>
     <string name="book_comic_page_vertical_btt">Bottom to top</string>
