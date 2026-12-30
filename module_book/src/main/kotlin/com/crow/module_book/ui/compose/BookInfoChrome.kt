@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.base.R as baseR
 
 /**
@@ -58,7 +59,7 @@ fun BookInfoTopBar(
         SelectionContainer(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
                 fontWeight = FontWeight.Bold,
                 fontSize = dimensionResource(baseR.dimen.base_sp17).value.sp,
                 maxLines = 2,

@@ -4,7 +4,6 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.crow.mangax.model.MangaXPalettePresets
 import kotlin.math.abs
@@ -35,6 +34,15 @@ private const val MED_SAT = 0.28f
  */
 private const val PRESET_SEED_SAT = 0.78f
 
+/**
+ * 将不透明主题色用作文字时，保留达到 4.5:1 对比度的颜色。
+ */
+fun Color.textOn(background: Color): Color {
+    val original = toArgb()
+    val adjusted = ContrastColors.textOn(original, background.toArgb())
+    return if (adjusted == original) this else Color(adjusted)
+}
+
 fun mangaXColorScheme(
     seedColor: Color,
     isDark: Boolean,
@@ -64,10 +72,9 @@ fun mangaXColorScheme(
  * 保证自定义色与预设色系在"同一套关系"下派生，只是主色不再被重新调亮/调暗。
  */
 private fun ColorScheme.anchoredPrimary(seed: Color): ColorScheme {
-    val hsv = hsvOf(seed)
     // 去掉可能的 alpha，避免半透明种子把按钮底色画成透的
     val primary = Color(seed.red, seed.green, seed.blue)
-    val onPrimary = if (primary.luminance() > 0.5f) tone(hsv[0], 0.02f, 10) else tone(hsv[0], 0.02f, 100)
+    val onPrimary = Color(ContrastColors.foregroundFor(primary.toArgb()))
     return copy(primary = primary, onPrimary = onPrimary, surfaceTint = primary)
 }
 

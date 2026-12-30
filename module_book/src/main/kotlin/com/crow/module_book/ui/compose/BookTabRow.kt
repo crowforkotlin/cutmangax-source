@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.theme.textOn
 
 /**
  * 书页里的分段选择器（Compose 版）。
@@ -35,7 +36,7 @@ fun BookTabRow(
         modifier = modifier.fillMaxWidth(),
         edgePadding = 0.dp,
         containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surface),
         divider = {},
     ) {
         labels.forEachIndexed { index, label ->

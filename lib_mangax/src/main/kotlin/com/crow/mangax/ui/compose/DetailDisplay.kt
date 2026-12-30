@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.R
+import com.crow.mangax.ui.compose.theme.textOn
 
 // 排序与视图切换共用同一组尺寸和线宽，避免不同入口的图标视觉重量漂移
 internal val detailActionHitSize = 48.dp
@@ -218,7 +219,7 @@ public fun DetailGridTile(
     // 与列表标题共用同一套高亮语义：当前章用主色，普通章用正文色
     val titleColor =
         if (highlighted) {
-            primaryColor
+            primaryColor.textOn(containerColor)
         } else {
             MaterialTheme.colorScheme.onSurface
         }

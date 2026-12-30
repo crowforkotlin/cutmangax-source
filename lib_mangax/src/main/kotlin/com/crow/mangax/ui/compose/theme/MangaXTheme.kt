@@ -174,7 +174,9 @@ fun MangaXTheme(
             // 之前这个开关只被传进 mangaXColorScheme 却没有分支处理，等于开关无效——
             // 页面仍在用调色板算出来的颜色，于是"勾了动态色彩还有部分颜色跟着旧调色板"。
             val dynamic = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            if (darkTheme && useBlackBackground) dynamic.withBlackBackground() else dynamic
+            val onPrimary = dynamic.onPrimary.textOn(dynamic.primary)
+            val readable = if (onPrimary == dynamic.onPrimary) dynamic else dynamic.copy(onPrimary = onPrimary)
+            if (darkTheme && useBlackBackground) readable.withBlackBackground() else readable
         } else {
             mangaXColorScheme(
                 seedColor = seedColor,

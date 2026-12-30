@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_main.model.config.Release
 import com.crow.module_main.model.config.releaseContentOrNull
 import androidx.compose.ui.res.stringResource as uiString
@@ -182,7 +183,7 @@ private fun UpdateContent(
                     androidx.compose.ui.res
                         .stringResource(com.crow.base.R.string.base_action_check_update),
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
             )
         }
     }
@@ -297,7 +298,7 @@ private fun ReleaseCardForSettings(release: Release) {
                     Text(
                         text = if (expanded) uiString(UiR.string.base_ui_collapse) else uiString(UiR.string.base_ui_expand),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
                     )
                 }
             }

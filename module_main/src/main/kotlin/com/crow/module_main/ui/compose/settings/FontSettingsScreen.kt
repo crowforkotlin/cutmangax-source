@@ -38,6 +38,7 @@ import com.crow.mangax.font.MangaXFontImports
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.font.MangaXFontStore
+import com.crow.mangax.ui.compose.theme.textOn
 import kotlinx.coroutines.launch
 import com.crow.base.R as UiR
 
@@ -268,7 +269,7 @@ private fun FontRow(
                         Text(
                             text = context.getString(UiR.string.base_ui_in_use),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
                         )
                     }
                 }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_main.R
 import com.crow.module_main.backup.BackupSnapshot
 
@@ -45,6 +46,7 @@ private fun BackupRestorePreviewDetails(
     model: BackupRestorePreviewModel,
     exportTime: String,
 ) {
+    val accentText = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerHigh)
     val unnamedBook = stringResource(R.string.backup_preview_unnamed_book)
     val unnamedChapter = stringResource(R.string.backup_preview_unnamed_chapter)
     val unnamedFont = stringResource(R.string.backup_preview_unnamed_font)
@@ -70,7 +72,7 @@ private fun BackupRestorePreviewDetails(
     Text(
         text = stringResource(R.string.backup_preview_section_counts),
         style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = accentText,
     )
     Text(
         text = stringResource(R.string.backup_preview_chapters_count, model.chapterCount),
@@ -122,14 +124,14 @@ private fun BackupRestorePreviewDetails(
             if (hasOmissions) {
                 MaterialTheme.colorScheme.error
             } else {
-                MaterialTheme.colorScheme.primary
+                accentText
             },
     )
     if (model.chapterSamples.isNotEmpty() || model.downloadedBookSamples.isNotEmpty()) {
         Text(
             text = stringResource(R.string.backup_preview_section_samples),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = accentText,
         )
         model.chapterSamples.forEach { sample ->
             Text(
@@ -159,7 +161,7 @@ private fun BackupRestorePreviewDetails(
         Text(
             text = stringResource(R.string.backup_preview_section_fonts),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.primary,
+            color = accentText,
         )
         model.fontSamples.forEach { name ->
             Text(
@@ -177,10 +179,11 @@ private fun BackupRestorePreviewDetails(
 
 @Composable
 private fun BackupRestorePreviewScope(model: BackupRestorePreviewModel) {
+    val accentText = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerHigh)
     Text(
         text = stringResource(R.string.backup_preview_scope_title),
         style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = accentText,
     )
     Text(
         text =
@@ -194,7 +197,7 @@ private fun BackupRestorePreviewScope(model: BackupRestorePreviewModel) {
         style = MaterialTheme.typography.bodySmall,
         color =
             if (model.restorePrefs) {
-                MaterialTheme.colorScheme.primary
+                accentText
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
@@ -211,7 +214,7 @@ private fun BackupRestorePreviewScope(model: BackupRestorePreviewModel) {
         style = MaterialTheme.typography.bodySmall,
         color =
             if (model.restoreHistory) {
-                MaterialTheme.colorScheme.primary
+                accentText
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },

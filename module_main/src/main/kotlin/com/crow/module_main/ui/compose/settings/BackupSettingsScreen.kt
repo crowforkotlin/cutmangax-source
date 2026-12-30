@@ -47,6 +47,7 @@ import com.crow.base.application.networkHint
 import com.crow.base.tools.extensions.toast
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_main.backup.BackupCodec
 import com.crow.module_main.backup.BackupManager
 import com.crow.module_main.backup.BackupSnapshot
@@ -333,7 +334,7 @@ fun BackupSettingsScreen(
                 Text(
                     text = statusMessage.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
                 )
             }
 

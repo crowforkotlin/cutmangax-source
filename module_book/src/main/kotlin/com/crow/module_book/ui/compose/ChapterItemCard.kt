@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_book.R
 import com.crow.base.R as baseR
 
@@ -64,7 +65,7 @@ fun ChapterItemCard(
     val primaryColor = MaterialTheme.colorScheme.primary
     val titleColor =
         if (state.isRead) {
-            primaryColor
+            primaryColor.textOn(MaterialTheme.colorScheme.surfaceContainerLowest)
         } else {
             MaterialTheme.colorScheme.onSurface
         }

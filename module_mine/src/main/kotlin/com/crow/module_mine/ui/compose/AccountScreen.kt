@@ -98,7 +98,7 @@ fun AccountScreen(
                 Text(
                     text = stringResource(R.string.mine_exit),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(4.dp))
                 FloatingActionButton(

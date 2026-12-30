@@ -88,6 +88,7 @@ import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
+import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
 import com.crow.base.R as baseR
@@ -178,7 +179,7 @@ fun AnimeInfoScreen(
                 }
                 Text(
                     text = state.name,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surface),
                     fontWeight = FontWeight.Bold,
                     fontSize = dimensionResource(baseR.dimen.base_sp17).value.sp,
                     maxLines = 2,
@@ -383,7 +384,7 @@ private fun EpisodeHeader(
     ) {
         Text(
             text = stringResource(R.string.anime_detail_episodes_title),
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surface),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             maxLines = 2,
