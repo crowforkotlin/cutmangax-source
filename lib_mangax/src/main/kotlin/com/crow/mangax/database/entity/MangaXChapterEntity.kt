@@ -2,9 +2,19 @@ package com.crow.mangax.database.entity
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import java.util.Date
 
-@Entity(tableName = "copymanga_book_chapter_table", primaryKeys = ["account", "book_type", "book_uuid"])
+@Entity(
+    tableName = "copymanga_book_chapter_table",
+    primaryKeys = ["account", "book_type", "book_uuid"],
+    indices = [
+        Index(
+            value = ["account", "book_type", "update_at", "book_uuid"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC, Index.Order.ASC],
+        ),
+    ],
+)
 data class MangaXChapterEntity(
     @ColumnInfo(name = "book_uuid") val mBookUuid: String,
     @ColumnInfo(name = "book_name") val mBookName: String,

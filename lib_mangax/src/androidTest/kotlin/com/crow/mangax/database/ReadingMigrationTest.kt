@@ -1,11 +1,15 @@
 package com.crow.mangax.database
 
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.platform.app.InstrumentationRegistry
+import com.crow.mangax.database.entity.MangaXChapterEntity
+import com.crow.mangax.database.entity.MangaXMineReaderComicEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.Date
 
 class ReadingMigrationTest {
     @get:Rule
@@ -14,6 +18,86 @@ class ReadingMigrationTest {
             InstrumentationRegistry.getInstrumentation(),
             MangaXDatabase::class.java,
         )
+
+    @Test
+    fun migrateTimeIndexesWithoutChangingRecords() {
+        val name = "history-index-migration-test.db"
+        helper.createDatabase(name, 6).use { db ->
+            db.execSQL(
+                """INSERT INTO copymanga_book_chapter_table
+                   (book_uuid, book_name, book_type, chapter_name, chapter_uuid, update_at, account, path_word)
+                   VALUES ('book','Book',1,'Chapter','chapter',42,'user',NULL)""",
+            )
+            db.execSQL(
+                """INSERT INTO copymanga_comic_reader_table
+                   VALUES ('user','book','chapter',1,4,0,43,1)""",
+            )
+        }
+        helper.runMigrationsAndValidate(name, 7, true, migration6To7).use { db ->
+            db.query("SELECT account, update_at, path_word FROM copymanga_book_chapter_table").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals("user", rows.getString(0))
+                assertEquals(42L, rows.getLong(1))
+                assertTrue(rows.isNull(2))
+            }
+            db.query("SELECT chapter_page_position FROM copymanga_comic_reader_table").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(4, rows.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun historyQueriesKeepAccountTypeAndChapterScope() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, MangaXDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val chapter =
+                MangaXChapterEntity(
+                    mBookUuid = "book",
+                    mBookName = "Book",
+                    mChapterType = 1,
+                    mChapterName = "Chapter",
+                    mChapterCurrentUuid = "chapter",
+                    mChapterNextUuid = null,
+                    mChapterPrevUuid = null,
+                    mUpdatedAt = Date(42),
+                    mAccount = "user",
+                )
+            db.mChapterDao.insertAll(
+                chapter,
+                chapter.copy(mAccount = "other", mBookName = "Private"),
+                chapter.copy(mChapterType = 2, mBookName = "Novel"),
+            )
+            val reader = MangaXMineReaderComicEntity("user", "book", "chapter", 1, 4, 0, Date(43), Date(1))
+            db.mComicDao.insertAllComic(
+                reader,
+                reader.copy(mAccount = "other", mChapterUUID = "changed"),
+                reader.copy(mComicUUID = "missing"),
+            )
+            val comics = db.mComicDao.comicHistory("user", 1).associateBy { it.comic_uuid }
+            assertEquals("Book", comics["book"]?.book_name)
+            assertEquals("Chapter", comics["book"]?.chapter_name)
+            assertEquals(null, comics["missing"]?.book_name)
+            assertEquals("", comics["missing"]?.chapter_name)
+            assertEquals(
+                "",
+                db.mComicDao
+                    .comicHistory("other", 1)
+                    .single()
+                    .chapter_name,
+            )
+            assertEquals(
+                "Novel",
+                db.mChapterDao
+                    .historyByType("user", 2)
+                    .single()
+                    .book_name,
+            )
+        } finally {
+            db.close()
+        }
+    }
 
     @Test
     fun migrateLegacyAccountsWithoutGuessingOwnership() {

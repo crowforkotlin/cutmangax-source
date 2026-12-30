@@ -8,6 +8,16 @@ import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
 import com.crow.mangax.database.entity.MangaXMineReaderComicEntity
+import java.util.Date
+
+data class ComicHistoryRow(
+    val comic_uuid: String,
+    val book_name: String?,
+    val path_word: String?,
+    val chapter_name: String,
+    val chapter_page_position: Int,
+    val update_at: Date,
+)
 
 @Dao
 interface MangaXComicDao {
@@ -17,9 +27,21 @@ interface MangaXComicDao {
     @Query("SELECT * FROM copymanga_comic_reader_table WHERE account = :account")
     fun getComicsByAccount(account: String): MutableList<MangaXMineReaderComicEntity>
 
-    /** 历史页要按最后阅读时间倒序展示本机记录 */
-    @Query("SELECT * FROM copymanga_comic_reader_table WHERE account = :account ORDER BY update_at DESC")
-    fun getComicsByAccountOrdered(account: String): MutableList<MangaXMineReaderComicEntity>
+    // 页级记录可能没有对应章，或章已变化，只有匹配时才能显示章名。
+    @Query(
+        """SELECT r.comic_uuid, c.book_name, c.path_word,
+                  CASE WHEN c.chapter_uuid = r.chapter_uuid THEN c.chapter_name ELSE '' END AS chapter_name,
+                  r.chapter_page_position, r.update_at
+           FROM copymanga_comic_reader_table AS r
+           LEFT JOIN copymanga_book_chapter_table AS c
+             ON c.account = r.account AND c.book_type = :bookType AND c.book_uuid = r.comic_uuid
+           WHERE r.account = :account
+           ORDER BY r.update_at DESC, r.comic_uuid ASC""",
+    )
+    fun comicHistory(
+        account: String,
+        bookType: Int,
+    ): List<ComicHistoryRow>
 
     @Query("SELECT COUNT(*) FROM copymanga_comic_reader_table")
     fun countAllComic(): Int

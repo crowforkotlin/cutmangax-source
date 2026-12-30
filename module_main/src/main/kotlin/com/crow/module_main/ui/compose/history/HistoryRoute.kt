@@ -1472,46 +1472,33 @@ private suspend fun runLocalHistoryAction(block: () -> Unit): Boolean =
  * 不在这里逐行去下载目录反查 pathword：那要扫每本书的每章目录，行数一多整页都会卡，跳转时再查一次就够。
  */
 private fun readLocalRecords(account: String): LocalHistorySnapshot {
-    // 章表里既有书名也有章节名，reader_table 只有 uuid，展示时要靠它补
-    val chapters = appMangaXDatabase.mChapterDao.forAccount(account)
-    val comicChapters = chapters.filter { it.mChapterType == BookType.COMIC }.associateBy { it.mBookUuid }
     val comics =
         appMangaXDatabase.mComicDao
-            .getComicsByAccountOrdered(account)
-            .map { reader ->
-                val book = comicChapters[reader.mComicUUID]
-                // 章名只有在本机章表记的正是这一章时才对得上；对不上就只显示页码，
-                // 免得把「第 N 页」配到别的章节名上
-                val chapterName =
-                    if (book != null && book.mChapterCurrentUuid == reader.mChapterUUID) {
-                        book.mChapterName
-                    } else {
-                        ""
-                    }
+            .comicHistory(account, BookType.COMIC)
+            .map { row ->
                 LocalHistoryItem(
-                    mUuid = reader.mComicUUID,
-                    mPathWord = book?.mPathWord,
+                    mUuid = row.comic_uuid,
+                    mPathWord = row.path_word,
                     mAccount = account,
-                    mName = book?.mBookName?.takeIf { it.isNotBlank() } ?: shortUuid(reader.mComicUUID),
-                    mChapterName = chapterName,
-                    mPage = reader.mChapterPagePosition,
-                    mUpdatedAt = reader.mUpdatedAt.time,
+                    mName = row.book_name?.takeIf { it.isNotBlank() } ?: shortUuid(row.comic_uuid),
+                    mChapterName = row.chapter_name,
+                    mPage = row.chapter_page_position,
+                    mUpdatedAt = row.update_at.time,
                 )
             }
     val novels =
-        chapters
-            .filter { it.mChapterType == BookType.NOVEL }
-            .sortedByDescending { it.mUpdatedAt.time }
-            .map { chapter ->
+        appMangaXDatabase.mChapterDao
+            .historyByType(account, BookType.NOVEL)
+            .map { row ->
                 LocalHistoryItem(
-                    mUuid = chapter.mBookUuid,
-                    mPathWord = chapter.mPathWord,
+                    mUuid = row.book_uuid,
+                    mPathWord = row.path_word,
                     mAccount = account,
-                    mName = chapter.mBookName.ifBlank { shortUuid(chapter.mBookUuid) },
-                    mChapterName = chapter.mChapterName,
+                    mName = row.book_name.ifBlank { shortUuid(row.book_uuid) },
+                    mChapterName = row.chapter_name,
                     // 小说只有章级记录，没有页级进度
                     mPage = -1,
-                    mUpdatedAt = chapter.mUpdatedAt.time,
+                    mUpdatedAt = row.update_at.time,
                 )
             }
     return LocalHistorySnapshot(mComics = comics, mNovels = novels)

@@ -14,7 +14,13 @@ import java.util.Date
  */
 @Entity(
     tableName = "copymanga_comic_reader_table",
-    indices = [Index(value = ["comic_uuid"])],
+    indices = [
+        Index(value = ["comic_uuid"]),
+        Index(
+            value = ["account", "update_at", "comic_uuid"],
+            orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.ASC],
+        ),
+    ],
     primaryKeys = ["account", "comic_uuid"],
 )
 data class MangaXMineReaderComicEntity(

@@ -9,11 +9,20 @@ import androidx.room.Update
 import androidx.room.Upsert
 import com.crow.mangax.database.entity.MangaXChapterEntity
 import kotlinx.coroutines.flow.Flow
+import java.util.Date
 
 data class ReadName(
     val book_type: Int,
     val book_uuid: String,
     val chapter_name: String,
+)
+
+data class ChapterHistoryRow(
+    val book_uuid: String,
+    val book_name: String,
+    val chapter_name: String,
+    val path_word: String?,
+    val update_at: Date,
 )
 
 @Dao
@@ -36,8 +45,16 @@ interface MangaXChapterDao {
     @Query("SELECT * FROM copymanga_book_chapter_table")
     fun getAll(): MutableList<MangaXChapterEntity>
 
-    @Query("SELECT * FROM copymanga_book_chapter_table WHERE account = :account")
-    fun forAccount(account: String): List<MangaXChapterEntity>
+    @Query(
+        """SELECT book_uuid, book_name, chapter_name, path_word, update_at
+           FROM copymanga_book_chapter_table
+           WHERE account = :account AND book_type = :bookType
+           ORDER BY update_at DESC, book_uuid ASC""",
+    )
+    fun historyByType(
+        account: String,
+        bookType: Int,
+    ): List<ChapterHistoryRow>
 
     @Query(
         "SELECT * FROM copymanga_book_chapter_table WHERE account = :account AND book_uuid = :bookUuid AND book_type = :bookType LIMIT 1",

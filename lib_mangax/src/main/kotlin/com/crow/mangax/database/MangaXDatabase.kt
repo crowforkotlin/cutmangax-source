@@ -23,7 +23,7 @@ import com.crow.mangax.database.entity.MangaXMineReaderComicEntity
         MangaXMineReaderComicEntity::class,
         MangaXComicChapterPageEntity::class,
     ],
-    version = 6,
+    version = 7,
 )
 @TypeConverters(BaseRoomDateConverter::class)
 abstract class MangaXDatabase : RoomDatabase() {
@@ -85,10 +85,25 @@ internal val migration5To6 =
         }
     }
 
+// 历史和续读按账号及时间取数，索引避免每次打开页面都排序。
+internal val migration6To7 =
+    object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_copymanga_book_chapter_table_account_book_type_update_at_book_uuid " +
+                    "ON copymanga_book_chapter_table (account ASC, book_type ASC, update_at DESC, book_uuid ASC)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_copymanga_comic_reader_table_account_update_at_comic_uuid " +
+                    "ON copymanga_comic_reader_table (account ASC, update_at DESC, comic_uuid ASC)",
+            )
+        }
+    }
+
 val appMangaXDatabase by lazy {
     Room
         .databaseBuilder(app, MangaXDatabase::class.java, "preference.mangax.db")
-        .addMigrations(migration3To4, migration4To5, migration5To6)
+        .addMigrations(migration3To4, migration4To5, migration5To6, migration6To7)
         .fallbackToDestructiveMigrationFrom(true, 1, 2)
         .build()
 }
