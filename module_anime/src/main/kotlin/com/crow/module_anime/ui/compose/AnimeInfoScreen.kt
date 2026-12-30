@@ -2,6 +2,8 @@ package com.crow.module_anime.ui.compose
 
 import androidx.annotation.DimenRes
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,6 +148,8 @@ fun AnimeInfoScreen(
     // 默认展示源顺序的列表；rememberSaveable 让旋转屏幕或重建后保留用户选择
     var descending by rememberSaveable { mutableStateOf(false) }
     var grid by rememberSaveable { mutableStateOf(false) }
+    val onToggleSort = { descending = !descending }
+    val onToggleGrid = { grid = !grid }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,
@@ -180,13 +184,6 @@ fun AnimeInfoScreen(
                         Modifier
                             .weight(1f)
                             .semantics { heading() },
-                )
-                // 排序与列表 / 网格切换按钮和标题同排，标题空间不足时先省略，按钮保持可点
-                DetailDisplayActions(
-                    descending = descending,
-                    grid = grid,
-                    onToggleSort = { descending = !descending },
-                    onToggleGrid = { grid = !grid },
                 )
             }
         },
@@ -234,6 +231,8 @@ fun AnimeInfoScreen(
                         grid = grid,
                         isError = state.isError,
                         onChapterClick = onChapterClick,
+                        onToggleSort = onToggleSort,
+                        onToggleGrid = onToggleGrid,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -253,6 +252,8 @@ fun AnimeInfoScreen(
                     grid = grid,
                     isError = state.isError,
                     onChapterClick = onChapterClick,
+                    onToggleSort = onToggleSort,
+                    onToggleGrid = onToggleGrid,
                     modifier = Modifier.fillMaxSize(),
                     header = {
                         Column(Modifier.fillMaxWidth()) {
@@ -278,6 +279,7 @@ fun AnimeInfoScreen(
  * 宽屏右栏按分栏宽度排布；倒序只通过下标映射读取源列表，不复制、不改动源顺序，
  * 点击始终回传原始位置。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChapterGrid(
     chapters: List<AnimeChapterResult>,
@@ -285,6 +287,8 @@ private fun ChapterGrid(
     grid: Boolean,
     isError: Boolean,
     onChapterClick: (Int) -> Unit,
+    onToggleSort: () -> Unit,
+    onToggleGrid: () -> Unit,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -303,6 +307,18 @@ private fun ChapterGrid(
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
                     header()
+                }
+            }
+
+            if (chapters.isNotEmpty()) {
+                // 复用同一个吸顶项服务宽窄布局：窄屏先随详情滚动，宽屏直接固定在右栏顶部
+                stickyHeader(key = "anime_episode_header") {
+                    EpisodeHeader(
+                        descending = descending,
+                        grid = grid,
+                        onToggleSort = onToggleSort,
+                        onToggleGrid = onToggleGrid,
+                    )
                 }
             }
 
@@ -343,6 +359,45 @@ private fun ChapterGrid(
                 }
             }
         }
+    }
+}
+
+/** 剧集区首行：复用原有排序与视图切换动作，并保证大字号或长标题时整行可继续增高 */
+@Composable
+private fun EpisodeHeader(
+    descending: Boolean,
+    grid: Boolean,
+    onToggleSort: () -> Unit,
+    onToggleGrid: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                // 吸顶后剧集会从下方滚过，必须使用不透明主题底色避免内容透出
+                .background(MaterialTheme.colorScheme.surface)
+                // 只设最小高度，避免大字号下标题被固定高度裁切
+                .defaultMinSize(minHeight = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.anime_detail_episodes_title),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+        )
+        DetailDisplayActions(
+            descending = descending,
+            grid = grid,
+            onToggleSort = onToggleSort,
+            onToggleGrid = onToggleGrid,
+        )
     }
 }
 

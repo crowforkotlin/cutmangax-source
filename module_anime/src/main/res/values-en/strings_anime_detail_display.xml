@@ -6,4 +6,6 @@
     <string name="anime_detail_cover_open_action">View cover</string>
     <!-- 封面图片的英文无障碍内容描述 -->
     <string name="anime_detail_cover_description">Anime cover</string>
+    <!-- 剧集区英文标题：使用资源适配界面语言 -->
+    <string name="anime_detail_episodes_title">Episodes</string>
 </resources>
