@@ -173,6 +173,7 @@ object DownloadQueue {
     /** 限制同时运行的下载任务数，兼顾吞吐与站点风控。 */
     const val MAX_CONCURRENCY = 2
     private const val NETWORK_SETTLE_MS = 750L
+    private const val NETWORK_RECOVERY_WINDOW_MS = 1_000L
 
     private val semaphore = Semaphore(MAX_CONCURRENCY)
     private val lock = Any()
@@ -257,6 +258,7 @@ object DownloadQueue {
             val root = directory ?: return
             val file = File(root, queueFileName(account))
             if (file == activeFile) return
+            cancelNetworkRecoveryLocked()
             val previous = writers.keys.toList()
             if (activeFile != null) {
                 // 切换前封存旧快照。取消任务后清掉引用，迟到的回调无法写入新队列。
@@ -418,6 +420,7 @@ object DownloadQueue {
             _isPausedAll.value = false
             store = null
             networkWait = null
+            cancelNetworkRecoveryLocked()
             executorFactory = null
             accountGeneration++
             restoring?.cancel()
@@ -822,12 +825,50 @@ object DownloadQueue {
 
     private var networkWait: DownloadWait? = null
 
+    // 网络恢复稳定窗口内只新增一个派发；定时回调按任务身份校验，失效后绝不操作新队列。
+    private var networkRecoveryJob: Job? = null
+    private var networkRecoveryDispatched = false
+
+    private fun cancelNetworkRecoveryLocked() {
+        networkRecoveryJob?.cancel()
+        networkRecoveryJob = null
+        networkRecoveryDispatched = false
+    }
+
+    private fun hasWaitingTasksLocked(): Boolean =
+        _items.value.values.any { item ->
+            item.status == DownloadStatus.QUEUED &&
+                !jobs.containsKey(item.key) &&
+                (item.kind to item.bookKey) !in deleting &&
+                resolveExecutorLocked(item) != null
+        }
+
+    private fun startNetworkRecoveryLocked() {
+        cancelNetworkRecoveryLocked()
+        val timer =
+            DownloadTasks.scope.launch(start = CoroutineStart.LAZY) {
+                delay(NETWORK_RECOVERY_WINDOW_MS)
+                val current = coroutineContext[Job]
+                synchronized(lock) {
+                    // 仅本窗口的定时任务能恢复并发，旧回调在其他状态变化后自动失效。
+                    if (networkRecoveryJob !== current) return@synchronized
+                    networkRecoveryJob = null
+                    networkRecoveryDispatched = false
+                    dispatchLocked()
+                }
+            }
+        networkRecoveryJob = timer
+        timer.start()
+    }
+
     internal fun setNetworkWait(reason: DownloadWait?) {
         val cancelled = mutableListOf<Job>()
         synchronized(lock) {
-            if (networkWait == reason) return
+            val previous = networkWait
+            if (previous == reason) return
             networkWait = reason
             mobileAllowed.clear()
+            if (reason != null) cancelNetworkRecoveryLocked()
             _items.value =
                 _items.value.mapValues { (key, item) ->
                     when {
@@ -841,6 +882,10 @@ object DownloadQueue {
                     }
                 }
             persistLocked()
+            if (reason == null && previous != null && hasWaitingTasksLocked()) {
+                // 仅非空网络等待恢复到可派发且确有等待任务时启用稳定窗口，空队列不节流后续入队。
+                startNetworkRecoveryLocked()
+            }
             dispatchLocked()
         }
         cancelled.forEach { it.cancel() }
@@ -905,8 +950,12 @@ object DownloadQueue {
         }
         staleJobs.forEach { it.cancel() }
 
-        val slots = MAX_CONCURRENCY - jobs.size
-        if (slots <= 0) return
+        val remainingSlots = MAX_CONCURRENCY - jobs.size
+        if (remainingSlots <= 0) return
+        val recoveryWindow = networkRecoveryJob != null
+        if (recoveryWindow && networkRecoveryDispatched) return
+        // 恢复窗口只放行一个新派发，已在途任务继续运行，窗口结束后按原并发补位。
+        val slots = if (recoveryWindow) 1 else remainingSlots
 
         val blocked = networkWait
         // 断网或仅 WiFi 且没有任何放行时不可能派发，直接返回避免扫描整张队列表。
@@ -946,6 +995,8 @@ object DownloadQueue {
             if (current.waitFor != null) {
                 _items.value = _items.value + (item.key to current.copy(waitFor = null))
             }
+            // 派发前占用窗口名额，防止同步完成的回调重入时连续启动第二个任务。
+            if (recoveryWindow) networkRecoveryDispatched = true
             launchWorkerLocked(item.key)
         }
     }
