@@ -21,11 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -88,16 +84,17 @@ fun ComicInfoScreen(
     onChapterClick: (ComicChapterResult) -> Unit,
     chapterDescending: Boolean = false,
     onChapterSortToggle: () -> Unit = {},
+    chapterGrid: Boolean = false,
+    onChapterGridToggle: () -> Unit = {},
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    // 漫画详情默认列表显示，使用可保存状态保证旋转或重建后仍保留用户选择
-    var chapterGrid by rememberSaveable { mutableStateOf(false) }
 
+    // 显示方向与布局由路由层统一持有，这里只在切换前按当前布局校正滚动锚点
     fun onGridToggle(pinned: BookPinnedStackState?) {
         listState.requestDetailGridAnchor(chapterGrid, chapters.size, density, pinned)
-        chapterGrid = !chapterGrid
+        onChapterGridToggle()
     }
     val onSortToggle: () -> Unit = {
         onChapterSortToggle()

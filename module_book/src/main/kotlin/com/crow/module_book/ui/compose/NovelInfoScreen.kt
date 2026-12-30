@@ -20,11 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,9 +29,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import com.crow.mangax.ui.compose.DetailDisplayActions
+import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
+import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import kotlin.math.roundToInt
 import com.crow.base.R as baseR
@@ -82,9 +80,10 @@ fun NovelInfoScreen(
 ) {
     val density = LocalDensity.current
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
-    // 显示偏好只保留在界面层：默认列表、默认升序，旋转或重建后仍由 rememberSaveable 恢复
-    var grid by rememberSaveable { mutableStateOf(false) }
-    var descending by rememberSaveable { mutableStateOf(false) }
+    // 排序与布局偏好交给共享显示状态持久化，页面只观察当前值并转发切换动作
+    val displayState = rememberDetailDisplayState(DetailKind.NOVEL)
+    val grid = displayState.grid
+    val descending = displayState.descending
     // 逆序只生成显示用视图，不复制原列表，也不改动阅读器顺序、缓存或网络数据
     val displayVolumes =
         remember(volumes, descending) {
@@ -121,11 +120,11 @@ fun NovelInfoScreen(
                         onChapterTabSelect = onChapterTabSelect,
                         descending = descending,
                         grid = grid,
-                        onToggleSort = { descending = !descending },
+                        onToggleSort = { displayState.toggleSort() },
                         onToggleGrid = {
                             // 切换前先按首个可见章节定位，列数变化后仍停在原处
                             listState.requestDetailGridAnchor(grid, displayVolumes.size, density)
-                            grid = !grid
+                            displayState.toggleGrid()
                         },
                     )
                     // 宽屏卷列表是独立的一栏，可以直接做整页左右滑动
@@ -234,7 +233,7 @@ fun NovelInfoScreen(
                                     onChapterTabSelect = onChapterTabSelect,
                                     descending = descending,
                                     grid = grid,
-                                    onToggleSort = { descending = !descending },
+                                    onToggleSort = { displayState.toggleSort() },
                                     onToggleGrid = {
                                         // 窄屏列表含头部条目，需交给吸附状态一并换算位置
                                         listState.requestDetailGridAnchor(
@@ -243,7 +242,7 @@ fun NovelInfoScreen(
                                             density,
                                             pinnedState,
                                         )
-                                        grid = !grid
+                                        displayState.toggleGrid()
                                     },
                                 )
                             },

@@ -45,6 +45,8 @@ import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.DetailKind
+import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
 import com.crow.module_book.model.BookEventTags.LOGIN_CHAPTER_HAS_BEEN_SETED
@@ -127,22 +129,13 @@ fun ComicInfoRoute(
     var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
     var cachedChapterIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    // 排序只作用于当前详情：默认沿用偏好，局部切换并随页面返回保留，不回写全局
-    var chapterDescending by rememberSaveable(pathword) {
-        mutableStateOf(MangaXPreferencesConfig.mComicChapterReverse)
-    }
+    // 排序与布局偏好由共享显示状态统一持久化，页面只观察当前值并在切换时更新对应项
+    val displayState = rememberDetailDisplayState(DetailKind.COMIC)
+    val chapterDescending = displayState.descending
     // 来源顺序保持不变，仅按当前方向派生一次展示列表，避免重复反转
     val displayChapters =
         remember(chapterItems, chapterDescending) {
             chapterDisplayOrder(chapterItems, chapterDescending)
-        }
-    // 续读/未读首次阅读沿用原默认顺序，避免本地展示开关反向影响业务取章
-    val defaultReadChapters =
-        remember(chapterItems, usingLocalCatalog) {
-            chapterDisplayOrder(
-                chapterItems,
-                !usingLocalCatalog && MangaXPreferencesConfig.mComicChapterReverse,
-            )
         }
 
     // 非 Compose 状态：普通 remember 字段
@@ -428,12 +421,12 @@ fun ComicInfoRoute(
                 it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == comicInfoPage?.mComic?.mUuid
             }
         if (usingLocalCatalog) {
-            val item = defaultReadChapters.firstOrNull { it.uuid == chapter?.mChapterCurrentUuid } ?: defaultReadChapters.first()
+            val item = chapterItems.firstOrNull { it.uuid == chapter?.mChapterCurrentUuid } ?: chapterItems.first()
             startComicActivity(item.name, item.comicPathWord, item.comicId.orEmpty(), item.uuid.orEmpty(), item.prev, item.next)
             return
         }
         if (chapter == null) {
-            val comic = defaultReadChapters.first()
+            val comic = chapterItems.first()
             val browser = vm.mComicBrowser
             if (browser == null) {
                 startComicActivity(
@@ -846,7 +839,9 @@ fun ComicInfoRoute(
             onChapterTabSelect = { onChapterTabSelected(it) },
             onChapterClick = { onChapterClick(it) },
             chapterDescending = chapterDescending,
-            onChapterSortToggle = { chapterDescending = !chapterDescending },
+            chapterGrid = displayState.grid,
+            onChapterSortToggle = { displayState.toggleSort() },
+            onChapterGridToggle = { displayState.toggleGrid() },
         )
     }
 

@@ -50,9 +50,6 @@ fun ComicSettingsScreen(
     var resolution by remember { mutableIntStateOf(MangaXPreferencesConfig.mResolution) }
     val resolutionOptions = listOf("800", "1200", "1500")
 
-    // 详情
-    var chapterReverse by remember { mutableStateOf(MangaXPreferencesConfig.mComicChapterReverse) }
-
     // 阅读
     var readingMode by remember { mutableIntStateOf(ReaderSetting.mReaderMode) }
     var firstPageAlone by remember { mutableStateOf(ReaderSetting.mDisplayFirstPageAlone) }
@@ -95,18 +92,6 @@ fun ComicSettingsScreen(
             onSelect = { index ->
                 resolution = resolutionOptions[index].toInt()
                 MangaXPreferencesConfig.saveResolution(resolution)
-            },
-        )
-
-        // ---- 详情 ----
-        SettingSectionTitle(uiString(UiR.string.base_ui_details))
-        SettingSwitchRow(
-            title = uiString(UiR.string.base_ui_desc_chapters),
-            description = uiString(UiR.string.base_ui_desc_hint),
-            checked = chapterReverse,
-            onCheckedChange = {
-                chapterReverse = it
-                MangaXPreferencesConfig.saveComicChapterReverse(it)
             },
         )
 
@@ -302,7 +287,6 @@ fun ComicSettingsScreen(
                 onResetDefaults()
                 // 回调已写入默认值并 sync，重新读取偏好，保证本页控件状态一致
                 resolution = MangaXPreferencesConfig.mResolution
-                chapterReverse = MangaXPreferencesConfig.mComicChapterReverse
                 readingMode = ReaderSetting.mReaderMode
                 firstPageAlone = ReaderSetting.mDisplayFirstPageAlone
                 prefetchCount = ReaderSetting.mReaderPrefetchCount

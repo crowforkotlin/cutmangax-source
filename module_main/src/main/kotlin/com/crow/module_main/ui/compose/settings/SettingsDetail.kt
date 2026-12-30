@@ -209,7 +209,6 @@ internal fun SettingsDetailContent(
                     onResetDefaults = {
                         // 仅重置漫画页偏好与阅读设置，保留小说页专属键和背景图等数据
                         MangaXPreferencesConfig.saveResolution(1500)
-                        MangaXPreferencesConfig.saveComicChapterReverse(false)
                         ReaderSetting.resetComicSettings()
                     },
                 )

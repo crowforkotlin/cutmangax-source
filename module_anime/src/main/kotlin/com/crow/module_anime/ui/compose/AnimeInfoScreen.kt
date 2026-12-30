@@ -54,7 +54,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -84,7 +83,9 @@ import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailGridTile
+import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.detailColumnCount
+import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
 import com.crow.base.R as baseR
@@ -145,11 +146,12 @@ fun AnimeInfoScreen(
     topBarWindowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
 ) {
-    // 默认展示源顺序的列表；rememberSaveable 让旋转屏幕或重建后保留用户选择
-    var descending by rememberSaveable { mutableStateOf(false) }
-    var grid by rememberSaveable { mutableStateOf(false) }
-    val onToggleSort = { descending = !descending }
-    val onToggleGrid = { grid = !grid }
+    // 排序与布局偏好由共享显示状态持久化，页面只观察当前值并转发切换动作
+    val displayState = rememberDetailDisplayState(DetailKind.ANIME)
+    val descending = displayState.descending
+    val grid = displayState.grid
+    val onToggleSort: () -> Unit = { displayState.toggleSort() }
+    val onToggleGrid: () -> Unit = { displayState.toggleGrid() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         contentWindowInsets = contentWindowInsets,

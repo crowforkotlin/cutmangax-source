@@ -50,9 +50,6 @@
     <string name="base_ui_key_length">密钥长度至少 20 位</string>
     <string name="base_ui_api_key">API 密钥</string>
     <string name="base_ui_address">当前地址</string>
-    <string name="base_ui_details">详情</string>
-    <string name="base_ui_desc_chapters">章节列表默认倒序</string>
-    <string name="base_ui_desc_hint">漫画详情页将最新章节排在最前面</string>
     <string name="base_ui_vertical">上下滚动</string>
     <string name="base_ui_horizontal">左右逐页</string>
     <string name="base_ui_turn">阅读与翻页</string>

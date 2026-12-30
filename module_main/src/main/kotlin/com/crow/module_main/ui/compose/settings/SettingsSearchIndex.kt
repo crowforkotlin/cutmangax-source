@@ -100,8 +100,6 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                 listOf(
                     item(comicTab, "book_image", bookR.string.book_image),
                     item(comicTab, "book_resolution", bookR.string.book_resolution, bookR.string.book_image),
-                    item(comicTab, "base_ui_details", UiR.string.base_ui_details),
-                    item(comicTab, "base_ui_desc_chapters", UiR.string.base_ui_desc_chapters, UiR.string.base_ui_details),
                     item(comicTab, "book_reader_group_read", bookR.string.book_reader_group_read),
                     item(
                         comicTab,

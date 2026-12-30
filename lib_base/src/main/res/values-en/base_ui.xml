@@ -50,9 +50,6 @@
     <string name="base_ui_key_length">Enter at least 20 characters</string>
     <string name="base_ui_api_key">API key</string>
     <string name="base_ui_address">Current address</string>
-    <string name="base_ui_details">Details</string>
-    <string name="base_ui_desc_chapters">Newest chapter first</string>
-    <string name="base_ui_desc_hint">Show the latest chapter first on the comic details page</string>
     <string name="base_ui_vertical">Vertical scrolling</string>
     <string name="base_ui_horizontal">Horizontal paging</string>
     <string name="base_ui_turn">Reading and page turns</string>
