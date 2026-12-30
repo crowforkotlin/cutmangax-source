@@ -600,7 +600,6 @@ private fun ReadingBreakReminderRow(
         title = stringResource(bookR.string.book_reader_break_reminder),
         value = options[selected],
         options = options,
-        stackedValue = true,
         onSelect = { index ->
             onMinutesChange(values.getOrElse(index) { ReadingBreakInterval.OFF })
         },
