@@ -26,8 +26,14 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
+import kotlin.math.roundToInt
 
 typealias DownloadExecutor = suspend (report: (saved: Int, total: Int, fraction: Float?) -> Unit) -> String?
+
+/** 小说正文读取阶段在队列进度中的起止百分比，供执行器与采样映射共用。 */
+const val NOVEL_STAGE_START = 30
+const val NOVEL_STAGE_END = 90
+private const val PROGRESS_TOTAL = 100
 
 /** 下载任务归属类型（漫画按话，轻小说按卷）。 */
 @Serializable
@@ -950,6 +956,48 @@ object DownloadQueue {
     }
 
     /**
+     * 在锁内以一次快照发布任务进度与估算信息。
+     *
+     * [saved] 与 [total] 为空时保留当前阶段值，供正文长度未知时的采样只刷新速度；
+     * 仅普通进度上报按计数变化合并持久化，高频采样不产生额外写盘。
+     */
+    private fun publishProgressLocked(
+        key: String,
+        owner: Job,
+        enqueuedAt: Long,
+        saved: Int?,
+        total: Int?,
+        fraction: Float?,
+        averageBytesPerSecond: Long?,
+        estimatedRemainingSeconds: Long?,
+        schedulePersistence: Boolean,
+    ) {
+        val current =
+            _items.value[key]?.takeIf {
+                jobs[key] === owner && it.enqueuedAt == enqueuedAt
+            } ?: return
+        if (current.status != DownloadStatus.RUNNING) return
+        val nextSaved = saved ?: current.saved
+        val nextTotal = total ?: current.total
+        val countChanged = nextSaved != current.saved || nextTotal != current.total
+        _items.value =
+            _items.value + (
+                key to
+                    current.copy(
+                        saved = nextSaved,
+                        total = nextTotal,
+                        fraction = fraction ?: current.fraction,
+                        // 速度与预计时间随同一次进度快照发布，避免界面读取到错位组合。
+                        averageBytesPerSecond = averageBytesPerSecond,
+                        estimatedRemainingSeconds = estimatedRemainingSeconds,
+                    )
+            )
+        if (schedulePersistence && countChanged) {
+            scheduleProgressLocked()
+        }
+    }
+
+    /**
      * 在队列锁内按优先级与入队时间选择至多 MAX_CONCURRENCY 个任务派发。
      *
      * 已派发与运行中的任务共同占用名额且不撤销重启，无空位直接返回；
@@ -1058,38 +1106,71 @@ object DownloadQueue {
                                 }
                             if (!active) return@launch
 
-                            // 仅漫画任务携带采样器；小说按虚拟阶段推进，不参与速度与剩余时间估算。
-                            val meter = if (item.kind == DownloadKind.COMIC) ComicDownloadMeter() else null
-                            val report: (saved: Int, total: Int, fraction: Float?) -> Unit = { saved, total, fraction ->
-                                val estimate = meter?.estimate(total, saved)
-                                synchronized(lock) {
-                                    val current =
-                                        _items.value[key]?.takeIf {
-                                            jobs[key] === owner && it.enqueuedAt == item.enqueuedAt
-                                        } ?: return@synchronized
-                                    if (current.status == DownloadStatus.RUNNING) {
-                                        val countChanged = saved != current.saved || total != current.total
-                                        _items.value = _items.value + (
-                                            key to
-                                                current.copy(
-                                                    saved = saved,
-                                                    total = total,
-                                                    fraction = fraction ?: current.fraction,
-                                                    // 与进度同一次快照写入，不额外发布队列状态。
-                                                    averageBytesPerSecond = estimate?.bytesPerSecond,
-                                                    estimatedRemainingSeconds = estimate?.remainingSeconds,
+                            // 漫画沿用原新页采样；小说在正文读取协程内携带字节速率采样器。
+                            val comicMeter = if (item.kind == DownloadKind.COMIC) ComicDownloadMeter() else null
+                            val novelMeter =
+                                if (item.kind == DownloadKind.NOVEL) {
+                                    NovelDownloadMeter { bytesPerSecond, remainingSeconds, fraction ->
+                                        synchronized(lock) {
+                                            if (fraction == null) {
+                                                // 长度未知时保留阶段进度，仅刷新速率并清除无依据的预计时间。
+                                                publishProgressLocked(
+                                                    key = key,
+                                                    owner = owner,
+                                                    enqueuedAt = item.enqueuedAt,
+                                                    saved = null,
+                                                    total = null,
+                                                    fraction = null,
+                                                    averageBytesPerSecond = bytesPerSecond,
+                                                    estimatedRemainingSeconds = null,
+                                                    schedulePersistence = false,
                                                 )
-                                        )
-                                        if (countChanged) {
-                                            scheduleProgressLocked()
+                                            } else {
+                                                val ratio = fraction.coerceIn(0f, 1f)
+                                                val percent =
+                                                    NOVEL_STAGE_START +
+                                                        ratio * (NOVEL_STAGE_END - NOVEL_STAGE_START)
+                                                publishProgressLocked(
+                                                    key = key,
+                                                    owner = owner,
+                                                    enqueuedAt = item.enqueuedAt,
+                                                    saved =
+                                                        percent
+                                                            .roundToInt()
+                                                            .coerceIn(NOVEL_STAGE_START, NOVEL_STAGE_END),
+                                                    total = PROGRESS_TOTAL,
+                                                    fraction = percent / PROGRESS_TOTAL,
+                                                    averageBytesPerSecond = bytesPerSecond,
+                                                    estimatedRemainingSeconds = remainingSeconds,
+                                                    schedulePersistence = false,
+                                                )
+                                            }
                                         }
                                     }
+                                } else {
+                                    null
+                                }
+                            val report: (saved: Int, total: Int, fraction: Float?) -> Unit = { saved, total, fraction ->
+                                val estimate = comicMeter?.estimate(total, saved)
+                                synchronized(lock) {
+                                    // 漫画估算随进度刷新；小说的普通阶段上报会清空采样速率。
+                                    publishProgressLocked(
+                                        key = key,
+                                        owner = owner,
+                                        enqueuedAt = item.enqueuedAt,
+                                        saved = saved,
+                                        total = total,
+                                        fraction = fraction,
+                                        averageBytesPerSecond = estimate?.bytesPerSecond,
+                                        estimatedRemainingSeconds = estimate?.remainingSeconds,
+                                        schedulePersistence = true,
+                                    )
                                 }
                             }
-                            if (meter != null) {
-                                withContext(meter) { executor(report) }
-                            } else {
-                                executor(report)
+                            when {
+                                comicMeter != null -> withContext(comicMeter) { executor(report) }
+                                novelMeter != null -> withContext(novelMeter) { executor(report) }
+                                else -> executor(report)
                             }
                         }
                     if (failure != null) {

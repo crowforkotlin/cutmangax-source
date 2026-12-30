@@ -1174,23 +1174,35 @@ private fun QueueTaskRow(
                 }
                 val averageBytes = item.averageBytesPerSecond
                 val remainingSeconds = item.estimatedRemainingSeconds
-                if (item.kind == DownloadKind.COMIC &&
-                    item.status == DownloadStatus.RUNNING &&
+                if (item.status == DownloadStatus.RUNNING &&
                     item.total > item.saved &&
-                    averageBytes != null && averageBytes > 0L &&
-                    remainingSeconds != null && remainingSeconds > 0L
+                    averageBytes != null && averageBytes > 0L
                 ) {
-                    Text(
-                        text =
-                            stringResource(
-                                R.string.book_download_rate,
-                                formatDownloadBytes(averageBytes),
-                                formatDownloadRemainingTime(remainingSeconds),
-                            ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
+                    // 小说未知内容长度时仍以 total=100 做阶段计数，不能按总长度区分；
+                    // 仅用 remainingSeconds==null 判定未知长度并只展示速率，剩余为零时不伪造时间。
+                    val rateText =
+                        when {
+                            remainingSeconds == null ->
+                                stringResource(
+                                    R.string.book_download_rate_only,
+                                    formatDownloadBytes(averageBytes),
+                                )
+                            remainingSeconds > 0L ->
+                                stringResource(
+                                    R.string.book_download_rate,
+                                    formatDownloadBytes(averageBytes),
+                                    formatDownloadRemainingTime(remainingSeconds),
+                                )
+                            else -> null
+                        }
+                    if (rateText != null) {
+                        Text(
+                            text = rateText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
             }
         }

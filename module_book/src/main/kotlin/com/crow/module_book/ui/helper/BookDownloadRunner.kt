@@ -13,6 +13,8 @@ import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadSpace
+import com.crow.mangax.tools.download.NOVEL_STAGE_END
+import com.crow.mangax.tools.download.NOVEL_STAGE_START
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.module_book.model.resp.ComicInfoResp
 import com.crow.module_book.model.resp.ComicPageResp
@@ -170,7 +172,7 @@ object BookDownloadRunner {
                 if (catalogueVolume == null || address.isBlank()) {
                     loadErrorText
                 } else {
-                    report(30, 100, 0.3f)
+                    report(NOVEL_STAGE_START, 100, NOVEL_STAGE_START / 100f)
                     val (text, reason) = client.fetchTextResult(address)
                     if (text.isNullOrEmpty()) {
                         reason.ifBlank { loadErrorText }
@@ -186,7 +188,7 @@ object BookDownloadRunner {
                         if (writeSpaceError != null) {
                             return@novel writeSpaceError
                         }
-                        report(90, 100, 0.9f)
+                        report(NOVEL_STAGE_END, 100, NOVEL_STAGE_END / 100f)
                         NovelDownloadStore.writeBookInfo(appContext, pathword, item.bookName, null)
                         val ok =
                             NovelDownloadStore.save(

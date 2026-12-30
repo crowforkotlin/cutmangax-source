@@ -377,7 +377,7 @@ class ComicDownloader(
                 val context = currentCoroutineContext()
                 requestResult(request) { response ->
                     if (!response.isSuccessful) return@requestResult null to "HTTP ${response.code}"
-                    val bytes = response.body.bytes()
+                    val bytes = context[NovelDownloadMeter]?.readBytes(response.body, context) ?: response.body.bytes()
                     context.ensureActive()
                     if (bytes.isEmpty()) return@requestResult null to AppMessage.EMPTY_RESPONSE()
                     val decoded = decode(bytes)

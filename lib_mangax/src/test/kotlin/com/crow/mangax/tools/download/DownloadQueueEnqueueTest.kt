@@ -1,12 +1,15 @@
 package com.crow.mangax.tools.download
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -317,6 +320,68 @@ class DownloadQueueEnqueueTest {
             assertTrue(DownloadQueue.enqueue(item, executor))
             withTimeout(5_000) {
                 DownloadQueue.items.first { it[item.key]?.status == DownloadStatus.COMPLETED }
+            }
+        }
+
+    @Test
+    fun comicAndNovelMetersStayIsolatedUnderConcurrency() =
+        runBlocking<Unit> {
+            val store = MemoryQueueStore()
+            DownloadQueue.restore(queueStore = store, isCompleteOnDisk = { false })
+            val comic = comicItem("b1", "c1")
+            val novel =
+                comicItem("n", "v").copy(
+                    kind = DownloadKind.NOVEL,
+                    key = DownloadQueue.novelKey("n", "v"),
+                )
+            val gate = CompletableDeferred<Unit>()
+            val comicSeen = CompletableDeferred<Pair<ComicDownloadMeter?, NovelDownloadMeter?>>()
+            val novelSeen = CompletableDeferred<Pair<ComicDownloadMeter?, NovelDownloadMeter?>>()
+            // 两类任务真实并发并共用闸门，先上报再由外部校验上下文计量器与队列快照隔离。
+            val comicExecutor: DownloadExecutor = { report ->
+                val context = currentCoroutineContext()
+                val comicMeter = context[ComicDownloadMeter]
+                comicMeter?.recordPage(1_000_000_000L, 1000L)
+                comicMeter?.recordPage(1_000_000_000L, 1000L)
+                report(2, 10, 0.2f)
+                comicSeen.complete(comicMeter to context[NovelDownloadMeter])
+                gate.await()
+                null
+            }
+            val novelExecutor: DownloadExecutor = { report ->
+                val context = currentCoroutineContext()
+                report(30, 100, 0.3f)
+                novelSeen.complete(context[ComicDownloadMeter] to context[NovelDownloadMeter])
+                gate.await()
+                null
+            }
+            withTimeout(5_000) {
+                try {
+                    assertTrue(DownloadQueue.enqueue(comic, comicExecutor))
+                    assertTrue(DownloadQueue.enqueue(novel, novelExecutor))
+                    val (comicMeter, comicOtherMeter) = comicSeen.await()
+                    val (novelOtherMeter, novelMeter) = novelSeen.await()
+                    assertNotNull(comicMeter)
+                    assertNull(comicOtherMeter)
+                    assertNull(novelOtherMeter)
+                    assertNotNull(novelMeter)
+                    DownloadQueue.items.first { it[comic.key]?.saved == 2 }
+                    DownloadQueue.items.first { it[novel.key]?.saved == 30 }
+                    val comicState = requireNotNull(DownloadQueue.items.value[comic.key])
+                    val novelState = requireNotNull(DownloadQueue.items.value[novel.key])
+                    assertEquals(DownloadStatus.RUNNING, comicState.status)
+                    assertEquals(DownloadStatus.RUNNING, novelState.status)
+                    assertEquals(1000L, comicState.averageBytesPerSecond)
+                    assertEquals(8L, comicState.estimatedRemainingSeconds)
+                    assertNull(novelState.averageBytesPerSecond)
+                    assertNull(novelState.estimatedRemainingSeconds)
+                    gate.complete(Unit)
+                    DownloadQueue.items.first { it[comic.key]?.status == DownloadStatus.COMPLETED }
+                    DownloadQueue.items.first { it[novel.key]?.status == DownloadStatus.COMPLETED }
+                } finally {
+                    // 断言失败或超时时也释放执行器，避免残留任务阻塞队列复位。
+                    gate.complete(Unit)
+                }
             }
         }
 }

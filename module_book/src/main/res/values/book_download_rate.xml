@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="book_download_rate">平均 %1$s/s · 预计剩余 %2$s</string>
+    <string name="book_download_rate_only">平均 %1$s/s</string>
     <string name="book_download_eta_seconds">%1$d秒</string>
     <string name="book_download_eta_minutes">%1$d分钟</string>
     <string name="book_download_eta_hours">%1$d小时</string>
