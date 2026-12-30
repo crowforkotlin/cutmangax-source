@@ -78,6 +78,7 @@ import com.crow.module_book.reader.novel.saveNovelBookmarks
 import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.reader.novel.updateNovelReturnSource
 import com.crow.module_book.ui.helper.NovelProgressStore
+import com.crow.module_book.ui.helper.ReadingBreakBanner
 import com.crow.module_book.ui.helper.ReadingJournal
 import com.crow.module_book.ui.helper.ReadingSession
 import com.crow.module_book.ui.helper.ReadingSync
@@ -113,7 +114,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         ReadingSession(
             account = readerAccount,
             breakIntervalMinutes = { ReaderSetting.mNovelBreakReminderMinutes },
-            onBreakReminder = { toast(getString(R.string.book_reader_break_toast)) },
+            breakRevision = { ReaderSetting.mNovelBreakReminderRevision },
         )
     private var bookUuid = ""
     private var volumeName = ""
@@ -712,6 +713,11 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 ReaderSetting.saveNovelTextColor(value)
                                 mTextColor = value
                             },
+                        )
+                        ReadingBreakBanner(
+                            visible = readingSession.breakVisible,
+                            onSnooze = readingSession::snoozeBreak,
+                            onDismiss = readingSession::dismissBreak,
                         )
                     }
                 }

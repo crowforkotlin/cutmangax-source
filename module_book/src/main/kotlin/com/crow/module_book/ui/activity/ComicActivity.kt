@@ -99,6 +99,7 @@ import com.crow.module_book.reader.mode.readPerComicReaderMode
 import com.crow.module_book.reader.mode.resolveReaderMode
 import com.crow.module_book.reader.mode.savePerComicReaderMode
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
+import com.crow.module_book.ui.helper.ReadingBreakBanner
 import com.crow.module_book.ui.helper.ReadingJournal
 import com.crow.module_book.ui.helper.ReadingSession
 import com.crow.module_book.ui.helper.clearReaderKeepScreenOn
@@ -171,7 +172,7 @@ class ComicActivity : BaseActivityImpl() {
         ReadingSession(
             account = mComicVm.readerAccount,
             breakIntervalMinutes = { ReaderSetting.mComicBreakReminderMinutes },
-            onBreakReminder = { toast(getString(R.string.book_reader_break_toast)) },
+            breakRevision = { ReaderSetting.mComicBreakReminderRevision },
         )
     }
 
@@ -396,6 +397,11 @@ class ComicActivity : BaseActivityImpl() {
                                         .background(Color.Black.copy(alpha = maskAlpha)),
                             )
                         }
+                        ReadingBreakBanner(
+                            visible = readingSession.breakVisible,
+                            onSnooze = readingSession::snoozeBreak,
+                            onDismiss = readingSession::dismissBreak,
+                        )
                     }
                 }
             }

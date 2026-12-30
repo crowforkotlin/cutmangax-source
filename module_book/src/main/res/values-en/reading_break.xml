@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reading_break_snooze">Remind me in 5 minutes</string>
+    <string name="reading_break_dismiss">Got it</string>
+</resources>

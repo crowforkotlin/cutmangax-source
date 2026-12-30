@@ -253,9 +253,18 @@ object ReaderSetting {
         mKeepScreenOn = value
     }
 
+    /** 设置变化时递增，避免切换后又恢复原值时沿用旧计时。 */
+    var mComicBreakReminderRevision: Long = 0L
+        private set
+
     /** 漫画阅读休息提醒间隔（分钟）：0 关闭，仅接受 15/30/45/60。 */
     var mComicBreakReminderMinutes: Int = ReadingBreakInterval.OFF
-        private set
+        private set(value) {
+            if (field != value) {
+                field = value
+                mComicBreakReminderRevision++
+            }
+        }
 
     fun saveComicBreakReminderMinutes(value: Int) {
         val safe = ReadingBreakInterval.normalizeMinutes(value)
@@ -263,9 +272,18 @@ object ReaderSetting {
         mComicBreakReminderMinutes = safe
     }
 
+    /** 设置变化时递增，避免切换后又恢复原值时沿用旧计时。 */
+    var mNovelBreakReminderRevision: Long = 0L
+        private set
+
     /** 小说阅读休息提醒间隔（分钟）：0 关闭，仅接受 15/30/45/60。 */
     var mNovelBreakReminderMinutes: Int = ReadingBreakInterval.OFF
-        private set
+        private set(value) {
+            if (field != value) {
+                field = value
+                mNovelBreakReminderRevision++
+            }
+        }
 
     fun saveNovelBreakReminderMinutes(value: Int) {
         val safe = ReadingBreakInterval.normalizeMinutes(value)
