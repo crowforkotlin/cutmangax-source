@@ -93,6 +93,64 @@ object NovelProgressStore {
             ?.forEach { baseMMKV.removeValueForKey(it) }
     }
 
+    /**
+     * 批量清除多本历史时只读取一次全部键。
+     *
+     * 完整游客路径参与旧键前缀保护，确保只清理被选中的路径且不误删更长前缀或其它账号。
+     */
+    @Synchronized
+    fun clearBooks(
+        account: String,
+        pathwords: List<String>,
+        guestPaths: List<String> = emptyList(),
+    ) {
+        val targets = pathwords.filter { it.isNotBlank() }
+        if (targets.isEmpty()) return
+        val keys = baseMMKV.allKeys().orEmpty().toList()
+        matchedBookKeys(keys, account, targets, guestPaths)
+            .forEach { baseMMKV.removeValueForKey(it) }
+    }
+
+    /** 复用单条匹配规则筛出批量待清理键，供存储清理与纯单测共用。 */
+    internal fun matchedBookKeys(
+        keys: List<String>,
+        account: String,
+        pathwords: Collection<String>,
+        guestPaths: List<String>,
+    ): List<String> {
+        val targets = pathwords.filter { it.isNotBlank() }.toSet()
+        if (targets.isEmpty()) return emptyList()
+        // 旧游客键没有长度字段，先按连字符位置取最长已知路径，避免 book 误删 book-2。
+        val legacyGuestPrefix = if (account.isEmpty()) key("", "", "").removeSuffix("-") else null
+        val knownPaths = mutableSetOf<String>()
+        if (legacyGuestPrefix != null) {
+            knownPaths.addAll(targets)
+            guestPaths.filterTo(knownPaths) { it.isNotBlank() }
+        }
+        val result = mutableListOf<String>()
+        for (raw in keys) {
+            if (raw.startsWith("N2:")) {
+                // 新键只需解析一次，再按账号和已选目标集合常数时间判断。
+                val (owner, path, _) = parseKey(raw) ?: continue
+                if (owner == account && path in targets) result += raw
+                continue
+            }
+            // 非 N2 键不调用 parseKey，且仅空账号匹配旧游客键。
+            if (legacyGuestPrefix == null || !raw.startsWith(legacyGuestPrefix)) continue
+            val suffix = raw.substring(legacyGuestPrefix.length)
+            var hyphen = suffix.lastIndexOf('-')
+            while (hyphen >= 0) {
+                val path = suffix.substring(0, hyphen)
+                if (path in knownPaths) {
+                    if (path in targets) result += raw
+                    break
+                }
+                hyphen = if (hyphen == 0) -1 else suffix.lastIndexOf('-', hyphen - 1)
+            }
+        }
+        return result
+    }
+
     internal fun matchesBook(
         raw: String,
         account: String,

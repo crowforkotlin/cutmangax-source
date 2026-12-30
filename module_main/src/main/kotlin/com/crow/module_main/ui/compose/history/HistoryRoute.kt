@@ -203,6 +203,10 @@ private fun AccountHistory(
     // 撤销期仅保存隐藏键与待处理请求，不复制整表快照，也不改动原始 vm 快照
     var hiddenLocalDelete by remember { mutableStateOf<LocalHistoryDeleteKey?>(null) }
     var pendingUndo by remember { mutableStateOf<LocalDeleteRequest?>(null) }
+    // 批量面板绑定账号、分类与搜索态：任一切换都使旧选择失效，避免把旧范围带入删除
+    var batchState by remember(account, selectedTab, isSearching) {
+        mutableStateOf<LocalHistoryBatchState?>(null)
+    }
     val undoJobHolder = remember { UndoJobHolder() }
     val snackbarHostState = remember { SnackbarHostState() }
     val localComicItems =
@@ -330,18 +334,12 @@ private fun AccountHistory(
         val originalNovels = snapshot?.mNovels.orEmpty()
         val ok =
             runLocalHistoryAction {
-                val item = request.item
-                val path = item.mPathWord.orEmpty()
-                if (request.novel) {
-                    ReadingSync.clearBook(account, novel = true, path = path)
-                    val guestPaths = guestNovelPaths(account, originalNovels)
-                    NovelProgressStore.clearBook(account, path, guestPaths)
-                    appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.NOVEL)
-                } else {
-                    ReadingSync.clearBook(account, novel = false, path = path)
-                    appMangaXDatabase.mComicDao.deleteByComic(account, item.mUuid)
-                    appMangaXDatabase.mChapterDao.deleteByBook(account, item.mUuid, BookType.COMIC)
-                }
+                deleteLocalHistoryRecordCore(
+                    account = account,
+                    item = request.item,
+                    novel = request.novel,
+                    originalNovels = originalNovels,
+                )
             }
         if (account != MangaXPreferencesConfig.mCopyName) {
             clearUndoState()
@@ -368,7 +366,7 @@ private fun AccountHistory(
      * 仅提示超时关闭才真正清理，撤销本身不读写任何存储。
      */
     fun deleteLocalRecord(request: LocalDeleteRequest) {
-        if (localBusy) return
+        if (localBusy || batchState != null) return
         if (account != MangaXPreferencesConfig.mCopyName) return
         if (request.item.mAccount != account) return
         if (!isLocalHistoryItemUnchanged(local, request.item, request.novel)) return
@@ -400,7 +398,7 @@ private fun AccountHistory(
 
     /** 清空当前类型在本机的全部阅读记录；与设置页「清除本地阅读缓存」共用同一组表与同步状态。 */
     fun clearLocalRecords(novel: Boolean) {
-        if (localBusy) return
+        if (localBusy || batchState != null || isSearching) return
         localBusy = true
         scope.launch {
             val ok =
@@ -422,6 +420,149 @@ private fun AccountHistory(
             }
             toast(context.getString(R.string.main_history_local_cleared))
             loadLocalRecords()
+        }
+    }
+
+    /** 打开批量管理面板：只读取当前账号、当前分类的完整本机候选，不使用搜索过滤结果。 */
+    fun openBatchManage() {
+        if (localBusy ||
+            pendingUndo != null ||
+            batchState != null ||
+            pendingDelete != null ||
+            pendingClearTab != null ||
+            isSearching
+        ) {
+            return
+        }
+        if (account != MangaXPreferencesConfig.mCopyName) return
+        val novel = selectedTab == 1
+        val items = localHistoryBatchCandidates(local, account, novel, hiddenLocalDelete)
+        batchState = LocalHistoryBatchState(account = account, novel = novel, items = items)
+    }
+
+    /** 切换批量面板单条选中；账号或面板范围失效时只关闭面板，不产生删除。 */
+    fun toggleBatchItem(key: LocalHistoryDeleteKey) {
+        val current = batchState ?: return
+        if (localBusy || account != MangaXPreferencesConfig.mCopyName || current.account != account) {
+            batchState = null
+            return
+        }
+        batchState = current.toggleSelection(key)
+    }
+
+    /** 全选或取消全选；仅作用于打开面板时固定的当前账号、当前分类候选。 */
+    fun toggleBatchAll(selected: Boolean) {
+        val current = batchState ?: return
+        if (localBusy || account != MangaXPreferencesConfig.mCopyName || current.account != account) {
+            batchState = null
+            return
+        }
+        batchState = current.selectAll(selected)
+    }
+
+    /**
+     * 二次确认后的批量删除。
+     *
+     * 在 IO 线程只读取一次最新快照并按账号、分类、稳定标识与选中时记录整批校验；
+     * 校验通过后复用单条删除核心逐条清理，不按条目重扫数据库。任一变化或失败都刷新界面。
+     */
+    fun confirmBatchDelete(requestState: LocalHistoryBatchState) {
+        if (localBusy) return
+        val activeAccount = MangaXPreferencesConfig.mCopyName
+        val expectedTab = if (requestState.novel) 1 else 0
+        if (isSearching ||
+            activeAccount != account ||
+            requestState.account != account ||
+            selectedTab != expectedTab ||
+            requestState.selectedKeys.isEmpty()
+        ) {
+            // 账号、标签、搜索态或选中内容已失效时只关闭面板，不执行删除
+            batchState = null
+            return
+        }
+        localRead?.cancel()
+        localBusy = true
+        batchState = null
+        scope.launch {
+            // 读快照与 O(n) 批量校验一起放在 IO，避免在主线程比较整表
+            val validation =
+                withContext(Dispatchers.IO) {
+                    val latest = runCatching { readLocalRecords(account) }.getOrNull()
+                    validateLocalHistoryBatchDelete(account, requestState, latest)
+                }
+            // IO 返回后再次核对页面归属，切账号、切标签或进入搜索都视为整批失效
+            if (account != MangaXPreferencesConfig.mCopyName ||
+                requestState.account != MangaXPreferencesConfig.mCopyName ||
+                selectedTab != expectedTab ||
+                isSearching
+            ) {
+                localBusy = false
+                if (account == MangaXPreferencesConfig.mCopyName) {
+                    val latest =
+                        when (validation) {
+                            is LocalHistoryBatchValidation.Invalid -> validation.latest
+                            is LocalHistoryBatchValidation.Valid -> validation.snapshot
+                        }
+                    if (latest != null) {
+                        vm.localSnapshot = latest
+                        local = latest
+                    }
+                }
+                return@launch
+            }
+            when (validation) {
+                is LocalHistoryBatchValidation.Invalid -> {
+                    localBusy = false
+                    if (validation.latest != null) {
+                        vm.localSnapshot = validation.latest
+                        local = validation.latest
+                        toast(context.getString(R.string.main_history_batch_changed))
+                    } else {
+                        toast(context.getString(R.string.main_history_batch_failed))
+                        loadLocalRecords()
+                    }
+                    return@launch
+                }
+                is LocalHistoryBatchValidation.Valid -> {
+                    if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        // 页面不在前台时不提交，用已读到的最新快照刷新界面
+                        vm.localSnapshot = validation.snapshot
+                        local = validation.snapshot
+                        localBusy = false
+                        return@launch
+                    }
+                    val expected = validation.items
+                    val latestNovels = validation.snapshot.mNovels
+                    val ok =
+                        runLocalHistoryAction {
+                            deleteLocalHistoryRecordsCore(
+                                account = account,
+                                novel = requestState.novel,
+                                items = expected,
+                                originalNovels = latestNovels,
+                            )
+                        }
+                    if (account != MangaXPreferencesConfig.mCopyName) {
+                        localBusy = false
+                        return@launch
+                    }
+                    if (!ok) {
+                        localBusy = false
+                        toast(context.getString(R.string.main_history_batch_failed))
+                        loadLocalRecords()
+                        return@launch
+                    }
+                    val updated =
+                        validation.snapshot.removeLocalHistoryItems(
+                            items = expected,
+                            novel = requestState.novel,
+                        )
+                    vm.localSnapshot = updated
+                    local = updated
+                    localBusy = false
+                    toast(context.getString(R.string.main_history_batch_deleted, expected.size))
+                }
+            }
         }
     }
 
@@ -472,6 +613,7 @@ private fun AccountHistory(
     fun selectTab(index: Int) {
         if (selectedTab == index) return
         lookup?.cancel()
+        batchState = null
         selectedTab = index
     }
 
@@ -479,7 +621,7 @@ private fun AccountHistory(
         item: LocalHistoryItem,
         page: Int,
     ) {
-        if (page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return
+        if (batchState != null || page != selectedTab || item.mAccount != MangaXPreferencesConfig.mCopyName) return
         // 打开条目即准备离开历史页，先取消待撤销删除，避免路径解析期间提示超时触发清理
         cancelPendingUndo()
         lookup?.cancel()
@@ -583,18 +725,35 @@ private fun AccountHistory(
                 isError = currentState.failed,
                 canClearLocal =
                     !localBusy &&
+                        batchState == null &&
                         (if (selectedTab == 0) localComicItems.isNotEmpty() else localNovelItems.isNotEmpty()),
                 isSearching = isSearching,
                 searchQuery = searchQuery,
             ),
         onBack = {
-            cancelPendingUndo()
-            onBack()
+            if (batchState != null) {
+                batchState = null
+            } else {
+                cancelPendingUndo()
+                onBack()
+            }
         },
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
-        onClearLocal = { if (!localBusy) pendingClearTab = selectedTab },
-        onSearchOpen = { isSearching = true },
+        onClearLocal = {
+            if (!localBusy &&
+                batchState == null &&
+                !isSearching &&
+                pendingUndo == null
+            ) {
+                pendingClearTab = selectedTab
+            }
+        },
+        onBatchManage = { openBatchManage() },
+        onSearchOpen = {
+            batchState = null
+            isSearching = true
+        },
         onSearchQueryChange = { searchQuery = it },
         onSearchClear = { searchQuery = "" },
         onSearchClose = {
@@ -613,10 +772,10 @@ private fun AccountHistory(
                 val onLocalComic = { item: LocalHistoryItem -> openLocal(item, page) }
                 val onLocalNovel = { item: LocalHistoryItem -> openLocal(item, page) }
                 val onLocalDeleteComic = { item: LocalHistoryItem ->
-                    if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = false)
+                    if (!localBusy && batchState == null) pendingDelete = LocalDeleteRequest(item, novel = false)
                 }
                 val onLocalDeleteNovel = { item: LocalHistoryItem ->
-                    if (!localBusy) pendingDelete = LocalDeleteRequest(item, novel = true)
+                    if (!localBusy && batchState == null) pendingDelete = LocalDeleteRequest(item, novel = true)
                 }
                 val onComic = { name: String, path: String ->
                     if (page == selectedTab && account == MangaXPreferencesConfig.mCopyName) {
@@ -735,6 +894,15 @@ private fun AccountHistory(
                     Text(text = stringResource(baseR.string.base_action_cancel))
                 }
             },
+        )
+    }
+    batchState?.let { current ->
+        HistoryBatchDialog(
+            state = current,
+            onToggle = { key -> toggleBatchItem(key) },
+            onToggleAll = { selected -> toggleBatchAll(selected) },
+            onConfirm = { request -> confirmBatchDelete(request) },
+            onDismiss = { batchState = null },
         )
     }
 }
@@ -1254,12 +1422,6 @@ private fun HistoryFooter(paging: LazyPagingItems<*>) {
         }
     }
 }
-
-/** 本机记录的一次读取结果 */
-internal data class LocalHistorySnapshot(
-    val mComics: List<LocalHistoryItem>,
-    val mNovels: List<LocalHistoryItem>,
-)
 
 /** 待确认删除的本机记录；novel 决定删哪一套表。 */
 private data class LocalDeleteRequest(

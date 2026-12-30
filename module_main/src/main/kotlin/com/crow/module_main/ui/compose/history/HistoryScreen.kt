@@ -15,6 +15,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,7 +30,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -63,9 +68,9 @@ data class HistoryUiState(
     val isRefreshing: Boolean = false,
     /** 一条数据都没有且请求失败：盖一层可点重试的提示 */
     val isError: Boolean = false,
-    /** 当前标签下是否有可清空的本机记录；清空按钮据此置灰 */
+    /** 当前标签下是否有可管理的本机记录；管理入口菜单据此置灰 */
     val canClearLocal: Boolean = false,
-    /** 是否处于搜索模式：顶栏切换为单行输入框，并隐藏清空本机 */
+    /** 是否处于搜索模式：顶栏切换为单行输入框，并隐藏本机管理入口 */
     val isSearching: Boolean = false,
     val searchQuery: String = "",
 )
@@ -78,6 +83,7 @@ fun HistoryScreen(
     onTabSelected: (Int) -> Unit,
     onRetry: () -> Unit,
     onClearLocal: () -> Unit = {},
+    onBatchManage: () -> Unit = {},
     onSearchOpen: () -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     onSearchClear: () -> Unit = {},
@@ -90,7 +96,7 @@ fun HistoryScreen(
     // 非搜索态系统返回同样走页面返回，交给路由取消待撤销删除
     BackHandler(enabled = !state.isSearching, onBack = onBack)
     val searchFocusRequester = remember { FocusRequester() }
-    // 大字下限制清空按钮最多占屏宽的一部分，给单行省略的历史标题保留空间
+    // 大字下限制管理入口最多占屏宽的一部分，给单行省略的历史标题保留空间
     val clearActionMaxWidth = (LocalConfiguration.current.screenWidthDp * 0.36f).dp
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -156,17 +162,43 @@ fun HistoryScreen(
                             contentDescription = stringResource(R.string.history_search_entry),
                         )
                     }
-                    TextButton(
-                        onClick = onClearLocal,
-                        enabled = state.canClearLocal,
-                        modifier = Modifier.widthIn(max = clearActionMaxWidth),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.main_history_clear_local),
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    Box {
+                        var manageMenuExpanded by remember { mutableStateOf(false) }
+                        TextButton(
+                            onClick = { manageMenuExpanded = true },
+                            enabled = state.canClearLocal,
+                            modifier = Modifier.widthIn(max = clearActionMaxWidth),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.main_history_manage),
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = manageMenuExpanded,
+                            onDismissRequest = { manageMenuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(text = stringResource(R.string.main_history_clear_local))
+                                },
+                                onClick = {
+                                    manageMenuExpanded = false
+                                    onClearLocal()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(text = stringResource(R.string.main_history_batch_entry))
+                                },
+                                onClick = {
+                                    manageMenuExpanded = false
+                                    onBatchManage()
+                                },
+                            )
+                        }
                     }
                 }
             },

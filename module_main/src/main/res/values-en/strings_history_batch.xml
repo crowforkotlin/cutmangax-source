@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_history_manage">Manage</string>
+    <string name="main_history_batch_entry">Batch delete</string>
+    <string name="main_history_batch_title">Manage local records</string>
+    <string name="main_history_batch_scope">Lists local %1$s records only; cloud is not affected</string>
+    <string name="main_history_batch_select_all">Select all</string>
+    <string name="main_history_batch_unselect_all">Deselect all</string>
+    <string name="main_history_batch_selected_count">%1$d of %2$d selected</string>
+    <string name="main_history_batch_empty">No local records in this category</string>
+    <string name="main_history_batch_delete_selected">Delete selected</string>
+    <string name="main_history_batch_confirm_title">Delete %1$d local records?</string>
+    <string name="main_history_batch_confirm_message">Deletes the selected local records and local reading progress only. Cloud history is not affected. This cannot be undone.</string>
+    <string name="main_history_batch_confirm_action">Delete</string>
+    <string name="main_history_batch_changed">Local records changed. Refreshed; select again.</string>
+    <string name="main_history_batch_deleted">Deleted %1$d local records</string>
+    <string name="main_history_batch_failed">Failed to delete local records. Refreshed.</string>
+    <string name="main_history_batch_selected_state">Selected</string>
+    <string name="main_history_batch_unselected_state">Not selected</string>
+</resources>
