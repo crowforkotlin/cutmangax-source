@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_history_stats_entry">Reading statistics</string>
+    <string name="main_history_stats_close">Close</string>
+    <string name="main_history_stats_retry">Retry</string>
+    <string name="main_history_stats_loading">Loading reading statistics for this account…</string>
+    <string name="main_history_stats_empty">No local reading records for this account</string>
+    <string name="main_history_stats_empty_hint">Read a comic or novel and your totals will appear here.</string>
+    <string name="main_history_stats_failed">Could not load reading statistics</string>
+    <string name="main_history_stats_failed_hint">Try again later, or check that local reading records are available.</string>
+    <string name="main_history_stats_week">This week</string>
+    <string name="main_history_stats_month">This month</string>
+    <string name="main_history_stats_year">This year</string>
+    <string name="main_history_stats_summary">Days %1$d · Chapters %2$d</string>
+    <string name="main_history_stats_duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="main_history_stats_duration_hours">%1$d h</string>
+    <string name="main_history_stats_duration_minutes">%1$d min</string>
+    <string name="main_history_stats_duration_seconds">%1$d s</string>
+    <string name="main_history_stats_notes_title">About these numbers</string>
+    <string name="main_history_stats_notes">Only local comics and novels are counted; weeks start on Monday, and a chapter counts once per day. Older versions keep only the most recent day with records, so earlier history may be missing.</string>
+</resources>

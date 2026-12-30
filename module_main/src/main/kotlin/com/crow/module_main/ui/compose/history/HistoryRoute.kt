@@ -177,6 +177,8 @@ private fun AccountHistory(
     // 搜索状态显式按账号保存，账号切换或重建组合时不会串用上一账号的关键词
     var isSearching by rememberSaveable(account) { mutableStateOf(false) }
     var searchQuery by rememberSaveable(account) { mutableStateOf("") }
+    // 阅读统计弹窗随账号重建；离开页面或切换账号时组合销毁，读取协程随之取消
+    var readingStatisticsVisible by remember(account) { mutableStateOf(false) }
     val normalizedQuery = remember(searchQuery) { historySearchQuery(searchQuery) }
     val comicState = remember { HistoryTabState() }
     val novelState = remember { HistoryTabState() }
@@ -738,6 +740,11 @@ private fun AccountHistory(
                 onBack()
             }
         },
+        onReadingStatisticsClick = {
+            if (account == MangaXPreferencesConfig.mCopyName) {
+                readingStatisticsVisible = true
+            }
+        },
         onTabSelected = { selectTab(it) },
         onRetry = { refresh() },
         onClearLocal = {
@@ -836,6 +843,13 @@ private fun AccountHistory(
             }
         },
     )
+
+    if (readingStatisticsVisible) {
+        ReadingStatisticsDialog(
+            account = account,
+            onDismiss = { readingStatisticsVisible = false },
+        )
+    }
 
     pendingDelete?.let { target ->
         AlertDialog(

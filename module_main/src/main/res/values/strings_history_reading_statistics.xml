@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_history_stats_entry">阅读统计</string>
+    <string name="main_history_stats_close">关闭</string>
+    <string name="main_history_stats_retry">重试</string>
+    <string name="main_history_stats_loading">正在读取当前账号的阅读统计…</string>
+    <string name="main_history_stats_empty">当前账号暂无本机阅读记录</string>
+    <string name="main_history_stats_empty_hint">阅读漫画或小说后，这里会显示累计时长、天数和章节数。</string>
+    <string name="main_history_stats_failed">读取阅读统计失败</string>
+    <string name="main_history_stats_failed_hint">请稍后重试，或确认本机阅读记录可用。</string>
+    <string name="main_history_stats_week">本周</string>
+    <string name="main_history_stats_month">本月</string>
+    <string name="main_history_stats_year">本年</string>
+    <string name="main_history_stats_summary">%1$d 天 · %2$d 章</string>
+    <string name="main_history_stats_duration_hours_minutes">%1$d 小时 %2$d 分钟</string>
+    <string name="main_history_stats_duration_hours">%1$d 小时</string>
+    <string name="main_history_stats_duration_minutes">%1$d 分钟</string>
+    <string name="main_history_stats_duration_seconds">%1$d 秒</string>
+    <string name="main_history_stats_notes_title">统计说明</string>
+    <string name="main_history_stats_notes">仅统计本机漫画和小说，周一开始；同一天同一章只算一次。旧版本仅保留最近有记录的一天，更早历史可能缺失。</string>
+</resources>

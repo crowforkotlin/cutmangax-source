@@ -17,6 +17,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.util.Calendar
 
@@ -39,6 +40,11 @@ internal data class ReadingDay(
 /** 页面可能在第一次写入完成前就关闭，按实际阅读顺序串行落盘。 */
 internal object ReadingJournal {
     private val writes = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1) + baseCoroutineException)
+    private val archiveSerializer = ListSerializer(ReadingDaySummary.serializer())
+
+    // 当天记录与全年归档分开加锁且只保护存储读写，避免归档重写阻塞主线程读取当天记录。
+    private val currentLock = Any()
+    private val archiveLock = Any()
 
     fun record(chapter: MangaXChapterEntity) {
         if (chapter.mBookUuid.isBlank() || chapter.mChapterCurrentUuid.isBlank()) return
@@ -49,19 +55,28 @@ internal object ReadingJournal {
         }
     }
 
-    private fun today(calendar: Calendar) = calendar.get(Calendar.YEAR) * 1000 + calendar.get(Calendar.DAY_OF_YEAR)
-
     private fun key(account: String) = "reading-day:${account.length}:$account"
 
-    fun readDay(account: String): ReadingDay {
-        val day = today(Calendar.getInstance())
-        val raw = baseMMKV.getString(key(account), null)
-        return raw
-            ?.let { runCatching { Json.decodeFromString(ReadingDay.serializer(), it) }.getOrNull() }
-            ?.takeIf { it.day == day } ?: ReadingDay(day)
+    private fun archiveKey(account: String) = "reading-history:${account.length}:$account"
+
+    private fun decodeCurrent(account: String): ReadingDay? {
+        val raw = synchronized(currentLock) { baseMMKV.getString(key(account), null) }
+        return raw?.let { runCatching { Json.decodeFromString(ReadingDay.serializer(), it) }.getOrNull() }
     }
 
-    @Synchronized
+    private fun writeCurrent(
+        account: String,
+        day: ReadingDay,
+    ) {
+        val raw = Json.encodeToString(ReadingDay.serializer(), day)
+        synchronized(currentLock) { baseMMKV.putString(key(account), raw) }
+    }
+
+    fun readDay(account: String): ReadingDay {
+        val day = ReadingStatisticsRules.dayCode(Calendar.getInstance())
+        return decodeCurrent(account)?.takeIf { it.day == day } ?: ReadingDay(day)
+    }
+
     fun addTime(
         account: String,
         section: Int,
@@ -71,16 +86,77 @@ internal object ReadingJournal {
         if (duration <= 0L || MangaXPreferencesConfig.mCopyName != account) return
         val calendar = Calendar.getInstance()
         val now = calendar.timeInMillis
-        calendar.set(Calendar.HOUR_OF_DAY, 0)
-        calendar.set(Calendar.MINUTE, 0)
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        val valid = duration.coerceAtMost(now - calendar.timeInMillis)
+        val midnight = calendar.clone() as Calendar
+        midnight.set(Calendar.HOUR_OF_DAY, 0)
+        midnight.set(Calendar.MINUTE, 0)
+        midnight.set(Calendar.SECOND, 0)
+        midnight.set(Calendar.MILLISECOND, 0)
+        val valid = duration.coerceAtMost(now - midnight.timeInMillis)
         // 跨日截断后为零的片段同样不计入当天账目。
         if (valid <= 0L) return
-        val day = readDay(account).add(today(calendar), section, valid)
-        baseMMKV.putString(key(account), Json.encodeToString(ReadingDay.serializer(), day))
+        val today = ReadingStatisticsRules.dayCode(calendar)
+        // 账号、事件日历与截断时长在调用线程绑定，串行 IO 延迟执行也不会串账号或跨到次日。
+        writes.launch {
+            addCaptured(account, section, valid, today, calendar)
+        }
     }
+
+    private fun addCaptured(
+        account: String,
+        section: Int,
+        valid: Long,
+        today: Int,
+        calendar: Calendar,
+    ) {
+        val stored = decodeCurrent(account)
+        // 先归档旧日再写当天，串行执行保证并发心跳不会覆盖累计时长或丢失旧日摘要。
+        if (stored != null && stored.day < today && stored.elapsed > 0L) {
+            archiveOld(account, stored, calendar)
+        }
+        val storedToday = stored?.takeIf { it.day == today }
+        val base =
+            if (storedToday == null) {
+                ReadingDay(today)
+            } else {
+                storedToday.copy(elapsed = storedToday.elapsed.coerceIn(0L, Long.MAX_VALUE - valid))
+            }
+        val day = base.add(today, section, valid)
+        writeCurrent(account, day)
+    }
+
+    /** 统计读取会解析当天记录和有限历史摘要，调用方应放在 IO 线程执行。 */
+    fun readStatistics(account: String): ReadingPeriods {
+        val calendar = Calendar.getInstance()
+        val today = ReadingStatisticsRules.dayCode(calendar)
+        // 先读当天再读归档，与写入“先归档旧日、后覆盖当天”的顺序配合，避免跨日瞬间漏算旧日。
+        val stored = decodeCurrent(account)?.toSummary()
+        // 升级前的单条旧日记录尚未迁移时也参与统计，按天合并时不会与归档重复。
+        val legacy = listOfNotNull(stored?.takeIf { it.day != today })
+        return ReadingStatisticsRules.periods(
+            archive = readArchive(account) + legacy,
+            today = stored?.takeIf { it.day == today },
+            calendar = calendar,
+        )
+    }
+
+    private fun archiveOld(
+        account: String,
+        stored: ReadingDay,
+        calendar: Calendar,
+    ) {
+        val previous = stored.toSummary().takeIf { it.elapsedMs > 0L } ?: return
+        val updated = ReadingStatisticsRules.archive(readArchive(account), previous, calendar)
+        val raw = Json.encodeToString(archiveSerializer, updated)
+        synchronized(archiveLock) { baseMMKV.putString(archiveKey(account), raw) }
+    }
+
+    private fun readArchive(account: String): List<ReadingDaySummary> {
+        val raw = synchronized(archiveLock) { baseMMKV.getString(archiveKey(account), null) }
+        if (raw == null) return emptyList()
+        return runCatching { Json.decodeFromString(archiveSerializer, raw) }.getOrDefault(emptyList())
+    }
+
+    private fun ReadingDay.toSummary() = ReadingDaySummary(day, elapsed, sections.size)
 }
 
 /**

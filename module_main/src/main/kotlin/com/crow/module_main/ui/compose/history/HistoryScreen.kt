@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.DropdownMenu
@@ -58,9 +59,10 @@ import com.crow.module_bookshelf.R as bookshelfR
 /**
  * 浏览历史页的显示内容。
  *
- * 对应原来的 `main_fragment_history.xml`：顶栏（返回 + 标题）、漫画 / 小说两个 Tab、
- * 列表与错误提示。列表本身由调用方通过 [list] 传入宿主 —— 本函数只管外框，
- * 分页、下拉刷新与滚动状态的保留都在宿主（[HistoryRoute]）里做。
+ * 对应原来的 `main_fragment_history.xml`：顶栏（返回 + 标题 + 统计 / 搜索 / 管理入口）、
+ * 漫画 / 小说两个 Tab、列表与错误提示。列表本身由调用方通过 [list] 传入宿主 ——
+ * 本函数只管外框，分页、下拉刷新与滚动状态的保留都在宿主（[HistoryRoute]）里做。
+ * 新增回调放在 [list] 前并带默认值，保持原位置参数与末尾 [list] 尾随 lambda 的调用兼容。
  */
 data class HistoryUiState(
     /** 0 = 漫画，1 = 轻小说 */
@@ -89,6 +91,7 @@ fun HistoryScreen(
     onSearchClear: () -> Unit = {},
     onSearchClose: () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
+    onReadingStatisticsClick: () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
     // 搜索期间系统返回先退出搜索，不直接离开历史页
@@ -156,6 +159,13 @@ fun HistoryScreen(
                         }
                     }
                 } else {
+                    // 图表入口放在操作区最左侧，仅占一个标准图标触控位，保留搜索与管理入口的顺序、宽度上限和功能
+                    IconButton(onClick = onReadingStatisticsClick) {
+                        Icon(
+                            Icons.Filled.BarChart,
+                            contentDescription = stringResource(R.string.main_history_stats_entry),
+                        )
+                    }
                     IconButton(onClick = onSearchOpen) {
                         Icon(
                             Icons.Filled.Search,
