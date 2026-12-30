@@ -128,6 +128,8 @@ fun BookshelfScreen(
     onToggleDirection: () -> Unit,
     filter: BookshelfFilter = BookshelfFilter.ALL,
     onFilterSelect: (BookshelfFilter) -> Unit = {},
+    groupButton: @Composable () -> Unit = {},
+    groupLabel: @Composable () -> Unit = {},
     isComicTab: Boolean,
     /** 是否已登录：未登录时不显示"未收藏 / 加载失败"，只提示登录 */
     isLoggedIn: Boolean = true,
@@ -273,8 +275,10 @@ fun BookshelfScreen(
                     selectedFilter = filter,
                     onSelect = onFilterSelect,
                 )
+                groupButton()
             }
         }
+        if (isLoggedIn) groupLabel()
 
         Box(
             modifier =

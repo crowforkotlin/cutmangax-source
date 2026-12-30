@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_groups_title">Shelf groups</string>
+    <string name="bookshelf_groups_all">All groups</string>
+    <string name="bookshelf_groups_ungrouped">Ungrouped</string>
+    <string name="bookshelf_groups_manage">Manage groups</string>
+    <string name="bookshelf_groups_create">Create group</string>
+    <string name="bookshelf_groups_rename">Rename</string>
+    <string name="bookshelf_groups_delete">Delete</string>
+    <string name="bookshelf_groups_delete_confirm">Delete “%1$s”? Books will become ungrouped and remain in your shelf.</string>
+    <string name="bookshelf_groups_name">Group name</string>
+    <string name="bookshelf_groups_duplicate">This group name already exists</string>
+    <string name="bookshelf_groups_save">Save</string>
+    <string name="bookshelf_groups_cancel">Cancel</string>
+    <string name="bookshelf_groups_done">Done</string>
+    <string name="bookshelf_groups_assign">Choose group</string>
+    <string name="bookshelf_groups_remove">Remove from group</string>
+    <string name="bookshelf_groups_failed">Could not read or save groups</string>
+    <string name="bookshelf_groups_selected">Current group: %1$s</string>
+    <string name="bookshelf_groups_clear">Clear group filter</string>
+</resources>

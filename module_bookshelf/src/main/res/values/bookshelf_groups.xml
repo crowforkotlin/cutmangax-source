@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_groups_title">书架分组</string>
+    <string name="bookshelf_groups_all">全部分组</string>
+    <string name="bookshelf_groups_ungrouped">未分组</string>
+    <string name="bookshelf_groups_manage">管理分组</string>
+    <string name="bookshelf_groups_create">新建分组</string>
+    <string name="bookshelf_groups_rename">重命名</string>
+    <string name="bookshelf_groups_delete">删除</string>
+    <string name="bookshelf_groups_delete_confirm">删除“%1$s”？书籍将移至未分组，收藏状态保持不变。</string>
+    <string name="bookshelf_groups_name">分组名称</string>
+    <string name="bookshelf_groups_duplicate">分组名称已存在</string>
+    <string name="bookshelf_groups_save">保存</string>
+    <string name="bookshelf_groups_cancel">取消</string>
+    <string name="bookshelf_groups_done">完成</string>
+    <string name="bookshelf_groups_assign">选择分组</string>
+    <string name="bookshelf_groups_remove">移出分组</string>
+    <string name="bookshelf_groups_failed">分组读取或保存失败</string>
+    <string name="bookshelf_groups_selected">当前分组：%1$s</string>
+    <string name="bookshelf_groups_clear">清除分组筛选</string>
+</resources>

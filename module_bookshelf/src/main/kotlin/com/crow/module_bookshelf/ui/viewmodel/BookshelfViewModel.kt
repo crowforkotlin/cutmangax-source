@@ -20,6 +20,8 @@ import com.crow.mangax.model.resp.errorText
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
 import com.crow.module_bookshelf.network.BookShelfRepository
+import com.crow.module_bookshelf.ui.compose.BookshelfGroupChange
+import com.crow.module_bookshelf.ui.compose.BookshelfGroupController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -30,6 +32,24 @@ import java.net.HttpURLConnection
 class BookshelfViewModel(
     val repository: BookShelfRepository,
 ) : BaseMviViewModel<BookshelfIntent>() {
+    internal val groupController = BookshelfGroupController(viewModelScope)
+
+    internal fun assignGroups(
+        account: String,
+        keys: Set<String>,
+        groupId: String?,
+    ) {
+        groupController.change(account, BookshelfGroupChange.Assign(keys, groupId))
+    }
+
+    internal fun createGroup(
+        account: String,
+        name: String,
+        keys: Set<String> = emptySet(),
+    ) {
+        groupController.change(account, BookshelfGroupChange.Create(name, keys))
+    }
+
     private var readJob: kotlinx.coroutines.Job? = null
     var mLocalReadNames by mutableStateOf<Map<String, String>>(emptyMap())
         private set
@@ -148,6 +168,7 @@ class BookshelfViewModel(
         readingAccount: String,
         order: String,
     ) {
+        groupController.switchAccount(readingAccount.takeIf { isLoggedIn })
         if (!isLoggedIn) {
             mComicFlowPager = null
             mNovelFlowPager = null

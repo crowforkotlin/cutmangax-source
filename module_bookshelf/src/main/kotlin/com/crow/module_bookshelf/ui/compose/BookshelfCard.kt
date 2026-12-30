@@ -1,8 +1,10 @@
 package com.crow.module_bookshelf.ui.compose
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -78,11 +80,13 @@ data class BookshelfCardUiState(
  * 封面比例取 849 / 1200（约 3 : 4）；
  * 颜色取 [MaterialTheme]，换主题色不需要 recreate；字号按 screenMatch 的 dimens 反算。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun BookshelfCard(
     state: BookshelfCardUiState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
 ) {
     // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
     var name by remember(state.name) { mutableStateOf(state.name) }
@@ -94,6 +98,7 @@ fun BookshelfCard(
                 state.name
             }
     }
+    val longClickLabel = if (onLongClick != null) stringResource(R.string.bookshelf_groups_assign) else null
 
     Column(
         modifier =
@@ -106,8 +111,12 @@ fun BookshelfCard(
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             val badgeScale = (maxWidth / BADGE_BASE_WIDTH).coerceIn(0.5f, 3f)
             Card(
-                onClick = onClick,
-                modifier = Modifier.fillMaxSize(),
+                modifier =
+                    Modifier.fillMaxSize().combinedClickable(
+                        onClick = onClick,
+                        onLongClickLabel = longClickLabel,
+                        onLongClick = onLongClick,
+                    ),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 border =
