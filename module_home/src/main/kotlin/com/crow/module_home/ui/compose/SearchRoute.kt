@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,11 +20,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
@@ -51,7 +47,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -83,7 +78,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -184,37 +178,6 @@ internal fun shouldThrottleSearch(
     now: Long,
 ): Boolean = lastSubmitted == request && now - lastSubmitAt <= 800L
 
-/** 搜索建议上限：先稳定分组再截断，确保前缀命中优先保留。 */
-private const val MAX_SEARCH_SUGGESTIONS = 5
-
-/** 折叠大小写并移除全部空白，仅用于匹配与去重，不改变最终展示的历史原文。 */
-private fun normalizeSearchSuggestion(value: String): String = value.filterNot { it.isWhitespace() }.lowercase()
-
-/**
- * 从当前账号的历史生成本地匹配建议：
- * 忽略大小写与空白后做包含匹配，前缀命中优先，组内沿用历史最近顺序，
- * 按归一化文本去重并最多返回 5 条；空查询或纯空白查询不返回建议。
- */
-internal fun matchSearchSuggestions(
-    query: String,
-    history: List<String>,
-): List<String> {
-    val normalizedQuery = normalizeSearchSuggestion(query)
-    if (normalizedQuery.isEmpty()) return emptyList()
-    val seen = HashSet<String>()
-    val prefixMatches = ArrayList<String>()
-    val otherMatches = ArrayList<String>()
-    for (entry in history) {
-        val normalizedEntry = normalizeSearchSuggestion(entry)
-        if (normalizedEntry.isEmpty() || !seen.add(normalizedEntry)) continue
-        when {
-            normalizedEntry.startsWith(normalizedQuery) -> prefixMatches.add(entry)
-            normalizedEntry.contains(normalizedQuery) -> otherMatches.add(entry)
-        }
-    }
-    return (prefixMatches + otherMatches).take(MAX_SEARCH_SUGGESTIONS)
-}
-
 /** 分页列表的展示状态：首屏加载/错误、已有内容时刷新失败提示与细进度。 */
 internal data class SearchPagingUiState(
     val firstLoading: Boolean,
@@ -290,8 +253,6 @@ fun SearchRoute(
     var history by remember(historyAccount) { mutableStateOf(SearchHistoryStore.load(historyAccount)) }
     // 开关同样按账号分区读取，切换账号时与历史列表一起重建，界面立即同步
     var historyEnabled by remember(historyAccount) { mutableStateOf(SearchHistoryStore.isHistoryEnabled(historyAccount)) }
-    // 建议可见性由路由持有但只交给顶栏订阅：提交、清空、换账号可统一隐藏，失焦时只重组建议区
-    val suggestionsVisible = remember(historyAccount) { mutableStateOf(false) }
 
     // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
     val guideTips = stringResource(R.string.home_search_tips)
@@ -394,7 +355,6 @@ fun SearchRoute(
         startNewStream: () -> Unit,
     ) {
         if (request.keyword.isEmpty()) return
-        suggestionsVisible.value = false
         val refreshState = items?.loadState?.refresh
         val action =
             decideSearchSubmit(
@@ -570,18 +530,11 @@ fun SearchRoute(
         topBar = {
             SearchTopBar(
                 query = keyword,
-                onQueryChange = { value ->
-                    keyword = value
-                    suggestionsVisible.value = value.isNotBlank() && historyEnabled
-                },
+                onQueryChange = { value -> keyword = value },
                 onBack = onBack,
                 onSearch = { throttleSubmit(submitCurrent) },
                 historyEnabled = historyEnabled,
                 onHistoryEnabledChange = changeHistoryEnabled,
-                history = history,
-                suggestionsVisible = suggestionsVisible,
-                onSuggestionsDismiss = { suggestionsVisible.value = false },
-                onSuggestionClick = submitHistory,
             )
         },
     ) { paddingValues ->
@@ -786,154 +739,71 @@ private fun SearchTopBar(
     onSearch: () -> Unit,
     historyEnabled: Boolean,
     onHistoryEnabledChange: (Boolean) -> Unit,
-    history: List<String>,
-    suggestionsVisible: State<Boolean>,
-    onSuggestionsDismiss: () -> Unit,
-    onSuggestionClick: (String) -> Unit,
 ) {
     // 菜单展开状态留在顶栏内部，避免开关菜单时重组整页内容
     var menuExpanded by remember { mutableStateOf(false) }
-    val submit: () -> Unit = {
-        onSuggestionsDismiss()
-        onSearch()
-    }
-    Column(modifier = Modifier.fillMaxWidth()) {
-        TopAppBar(
-            title = {
-                SearchQueryField(
-                    query = query,
-                    onQueryChange = onQueryChange,
-                    onSubmit = submit,
-                    onFocusChange = { focused ->
-                        if (!focused) onSuggestionsDismiss()
-                    },
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.home_navigate_back),
-                    )
-                }
-            },
-            actions = {
-                IconButton(onClick = submit) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.home_search),
-                    )
-                }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.home_search_more),
-                        )
-                    }
-                    // 菜单浮层覆盖内容区，不占用搜索结果列表空间，沿用本页 MaterialTheme 动态配色
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.home_search_history_option),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
-                            onClick = {
-                                onSuggestionsDismiss()
-                                onHistoryEnabledChange(!historyEnabled)
-                            },
-                            trailingIcon = {
-                                // 开关只负责展示，整行点击统一触发一次，避免行与开关重复回调
-                                Switch(
-                                    checked = historyEnabled,
-                                    onCheckedChange = null,
-                                    modifier = Modifier.clearAndSetSemantics {},
-                                )
-                            },
-                            modifier =
-                                Modifier.semantics {
-                                    role = Role.Switch
-                                    toggleableState = if (historyEnabled) ToggleableState.On else ToggleableState.Off
-                                },
-                        )
-                    }
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-        )
-        SearchSuggestionList(
-            query = query,
-            history = history,
-            historyEnabled = historyEnabled,
-            visible = suggestionsVisible,
-            onClick = { suggestion ->
-                onSuggestionsDismiss()
-                // 复用历史点击入口：填回输入框后走原有的一次搜索与节流
-                onSuggestionClick(suggestion)
-            },
-        )
-    }
-}
-
-/**
- * 本地搜索建议列表。
- *
- * 紧随顶栏下方参与布局，不覆盖标签栏与已有结果；高度受限并可滚动，
- * 窄宽与大字体下允许换行，单行点击区域不小于 48dp 并暴露按钮无障碍语义。
- */
-@Composable
-private fun SearchSuggestionList(
-    query: String,
-    history: List<String>,
-    historyEnabled: Boolean,
-    visible: State<Boolean>,
-    onClick: (String) -> Unit,
-) {
-    val showSuggestions = visible.value
-    val suggestions =
-        remember(query, history, historyEnabled, showSuggestions) {
-            if (showSuggestions && historyEnabled) {
-                matchSearchSuggestions(query, history)
-            } else {
-                emptyList()
-            }
-        }
-    if (suggestions.isEmpty()) return
-    val searchActionLabel = stringResource(R.string.home_search)
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .heightIn(max = 240.dp)
-                .verticalScroll(rememberScrollState()),
-    ) {
-        suggestions.forEach { suggestion ->
-            Text(
-                text = suggestion,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(
-                            onClickLabel = searchActionLabel,
-                            role = Role.Button,
-                        ) {
-                            onClick(suggestion)
-                        }.heightIn(min = 48.dp)
-                        .padding(
-                            horizontal = dimensionResource(baseR.dimen.base_dp15),
-                            vertical = dimensionResource(baseR.dimen.base_dp10),
-                        ),
+    TopAppBar(
+        title = {
+            SearchQueryField(
+                query = query,
+                onQueryChange = onQueryChange,
+                onSubmit = onSearch,
             )
-        }
-    }
+        },
+        navigationIcon = {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.home_navigate_back),
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onSearch) {
+                Icon(
+                    imageVector = Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.home_search),
+                )
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = stringResource(R.string.home_search_more),
+                    )
+                }
+                // 菜单浮层覆盖内容区，不占用搜索结果列表空间，沿用本页 MaterialTheme 动态配色
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.home_search_history_option),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
+                        onClick = { onHistoryEnabledChange(!historyEnabled) },
+                        trailingIcon = {
+                            // 开关只负责展示，整行点击统一触发一次，避免行与开关重复回调
+                            Switch(
+                                checked = historyEnabled,
+                                onCheckedChange = null,
+                                modifier = Modifier.clearAndSetSemantics {},
+                            )
+                        },
+                        modifier =
+                            Modifier.semantics {
+                                role = Role.Switch
+                                toggleableState = if (historyEnabled) ToggleableState.On else ToggleableState.Off
+                            },
+                    )
+                }
+            }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+    )
 }
 
 /**
@@ -946,7 +816,6 @@ private fun SearchQueryField(
     query: String,
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChange: (Boolean) -> Unit,
 ) {
     var focused by remember { mutableStateOf(false) }
     val fieldScale by animateFloatAsState(
@@ -983,7 +852,6 @@ private fun SearchQueryField(
                 .scale(fieldScale)
                 .onFocusChanged {
                     focused = it.isFocused
-                    onFocusChange(it.isFocused)
                 },
     )
 }
