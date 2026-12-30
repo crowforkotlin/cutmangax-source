@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -594,42 +595,27 @@ private fun SortRowWithSite(
     onToggleDirection: () -> Unit,
     onSiteClick: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.anime_sort),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FilterChip(
-            selected = !sortByHot,
-            onClick = { if (sortByHot) onToggleField(false) },
-            label = { Text(stringResource(mangaR.string.mangax_update_time), fontWeight = FontWeight.Bold) },
-            modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
-        )
-        FilterChip(
-            selected = sortByHot,
-            onClick = { if (!sortByHot) onToggleField(true) },
-            label = { Text(stringResource(mangaR.string.mangax_hot), fontWeight = FontWeight.Bold) },
-            modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
-        )
-        TextButton(onClick = onToggleDirection) {
-            Text(
-                text = stringResource(if (ascending) R.string.anime_ascending else R.string.anime_descending),
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        androidx.compose.foundation.layout
-            .Spacer(Modifier.weight(1f))
-        TextButton(onClick = onSiteClick) {
-            Text(text = stringResource(R.string.anime_site_setting), fontWeight = FontWeight.Bold)
-        }
-    }
+    com.crow.mangax.ui.compose.SortRow(
+        sortLabel = stringResource(R.string.anime_sort),
+        updateTimeLabel = stringResource(mangaR.string.mangax_update_time),
+        hotLabel = stringResource(mangaR.string.mangax_hot),
+        byHot = sortByHot,
+        ascending = ascending,
+        onToggleField = onToggleField,
+        onToggleDirection = { onToggleDirection() },
+        siteButton = {
+            TextButton(
+                onClick = onSiteClick,
+                modifier = Modifier.widthIn(max = 104.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.anime_site_setting),
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                )
+            }
+        },
+    )
 }
 
 /**

@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -144,11 +143,14 @@ fun AnimeCategoryRoute(
             selected = yearIndex,
             onSelect = { index, _ -> yearIndex = index },
         )
-        SortRow(
-            sortByHot = sortByHot,
+        com.crow.mangax.ui.compose.SortRow(
+            sortLabel = stringResource(R.string.anime_sort),
+            updateTimeLabel = stringResource(mangaR.string.mangax_update_time),
+            hotLabel = stringResource(mangaR.string.mangax_hot),
+            byHot = sortByHot,
             ascending = ascending,
             onToggleField = { sortByHot = it },
-            onToggleDirection = { ascending = !ascending },
+            onToggleDirection = { ascending = it },
         )
 
         val items = vm.mAnimePagerFlow?.collectAsLazyPagingItems()
@@ -319,47 +321,6 @@ private fun FilterChipsRow(
                     label = { Text(text = label, fontWeight = FontWeight.Bold) },
                 )
             }
-        }
-    }
-}
-
-/** 排序行：与浏览页同款（更新时间 / 热度 + 方向按钮） */
-@Composable
-private fun SortRow(
-    sortByHot: Boolean,
-    ascending: Boolean,
-    onToggleField: (Boolean) -> Unit,
-    onToggleDirection: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.anime_sort),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FilterChip(
-            selected = !sortByHot,
-            onClick = { if (sortByHot) onToggleField(false) },
-            label = { Text(stringResource(mangaR.string.mangax_update_time), fontWeight = FontWeight.Bold) },
-            modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
-        )
-        FilterChip(
-            selected = sortByHot,
-            onClick = { if (!sortByHot) onToggleField(true) },
-            label = { Text(stringResource(mangaR.string.mangax_hot), fontWeight = FontWeight.Bold) },
-            modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
-        )
-        TextButton(onClick = onToggleDirection) {
-            Text(
-                text = stringResource(if (ascending) R.string.anime_ascending else R.string.anime_descending),
-                fontWeight = FontWeight.Bold,
-            )
         }
     }
 }
