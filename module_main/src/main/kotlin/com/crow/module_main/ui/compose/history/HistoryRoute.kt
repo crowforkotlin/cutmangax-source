@@ -64,6 +64,7 @@ import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.processTokenError
+import com.crow.mangax.ui.compose.LoadingHistorySkeleton
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.ui.helper.NovelProgressStore
@@ -1026,6 +1027,10 @@ private fun ComicHistoryList(
     onLocalDelete: (LocalHistoryItem) -> Unit,
     onComic: (name: String, pathword: String) -> Unit,
 ) {
+    if (localItems.isEmpty() && paging?.itemCount == 0 && paging.loadState.refresh is LoadState.Loading) {
+        LoadingHistorySkeleton()
+        return
+    }
     val groups = rememberLocalHistoryGroups(localItems, dayStamp.timeZoneId)
     LazyColumn(
         state = listState,
@@ -1069,6 +1074,10 @@ private fun NovelHistoryList(
     onLocalDelete: (LocalHistoryItem) -> Unit,
     onNovel: (name: String, pathword: String) -> Unit,
 ) {
+    if (localItems.isEmpty() && paging?.itemCount == 0 && paging.loadState.refresh is LoadState.Loading) {
+        LoadingHistorySkeleton()
+        return
+    }
     val groups = rememberLocalHistoryGroups(localItems, dayStamp.timeZoneId)
     LazyColumn(
         state = listState,

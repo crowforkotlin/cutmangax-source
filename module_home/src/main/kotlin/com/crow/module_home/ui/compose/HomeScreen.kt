@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.crow.mangax.ui.compose.LoadingHomeSkeleton
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
@@ -134,6 +135,8 @@ fun HomeScreen(
                             onClickRecomend = onRecommendClick,
                             onClickTopic = onTopicClick,
                         )
+                    } else if (!state.errorVisible) {
+                        LoadingHomeSkeleton()
                     }
                 }
                 if (state.errorVisible) {

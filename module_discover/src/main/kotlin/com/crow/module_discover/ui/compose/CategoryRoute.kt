@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -53,11 +54,12 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
-import com.crow.mangax.ui.compose.BrowseLoading
 import com.crow.mangax.ui.compose.BrowsePageRetry
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
@@ -250,17 +252,14 @@ private fun <T : Any> CategoryGrid(
     keyOf: (T) -> Any,
 ) {
     if (items == null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            BrowseLoading()
-        }
+        LoadingSkeletonGrid()
         return
     }
+    val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
     LazyVerticalGrid(
         columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-        state = gridState,
+        state = if (skeleton) rememberLazyGridState() else gridState,
+        userScrollEnabled = !skeleton,
         modifier = Modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
@@ -287,7 +286,9 @@ private fun <T : Any> CategoryGrid(
             }
         }
         // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免重复整行占位
-        if (items.itemCount == 0) {
+        if (skeleton) {
+            loadingSkeletonItems()
+        } else if (items.itemCount == 0) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 BrowseGridStatus(
                     refresh = items.loadState.refresh,

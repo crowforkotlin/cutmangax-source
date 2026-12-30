@@ -36,6 +36,7 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
@@ -112,6 +113,10 @@ fun RecommendRoute(
             // 状态栏内边距由外壳统一给
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
+        if (recommend.value.isEmpty() && vm.mRecLoading) {
+            LoadingSkeletonGrid()
+            return@Column
+        }
         LazyVerticalGrid(
             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             state = gridState,

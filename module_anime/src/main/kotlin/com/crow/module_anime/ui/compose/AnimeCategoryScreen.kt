@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -37,15 +38,17 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.BrowseGridStatus
-import com.crow.mangax.ui.compose.BrowseLoading
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.module_anime.R
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -154,16 +157,13 @@ fun AnimeCategoryRoute(
 
         val items = vm.mAnimePagerFlow?.collectAsLazyPagingItems()
         if (items == null) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                BrowseLoading()
-            }
+            LoadingSkeletonGrid()
         } else {
+            val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-                state = gridState,
+                state = if (skeleton) rememberLazyGridState() else gridState,
+                userScrollEnabled = !skeleton,
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
@@ -195,7 +195,9 @@ fun AnimeCategoryRoute(
                 }
 
                 // 空结果、首次加载与失败重试共用同一全行状态项，失败时不展示异常原文
-                if (items.itemCount == 0) {
+                if (skeleton) {
+                    loadingSkeletonItems()
+                } else if (items.itemCount == 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         BrowseGridStatus(
                             refresh = items.loadState.refresh,

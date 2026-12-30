@@ -692,6 +692,7 @@ fun NovelInfoRoute(
         ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
             NovelInfoScreen(
                 title = title,
+                initialLoading = novelInfoPage == null && !isError,
                 isRefreshing = isRefreshing,
                 isError = isError,
                 errorText = errorText,

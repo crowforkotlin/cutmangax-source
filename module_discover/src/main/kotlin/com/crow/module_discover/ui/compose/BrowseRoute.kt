@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,14 +64,15 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
-import com.crow.mangax.ui.compose.BrowseLoading
 import com.crow.mangax.ui.compose.BrowsePageRetry
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
@@ -427,12 +429,7 @@ private fun <T : Any> PaneGrid(
             },
             modifier = Modifier.fillMaxSize(),
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                BrowseLoading()
-            }
+            LoadingSkeletonGrid()
         }
         return
     }
@@ -463,9 +460,11 @@ private fun <T : Any> PaneGrid(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
+        val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
         LazyVerticalGrid(
             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-            state = gridState,
+            state = if (skeleton) rememberLazyGridState() else gridState,
+            userScrollEnabled = !skeleton,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
@@ -474,7 +473,9 @@ private fun <T : Any> PaneGrid(
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
             item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
             // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免多段整行占位
-            if (items.itemCount == 0) {
+            if (skeleton) {
+                loadingSkeletonItems()
+            } else if (items.itemCount == 0) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     BrowseGridStatus(
                         refresh = items.loadState.refresh,

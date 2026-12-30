@@ -97,6 +97,7 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.appDp10
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.module_anime.model.intent.AnimeIntent
@@ -799,6 +800,7 @@ fun SearchRoute(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 ComicSearchList(
                                     items = comicItems,
+                                    awaitingItems = keyword.isNotEmpty() && activeRequest != null,
                                     sort = comicSort,
                                     times = activeTimes,
                                     gridState = comicGridState,
@@ -840,6 +842,7 @@ fun SearchRoute(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 NovelSearchList(
                                     items = novelItems,
+                                    awaitingItems = keyword.isNotEmpty() && activeRequest != null,
                                     sort = novelSort,
                                     times = activeTimes,
                                     gridState = novelGridState,
@@ -875,6 +878,7 @@ fun SearchRoute(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 AnimeSearchList(
                                     items = animeItems,
+                                    awaitingItems = keyword.isNotEmpty() && activeRequest != null,
                                     sort = animeSort,
                                     times = activeTimes,
                                     gridState = animeGridState,
@@ -904,6 +908,7 @@ fun SearchRoute(
 @Composable
 private fun AnimeSearchList(
     items: LazyPagingItems<SearchResult>?,
+    awaitingItems: Boolean,
     sort: SearchSort,
     times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
@@ -913,7 +918,7 @@ private fun AnimeSearchList(
     onAnimeInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
-        Box(modifier = Modifier.fillMaxSize())
+        if (awaitingItems) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
         return
     }
     SearchPagingList(
@@ -1100,6 +1105,7 @@ private fun SearchQueryField(
 @Composable
 private fun ComicSearchList(
     items: LazyPagingItems<SearchComicResult>?,
+    awaitingItems: Boolean,
     sort: SearchSort,
     times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
@@ -1109,7 +1115,7 @@ private fun ComicSearchList(
     onComicInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
-        Box(modifier = Modifier.fillMaxSize())
+        if (awaitingItems) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
         return
     }
     SearchPagingList(
@@ -1147,6 +1153,7 @@ private fun ComicSearchList(
 @Composable
 private fun NovelSearchList(
     items: LazyPagingItems<SearchNovelResult>?,
+    awaitingItems: Boolean,
     sort: SearchSort,
     times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
@@ -1156,7 +1163,7 @@ private fun NovelSearchList(
     onNovelInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
-        Box(modifier = Modifier.fillMaxSize())
+        if (awaitingItems) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
         return
     }
     SearchPagingList(
@@ -1341,13 +1348,7 @@ private fun <T : Any> SearchPagingList(
             }
 
             if (refreshing) {
-                CircularProgressIndicator(
-                    modifier =
-                        Modifier
-                            .align(Alignment.Center)
-                            .size(dimensionResource(baseR.dimen.base_dp36)),
-                    strokeWidth = dimensionResource(baseR.dimen.base_dp3),
-                )
+                LoadingSkeletonGrid()
             }
 
             if (firstLoadFailed) {

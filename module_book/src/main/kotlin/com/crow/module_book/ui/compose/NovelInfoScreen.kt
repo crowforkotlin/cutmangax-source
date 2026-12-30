@@ -30,6 +30,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailKind
+import com.crow.mangax.ui.compose.LoadingDetailSkeleton
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
@@ -51,6 +52,7 @@ import com.crow.base.R as baseR
 @Composable
 fun NovelInfoScreen(
     title: String,
+    initialLoading: Boolean,
     isRefreshing: Boolean,
     isError: Boolean,
     errorText: String,
@@ -92,6 +94,11 @@ fun NovelInfoScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
+
+        if (initialLoading) {
+            LoadingDetailSkeleton()
+            return@Column
+        }
 
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {

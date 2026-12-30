@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import com.crow.mangax.ui.compose.DetailDisplayActions
+import com.crow.mangax.ui.compose.LoadingDetailSkeleton
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
@@ -53,6 +54,7 @@ import com.crow.base.R as baseR
 @Composable
 fun ComicInfoScreen(
     title: String,
+    initialLoading: Boolean,
     isRefreshing: Boolean,
     isError: Boolean,
     errorText: String,
@@ -106,6 +108,11 @@ fun ComicInfoScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
+
+        if (initialLoading) {
+            LoadingDetailSkeleton()
+            return@Column
+        }
 
         if (isWide) {
             Row(modifier = Modifier.fillMaxSize()) {

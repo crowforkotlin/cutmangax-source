@@ -76,6 +76,7 @@ import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.module_bookshelf.R
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
@@ -505,6 +506,7 @@ fun BookshelfRoute(
                 onAvailable = ::updateAvailable,
                 readingAccount = readingAccount,
                 isLoggedIn = isLoggedIn,
+                showInitialLoading = !comicError && !comicEmpty,
                 showFilterState = isLoggedIn && !comicError && !comicEmpty,
                 onPullRefreshCheck = { canPullRefresh(true) },
                 onComicInfo = onComicInfo,
@@ -530,6 +532,7 @@ fun BookshelfRoute(
                 onAvailable = ::updateAvailable,
                 readingAccount = readingAccount,
                 isLoggedIn = isLoggedIn,
+                showInitialLoading = !novelError && !novelEmpty,
                 showFilterState = isLoggedIn && !novelError && !novelEmpty,
                 onPullRefreshCheck = { canPullRefresh(false) },
                 onComicInfo = onComicInfo,
@@ -731,6 +734,7 @@ private fun BookshelfList(
     onAvailable: (Set<String>) -> Unit,
     readingAccount: String,
     isLoggedIn: Boolean,
+    showInitialLoading: Boolean,
     showFilterState: Boolean,
     onPullRefreshCheck: () -> Boolean,
     onComicInfo: (name: String, pathword: String) -> Unit,
@@ -740,7 +744,7 @@ private fun BookshelfList(
         LaunchedEffect(selecting) {
             if (selecting) onAvailable(emptySet())
         }
-        Box(modifier = Modifier.fillMaxSize())
+        if (isLoggedIn && showInitialLoading) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
         return
     }
     // 排序或筛选变化时回到顶部；只改网格位置，不触发整架加载或新建 Pager
@@ -896,6 +900,10 @@ private fun BookshelfList(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
+        if (showInitialLoading && items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
+            LoadingSkeletonGrid()
+            return@PullToRefreshBox
+        }
         LazyVerticalGrid(
             columns = MangaXGrid.resolveCells(LocalConfiguration.current),
             state = gridState,
@@ -927,22 +935,6 @@ private fun BookshelfList(
                         )
                     } else {
                         BookshelfPlaceholder(items)
-                    }
-                }
-                // 页内加载：首屏 / 切排序时在列表里转圈
-                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                            )
-                        }
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }

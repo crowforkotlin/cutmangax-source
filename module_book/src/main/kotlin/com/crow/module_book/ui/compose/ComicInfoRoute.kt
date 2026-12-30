@@ -899,6 +899,7 @@ fun ComicInfoRoute(
         ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
             ComicInfoScreen(
                 title = title,
+                initialLoading = comicInfoPage == null && !isError,
                 isRefreshing = isRefreshing,
                 isError = isError,
                 errorText = errorText,

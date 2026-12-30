@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,10 +69,13 @@ import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowsePageRetry
+import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.shouldShowLoadingSkeleton
 import com.crow.module_anime.R
 import com.crow.module_anime.model.entity.AnimeCategory
 import com.crow.module_anime.model.intent.AnimeIntent
@@ -356,7 +360,9 @@ fun AnimeBrowsePane(
         },
         modifier = modifier.fillMaxSize(),
     ) {
-        if (items == null) {
+        if (items == null && shouldShowLoadingSkeleton(false, isLoading || userRefreshing, isError)) {
+            LoadingSkeletonGrid()
+        } else if (items == null) {
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -373,9 +379,16 @@ fun AnimeBrowsePane(
                 )
             }
         } else {
+            val skeleton =
+                shouldShowLoadingSkeleton(
+                    items.itemCount > 0,
+                    isLoading || userRefreshing || items.loadState.refresh is LoadState.Loading,
+                    isError || items.loadState.refresh is LoadState.Error,
+                )
             LazyVerticalGrid(
                 columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-                state = gridState,
+                state = if (skeleton) rememberLazyGridState() else gridState,
+                userScrollEnabled = !skeleton,
                 contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
                 verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
                 horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
@@ -449,7 +462,9 @@ fun AnimeBrowsePane(
                     }
                 }
 
-                if (items.itemCount == 0) {
+                if (skeleton) {
+                    loadingSkeletonItems()
+                } else if (items.itemCount == 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         BrowseGridStatus(
                             refresh = items.loadState.refresh,

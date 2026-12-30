@@ -84,6 +84,7 @@ import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailGridTile
 import com.crow.mangax.ui.compose.DetailKind
+import com.crow.mangax.ui.compose.LoadingDetailSkeleton
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.module_anime.R
@@ -190,6 +191,10 @@ fun AnimeInfoScreen(
             }
         },
     ) { padding ->
+        if (state.isLoadingInfo && !state.isError) {
+            LoadingDetailSkeleton(Modifier.padding(padding))
+            return@Scaffold
+        }
         // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布；两侧共用同一份剧集区域
         val isWide = LocalConfiguration.current.screenWidthDp >= 840
         val onPlayFirst = {
