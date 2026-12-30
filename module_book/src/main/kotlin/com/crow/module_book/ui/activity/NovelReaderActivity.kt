@@ -66,6 +66,7 @@ import com.crow.module_book.reader.novel.matchesNovelReturnSource
 import com.crow.module_book.reader.novel.normalizeNovelJumpProgress
 import com.crow.module_book.reader.novel.novelAutoParagraphSpacing
 import com.crow.module_book.reader.novel.novelBodyParagraphs
+import com.crow.module_book.reader.novel.novelBookmarkExcerpt
 import com.crow.module_book.reader.novel.novelBookmarkStorageKey
 import com.crow.module_book.reader.novel.novelChapterStart
 import com.crow.module_book.reader.novel.novelChapterStep
@@ -450,6 +451,9 @@ class NovelReaderActivity : BaseActivityImpl() {
                                         stopAutoScroll()
                                         mChaptersVisible = true
                                     }
+                                },
+                                onSelectedBookmark = { location, selected ->
+                                    if (volumeId == mVolumeId) addBookmarkFromSelection(location, selected)
                                 },
                                 onOpenBookmarks = {
                                     if (volumeId == mVolumeId) {
@@ -1538,15 +1542,54 @@ class NovelReaderActivity : BaseActivityImpl() {
             toast(getString(R.string.book_bookmarks_invalid_location))
             return
         }
-        val result = addNovelBookmark(mBookmarks, bookmark)
-        if (!result.added) {
-            toast(getString(R.string.book_bookmarks_duplicate))
+        addBookmark(bookmark)
+    }
+
+    /** 选区可能来自相邻章，必须使用正文传来的章节和原文偏移。 */
+    private fun addBookmarkFromSelection(
+        location: NovelLocation,
+        selected: String,
+    ) {
+        if (!accountMatches() || selected.isBlank()) return
+        if (mBookmarkLoading || mBookmarkSaving || mLoading || mPendingRestore != null) {
+            toast(getString(R.string.book_bookmarks_position_not_ready))
             return
         }
+        val chapter = mChapters.getOrNull(location.chapterIndex)
+        if (chapter == null) {
+            toast(getString(R.string.book_bookmarks_invalid_location))
+            return
+        }
+        val progress =
+            NovelProgressStore.Progress(
+                chapterIndex = location.chapterIndex,
+                index = if (mPaged) 0 else location.paragraphIndex + 1,
+                offset = 0,
+                mode = currentMode(),
+                location = location,
+            )
+        val bookmark =
+            createNovelBookmark(
+                volumeId = mVolumeId,
+                volumeName = currentVolumeName(),
+                chapterName = chapter.mName,
+                progress = progress,
+                location = location,
+                paragraphs = chapter.mParagraphs,
+            )?.copy(excerpt = novelBookmarkExcerpt(listOf(selected), NovelLocation(0, 0, 0)))
+        if (bookmark == null) {
+            toast(getString(R.string.book_bookmarks_invalid_location))
+            return
+        }
+        addBookmark(bookmark)
+    }
+
+    private fun addBookmark(bookmark: NovelBookmark) {
         persistBookmarkChange(
-            updated = result.bookmarks,
+            change = { addNovelBookmark(it, bookmark).bookmarks },
             successRes = R.string.book_bookmarks_added,
             failureRes = R.string.book_bookmarks_save_failed,
+            unchangedRes = R.string.book_bookmarks_duplicate,
         )
     }
 
@@ -1554,10 +1597,8 @@ class NovelReaderActivity : BaseActivityImpl() {
         if (!accountMatches()) return
         if (!mBookmarksVisible) return
         if (!bookmarkReadyForEdit()) return
-        val updated = removeNovelBookmark(mBookmarks, bookmark)
-        if (updated.size == mBookmarks.size) return
         persistBookmarkChange(
-            updated = updated,
+            change = { removeNovelBookmark(it, bookmark) },
             successRes = R.string.book_bookmarks_deleted,
             failureRes = R.string.book_bookmarks_delete_failed,
         )
@@ -1644,38 +1685,53 @@ class NovelReaderActivity : BaseActivityImpl() {
      * 仅写盘成功后在主线程更新列表和成功提示，失败保留原状态并提示重试。
      */
     private fun persistBookmarkChange(
-        updated: List<NovelBookmark>,
+        change: (List<NovelBookmark>) -> List<NovelBookmark>,
         successRes: Int,
         failureRes: Int,
+        unchangedRes: Int? = null,
     ) {
-        if (mBookmarkSaving) return
+        if (!accountMatches() || mPathWord.isBlank()) return
+        if (mBookmarkSaving || mBookmarkLoading) {
+            toast(getString(R.string.book_bookmarks_position_not_ready))
+            return
+        }
         val key = currentBookmarkKey()
         val account = readerAccount
         val pathWord = mPathWord
-        val snapshot = updated.toList()
         mBookmarkSaving = true
         lifecycleScope.launch {
             try {
-                val saved =
+                val result =
                     withContext(NonCancellable) {
                         withContext(Dispatchers.IO) {
                             mBookmarkIoMutex.withLock {
                                 try {
-                                    saveNovelBookmarks(account, pathWord, snapshot)
+                                    val existing = loadNovelBookmarks(account, pathWord)
+                                    val updated = change(existing)
+                                    val changed = updated != existing
+                                    if (!changed || saveNovelBookmarks(account, pathWord, updated)) {
+                                        updated to changed
+                                    } else {
+                                        null
+                                    }
                                 } catch (cancelled: CancellationException) {
                                     throw cancelled
-                                } catch (failure: Exception) {
-                                    false
+                                } catch (_: Exception) {
+                                    null
                                 }
                             }
                         }
                     }
                 if (account == readerAccount && pathWord == mPathWord && key == currentBookmarkKey()) {
-                    if (saved) {
-                        mBookmarks = snapshot
+                    if (result != null) {
+                        mBookmarks = result.first
                         mBookmarkLoadedKey = key
                         mBookmarkLoadFailed = false
-                        successFeedback(getString(successRes))
+                        if (result.second) {
+                            successFeedback(getString(successRes))
+                        } else if (unchangedRes != null) {
+                            toast(getString(unchangedRes))
+                        }
                     } else {
                         toast(getString(failureRes))
                     }

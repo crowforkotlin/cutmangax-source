@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_selection_empty">Select some text first.</string>
+    <string name="novel_selection_hint">Select text to use the actions below. Without a selection, the whole paragraph is used.</string>
+    <string name="novel_selection_copy_selected">Copy selected text</string>
+    <string name="novel_selection_search">System search</string>
+    <string name="novel_selection_translate">Translate</string>
+    <string name="novel_selection_bookmark">Add bookmark</string>
+    <string name="novel_selection_too_long">Text is too long. Select a shorter passage and try again.</string>
+    <string name="novel_selection_action_failed">Could not open a system app. Check that a compatible app is installed.</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_selection_empty">请先选择文字。</string>
+    <string name="novel_selection_hint">选择文字后使用下方操作，未选择时按整段处理。</string>
+    <string name="novel_selection_copy_selected">复制选中文本</string>
+    <string name="novel_selection_search">系统搜索</string>
+    <string name="novel_selection_translate">系统翻译</string>
+    <string name="novel_selection_bookmark">添加书签</string>
+    <string name="novel_selection_too_long">文本过长，请缩小选区后重试。</string>
+    <string name="novel_selection_action_failed">无法打开系统应用，请检查是否安装了对应应用。</string>
+</resources>

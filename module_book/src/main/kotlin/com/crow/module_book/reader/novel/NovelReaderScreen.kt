@@ -143,6 +143,7 @@ fun NovelReaderScreen(
     listState: LazyListState = rememberLazyListState(),
     /** 打开书签面板；仅由当前卷回调触发 */
     onOpenBookmarks: () -> Unit = {},
+    onSelectedBookmark: (NovelLocation, String) -> Unit = { _, _ -> },
     /** 自动滚动运行态由上层统一受生命周期与覆盖层控制，默认关闭 */
     autoScrollRunning: Boolean = false,
     onAutoScrollRunningChange: (Boolean) -> Unit = {},
@@ -151,16 +152,15 @@ fun NovelReaderScreen(
 ) {
     var toolbarVisible by remember { mutableStateOf(true) }
     // 正文选区状态只在顶层保留一份，不进入可保存状态，避免正文写入 Bundle。
-    val selectedParagraphState = remember { mutableStateOf<String?>(null) }
+    val selectedParagraphState = remember { mutableStateOf<NovelParagraphTarget?>(null) }
     val selectedParagraph = selectedParagraphState.value
     val paragraphSelectionActive = selectedParagraph != null
     val latestParagraphSelectionActive by rememberUpdatedState(paragraphSelectionActive)
     val scrollContentKey = remember(paragraphs) { novelContentKey(paragraphs) }
-    // 选区回调只创建一次，通过参数接收原文，避免每个段落重组时重复分配闭包。
-    val onParagraphSelect: (String) -> Unit =
+    val onParagraphSelect: (NovelParagraphTarget) -> Unit =
         remember {
-            { text ->
-                if (text.isNotBlank()) selectedParagraphState.value = text
+            { target ->
+                if (target.text.isNotBlank()) selectedParagraphState.value = target
             }
         }
     val onDismissParagraphSelection: () -> Unit =
@@ -670,7 +670,7 @@ fun NovelReaderScreen(
                         if (paragraph.isNotBlank()) {
                             Modifier.novelParagraphSelection(
                                 text = paragraph,
-                                onSelect = onParagraphSelect,
+                                onSelect = { onParagraphSelect(NovelParagraphTarget(chapterIndex, index, paragraph)) },
                             )
                         } else {
                             Modifier
@@ -983,10 +983,14 @@ fun NovelReaderScreen(
             }
         }
 
-        selectedParagraph?.let { text ->
+        selectedParagraph?.let { target ->
             NovelParagraphSelectionDialog(
-                text = text,
+                target = target,
                 onDismiss = onDismissParagraphSelection,
+                onBookmark = { location, selected ->
+                    onSelectedBookmark(location, selected)
+                    onDismissParagraphSelection()
+                },
             )
         }
     }

@@ -169,7 +169,7 @@ internal fun NovelPagedContent(
     displayState: NovelPagedDisplayState = remember { NovelPagedDisplayState() },
     modifier: Modifier = Modifier,
     /** 段落选中回调：由顶层持有选区弹窗状态 */
-    onParagraphSelected: (String) -> Unit = {},
+    onParagraphSelected: (NovelParagraphTarget) -> Unit = {},
     /** 段落选区是否激活：激活期间停止点击与音量键翻页 */
     paragraphSelectionActive: Boolean = false,
 ) {
@@ -1124,6 +1124,7 @@ internal fun NovelPagedContent(
                 if (entry != null) {
                     NovelPageView(
                         page = entry.page,
+                        chapterIndex = entry.chapterIndex,
                         typography = typography,
                         palette = palette,
                         textStyle = textStyle,
@@ -1242,11 +1243,12 @@ private suspend fun paginateOffMain(
 @Composable
 private fun NovelPageView(
     page: NovelPage,
+    chapterIndex: Int,
     typography: NovelTypography,
     palette: NovelPalette,
     textStyle: TextStyle,
     density: Density,
-    onParagraphSelected: (String) -> Unit,
+    onParagraphSelected: (NovelParagraphTarget) -> Unit,
     onAreaChanged: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     // 正文颜色变化时复用同一份样式，避免每个段落块在重组时重复复制样式。
@@ -1255,18 +1257,6 @@ private fun NovelPageView(
             textStyle.copy(color = palette.text)
         }
     val firstLineIndent = typography.firstLineIndent
-    // 只创建一个跨段落复用的回调；长按实际触发时才剥离排版缩进，避免渲染阶段提前复制字符串。
-    val onParagraphSelect: (String) -> Unit =
-        remember(firstLineIndent, onParagraphSelected) {
-            { renderedText ->
-                onParagraphSelected(
-                    stripNovelParagraphIndent(
-                        text = renderedText,
-                        firstLineIndent = firstLineIndent,
-                    ),
-                )
-            }
-        }
     PageContentArea(sidePadding = typography.sidePadding, onSizeChanged = onAreaChanged) {
         Row(modifier = Modifier.fillMaxSize()) {
             page.columns.forEachIndexed { columnIndex, column ->
@@ -1288,7 +1278,15 @@ private fun NovelPageView(
                             if (block.text.isNotBlank()) {
                                 Modifier.novelParagraphSelection(
                                     text = block.text,
-                                    onSelect = onParagraphSelect,
+                                    onSelect = {
+                                        onParagraphSelected(
+                                            novelPagedSelectionTarget(
+                                                chapterIndex,
+                                                block,
+                                                firstLineIndent,
+                                            ),
+                                        )
+                                    },
                                 )
                             } else {
                                 Modifier
