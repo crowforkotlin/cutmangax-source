@@ -1,0 +1,9 @@
+<resources>
+    <string name="image_cache_cleanup_threshold_title">启动清理阈值</string>
+    <string name="image_cache_cleanup_period_title">定期清理</string>
+    <string name="image_cache_cleanup_hint">应用冷启动时，达到容量或时间条件就会清空图片磁盘缓存。图片会重新下载，离线下载和阅读记录保留。</string>
+    <string name="image_cache_cleanup_off">关闭</string>
+    <string name="image_cache_cleanup_mb">%1$d MB</string>
+    <string name="image_cache_cleanup_days">%1$d天</string>
+    <string name="image_cache_cleanup_manual_failed">图片缓存清理失败，请稍后重试</string>
+</resources>

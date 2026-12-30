@@ -295,6 +295,16 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     item(storageTab, "base_ui_clear_comic", UiR.string.base_ui_clear_comic),
                     item(storageTab, "base_ui_clear_novel", UiR.string.base_ui_clear_novel),
                     item(storageTab, "base_ui_clear_image_cache", UiR.string.base_ui_clear_image_cache),
+                    item(
+                        storageTab,
+                        "image_cache_cleanup_threshold",
+                        MainR.string.image_cache_cleanup_threshold_title,
+                    ),
+                    item(
+                        storageTab,
+                        "image_cache_cleanup_period",
+                        MainR.string.image_cache_cleanup_period_title,
+                    ),
                 ),
             backupTab to
                 listOf(

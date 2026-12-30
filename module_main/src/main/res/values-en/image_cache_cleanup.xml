@@ -1,0 +1,9 @@
+<resources>
+    <string name="image_cache_cleanup_threshold_title">Cleanup threshold on startup</string>
+    <string name="image_cache_cleanup_period_title">Periodic cleanup</string>
+    <string name="image_cache_cleanup_hint">At app cold start, the image disk cache is cleared when the capacity or time condition is met. Images will be downloaded again; offline downloads and reading history are preserved.</string>
+    <string name="image_cache_cleanup_off">Off</string>
+    <string name="image_cache_cleanup_mb">%1$d MB</string>
+    <string name="image_cache_cleanup_days">%1$d days</string>
+    <string name="image_cache_cleanup_manual_failed">Failed to clear image cache. Please try again.</string>
+</resources>

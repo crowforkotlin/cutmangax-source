@@ -33,6 +33,7 @@ import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
+import com.crow.mangax.tools.ImageCacheCleanup
 import com.crow.mangax.tools.ImageMemoryBudget
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.language.MangaXChineseConverter
@@ -151,6 +152,10 @@ class MainApplication :
                 // 取消仍随当前初始化协程继承，不额外创建 scope。
                 launch {
                     step { applicationContext.cleanupInstalledUpdateCache() }
+                }
+                // 图片磁盘缓存仅冷启动检查一次；策略内部在未开启时不初始化加载器或读取磁盘缓存。
+                launch {
+                    step { ImageCacheCleanup.onColdStart(applicationContext) }
                 }
 
                 // 上次成功下发的补丁会在启动时重放一次：远程配置要等网络，而首页请求更早，

@@ -1,5 +1,7 @@
 package com.crow.module_main.ui.compose.settings
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -11,15 +13,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import coil3.imageLoader
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.toast
+import com.crow.mangax.tools.ImageCacheCleanup
 import com.crow.mangax.tools.download.formatDownloadBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
+import com.crow.module_main.R as MainR
 
 /**
  * 缓存与存储。
@@ -48,6 +54,8 @@ fun StorageSettingsScreen(
     var confirming by remember { mutableStateOf<ClearTarget?>(null) }
     var imageCacheBytes by remember { mutableStateOf<Long?>(null) }
     var clearingImage by remember { mutableStateOf(false) }
+    var thresholdMb by remember { mutableStateOf(ImageCacheCleanup.thresholdMb()) }
+    var periodDays by remember { mutableStateOf(ImageCacheCleanup.periodDays()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -59,14 +67,31 @@ fun StorageSettingsScreen(
         clearingImage = true
         scope.launch {
             try {
-                clearImageCacheFiles()
+                val cleared = clearImageCacheFiles()
                 imageCacheBytes = readImageCacheBytes()
-                toast(app.getString(UiR.string.base_ui_image_cache_cleared))
+                if (cleared) {
+                    toast(app.getString(UiR.string.base_ui_image_cache_cleared))
+                } else {
+                    toast(app.getString(MainR.string.image_cache_cleanup_manual_failed))
+                }
             } finally {
                 clearingImage = false
             }
         }
     }
+
+    val thresholdOptions =
+        ImageCacheCleanup.THRESHOLD_MB_OPTIONS.map { value ->
+            cleanupOptionLabel(value, MainR.string.image_cache_cleanup_mb)
+        }
+    val periodOptions =
+        ImageCacheCleanup.PERIOD_DAYS_OPTIONS.map { value ->
+            cleanupOptionLabel(value, MainR.string.image_cache_cleanup_days)
+        }
+    val thresholdIndex =
+        ImageCacheCleanup.THRESHOLD_MB_OPTIONS.indexOf(thresholdMb).coerceAtLeast(0)
+    val periodIndex =
+        ImageCacheCleanup.PERIOD_DAYS_OPTIONS.indexOf(periodDays).coerceAtLeast(0)
 
     SettingPageScaffold(title = uiString(UiR.string.base_ui_storage), onBack = onBack, embedded = embedded) {
         SettingSectionTitle(uiString(UiR.string.base_ui_cache))
@@ -97,6 +122,40 @@ fun StorageSettingsScreen(
                 },
             showArrow = false,
             onClick = { if (!clearingImage) confirming = ClearTarget.IMAGE },
+        )
+        // 两项纵向显示当前值，窄屏和大字号下不挤压标题。
+        SettingSelectRow(
+            title = uiString(MainR.string.image_cache_cleanup_threshold_title),
+            value = thresholdOptions[thresholdIndex],
+            options = thresholdOptions,
+            stackedValue = true,
+            onSelect = { index ->
+                val selected =
+                    ImageCacheCleanup.THRESHOLD_MB_OPTIONS.getOrElse(index) { ImageCacheCleanup.OFF }
+                ImageCacheCleanup.setThresholdMb(selected)
+                thresholdMb = selected
+            },
+        )
+        SettingSelectRow(
+            title = uiString(MainR.string.image_cache_cleanup_period_title),
+            value = periodOptions[periodIndex],
+            options = periodOptions,
+            stackedValue = true,
+            onSelect = { index ->
+                val selected =
+                    ImageCacheCleanup.PERIOD_DAYS_OPTIONS.getOrElse(index) { ImageCacheCleanup.OFF }
+                ImageCacheCleanup.setPeriodDays(selected)
+                periodDays = selected
+            },
+        )
+        Text(
+            text = uiString(MainR.string.image_cache_cleanup_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
         )
     }
 
@@ -167,16 +226,25 @@ private enum class ClearTarget(
     ),
 }
 
+/** 选项文案由选项值与共用格式生成，关闭项复用同一文案。 */
+@Composable
+private fun cleanupOptionLabel(
+    value: Int,
+    @androidx.annotation.StringRes formatRes: Int,
+): String =
+    if (value == ImageCacheCleanup.OFF) {
+        uiString(MainR.string.image_cache_cleanup_off)
+    } else {
+        uiString(formatRes, value)
+    }
+
 /** 磁盘缓存占用；内存缓存不参与展示，它是可被系统回收的临时数据。 */
 private suspend fun readImageCacheBytes(): Long =
     withContext(Dispatchers.IO) {
         runCatching { app.imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
     }
 
-private suspend fun clearImageCacheFiles() {
+private suspend fun clearImageCacheFiles(): Boolean =
     withContext(Dispatchers.IO) {
-        val loader = app.imageLoader
-        loader.memoryCache?.clear()
-        loader.diskCache?.clear()
+        ImageCacheCleanup.clearManually(app)
     }
-}
