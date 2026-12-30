@@ -148,6 +148,9 @@ fun BookshelfScreen(
     recent: @Composable () -> Unit = {},
     comicContent: @Composable () -> Unit,
     novelContent: @Composable () -> Unit,
+    onTagFilter: (() -> Unit)? = null,
+    tagFiltered: Boolean = false,
+    tagReadFailed: Boolean = false,
 ) {
     // 横滑挂到根 Column：续读卡、排序与标签等非列表区域起滑也先由本页识别；
     // 列表消费横滑/竖滚时退出，首尾向外滑不消费，才交给外层主页。
@@ -280,6 +283,9 @@ fun BookshelfScreen(
                     BookshelfFilterSelector(
                         selectedFilter = filter,
                         onSelect = onFilterSelect,
+                        onTagFilter = onTagFilter,
+                        tagFiltered = tagFiltered,
+                        tagReadFailed = tagReadFailed,
                     )
                     groupButton()
                 }
@@ -540,11 +546,14 @@ private fun DropdownArrowGlyph(tint: Color) {
 private fun BookshelfFilterSelector(
     selectedFilter: BookshelfFilter,
     onSelect: (BookshelfFilter) -> Unit,
+    onTagFilter: (() -> Unit)?,
+    tagFiltered: Boolean,
+    tagReadFailed: Boolean,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = stringResource(selectedFilter.labelRes())
     val description = stringResource(R.string.bookshelf_filter_button, selectedLabel)
-    val isFiltered = selectedFilter != BookshelfFilter.ALL
+    val isFiltered = selectedFilter != BookshelfFilter.ALL || tagFiltered
     val containerColor =
         if (isFiltered) {
             MaterialTheme.colorScheme.primaryContainer
@@ -584,6 +593,22 @@ private fun BookshelfFilterSelector(
                     onClick = {
                         expanded = false
                         if (option != selectedFilter) onSelect(option)
+                    },
+                )
+            }
+            if (onTagFilter != null) {
+                androidx.compose.material3.HorizontalDivider()
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (tagReadFailed) R.string.bookshelf_annotations_read_retry else R.string.bookshelf_annotations_filter,
+                            ),
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onTagFilter()
                     },
                 )
             }

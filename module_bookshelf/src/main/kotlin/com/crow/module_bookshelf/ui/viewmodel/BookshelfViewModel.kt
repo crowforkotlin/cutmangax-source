@@ -20,6 +20,7 @@ import com.crow.mangax.model.resp.errorText
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
 import com.crow.module_bookshelf.network.BookShelfRepository
+import com.crow.module_bookshelf.ui.compose.BookshelfAnnotationsController
 import com.crow.module_bookshelf.ui.compose.BookshelfGroupController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,7 @@ class BookshelfViewModel(
     val repository: BookShelfRepository,
 ) : BaseMviViewModel<BookshelfIntent>() {
     internal val groupController = BookshelfGroupController(viewModelScope)
+    internal val annotationsController = BookshelfAnnotationsController(viewModelScope)
 
     private var readJob: kotlinx.coroutines.Job? = null
     var mLocalReadNames by mutableStateOf<Map<String, String>>(emptyMap())

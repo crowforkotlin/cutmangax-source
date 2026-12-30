@@ -8,8 +8,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_bookshelf.R
@@ -86,13 +90,19 @@ internal fun BookshelfSelectionBar(
     onInvert: () -> Unit,
     onMove: () -> Unit,
     onRemoveFromGroup: () -> Unit,
+    onAnnotation: () -> Unit,
+    canAnnotate: Boolean,
 ) {
     var expanded by remember { mutableStateOf(false) }
     TopAppBar(
         title = {
+            val description = stringResource(R.string.bookshelf_selection_count, count)
             Text(
-                text = stringResource(R.string.bookshelf_selection_count, count),
+                text = count.toString(),
+                modifier = Modifier.semantics { contentDescription = description },
                 style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         },
         navigationIcon = {
@@ -102,6 +112,15 @@ internal fun BookshelfSelectionBar(
         },
         actions = {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            IconButton(onClick = onAnnotation, enabled = !busy && canAnnotate) {
+                Icon(
+                    if (count == 1) Icons.Filled.Edit else Icons.Outlined.LocalOffer,
+                    contentDescription =
+                        stringResource(
+                            if (count == 1) R.string.bookshelf_annotations_title else R.string.bookshelf_annotations_batch,
+                        ),
+                )
+            }
             IconButton(onClick = onMove, enabled = !busy && canMove) {
                 Icon(Icons.Filled.Folder, contentDescription = stringResource(R.string.bookshelf_selection_move))
             }

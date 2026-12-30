@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_annotations_empty">长按书架中的书籍即可添加阅读标签</string>
+    <string name="bookshelf_annotations_no_match">没有匹配的标签</string>
+    <string name="bookshelf_annotations_title">阅读备注与标签</string>
+    <string name="bookshelf_annotations_note">私人备注</string>
+    <string name="bookshelf_annotations_tags">标签（%1$d/%2$d）</string>
+    <string name="bookshelf_annotations_tag_input">输入或搜索标签</string>
+    <string name="bookshelf_annotations_batch">批量调整标签</string>
+    <string name="bookshelf_annotations_add">添加</string>
+    <string name="bookshelf_annotations_remove">移除</string>
+    <string name="bookshelf_annotations_save">保存</string>
+    <string name="bookshelf_annotations_apply">应用</string>
+    <string name="bookshelf_annotations_cancel">取消</string>
+    <string name="bookshelf_annotations_failed">保存失败，请重试。</string>
+    <string name="bookshelf_annotations_read_failed">备注读取失败，请在筛选菜单中重试。</string>
+    <string name="bookshelf_annotations_read_retry">重试读取阅读备注与标签</string>
+    <string name="bookshelf_annotations_tag_hint">标签</string>
+    <string name="bookshelf_annotations_selected">标签：%1$s</string>
+    <string name="bookshelf_annotations_filter">按阅读标签筛选</string>
+    <string name="bookshelf_annotations_all">全部标签</string>
+    <string name="bookshelf_annotations_duplicate">标签已添加</string>
+    <string name="bookshelf_annotations_full">标签数量已达上限</string>
+    <string name="bookshelf_annotations_clear_title">清除备注与标签？</string>
+    <string name="bookshelf_annotations_clear_message">此书的本地备注与标签将被删除。</string>
+    <string name="bookshelf_annotations_clear">清除</string>
+</resources>

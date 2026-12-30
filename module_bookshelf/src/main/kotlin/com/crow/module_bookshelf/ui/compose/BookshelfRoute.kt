@@ -4,10 +4,12 @@ import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DimenRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,14 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +31,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -146,6 +147,36 @@ fun BookshelfRoute(
     var novelGroup by remember(readingAccount, isLoggedIn) { mutableStateOf<BookshelfGroupSelection>(BookshelfGroupSelection.All) }
     var managingGroups by remember(readingAccount, isLoggedIn) { mutableStateOf(false) }
     val controller = vm.groupController
+    val annotationsController = vm.annotationsController
+    val annotationState by annotationsController.state.collectAsState()
+    LaunchedEffect(isLoggedIn, readingAccount) {
+        annotationsController.setAccount(readingAccount.takeIf { isLoggedIn })
+    }
+    val annotations = annotationState.takeIf { isLoggedIn && it.account == readingAccount }
+    val annotationReady = annotations?.load == AnnotationLoad.READY
+    LaunchedEffect(annotations?.session, annotations?.load) {
+        if (annotations?.load == AnnotationLoad.FAILED) {
+            toast(context.getString(R.string.bookshelf_annotations_read_failed))
+        }
+    }
+    var comicTag by rememberSaveable(readingAccount) { mutableStateOf<String?>(null) }
+    var novelTag by rememberSaveable(readingAccount) { mutableStateOf<String?>(null) }
+    val requestedTag = if (tabIndex == 0) comicTag else novelTag
+    val currentTag =
+        remember(requestedTag, annotationReady, annotations?.tagOptions) {
+            requestedTag?.takeIf { tag ->
+                annotationReady && annotations.tagOptions.any { it.equals(tag, ignoreCase = true) }
+            }
+        }
+    LaunchedEffect(annotationReady, requestedTag, currentTag) {
+        if (annotationReady && requestedTag != null && currentTag == null) {
+            if (tabIndex == 0) comicTag = null else novelTag = null
+        }
+    }
+    var tagPicker by remember(readingAccount, isLoggedIn, tabIndex) { mutableStateOf(false) }
+    LaunchedEffect(active) { if (!active) tagPicker = false }
+    var editor by remember(readingAccount, isLoggedIn, tabIndex) { mutableStateOf<AnnotationEditor?>(null) }
+    var submittedRevision by remember(editor) { mutableStateOf<Long?>(null) }
     val groups = controller.groups?.takeIf { isLoggedIn && readingAccount.isNotBlank() && controller.account == readingAccount }
 
     fun effectiveGroup(selection: BookshelfGroupSelection): BookshelfGroupSelection =
@@ -183,7 +214,7 @@ fun BookshelfRoute(
     val novelAppliedFilter = if (isLoggedIn) novelFilter else BookshelfFilter.ALL
     val currentFilter = if (tabIndex == 0) comicAppliedFilter else novelAppliedFilter
     val selectionUi =
-        remember(active, isLoggedIn, readingAccount, tabIndex, sort, ascending, currentFilter, currentSelection) {
+        remember(active, isLoggedIn, readingAccount, tabIndex, sort, ascending, currentFilter, currentSelection, currentTag) {
             BookshelfSelectionUiState()
         }
     val selecting = active && isLoggedIn && selectionUi.selection.active
@@ -321,6 +352,13 @@ fun BookshelfRoute(
             busy = selectionUi.saving || selectionUi.available.isEmpty(),
             canMove = groups != null,
             canRemoveFromGroup = canRemoveFromGroup,
+            canAnnotate = annotationReady && !annotations.saving,
+            onAnnotation = {
+                val selected = selectionUi.selection.keys
+                if (annotationReady && selected.isNotEmpty() && selected.all { it in selectionUi.available }) {
+                    editor = AnnotationEditor(annotations.session, selected, selectionUi.session)
+                }
+            },
             onClose = { updateSelection(BookshelfSelectionState()) },
             onSelectAll = { updateSelection(selectionUi.selection.selectAll(selectionUi.available)) },
             onInvert = { updateSelection(selectionUi.selection.invert(selectionUi.available)) },
@@ -344,6 +382,16 @@ fun BookshelfRoute(
         onFilterSelect = { filter ->
             if (tabIndex == 0) comicFilter = filter else novelFilter = filter
         },
+        onTagFilter =
+            if (annotationReady || annotations?.load == AnnotationLoad.FAILED) {
+                {
+                    if (annotationReady) tagPicker = true else annotationsController.retryLoad()
+                }
+            } else {
+                null
+            },
+        tagFiltered = currentTag != null,
+        tagReadFailed = annotations?.load == AnnotationLoad.FAILED,
         groupButton = {
             if (groups != null) {
                 BookshelfGroupSelector(
@@ -357,30 +405,32 @@ fun BookshelfRoute(
             }
         },
         groupLabel = {
-            if (groups != null && currentSelection != BookshelfGroupSelection.All) {
-                val label =
-                    when (currentSelection) {
-                        BookshelfGroupSelection.All -> ""
-                        BookshelfGroupSelection.Ungrouped -> stringResource(R.string.bookshelf_groups_ungrouped)
-                        is BookshelfGroupSelection.Group ->
-                            groups.groups
-                                .firstOrNull { it.id == currentSelection.id }
-                                ?.name
-                                .orEmpty()
-                    }
-                InputChip(
-                    selected = true,
-                    onClick = { if (tabIndex == 0) comicGroup = BookshelfGroupSelection.All else novelGroup = BookshelfGroupSelection.All },
-                    label = {
-                        Text(
-                            stringResource(R.string.bookshelf_groups_selected, label),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingIcon = { Icon(Icons.Filled.Close, stringResource(R.string.bookshelf_groups_clear)) },
-                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-                )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (groups != null && currentSelection != BookshelfGroupSelection.All) {
+                    val label =
+                        when (currentSelection) {
+                            BookshelfGroupSelection.All -> ""
+                            BookshelfGroupSelection.Ungrouped -> stringResource(R.string.bookshelf_groups_ungrouped)
+                            is BookshelfGroupSelection.Group ->
+                                groups.groups
+                                    .firstOrNull { it.id == currentSelection.id }
+                                    ?.name
+                                    .orEmpty()
+                        }
+                    BookshelfActiveFilterChip(
+                        stringResource(R.string.bookshelf_groups_selected, label),
+                        stringResource(R.string.bookshelf_groups_clear),
+                    ) { if (tabIndex == 0) comicGroup = BookshelfGroupSelection.All else novelGroup = BookshelfGroupSelection.All }
+                }
+                if (currentTag != null) {
+                    BookshelfActiveFilterChip(
+                        stringResource(R.string.bookshelf_annotations_selected, currentTag),
+                        stringResource(R.string.bookshelf_annotations_clear),
+                    ) { if (tabIndex == 0) comicTag = null else novelTag = null }
+                }
             }
         },
         isComicTab = tabIndex == 0,
@@ -418,6 +468,8 @@ fun BookshelfRoute(
                 filter = comicAppliedFilter,
                 groups = groups,
                 groupSelection = comicSelection,
+                annotations = annotations?.annotations.orEmpty(),
+                tag = comicTag.takeIf { annotationReady },
                 selecting = selecting && tabIndex == 0,
                 selection = selectionUi.selection,
                 selectionEnabled = active && tabIndex == 0 && isLoggedIn && !selectionUi.saving,
@@ -441,6 +493,8 @@ fun BookshelfRoute(
                 filter = novelAppliedFilter,
                 groups = groups,
                 groupSelection = novelSelection,
+                annotations = annotations?.annotations.orEmpty(),
+                tag = novelTag.takeIf { annotationReady },
                 selecting = selecting && tabIndex == 1,
                 selection = selectionUi.selection,
                 selectionEnabled = active && tabIndex == 1 && isLoggedIn && !selectionUi.saving,
@@ -502,6 +556,73 @@ fun BookshelfRoute(
             },
         )
     }
+    val editing = editor
+    val validEditor =
+        editing != null && active && selecting && annotationReady &&
+            annotations.session == editing.session && selectionUi.session === editing.selectionSession &&
+            selectionUi.selection.keys == editing.keys && editing.keys.all { it in selectionUi.available }
+    LaunchedEffect(editing, validEditor) {
+        if (editing != null && !validEditor) editor = null
+    }
+    LaunchedEffect(editing, annotations?.revision, annotations?.saving, annotations?.failure) {
+        if (editing != null && submittedRevision != null && annotations != null &&
+            annotations.session == editing.session && !annotations.saving && annotations.failure == null &&
+            annotations.revision != submittedRevision
+        ) {
+            if (selectionUi.session === editing.selectionSession && selectionUi.selection.keys == editing.keys) {
+                updateSelection(BookshelfSelectionState())
+            }
+            editor = null
+        }
+    }
+    if (validEditor) {
+        val dismiss = { editor = null }
+
+        fun canSubmit(): Boolean =
+            active && selectionUi.session === editing.selectionSession && selectionUi.selection.keys == editing.keys &&
+                editing.keys.all { it in selectionUi.available } &&
+                annotationsController.state.value.session == editing.session
+        val single = editing.keys.singleOrNull()
+        if (single != null) {
+            BookshelfAnnotationDialog(
+                initial = annotations.annotations[single] ?: BookshelfAnnotation(),
+                options = annotations.tagOptions,
+                onDismiss = dismiss,
+                busy = annotations.saving,
+                failure = annotations.failure.takeIf { submittedRevision != null },
+                onSave = {
+                    if (canSubmit()) {
+                        submittedRevision = annotations.revision
+                        annotationsController.edit(editing.session, single, it)
+                    }
+                },
+            )
+        } else {
+            BookshelfAnnotationBatchDialog(
+                options = annotations.tagOptions,
+                onDismiss = dismiss,
+                busy = annotations.saving,
+                failure = annotations.failure.takeIf { submittedRevision != null },
+                onApply = { tags, action ->
+                    if (canSubmit()) {
+                        submittedRevision = annotations.revision
+                        annotationsController.tags(editing.session, editing.keys, tags, action)
+                    }
+                },
+            )
+        }
+    }
+    if (active && tagPicker && annotationReady) {
+        BookshelfAnnotationFilterDialog(
+            options = annotations.tagOptions,
+            selected = currentTag,
+            onDismiss = { tagPicker = false },
+            onSelect = {
+                if (tabIndex == 0) comicTag = it else novelTag = it
+                tagPicker = false
+            },
+        )
+    }
 }
 
 private class BookshelfSelectionUiState {
@@ -512,6 +633,12 @@ private class BookshelfSelectionUiState {
     var saving by mutableStateOf(false)
     var session: Any? = null
 }
+
+private data class AnnotationEditor(
+    val session: Long,
+    val keys: Set<String>,
+    val selectionSession: Any?,
+)
 
 /** 已下载筛选状态：matchedKeys 保留上一批结果供扫描期间复用，hasResult 标记当前筛选是否已有本轮结果。 */
 private data class DownloadedFilterState(
@@ -565,6 +692,8 @@ private fun BookshelfList(
     filter: BookshelfFilter,
     groups: BookshelfGroups?,
     groupSelection: BookshelfGroupSelection,
+    annotations: Map<String, BookshelfAnnotation>,
+    tag: String?,
     selecting: Boolean,
     selection: BookshelfSelectionState,
     selectionEnabled: Boolean,
@@ -585,7 +714,8 @@ private fun BookshelfList(
         return
     }
     // 排序或筛选变化时回到顶部；只改网格位置，不触发整架加载或新建 Pager
-    val scrollResetKey = "$sortKey|${filter.name}|$groupSelection"
+    val scrollResetKey = "$sortKey|${filter.name}|$groupSelection|${tag.orEmpty()}"
+    val filtered = filter != BookshelfFilter.ALL || groupSelection != BookshelfGroupSelection.All || tag != null
     var lastResetKey by rememberSaveable { mutableStateOf(scrollResetKey) }
     LaunchedEffect(scrollResetKey) {
         if (lastResetKey != scrollResetKey) {
@@ -660,7 +790,7 @@ private fun BookshelfList(
     val candidates: List<MangaAdapterBean> =
         when (filter) {
             BookshelfFilter.ALL ->
-                if (groupSelection == BookshelfGroupSelection.All) emptyList() else items.itemSnapshotList.items
+                if (!filtered) emptyList() else items.itemSnapshotList.items
             BookshelfFilter.DOWNLOADED -> {
                 val snapshotItems = items.itemSnapshotList.items
                 val downloadedKeys = downloadedState.matchedKeys
@@ -684,17 +814,19 @@ private fun BookshelfList(
             }
         }
     val filteredItems =
-        remember(candidates, groupSelection, groups) {
-            if (groupSelection == BookshelfGroupSelection.All || groups == null) {
-                candidates
-            } else {
-                candidates.filter { matchesBookshelfGroup(bookshelfLocalKey(it), groupSelection, groups) }
-            }
+        remember(candidates, groupSelection, groups, annotations, tag) {
+            val grouped =
+                if (groupSelection == BookshelfGroupSelection.All || groups == null) {
+                    candidates
+                } else {
+                    candidates.filter { matchesBookshelfGroup(bookshelfLocalKey(it), groupSelection, groups) }
+                }
+            filterBookshelfAnnotationTag(grouped, annotations, tag)
         }
     val availableKeys =
         if (selecting) {
             val loaded =
-                if (filter == BookshelfFilter.ALL && groupSelection == BookshelfGroupSelection.All) {
+                if (!filtered) {
                     items.itemSnapshotList.items
                 } else {
                     filteredItems
@@ -742,7 +874,7 @@ private fun BookshelfList(
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            if (filter == BookshelfFilter.ALL && groupSelection == BookshelfGroupSelection.All) {
+            if (!filtered) {
                 items(
                     count = items.itemCount,
                     key =
@@ -754,6 +886,7 @@ private fun BookshelfList(
                     if (item != null) {
                         BookshelfGridItem(
                             item = item,
+                            annotations = annotations,
                             localReadNames = localReadNames,
                             loggedIn = isLoggedIn,
                             onOpen = onItemClick,
@@ -790,6 +923,7 @@ private fun BookshelfList(
                 ) { index ->
                     BookshelfGridItem(
                         item = filteredItems[index],
+                        annotations = annotations,
                         localReadNames = localReadNames,
                         loggedIn = isLoggedIn,
                         onOpen = onItemClick,
@@ -815,6 +949,7 @@ private fun BookshelfList(
 @Composable
 private fun BookshelfGridItem(
     item: MangaAdapterBean,
+    annotations: Map<String, BookshelfAnnotation>,
     localReadNames: Map<String, String>,
     loggedIn: Boolean,
     onOpen: (name: String, pathword: String) -> Unit,
@@ -823,9 +958,11 @@ private fun BookshelfGridItem(
     selection: BookshelfSelectionState,
     onToggle: (String) -> Unit,
 ) {
-    val key = if (selectionEnabled || selecting) bookshelfLocalKey(item) else null
+    val key = bookshelfLocalKey(item)
+    val annotation = key?.let(annotations::get)
     BookshelfItem(
         item = item,
+        annotation = annotation,
         readName = bookshelfReadName(item, localReadNames),
         loggedIn = loggedIn,
         onLongClick = if (selectionEnabled) key?.let { { onToggle(it) } } else null,
@@ -924,6 +1061,7 @@ private fun bookshelfMatchedSp(
 @Composable
 private fun BookshelfItem(
     item: MangaAdapterBean,
+    annotation: BookshelfAnnotation?,
     readName: String,
     loggedIn: Boolean,
     onLongClick: (() -> Unit)?,
@@ -963,6 +1101,8 @@ private fun BookshelfItem(
                 showNew = showNew,
                 updateCount = chapterUpdate?.first,
                 isEstimated = chapterUpdate?.second == true,
+                hasNote = annotation?.note?.isNotEmpty() == true,
+                hasTags = annotation?.tags?.isNotEmpty() == true,
             ),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_annotations_empty">Long-press a book on the shelf to add reading tags.</string>
+    <string name="bookshelf_annotations_no_match">No matching tags</string>
+    <string name="bookshelf_annotations_title">Reading notes and tags</string>
+    <string name="bookshelf_annotations_note">Private note</string>
+    <string name="bookshelf_annotations_tags">Tags (%1$d/%2$d)</string>
+    <string name="bookshelf_annotations_tag_input">Enter or search tags</string>
+    <string name="bookshelf_annotations_batch">Manage tags in bulk</string>
+    <string name="bookshelf_annotations_add">Add</string>
+    <string name="bookshelf_annotations_remove">Remove</string>
+    <string name="bookshelf_annotations_save">Save</string>
+    <string name="bookshelf_annotations_apply">Apply</string>
+    <string name="bookshelf_annotations_cancel">Cancel</string>
+    <string name="bookshelf_annotations_failed">Could not save. Please try again.</string>
+    <string name="bookshelf_annotations_read_failed">Could not read notes. Retry from the filter menu.</string>
+    <string name="bookshelf_annotations_read_retry">Retry reading notes and tags</string>
+    <string name="bookshelf_annotations_tag_hint">Tags</string>
+    <string name="bookshelf_annotations_selected">Tag: %1$s</string>
+    <string name="bookshelf_annotations_filter">Filter by reading tag</string>
+    <string name="bookshelf_annotations_all">All tags</string>
+    <string name="bookshelf_annotations_duplicate">Tag already added</string>
+    <string name="bookshelf_annotations_full">Tag limit reached</string>
+    <string name="bookshelf_annotations_clear_title">Clear note and tags?</string>
+    <string name="bookshelf_annotations_clear_message">The local note and tags for this book will be deleted.</string>
+    <string name="bookshelf_annotations_clear">Clear</string>
+</resources>

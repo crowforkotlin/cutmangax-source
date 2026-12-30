@@ -73,6 +73,8 @@ data class BookshelfCardUiState(
     val updateCount: Int? = null,
     /** 数量是否由编号差推算；仅用于展示估算语义，不改变显隐 */
     val isEstimated: Boolean = false,
+    val hasNote: Boolean = false,
+    val hasTags: Boolean = false,
 )
 
 /**
@@ -156,6 +158,9 @@ fun BookshelfCard(
                 )
             }
             if (isSelected) BookshelfSelectionBadge(Modifier.align(Alignment.TopStart))
+            if (state.hasNote || state.hasTags) {
+                BookshelfAnnotationHint(state.hasNote, state.hasTags, Modifier.align(Alignment.BottomEnd).padding(4.dp))
+            }
         }
         Text(
             text = name,
