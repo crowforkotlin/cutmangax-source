@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.SortDirectionButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,7 +81,6 @@ private data class ChapterScrollRequest(
 
 private enum class SheetGlyph {
     Search,
-    Sort,
     Locate,
     Top,
     Clear,
@@ -627,10 +627,9 @@ private fun ChapterToolbar(
             }
             // 正文模式隐藏仅作用于章节目录的排序、定位与回顶，避免误操作目录状态
             if (!bodyMode) {
-                SheetIconButton(
+                SortDirectionButton(
+                    descending = descending,
                     description = sortDescription,
-                    glyph = SheetGlyph.Sort,
-                    active = descending,
                     onClick = onSortToggle,
                 )
                 SheetIconButton(
@@ -660,14 +659,8 @@ private fun SheetIconButton(
     description: String,
     glyph: SheetGlyph,
     onClick: () -> Unit,
-    active: Boolean = false,
 ) {
-    val tint =
-        if (active) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        }
+    val tint = MaterialTheme.colorScheme.onSurface
     Box(
         modifier =
             Modifier
@@ -680,7 +673,6 @@ private fun SheetIconButton(
         SheetGlyphCanvas(
             glyph = glyph,
             tint = tint,
-            active = active,
         )
     }
 }
@@ -689,7 +681,6 @@ private fun SheetIconButton(
 private fun SheetGlyphCanvas(
     glyph: SheetGlyph,
     tint: Color,
-    active: Boolean = false,
 ) {
     Canvas(
         modifier =
@@ -724,17 +715,6 @@ private fun SheetGlyphCanvas(
                     style = Stroke(width = stroke),
                 )
                 line(0.64f, 0.64f, 0.86f, 0.86f)
-            }
-            SheetGlyph.Sort -> {
-                // 左侧上箭头代表正序、右侧下箭头代表倒序，当前生效的一侧高亮
-                val upTint = if (active) tint.copy(alpha = 0.35f) else tint
-                val downTint = if (active) tint else tint.copy(alpha = 0.35f)
-                line(0.3f, 0.8f, 0.3f, 0.2f, upTint)
-                line(0.3f, 0.2f, 0.14f, 0.4f, upTint)
-                line(0.3f, 0.2f, 0.46f, 0.4f, upTint)
-                line(0.7f, 0.2f, 0.7f, 0.8f, downTint)
-                line(0.7f, 0.8f, 0.54f, 0.6f, downTint)
-                line(0.7f, 0.8f, 0.86f, 0.6f, downTint)
             }
             SheetGlyph.Locate -> {
                 drawCircle(

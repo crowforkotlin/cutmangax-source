@@ -1,17 +1,25 @@
 package com.crow.module_bookshelf.ui.compose
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,19 +42,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.crow.mangax.ui.compose.SortDirectionButton
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_bookshelf.R
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -62,11 +82,37 @@ enum class BookshelfSort(
     fun order(ascending: Boolean): String = if (ascending) field else "-$field"
 }
 
+private val bookshelfSortOptions =
+    listOf(BookshelfSort.UPDATED, BookshelfSort.ADDED, BookshelfSort.READ)
+
+// FilterChip 容器左右内边距合计约 32dp，用实测标签宽度加上内边距判断是否放得下三个选项
+private const val BOOKSHELF_SORT_CHIP_HORIZONTAL_PADDING_DP = 32f
+
+/**
+ * 按实际可用宽度与当前字体比例下的标签宽度判断宽屏排序胶囊是否放得下。
+ * 宽度单位均为 dp，避免用固定屏幕宽度断点漏掉长翻译或大字号。
+ */
+internal fun bookshelfSortChipsFit(
+    availableWidthDp: Float,
+    prefixWidthDp: Float,
+    chipLabelWidthsDp: List<Float>,
+    spacingDp: Float,
+    chipHorizontalPaddingDp: Float,
+): Boolean {
+    if (chipLabelWidthsDp.isEmpty()) return true
+    val chipsWidthDp =
+        chipLabelWidthsDp.fold(0f) { total, labelWidthDp ->
+            total + labelWidthDp + chipHorizontalPaddingDp
+        }
+    val requiredWidthDp = prefixWidthDp + chipsWidthDp + spacingDp * chipLabelWidthsDp.size
+    return requiredWidthDp <= availableWidthDp
+}
+
 /**
  * 书架页外壳。
  *
  * 版式与浏览页一致：顶栏（标题「书架」+ 右侧搜索）、漫画/小说左右标签页、
- * 下面一行 `排序 | 收藏时间 | 更新时间 | 阅读时间 | 升/降序`。
+ * 下面一行左侧按可用宽度展示三个排序胶囊或当前排序紧凑下拉，右侧固定升降序与漏斗筛选按钮。
  *
  * 两个标签页都常驻组合（与浏览页同一个做法）：切换只做横向平移，
  * 各自的分页数据、滚动位置都原样保留。
@@ -196,8 +242,8 @@ fun BookshelfScreen(
 
         recent()
 
-        // 长翻译或大字号时让按钮整体换行，避免方向文字被挤成竖排。
-        FlowRow(
+        // 排序、升降序与筛选固定在同一行：左侧按可用宽度自适应，右侧两个图标按钮不参与压缩
+        Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -207,27 +253,26 @@ fun BookshelfScreen(
                         end = dimensionResource(baseR.dimen.base_dp10),
                     ),
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            itemVerticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.bookshelf_sort),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            BookshelfSortSelector(
+                selectedSort = sort,
+                onSelect = onSortSelect,
+                modifier = Modifier.weight(1f),
             )
-            BookshelfSortField(sort, BookshelfSort.UPDATED, R.string.bookshelf_sort_updated, onSortSelect)
-            BookshelfSortField(sort, BookshelfSort.ADDED, R.string.bookshelf_sort_added, onSortSelect)
-            BookshelfSortField(sort, BookshelfSort.READ, R.string.bookshelf_sort_read, onSortSelect)
-            TextButton(onClick = onToggleDirection) {
-                Text(
-                    text =
-                        stringResource(
-                            if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
-                        ),
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+            SortDirectionButton(
+                descending = !ascending,
+                description =
+                    stringResource(
+                        if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
+                    ),
+                onClick = onToggleDirection,
+            )
             if (isLoggedIn) {
-                BookshelfFilterSelector(filter, onFilterSelect)
+                BookshelfFilterSelector(
+                    selectedFilter = filter,
+                    onSelect = onFilterSelect,
+                )
             }
         }
 
@@ -292,6 +337,99 @@ fun BookshelfScreen(
 }
 
 @Composable
+private fun BookshelfSortSelector(
+    selectedSort: BookshelfSort,
+    onSelect: (BookshelfSort) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sortTitle = stringResource(R.string.bookshelf_sort)
+    val spacing = dimensionResource(baseR.dimen.base_dp5)
+    val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+    val prefixStyle = MaterialTheme.typography.labelMedium
+    val updatedLabel = stringResource(BookshelfSort.UPDATED.labelRes())
+    val addedLabel = stringResource(BookshelfSort.ADDED.labelRes())
+    val readLabel = stringResource(BookshelfSort.READ.labelRes())
+    val chipLabels =
+        remember(updatedLabel, addedLabel, readLabel) {
+            listOf(updatedLabel, addedLabel, readLabel)
+        }
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = modifier) {
+        // 直接按当前字体比例测量文本宽度，再换算为 dp 与左侧实际可用宽度比较
+        val prefixWidthDp =
+            remember(sortTitle, prefixStyle, density, textMeasurer) {
+                with(density) {
+                    val layoutResult =
+                        textMeasurer.measure(
+                            text = AnnotatedString(sortTitle),
+                            style = prefixStyle,
+                            maxLines = 1,
+                            softWrap = false,
+                            density = density,
+                        )
+                    layoutResult.size.width
+                        .toDp()
+                        .value
+                }
+            }
+        val chipLabelWidthsDp =
+            remember(chipLabels, labelStyle, density, textMeasurer) {
+                chipLabels.map { label ->
+                    with(density) {
+                        val layoutResult =
+                            textMeasurer.measure(
+                                text = AnnotatedString(label),
+                                style = labelStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                                density = density,
+                            )
+                        layoutResult.size.width
+                            .toDp()
+                            .value
+                    }
+                }
+            }
+        val usesChipRow =
+            bookshelfSortChipsFit(
+                availableWidthDp = maxWidth.value,
+                prefixWidthDp = prefixWidthDp,
+                chipLabelWidthsDp = chipLabelWidthsDp,
+                spacingDp = spacing.value,
+                chipHorizontalPaddingDp = BOOKSHELF_SORT_CHIP_HORIZONTAL_PADDING_DP,
+            )
+        if (usesChipRow) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing),
+            ) {
+                Text(
+                    text = sortTitle,
+                    style = prefixStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+                bookshelfSortOptions.forEach { field ->
+                    BookshelfSortField(
+                        selected = selectedSort,
+                        field = field,
+                        labelRes = field.labelRes(),
+                        onSelect = onSelect,
+                    )
+                }
+            }
+        } else {
+            BookshelfSortCompactSelector(
+                selectedSort = selectedSort,
+                sortTitle = sortTitle,
+                onSelect = onSelect,
+            )
+        }
+    }
+}
+
+@Composable
 private fun BookshelfSortField(
     selected: BookshelfSort,
     field: BookshelfSort,
@@ -301,41 +439,179 @@ private fun BookshelfSortField(
     FilterChip(
         selected = selected == field,
         onClick = { if (selected != field) onSelect(field) },
-        label = { Text(stringResource(labelRes), fontWeight = FontWeight.Bold) },
+        label = {
+            Text(
+                text = stringResource(labelRes),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
     )
 }
 
 @Composable
-private fun BookshelfFilterSelector(
-    selected: BookshelfFilter,
-    onSelect: (BookshelfFilter) -> Unit,
+private fun BookshelfSortCompactSelector(
+    selectedSort: BookshelfSort,
+    sortTitle: String,
+    onSelect: (BookshelfSort) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = stringResource(selectedSort.labelRes())
+    val description = "$sortTitle：$selectedLabel"
     Box {
-        TextButton(onClick = { expanded = true }) {
+        Row(
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(role = Role.Button, onClick = { expanded = true })
+                    .semantics { contentDescription = description }
+                    .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = stringResource(R.string.bookshelf_filter_button, stringResource(selected.labelRes())),
+                text = selectedLabel,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            Spacer(Modifier.width(4.dp))
+            DropdownArrowGlyph(tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            BookshelfFilter.values().forEach { option ->
+            bookshelfSortOptions.forEach { option ->
+                val isSelected = option == selectedSort
                 DropdownMenuItem(
+                    modifier = Modifier.semantics { selected = isSelected },
                     text = {
                         Text(
                             text = stringResource(option.labelRes()),
-                            fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         )
                     },
                     onClick = {
                         expanded = false
-                        if (option != selected) onSelect(option)
+                        if (option != selectedSort) onSelect(option)
                     },
                 )
             }
         }
     }
 }
+
+@Composable
+private fun DropdownArrowGlyph(tint: Color) {
+    Canvas(modifier = Modifier.size(16.dp)) {
+        val stroke = 1.8.dp.toPx()
+        drawLine(
+            color = tint,
+            start = Offset(size.width * 0.22f, size.height * 0.36f),
+            end = Offset(size.width * 0.5f, size.height * 0.64f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = tint,
+            start = Offset(size.width * 0.5f, size.height * 0.64f),
+            end = Offset(size.width * 0.78f, size.height * 0.36f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun BookshelfFilterSelector(
+    selectedFilter: BookshelfFilter,
+    onSelect: (BookshelfFilter) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = stringResource(selectedFilter.labelRes())
+    val description = stringResource(R.string.bookshelf_filter_button, selectedLabel)
+    val isFiltered = selectedFilter != BookshelfFilter.ALL
+    val containerColor =
+        if (isFiltered) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            Color.Transparent
+        }
+    val iconTint =
+        if (isFiltered) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Box {
+        Box(
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(containerColor)
+                    .clickable(role = Role.Button, onClick = { expanded = true })
+                    .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            BookshelfFilterGlyph(tint = iconTint)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BookshelfFilter.values().forEach { option ->
+                val isSelected = option == selectedFilter
+                DropdownMenuItem(
+                    modifier = Modifier.semantics { selected = isSelected },
+                    text = {
+                        Text(
+                            text = stringResource(option.labelRes()),
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        if (option != selectedFilter) onSelect(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookshelfFilterGlyph(tint: Color) {
+    Canvas(modifier = Modifier.size(24.dp)) {
+        val funnelPath =
+            Path().apply {
+                moveTo(size.width * 0.16f, size.height * 0.24f)
+                lineTo(size.width * 0.84f, size.height * 0.24f)
+                lineTo(size.width * 0.57f, size.height * 0.54f)
+                lineTo(size.width * 0.57f, size.height * 0.8f)
+                lineTo(size.width * 0.43f, size.height * 0.8f)
+                lineTo(size.width * 0.43f, size.height * 0.54f)
+                close()
+            }
+        drawPath(
+            path = funnelPath,
+            color = tint,
+            style =
+                Stroke(
+                    width = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+        )
+    }
+}
+
+private fun BookshelfSort.labelRes(): Int =
+    when (this) {
+        BookshelfSort.ADDED -> R.string.bookshelf_sort_added
+        BookshelfSort.UPDATED -> R.string.bookshelf_sort_updated
+        BookshelfSort.READ -> R.string.bookshelf_sort_read
+    }
 
 private fun BookshelfFilter.labelRes(): Int =
     when (this) {
