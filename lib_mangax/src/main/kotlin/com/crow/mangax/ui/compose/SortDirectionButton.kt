@@ -16,7 +16,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 
 /**
  * 公用升降序按钮。
@@ -36,14 +35,14 @@ public fun SortDirectionButton(
     Box(
         modifier =
             modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(detailActionHitSize)
+                .clip(RoundedCornerShape(detailActionCornerRadius))
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(24.dp)) {
-            val stroke = 1.8.dp.toPx()
+        Canvas(modifier = Modifier.size(detailActionIconSize)) {
+            val stroke = detailActionStrokeWidth.toPx()
             // 左侧上箭头代表升序，右侧下箭头代表降序；未生效的一侧降低透明度
             val upColor = if (descending) inactiveColor else activeColor
             val downColor = if (descending) activeColor else inactiveColor

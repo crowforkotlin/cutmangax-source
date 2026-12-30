@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mangax_detail_display_sort_asc">Switch to ascending order</string>
+    <string name="mangax_detail_display_sort_desc">Switch to descending order</string>
+    <string name="mangax_detail_display_to_list">Switch to list view</string>
+    <string name="mangax_detail_display_to_grid">Switch to grid view</string>
+</resources>

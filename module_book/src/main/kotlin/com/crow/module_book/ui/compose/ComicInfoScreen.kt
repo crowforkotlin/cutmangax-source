@@ -3,6 +3,7 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,18 +14,18 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,9 +34,10 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
-import com.crow.mangax.ui.compose.SortDirectionButton
+import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
+import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
 import kotlinx.coroutines.launch
@@ -88,6 +90,9 @@ fun ComicInfoScreen(
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
     val scope = rememberCoroutineScope()
+    // 漫画详情默认列表显示，使用可保存状态保证旋转或重建后仍保留用户选择
+    var chapterGrid by rememberSaveable { mutableStateOf(false) }
+    val onGridToggle: () -> Unit = { chapterGrid = !chapterGrid }
     val onSortToggle: () -> Unit = {
         onChapterSortToggle()
         if (isWide && chapters.isNotEmpty()) {
@@ -126,28 +131,35 @@ fun ComicInfoScreen(
                         chapterTabLabels = chapterTabLabels,
                         chapterTabSelected = chapterTabSelected,
                         chapterDescending = chapterDescending,
+                        chapterGrid = chapterGrid,
                         onMoreTabSelect = onMoreTabSelect,
                         onChapterTabSelect = onChapterTabSelect,
                         onChapterSortToggle = onSortToggle,
+                        onChapterGridToggle = onGridToggle,
                     )
                     // 宽屏章节列表是独立的一栏，可以直接做整页左右滑动
                     TabSlideContent(
                         selectedIndex = moreTabSelected * 1000 + chapterTabSelected,
                         modifier = Modifier.weight(1f),
                     ) {
-                        ComicChapterBox(
-                            isRefreshing = isRefreshing,
-                            isError = isError,
-                            errorText = errorText,
-                            onRetry = onRetry,
-                            chapters = chapters,
-                            readChapter = readChapter,
-                            cachedChapterIds = cachedChapterIds,
-                            listState = listState,
-                            onRefresh = onRefresh,
-                            onChapterClick = onChapterClick,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val chapterColumns = detailColumnCount(maxWidth, chapterGrid)
+                            ComicChapterBox(
+                                isRefreshing = isRefreshing,
+                                isError = isError,
+                                errorText = errorText,
+                                onRetry = onRetry,
+                                chapters = chapters,
+                                readChapter = readChapter,
+                                cachedChapterIds = cachedChapterIds,
+                                listState = listState,
+                                onRefresh = onRefresh,
+                                onChapterClick = onChapterClick,
+                                grid = chapterGrid,
+                                columns = chapterColumns,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }
@@ -164,7 +176,8 @@ fun ComicInfoScreen(
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val chapterColumns = detailColumnCount(maxWidth, chapterGrid)
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -185,28 +198,28 @@ fun ComicInfoScreen(
                                 )
                             }
                             item { BookTabsSlot(pinnedState) }
-                            itemsIndexed(chapters) { index, chapter ->
-                                // 切分组 / 分段标签时章节从侧向滑入：章节与封面、简介同在一个 LazyColumn 里，
-                                // 没有独立容器可以整页滑动，所以位移挂在条目上（不改布局、不丢滚动位置）
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
-                                            .alpha(tabTransition.opacity),
-                                ) {
-                                    ChapterItemCard(
-                                        state =
-                                            ChapterItemState(
-                                                name = chapter.name,
-                                                time = chapter.datetimeCreated.orEmpty(),
-                                                isRead = readChapter != null && chapter.name == readChapter,
-                                                isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
-                                                showBottomDivider = index == chapters.lastIndex,
-                                            ),
-                                        onClick = { onChapterClick(chapter) },
-                                    )
-                                }
-                            }
+                            // 切分组 / 分段标签时章节从侧向滑入：位移挂在行容器上，不改布局也不丢滚动位置
+                            detailChapterRows(
+                                count = chapters.size,
+                                grid = chapterGrid,
+                                columns = chapterColumns,
+                                rowModifier =
+                                    Modifier
+                                        .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
+                                        .alpha(tabTransition.opacity),
+                                stateAt = { index ->
+                                    chapters.getOrNull(index)?.let { chapter ->
+                                        ChapterItemState(
+                                            name = chapter.name,
+                                            time = chapter.datetimeCreated.orEmpty(),
+                                            isRead = readChapter != null && chapter.name == readChapter,
+                                            isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
+                                            showBottomDivider = index == chapters.lastIndex,
+                                        )
+                                    } ?: ChapterItemState()
+                                },
+                                onItemClick = { index -> chapters.getOrNull(index)?.let(onChapterClick) },
+                            )
                         }
 
                         // 两层吸附：画在列表之上，位置直接由两个占位的滚动偏移决定
@@ -232,9 +245,11 @@ fun ComicInfoScreen(
                                     chapterTabLabels = chapterTabLabels,
                                     chapterTabSelected = chapterTabSelected,
                                     chapterDescending = chapterDescending,
+                                    chapterGrid = chapterGrid,
                                     onMoreTabSelect = onMoreTabSelect,
                                     onChapterTabSelect = onChapterTabSelect,
                                     onChapterSortToggle = onSortToggle,
+                                    onChapterGridToggle = onGridToggle,
                                 )
                             },
                         )
@@ -304,9 +319,11 @@ private fun ComicTabRows(
     chapterTabLabels: List<String>,
     chapterTabSelected: Int,
     chapterDescending: Boolean,
+    chapterGrid: Boolean,
     onMoreTabSelect: (Int) -> Unit,
     onChapterTabSelect: (Int) -> Unit,
     onChapterSortToggle: () -> Unit,
+    onChapterGridToggle: () -> Unit,
 ) {
     val hasMoreTabs = moreTabLabels.isNotEmpty()
     val hasChapterTabs = chapterTabLabels.isNotEmpty()
@@ -325,7 +342,9 @@ private fun ComicTabRows(
                 selectedIndex = chapterTabSelected,
                 onSelect = onChapterTabSelect,
                 chapterDescending = chapterDescending,
+                chapterGrid = chapterGrid,
                 onChapterSortToggle = onChapterSortToggle,
+                onChapterGridToggle = onChapterGridToggle,
             )
         } else if (hasMoreTabs) {
             ComicTabRowWithSort(
@@ -333,7 +352,9 @@ private fun ComicTabRows(
                 selectedIndex = moreTabSelected,
                 onSelect = onMoreTabSelect,
                 chapterDescending = chapterDescending,
+                chapterGrid = chapterGrid,
                 onChapterSortToggle = onChapterSortToggle,
+                onChapterGridToggle = onChapterGridToggle,
             )
         } else {
             Row(
@@ -351,7 +372,12 @@ private fun ComicTabRows(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ChapterSortButton(chapterDescending, onChapterSortToggle)
+                DetailDisplayActions(
+                    descending = chapterDescending,
+                    grid = chapterGrid,
+                    onToggleSort = onChapterSortToggle,
+                    onToggleGrid = onChapterGridToggle,
+                )
             }
         }
     }
@@ -363,7 +389,9 @@ private fun ComicTabRowWithSort(
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     chapterDescending: Boolean,
+    chapterGrid: Boolean,
     onChapterSortToggle: () -> Unit,
+    onChapterGridToggle: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -375,24 +403,13 @@ private fun ComicTabRowWithSort(
             onSelect = onSelect,
             modifier = Modifier.weight(1f),
         )
-        ChapterSortButton(chapterDescending, onChapterSortToggle)
-    }
-}
-
-@Composable
-private fun ChapterSortButton(
-    descending: Boolean,
-    onToggle: () -> Unit,
-) {
-    val description =
-        stringResource(
-            if (descending) R.string.book_chapter_sort_asc else R.string.book_chapter_sort_desc,
+        DetailDisplayActions(
+            descending = chapterDescending,
+            grid = chapterGrid,
+            onToggleSort = onChapterSortToggle,
+            onToggleGrid = onChapterGridToggle,
         )
-    SortDirectionButton(
-        descending = descending,
-        description = description,
-        onClick = onToggle,
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -408,6 +425,8 @@ private fun ComicChapterBox(
     listState: LazyListState,
     onRefresh: () -> Unit,
     onChapterClick: (ComicChapterResult) -> Unit,
+    grid: Boolean,
+    columns: Int,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -421,19 +440,23 @@ private fun ComicChapterBox(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
             ) {
-                itemsIndexed(chapters) { index, chapter ->
-                    ChapterItemCard(
-                        state =
+                detailChapterRows(
+                    count = chapters.size,
+                    grid = grid,
+                    columns = columns,
+                    stateAt = { index ->
+                        chapters.getOrNull(index)?.let { chapter ->
                             ChapterItemState(
                                 name = chapter.name,
                                 time = chapter.datetimeCreated.orEmpty(),
                                 isRead = readChapter != null && chapter.name == readChapter,
                                 isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
                                 showBottomDivider = index == chapters.lastIndex,
-                            ),
-                        onClick = { onChapterClick(chapter) },
-                    )
-                }
+                            )
+                        } ?: ChapterItemState()
+                    },
+                    onItemClick = { index -> chapters.getOrNull(index)?.let(onChapterClick) },
+                )
             }
         }
         if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)

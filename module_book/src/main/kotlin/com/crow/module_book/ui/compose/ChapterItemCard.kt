@@ -12,11 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
@@ -24,8 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_book.R
 import com.crow.base.R as baseR
 
@@ -57,17 +50,9 @@ fun ChapterItemCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // 章节名可能是繁体：转换是 suspend 的（走 native 词典），只能放协程里做，
-    // 组合期直接调用会把主线程卡在 JNI 上。
-    var name by remember(state.name) { mutableStateOf(state.name) }
-    LaunchedEffect(state.name) {
-        name =
-            if (MangaXPreferencesConfig.mChineseConvert) {
-                MangaXChineseConverter.convert(state.name)
-            } else {
-                state.name
-            }
-    }
+    // 章节名转换统一交由同包的 readingLabel 处理：转换开关关闭时它原样返回，
+    // 本条目不再自行持有状态，也不在组合期直接触发词典转换。
+    val name = readingLabel(state.name)
 
     // 当前阅读进度那一行用强调色，其余用正文色；旧实现从主题属性里取这两个值，
     // 换成 Compose 后直接用配色方案，省掉一次 theme.resolveAttribute。

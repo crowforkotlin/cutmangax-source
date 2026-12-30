@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mangax_detail_display_sort_asc">切换为升序</string>
+    <string name="mangax_detail_display_sort_desc">切换为降序</string>
+    <string name="mangax_detail_display_to_list">切换为列表视图</string>
+    <string name="mangax_detail_display_to_grid">切换为网格视图</string>
+</resources>
