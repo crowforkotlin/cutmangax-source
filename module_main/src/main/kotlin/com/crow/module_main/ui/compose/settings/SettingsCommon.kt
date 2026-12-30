@@ -4,6 +4,7 @@ package com.crow.module_main.ui.compose.settings
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -506,6 +507,8 @@ fun SettingSliderRow(
  * 滚动状态用 [rememberScrollState]，它本身是 rememberSaveable 的，
  * 所以横竖屏切换后右栏会停在原来的位置。
  */
+internal val LocalSettingsPageScroll = androidx.compose.runtime.staticCompositionLocalOf<ScrollState?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingPageScaffold(
@@ -514,11 +517,12 @@ fun SettingPageScaffold(
     embedded: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val pageScroll = LocalSettingsPageScroll.current ?: rememberScrollState()
     if (embedded) {
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll)
                 .padding(bottom = 24.dp),
         ) {
             content()
@@ -560,7 +564,7 @@ fun SettingPageScaffold(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll)
                 .padding(bottom = 24.dp),
         ) {
             content()

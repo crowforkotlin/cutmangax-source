@@ -62,19 +62,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.crow.base.tools.extensions.WindowSizeClass
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.module_main.R as MainR
-
-/**
- * 双栏布局的宽度阈值。
- *
- * 600dp 是 Material 3 的 compact → medium 分界，也是
- * ListDetailPaneScaffold 默认从单页切成双页的位置：手机竖屏（360~430dp）留在单栏，
- * 手机横屏（640dp 以上）和平板进入双栏。
- */
-internal const val TWO_PANE_MIN_WIDTH_DP = 600
 
 /**
  * 设置根页（Compose 版）。
@@ -84,13 +77,14 @@ internal const val TWO_PANE_MIN_WIDTH_DP = 600
  * - 宽屏（>= 600dp）：左右两栏，左栏是一级菜单（可选中），右栏直接渲染选中的
  *   二级页，不再发生导航跳转；右栏是带左侧圆角的卡片，与左栏区分层次。
  *
- * 没有引入 material3-adaptive / window-size-class 依赖：本 app 没有覆盖
- * LocalDensity，`LocalConfiguration.screenWidthDp` 就是组合里的真实可用宽度，
- * 用它判断和用 WindowSizeClass 等价，还少一个依赖。
+ * 分栏取当前容器宽度，避免侧栏和嵌入式宿主占用空间后仍按整窗宽度排版。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsRootScreen(
+    twoPane: Boolean,
+    paneWidth: Dp,
+    selectedTab: SettingsTab,
     onBack: () -> Unit,
     onOpenInterface: () -> Unit,
     onOpenTheme: () -> Unit,
@@ -121,14 +115,6 @@ fun SettingsRootScreen(
     /** 点击具体搜索结果：切换目标页并发出一次性定位请求 */
     onOpenSearchResult: (SettingsTab, String) -> Unit = { _, _ -> },
 ) {
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val twoPane = screenWidthDp >= TWO_PANE_MIN_WIDTH_DP
-
-    // 左栏选中项存名字而不是枚举：进程被回收后恢复时，如果新版本删过条目，
-    // valueOf 会抛异常，firstOrNull 只会退回默认项。
-    var selectedTabName by rememberSaveable { mutableStateOf(SettingsTab.INTERFACE.name) }
-    val selectedTab = SettingsTab.entries.firstOrNull { it.name == selectedTabName } ?: SettingsTab.INTERFACE
-
     // 查询状态由 Route 提供（缺省时本页自持）并以 State 对象下传：列表内部才读取 value，
     // 输入时只重组左栏菜单，不触发根页和双栏右侧详情重组；
     // rememberSaveable 保证单双栏切换、配置变化与返回后查询仍保留。
@@ -153,19 +139,14 @@ fun SettingsRootScreen(
 
     if (twoPane) {
         SettingsTwoPaneLayout(
+            paneWidth = paneWidth,
             sections = sections,
             searchQuery = queryState,
             selectedTab = selectedTab,
-            onSelectTab = { tab ->
-                selectedTabName = tab.name
-                onTabSelected(tab)
-            },
+            onSelectTab = onTabSelected,
             onBack = onBack,
             detailContent = detailContent,
-            onOpenSearchResult = { tab, itemKey ->
-                selectedTabName = tab.name
-                onOpenSearchResult(tab, itemKey)
-            },
+            onOpenSearchResult = onOpenSearchResult,
         )
     } else {
         SettingsSinglePaneLayout(
@@ -400,6 +381,7 @@ private fun SettingsSinglePaneLayout(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsTwoPaneLayout(
+    paneWidth: Dp,
     sections: List<SettingsMenuSection>,
     searchQuery: MutableState<String>,
     selectedTab: SettingsTab,
@@ -408,13 +390,12 @@ private fun SettingsTwoPaneLayout(
     detailContent: @Composable (SettingsTab) -> Unit,
     onOpenSearchResult: (SettingsTab, String) -> Unit,
 ) {
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     // 左栏宽度：足够宽时给固定列宽，接近 600dp 时按比例收，保证右栏还放得下内容
     val leftPaneWidth =
         when {
-            screenWidthDp >= 1000 -> 360.dp
-            screenWidthDp >= 840 -> 300.dp
-            else -> (screenWidthDp * 0.38f).dp
+            paneWidth >= 1000.dp -> 360.dp
+            paneWidth >= WindowSizeClass.WIDTH_EXPANDED.dp -> 300.dp
+            else -> paneWidth * 0.38f
         }
 
     Row(

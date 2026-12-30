@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -60,7 +62,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
@@ -79,6 +80,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.crow.base.application.app
+import com.crow.base.tools.extensions.WindowSizeClass
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.ui.compose.BrowseInlineError
@@ -152,6 +154,7 @@ fun AnimeInfoScreen(
     val displayState = rememberDetailDisplayState(DetailKind.ANIME)
     val descending = displayState.descending
     val grid = displayState.grid
+    val chapterListState = rememberLazyGridState()
     val onToggleSort: () -> Unit = { displayState.toggleSort() }
     val onToggleGrid: () -> Unit = { displayState.toggleGrid() }
     Scaffold(
@@ -197,86 +200,88 @@ fun AnimeInfoScreen(
             return@Scaffold
         }
         // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布；两侧共用同一份剧集区域
-        val isWide = LocalConfiguration.current.screenWidthDp >= 840
-        val onPlayFirst = {
-            if (state.chapters.isNotEmpty()) {
-                onChapterClick(0)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
+            val isWide = maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
+            val onPlayFirst = {
+                if (state.chapters.isNotEmpty()) {
+                    onChapterClick(0)
+                }
             }
-        }
-        if (isWide) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-            ) {
-                Column(
+            if (isWide) {
+                Row(
                     modifier =
                         Modifier
-                            .weight(0.42f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                            .fillMaxSize(),
                 ) {
-                    InfoHeader(
-                        state = state,
-                        onCoverClick = onCoverClick,
-                        onPlayFirst = onPlayFirst,
-                        onThemeClick = onThemeClick,
-                    )
+                    Column(
+                        modifier =
+                            Modifier
+                                .weight(0.42f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                    ) {
+                        InfoHeader(
+                            state = state,
+                            onCoverClick = onCoverClick,
+                            onPlayFirst = onPlayFirst,
+                            onThemeClick = onThemeClick,
+                        )
+                    }
+                    PullToRefreshBox(
+                        isRefreshing = state.isRefreshing,
+                        onRefresh = onRefresh,
+                        modifier =
+                            Modifier
+                                .weight(0.58f)
+                                .fillMaxHeight(),
+                    ) {
+                        ChapterGrid(
+                            onRetry = onRefresh,
+                            chapters = state.chapters,
+                            listState = chapterListState,
+                            descending = descending,
+                            grid = grid,
+                            isError = state.isError,
+                            onChapterClick = onChapterClick,
+                            onToggleSort = onToggleSort,
+                            onToggleGrid = onToggleGrid,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
+            } else {
                 PullToRefreshBox(
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
                     modifier =
                         Modifier
-                            .weight(0.58f)
-                            .fillMaxHeight(),
+                            .fillMaxSize(),
                 ) {
                     ChapterGrid(
+                        onRetry = onRefresh,
                         chapters = state.chapters,
+                        listState = chapterListState,
                         descending = descending,
                         grid = grid,
                         isError = state.isError,
-                        onRetry = onRefresh,
                         onChapterClick = onChapterClick,
                         onToggleSort = onToggleSort,
                         onToggleGrid = onToggleGrid,
                         modifier = Modifier.fillMaxSize(),
+                        header = {
+                            Column(Modifier.fillMaxWidth()) {
+                                InfoHeader(
+                                    state = state,
+                                    onCoverClick = onCoverClick,
+                                    onPlayFirst = onPlayFirst,
+                                    onThemeClick = onThemeClick,
+                                )
+                                HorizontalDivider(modifier = Modifier.padding(top = 10.dp))
+                            }
+                        },
                     )
                 }
-            }
-        } else {
-            PullToRefreshBox(
-                isRefreshing = state.isRefreshing,
-                onRefresh = onRefresh,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-            ) {
-                ChapterGrid(
-                    chapters = state.chapters,
-                    descending = descending,
-                    grid = grid,
-                    isError = state.isError,
-                    onRetry = onRefresh,
-                    onChapterClick = onChapterClick,
-                    onToggleSort = onToggleSort,
-                    onToggleGrid = onToggleGrid,
-                    modifier = Modifier.fillMaxSize(),
-                    header = {
-                        Column(Modifier.fillMaxWidth()) {
-                            InfoHeader(
-                                state = state,
-                                onCoverClick = onCoverClick,
-                                onPlayFirst = onPlayFirst,
-                                onThemeClick = onThemeClick,
-                            )
-                            HorizontalDivider(modifier = Modifier.padding(top = 10.dp))
-                        }
-                    },
-                )
             }
         }
     }
@@ -292,11 +297,12 @@ fun AnimeInfoScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChapterGrid(
+    onRetry: () -> Unit,
     chapters: List<AnimeChapterResult>,
+    listState: LazyGridState,
     descending: Boolean,
     grid: Boolean,
     isError: Boolean,
-    onRetry: () -> Unit,
     onChapterClick: (Int) -> Unit,
     onToggleSort: () -> Unit,
     onToggleGrid: () -> Unit,
@@ -306,6 +312,7 @@ private fun ChapterGrid(
     BoxWithConstraints(modifier = modifier) {
         val columns = detailColumnCount(width = maxWidth, grid = grid).coerceAtLeast(1)
         LazyVerticalGrid(
+            state = listState,
             columns = GridCells.Fixed(columns),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -323,7 +330,7 @@ private fun ChapterGrid(
 
             if (chapters.isNotEmpty()) {
                 // 复用同一个吸顶项服务宽窄布局：窄屏先随详情滚动，宽屏直接固定在右栏顶部
-                stickyHeader(key = "anime_episode_header") {
+                stickyHeader(key = if (header == null) "anime_episode_wide" else "anime_episode_narrow") {
                     EpisodeHeader(
                         descending = descending,
                         grid = grid,
@@ -335,7 +342,7 @@ private fun ChapterGrid(
 
             if (isError) {
                 item(
-                    key = "anime_chapter_error",
+                    key = if (header == null) "anime_error_wide" else "anime_error_narrow",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
                     BrowseInlineError(onRetry = onRetry)
@@ -343,7 +350,13 @@ private fun ChapterGrid(
             }
 
             val count = chapters.size
-            items(count = count) { displayIndex ->
+            items(
+                count = count,
+                key = { displayIndex ->
+                    val sourceIndex = animeChapterSourceIndex(displayIndex, count, descending)
+                    if (descending) -1 - sourceIndex else sourceIndex
+                },
+            ) { displayIndex ->
                 // 只按显示位置换算源下标，倒序展示不做列表反转，也不生成副本
                 val sourceIndex = animeChapterSourceIndex(displayIndex, count, descending)
                 val chapter = chapters[sourceIndex]

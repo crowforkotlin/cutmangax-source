@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -17,6 +20,9 @@ import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.DetailGridTile
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.module_book.R
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.crow.base.R as baseR
 
 // 窄屏头部固定占 4 个槽位，标签槽位下标为 3，章节行从 4 开始
@@ -81,6 +87,135 @@ internal fun detailGridAnchorTargetRow(
     return firstItemIndex / safeNewColumns
 }
 
+/** 错误提示占独立槽位，重试期间仍可能保留已有章节。 */
+internal fun detailChapterHeaderCount(
+    narrow: Boolean,
+    hasError: Boolean,
+): Int = (if (narrow) DETAIL_NARROW_HEADER_SLOTS else 0) + (if (hasError) 1 else 0)
+
+internal class DetailViewportLayout {
+    var narrow: Boolean? = null
+    var columns: Int = 1
+    var grid: Boolean = false
+    var pinned: BookPinnedStackState? = null
+    var correction: Job? = null
+}
+
+internal fun detailChapterVisible(
+    offset: Int,
+    size: Int,
+    obstruction: Int,
+): Boolean = size > 0 && offset + size > obstruction
+
+internal fun detailViewportScrollOffset(
+    offset: Int,
+    oldObstruction: Int,
+    newObstruction: Int,
+): Int = -newObstruction - (offset - oldObstruction).coerceAtLeast(0)
+
+internal fun detailViewportTarget(
+    wasNarrow: Boolean,
+    narrow: Boolean,
+    firstVisibleIndex: Int,
+    firstVisibleOffset: Int,
+    chapterIndex: Int?,
+    chapterCount: Int,
+    columns: Int,
+    hasError: Boolean,
+): Int? {
+    if (!wasNarrow && narrow && firstVisibleIndex == 0 && firstVisibleOffset == 0) return 0
+    if (chapterIndex == null || chapterIndex !in 0 until chapterCount) return null
+    return detailChapterHeaderCount(narrow, hasError) + chapterIndex / columns.coerceAtLeast(1)
+}
+
+/** 分栏或列数改变时，用旧行的首章定位新行，保留行内滚动偏移。 */
+@Composable
+internal fun PreserveDetailViewport(
+    previous: DetailViewportLayout,
+    listState: LazyListState,
+    narrow: Boolean,
+    columns: Int,
+    grid: Boolean,
+    hasError: Boolean,
+    chapterCount: Int,
+    pinned: BookPinnedStackState? = null,
+) {
+    val scope = rememberCoroutineScope()
+    SideEffect {
+        val wasNarrow = previous.narrow
+        if (wasNarrow != narrow || previous.columns != columns || previous.grid != grid) {
+            previous.correction?.cancel()
+            previous.correction = null
+        }
+        if (wasNarrow != null && previous.grid == grid && (wasNarrow != narrow || previous.columns != columns)) {
+            val info = listState.layoutInfo
+            val oldPinned = previous.pinned
+            val tabsOffset = info.visibleItemsInfo.firstOrNull { it.index == DETAIL_TABS_SLOT_INDEX }?.offset
+            val oldObstruction =
+                if (wasNarrow && oldPinned != null &&
+                    !detailTabsNotPinned(oldPinned.buttonsHeightPx, listState.firstVisibleItemIndex, tabsOffset)
+                ) {
+                    oldPinned.buttonsHeightPx + oldPinned.tabsHeightPx
+                } else {
+                    0
+                }
+            val chapter =
+                info.visibleItemsInfo.firstOrNull {
+                    it.key is Int && detailChapterVisible(it.offset, it.size, oldObstruction)
+                }
+            val firstIndex = chapter?.key as? Int
+            val target =
+                detailViewportTarget(
+                    wasNarrow,
+                    narrow,
+                    listState.firstVisibleItemIndex,
+                    listState.firstVisibleItemScrollOffset,
+                    firstIndex,
+                    chapterCount,
+                    columns,
+                    hasError,
+                )
+            if (target != null) {
+                listState.requestScrollToItem(
+                    index = target,
+                    scrollOffset =
+                        if (target == 0 || (!wasNarrow && narrow && pinned?.buttonsHeightPx == 0)) {
+                            0
+                        } else {
+                            val newObstruction =
+                                if (narrow && pinned != null) {
+                                    pinned.buttonsHeightPx + pinned.tabsHeightPx
+                                } else {
+                                    0
+                                }
+                            detailViewportScrollOffset(chapter?.offset ?: 0, oldObstruction, newObstruction)
+                        },
+                )
+                if (!wasNarrow && narrow && pinned != null && target > 0 &&
+                    pinned.buttonsHeightPx == 0 && !listState.isScrollInProgress
+                ) {
+                    previous.correction =
+                        scope.launch {
+                            val ready =
+                                snapshotFlow {
+                                    Triple(pinned.buttonsHeightPx, pinned.tabsHeightPx, listState.isScrollInProgress)
+                                }.first { (buttons, tabs, scrolling) -> scrolling || (buttons > 0 && tabs > 0) }
+                            if (!ready.third && !listState.isScrollInProgress &&
+                                listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == 0
+                            ) {
+                                listState.requestScrollToItem(target, -ready.first - ready.second)
+                            }
+                        }
+                }
+            }
+        }
+        previous.narrow = narrow
+        previous.columns = columns
+        previous.grid = grid
+        previous.pinned = pinned
+    }
+}
+
 /**
  * 列表/网格切换按钮点击时记录旧模式首个可见章节行，并同步对齐新布局的目标行。
  *
@@ -92,6 +227,7 @@ internal fun LazyListState.requestDetailGridAnchor(
     count: Int,
     density: Density,
     pinned: BookPinnedStackState? = null,
+    hasError: Boolean = false,
 ) {
     if (count <= 0) return
     val info = layoutInfo
@@ -111,7 +247,7 @@ internal fun LazyListState.requestDetailGridAnchor(
     val widthDp = viewportWidthPx.toFloat() / density.density
     val oldColumns = detailColumnCount(widthDp, density.fontScale, grid)
     val newColumns = detailColumnCount(widthDp, density.fontScale, !grid)
-    val headerCount = if (pinned == null) 0 else DETAIL_NARROW_HEADER_SLOTS
+    val headerCount = detailChapterHeaderCount(narrow = pinned != null, hasError = hasError)
     val oldRowCount = detailGridRowCount(count, oldColumns)
     // 刷新期间布局项总数可能与当前数据不一致，继续使用旧布局会按陈旧行号定位
     if (info.totalItemsCount != headerCount + oldRowCount) return
@@ -170,7 +306,7 @@ internal fun LazyListScope.detailChapterRows(
 ) {
     if (count <= 0) return
     if (!grid) {
-        items(count = count) { index ->
+        items(count = count, key = { it }) { index ->
             ChapterItemCard(
                 state = stateAt(index),
                 onClick = { onItemClick(index) },
@@ -182,7 +318,7 @@ internal fun LazyListScope.detailChapterRows(
 
     val safeColumns = columns.coerceAtLeast(1)
     val rowCount = detailGridRowCount(count, safeColumns)
-    items(count = rowCount) { row ->
+    items(count = rowCount, key = { row -> detailGridSlotIndex(row, 0, safeColumns) }) { row ->
         Row(
             modifier =
                 rowModifier

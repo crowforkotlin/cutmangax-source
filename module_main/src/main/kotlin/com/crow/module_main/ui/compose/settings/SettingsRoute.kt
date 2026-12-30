@@ -13,18 +13,24 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
@@ -103,6 +109,28 @@ fun SettingsRoute(
     /** 是否已登录，决定要不要显示账号入口 */
     showMine: Boolean = false,
 ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        SettingsRouteContent(
+            paneWidth = maxWidth,
+            onBack = onBack,
+            onOpenAbout = onOpenAbout,
+            onOpenUpdateHistory = onOpenUpdateHistory,
+            onOpenMine = onOpenMine,
+            showMine = showMine,
+        )
+    }
+}
+
+@Composable
+private fun SettingsRouteContent(
+    paneWidth: Dp,
+    onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onOpenUpdateHistory: () -> Unit,
+    onOpenMine: () -> Unit,
+    showMine: Boolean,
+) {
+    val twoPane = settingsUsesTwoPanes(paneWidth.value)
     val context = LocalContext.current
     // 主题色 / 动态色彩改动后要重建 Activity，只有 Activity 能做，Context 本身不行
     val activity = context as? Activity
@@ -112,7 +140,7 @@ fun SettingsRoute(
     // 这里必须取同一个 store，否则事件发到别的实例上，界面不会有反应
     val globalVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
 
-    // 正在显示的子页；空串表示根页。
+    // 只记录用户选择的子页，默认双栏不影响缩窄后显示根页。
     // 存名字不存枚举：进程被回收后恢复时，如果新版本删过某一页，valueOf 会抛异常，
     // firstOrNull 只会退回根页。
     var subTabName by rememberSaveable { mutableStateOf("") }
@@ -120,11 +148,11 @@ fun SettingsRoute(
         subTabName
             .takeIf { it.isNotEmpty() }
             ?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } }
-    val twoPane = LocalConfiguration.current.screenWidthDp >= TWO_PANE_MIN_WIDTH_DP
 
     // 搜索词与一次性定位请求都由 Route 持有：单栏返回后保留搜索词，
     // 双栏切换标签不会丢失，普通进入详情时也不会重放旧请求。
     val searchQuery = rememberSaveable { mutableStateOf("") }
+    val pageScrollStates = remember { mutableMapOf<SettingsTab, ScrollState>() }
     var locateSequence by remember { mutableStateOf(0L) }
     var locateRequest by remember { mutableStateOf<SettingsLocateRequest?>(null) }
 
@@ -226,7 +254,8 @@ fun SettingsRoute(
     }
 
     // 子页没有独立导航目的地：返回键在这里退一层，根页的返回交回外层导航
-    BackHandler(enabled = subTab != null) {
+    val singlePaneTab = settingsSinglePaneTab(twoPane, subTab)
+    BackHandler(enabled = singlePaneTab != null) {
         locateRequest = null
         subTabName = ""
     }
@@ -245,49 +274,91 @@ fun SettingsRoute(
     // 这里补上同样的滑动 + 淡入淡出：进入子页往左推、返回往右推，与导航的方向感一致。
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
-    AnimatedContent(
-        targetState = subTab,
-        transitionSpec = {
-            val direction = slideDirection(targetState != null)
-            val enter =
-                slideInHorizontally(pageEnterTween()) { width ->
-                    slideOffsetPx(width, direction, isRtl, entering = true)
-                } + fadeIn(pageEnterTween())
-            val exit =
-                slideOutHorizontally(pageExitTween()) { width ->
-                    slideOffsetPx(width, direction, isRtl, entering = false)
-                } + fadeOut(pageExitTween())
-            enter togetherWith exit
-        },
-        label = "settingsSubPage",
-    ) { tab ->
-        if (tab == null) {
-            SettingsRootScreen(
-                onBack = onBack,
-                // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
-                onOpenInterface = { openSubTab(SettingsTab.INTERFACE) },
-                onOpenTheme = { openSubTab(SettingsTab.THEME) },
-                onOpenSite = { openSubTab(SettingsTab.SITE) },
-                onOpenProxy = { openSubTab(SettingsTab.PROXY) },
-                onOpenStorage = { openSubTab(SettingsTab.STORAGE) },
-                onOpenBackup = { openSubTab(SettingsTab.BACKUP) },
-                onOpenAbout = onOpenAbout,
-                onOpenComicSettings = { openSubTab(SettingsTab.COMIC) },
-                onOpenNovelSettings = { openSubTab(SettingsTab.NOVEL) },
-                onOpenUpdate = { openSubTab(SettingsTab.UPDATE) },
-                onOpenMine = onOpenMine,
-                showMine = showMine,
-                searchQuery = searchQuery,
-                onTabSelected = { locateRequest = null },
-                onOpenSearchResult = { targetTab, itemKey ->
-                    if (!twoPane) subTabName = targetTab.name
-                    requestLocate(targetTab, itemKey)
-                },
-                detailContent = { tab ->
+    key(twoPane) {
+        AnimatedContent(
+            targetState = singlePaneTab,
+            transitionSpec = {
+                val direction = slideDirection(targetState != null)
+                val enter =
+                    slideInHorizontally(pageEnterTween()) { width ->
+                        slideOffsetPx(width, direction, isRtl, entering = true)
+                    } + fadeIn(pageEnterTween())
+                val exit =
+                    slideOutHorizontally(pageExitTween()) { width ->
+                        slideOffsetPx(width, direction, isRtl, entering = false)
+                    } + fadeOut(pageExitTween())
+                enter togetherWith exit
+            },
+            label = "settingsSubPage",
+        ) { tab ->
+            if (tab == null) {
+                SettingsRootScreen(
+                    twoPane = twoPane,
+                    paneWidth = paneWidth,
+                    selectedTab = subTab ?: SettingsTab.INTERFACE,
+                    onBack = onBack,
+                    // 窄屏点条目走这里；宽屏双栏既不调这些回调，也不经过导航，由下面的 detailContent 渲染
+                    onOpenInterface = { openSubTab(SettingsTab.INTERFACE) },
+                    onOpenTheme = { openSubTab(SettingsTab.THEME) },
+                    onOpenSite = { openSubTab(SettingsTab.SITE) },
+                    onOpenProxy = { openSubTab(SettingsTab.PROXY) },
+                    onOpenStorage = { openSubTab(SettingsTab.STORAGE) },
+                    onOpenBackup = { openSubTab(SettingsTab.BACKUP) },
+                    onOpenAbout = onOpenAbout,
+                    onOpenComicSettings = { openSubTab(SettingsTab.COMIC) },
+                    onOpenNovelSettings = { openSubTab(SettingsTab.NOVEL) },
+                    onOpenUpdate = { openSubTab(SettingsTab.UPDATE) },
+                    onOpenMine = onOpenMine,
+                    showMine = showMine,
+                    searchQuery = searchQuery,
+                    onTabSelected = { selected ->
+                        subTabName = selected.name
+                        locateRequest = null
+                    },
+                    onOpenSearchResult = { targetTab, itemKey ->
+                        subTabName = targetTab.name
+                        requestLocate(targetTab, itemKey)
+                    },
+                    detailContent = { tab ->
+                        CompositionLocalProvider(LocalSettingsPageScroll provides pageScrollStates.getOrPut(tab) { ScrollState(0) }) {
+                            SettingsDetailContent(
+                                tab = tab,
+                                actions = actions,
+                                embedded = true,
+                                isClearing = isClearing.value,
+                                onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
+                                onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
+                                onCheckUpdate = { checkUpdate() },
+                                onOpenUpdateHistory = onOpenUpdateHistory,
+                                currentVersion = currentVersion,
+                                releases = releases,
+                                isLoadingReleases = releasesLoading,
+                                autoCheckUpdate = autoCheckUpdate,
+                                onAutoCheckUpdateChange = { value ->
+                                    MangaXPreferencesConfig.saveAutoCheckUpdate(value)
+                                    autoCheckUpdate = value
+                                },
+                                inAppUpdate = inAppUpdate,
+                                onInAppUpdateChange = { value ->
+                                    MangaXPreferencesConfig.saveInAppUpdate(value)
+                                    inAppUpdate = value
+                                },
+                                locateRequest = locateRequest,
+                                onLocateConsumed = { consumeLocate(it) },
+                            )
+                        }
+                    },
+                )
+            } else {
+                CompositionLocalProvider(LocalSettingsPageScroll provides pageScrollStates.getOrPut(tab) { ScrollState(0) }) {
                     SettingsDetailContent(
                         tab = tab,
                         actions = actions,
-                        embedded = true,
+                        embedded = false,
+                        onBack = {
+                            locateRequest = null
+                            subTabName = ""
+                        },
                         isClearing = isClearing.value,
                         onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
                         onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
@@ -309,38 +380,8 @@ fun SettingsRoute(
                         locateRequest = locateRequest,
                         onLocateConsumed = { consumeLocate(it) },
                     )
-                },
-            )
-        } else {
-            SettingsDetailContent(
-                tab = tab,
-                actions = actions,
-                embedded = false,
-                onBack = {
-                    locateRequest = null
-                    subTabName = ""
-                },
-                isClearing = isClearing.value,
-                onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
-                onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
-                onCheckUpdate = { checkUpdate() },
-                onOpenUpdateHistory = onOpenUpdateHistory,
-                currentVersion = currentVersion,
-                releases = releases,
-                isLoadingReleases = releasesLoading,
-                autoCheckUpdate = autoCheckUpdate,
-                onAutoCheckUpdateChange = { value ->
-                    MangaXPreferencesConfig.saveAutoCheckUpdate(value)
-                    autoCheckUpdate = value
-                },
-                inAppUpdate = inAppUpdate,
-                onInAppUpdateChange = { value ->
-                    MangaXPreferencesConfig.saveInAppUpdate(value)
-                    inAppUpdate = value
-                },
-                locateRequest = locateRequest,
-                onLocateConsumed = { consumeLocate(it) },
-            )
+                }
+            }
         }
     }
 }

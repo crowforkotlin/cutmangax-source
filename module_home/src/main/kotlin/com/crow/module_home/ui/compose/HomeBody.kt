@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.crow.base.application.app
+import com.crow.base.tools.extensions.WindowSizeClass
 import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.tools.extensions.px2sp
 import com.crow.mangax.font.MangaXFontProvider
@@ -159,20 +161,23 @@ fun Recommend(
                 }
             }
     }
-    LazyRow(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = dimen10),
-        horizontalArrangement = Arrangement.spacedBy(dimen5),
-    ) {
-        itemsIndexed(recommend.take(HOME_REC_LIMIT)) { _, rec ->
-            val comic = rec.mComic ?: return@itemsIndexed
-            InfoCard(
-                model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
-                _name = comic.mName,
-                text = formatHotValue(comic.mPopular),
-                modifier = Modifier.width((LocalConfiguration.current.screenWidthDp / 9).coerceIn(120, 190).dp),
-                onClick = { onClick(comic.mName, comic.mPathWord) },
-            )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val cardWidth = (maxWidth / 9).coerceIn(120.dp, 190.dp)
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = dimen10),
+            horizontalArrangement = Arrangement.spacedBy(dimen5),
+        ) {
+            itemsIndexed(recommend.take(HOME_REC_LIMIT)) { _, rec ->
+                val comic = rec.mComic ?: return@itemsIndexed
+                InfoCard(
+                    model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
+                    _name = comic.mName,
+                    text = formatHotValue(comic.mPopular),
+                    modifier = Modifier.width(cardWidth),
+                    onClick = { onClick(comic.mName, comic.mPathWord) },
+                )
+            }
         }
     }
 }
@@ -193,84 +198,72 @@ fun Topic(
     }
     val visibleTopics = topics.take(4)
     if (visibleTopics.isEmpty()) return
-    val isWide = LocalConfiguration.current.screenWidthDp >= 600
-    if (isWide) {
-        // 宽屏改为紧凑双列，避免 4 张 550×180 横幅铺满全宽纵向撑太高
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = dimen10, end = dimen10, bottom = dimen10),
-            verticalArrangement = Arrangement.spacedBy(dimen10),
-        ) {
-            visibleTopics.chunked(2).forEach { rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(dimen10),
-                ) {
-                    rowItems.forEach { topic ->
-                        TopicBannerCard(
-                            model = getImageUrlByProxy(topic.mImageUrl ?: ""),
-                            _name = topic.mTitle,
-                            text = topic.mDatetimeCreated ?: "",
-                            onClick = { onClickTopic(topic) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (rowItems.size == 1) {
-                        Spacer(Modifier.weight(1f))
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val isWide = maxWidth >= WindowSizeClass.WIDTH_MEDIUM.dp
+        if (isWide) {
+            // 宽屏改为紧凑双列，避免 4 张 550×180 横幅铺满全宽纵向撑太高
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = dimen10, end = dimen10, bottom = dimen10),
+                verticalArrangement = Arrangement.spacedBy(dimen10),
+            ) {
+                visibleTopics.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(dimen10),
+                    ) {
+                        rowItems.forEach { topic ->
+                            TopicBannerCard(
+                                model = getImageUrlByProxy(topic.mImageUrl),
+                                _name = topic.mTitle,
+                                text = topic.mDatetimeCreated,
+                                onClick = { onClickTopic(topic) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
-        }
-    } else {
-        val lastIndex = visibleTopics.lastIndex
-        visibleTopics.forEachIndexed { index, topic ->
-            TopicBannerCard(
-                model = getImageUrlByProxy(topic.mImageUrl ?: ""),
-                _name = topic.mTitle,
-                text = topic.mDatetimeCreated ?: "",
-                onClick = { onClickTopic(topic) },
-                modifier =
-                    when (index) {
-                        0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
-                        lastIndex ->
-                            Modifier.fillMaxWidth().padding(
-                                top = dimensionResource(baseR.dimen.base_dp15),
-                                bottom = dimen10,
-                                start = dimen10,
-                                end = dimen10,
-                            )
-                        else ->
-                            Modifier.fillMaxWidth().padding(
-                                top = dimensionResource(baseR.dimen.base_dp15),
-                                start = dimen10,
-                                end = dimen10,
-                            )
-                    },
-            )
+        } else {
+            val lastIndex = visibleTopics.lastIndex
+            visibleTopics.forEachIndexed { index, topic ->
+                TopicBannerCard(
+                    model = getImageUrlByProxy(topic.mImageUrl),
+                    _name = topic.mTitle,
+                    text = topic.mDatetimeCreated,
+                    onClick = { onClickTopic(topic) },
+                    modifier =
+                        when (index) {
+                            0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
+                            lastIndex ->
+                                Modifier.fillMaxWidth().padding(
+                                    top = dimensionResource(baseR.dimen.base_dp15),
+                                    bottom = dimen10,
+                                    start = dimen10,
+                                    end = dimen10,
+                                )
+                            else ->
+                                Modifier.fillMaxWidth().padding(
+                                    top = dimensionResource(baseR.dimen.base_dp15),
+                                    start = dimen10,
+                                    end = dimen10,
+                                )
+                        },
+                )
+            }
         }
     }
 }
 
-/**
- * 专题横幅的宽高比。
- *
- * 站内专题图是 **550×180** 的固定尺寸横图（3.06:1），按这个比例排版才不会裁切。
- * 不用图片自身的 intrinsicSize：代理/图床可能返回缩放后的变体，
- * 拿它算比例会在加载完成前后跳动，最后还未必等于原始比例。
- */
+/** 图片加载前按站内横幅比例占位。 */
 private const val TOPIC_BANNER_RATIO = 550f / 180f
 
-/**
- * 专题横幅卡片。
- *
- * 专题图是横向 banner，不是 849×1200 的漫画封面。之前复用 [InfoCard]，
- * 会按封面比例排版：竖屏下一张图占满整屏、图还被裁成中间一条。
- *
- * 现在固定按 [TOPIC_BANNER_RATIO]（550:180）排版，图片地址也不做分辨率替换：
- * 框和图比例一致，[ContentScale.Crop] 就是「刚好铺满」，既不变形也不裁边。
- */
+/** 专题横幅使用加载到的图片比例，避免图床变体被固定封面比例裁切。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TopicBannerCard(
@@ -280,26 +273,28 @@ fun TopicBannerCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(_name) }
+    val convert = MangaXPreferencesConfig.mChineseConvert
+    var name by remember(_name, convert) { mutableStateOf(_name) }
     val context = LocalContext.current
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
-    if (MangaXPreferencesConfig.mChineseConvert) {
+    if (convert) {
         LaunchedEffect(_name) {
             name = MangaXChineseConverter.convert(_name)
         }
     }
     Column(modifier = modifier) {
-        // 框的高度按「实际加载到的图片」算：先按站内 550:180 占位，
-        // 加载完成后用真实宽高换算比例。这样无论图床返回什么尺寸，
-        // Crop 都等于刚好铺满 —— 不会放大裁边，也不会拉伸变形。
-        var bannerRatio by remember { mutableStateOf(TOPIC_BANNER_RATIO) }
-        AsyncImage(
-            model =
+        // 图床返回的尺寸可能不同，换图时先恢复占位比例。
+        var bannerRatio by remember(model) { mutableStateOf(TOPIC_BANNER_RATIO) }
+        val imageRequest =
+            remember(context, model) {
                 ImageRequest
                     .Builder(context)
                     .data(model)
                     .allowHardware(false)
-                    .build(),
+                    .build()
+            }
+        AsyncImage(
+            model = imageRequest,
             imageLoader = app.imageLoader,
             contentDescription = null,
             contentScale = ContentScale.Crop,
