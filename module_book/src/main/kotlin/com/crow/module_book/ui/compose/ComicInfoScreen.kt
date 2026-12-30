@@ -19,20 +19,26 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import com.crow.mangax.ui.compose.SortDirectionButton
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
+import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.crow.base.R as baseR
 
@@ -77,8 +83,18 @@ fun ComicInfoScreen(
     onMoreTabSelect: (Int) -> Unit,
     onChapterTabSelect: (Int) -> Unit,
     onChapterClick: (ComicChapterResult) -> Unit,
+    chapterDescending: Boolean = false,
+    onChapterSortToggle: () -> Unit = {},
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
+    val scope = rememberCoroutineScope()
+    val onSortToggle: () -> Unit = {
+        onChapterSortToggle()
+        if (isWide && chapters.isNotEmpty()) {
+            // 宽屏右栏没有封面头，排序后回到当前分段开头，避免停留在旧下标的内容中间
+            scope.launch { listState.scrollToItem(0) }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
@@ -104,7 +120,16 @@ fun ComicInfoScreen(
                     )
                 }
                 Column(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
-                    ComicTabRows(moreTabLabels, moreTabSelected, chapterTabLabels, chapterTabSelected, onMoreTabSelect, onChapterTabSelect)
+                    ComicTabRows(
+                        moreTabLabels = moreTabLabels,
+                        moreTabSelected = moreTabSelected,
+                        chapterTabLabels = chapterTabLabels,
+                        chapterTabSelected = chapterTabSelected,
+                        chapterDescending = chapterDescending,
+                        onMoreTabSelect = onMoreTabSelect,
+                        onChapterTabSelect = onChapterTabSelect,
+                        onChapterSortToggle = onSortToggle,
+                    )
                     // 宽屏章节列表是独立的一栏，可以直接做整页左右滑动
                     TabSlideContent(
                         selectedIndex = moreTabSelected * 1000 + chapterTabSelected,
@@ -202,12 +227,14 @@ fun ComicInfoScreen(
                             },
                             tabs = {
                                 ComicTabRows(
-                                    moreTabLabels,
-                                    moreTabSelected,
-                                    chapterTabLabels,
-                                    chapterTabSelected,
-                                    onMoreTabSelect,
-                                    onChapterTabSelect,
+                                    moreTabLabels = moreTabLabels,
+                                    moreTabSelected = moreTabSelected,
+                                    chapterTabLabels = chapterTabLabels,
+                                    chapterTabSelected = chapterTabSelected,
+                                    chapterDescending = chapterDescending,
+                                    onMoreTabSelect = onMoreTabSelect,
+                                    onChapterTabSelect = onChapterTabSelect,
+                                    onChapterSortToggle = onSortToggle,
                                 )
                             },
                         )
@@ -276,23 +303,96 @@ private fun ComicTabRows(
     moreTabSelected: Int,
     chapterTabLabels: List<String>,
     chapterTabSelected: Int,
+    chapterDescending: Boolean,
     onMoreTabSelect: (Int) -> Unit,
     onChapterTabSelect: (Int) -> Unit,
+    onChapterSortToggle: () -> Unit,
 ) {
-    if (moreTabLabels.isEmpty() && chapterTabLabels.isEmpty()) return
+    val hasMoreTabs = moreTabLabels.isNotEmpty()
+    val hasChapterTabs = chapterTabLabels.isNotEmpty()
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
     ) {
-        if (moreTabLabels.isNotEmpty()) {
+        if (hasMoreTabs && hasChapterTabs) {
             BookTabRow(labels = moreTabLabels, selectedIndex = moreTabSelected, onSelect = onMoreTabSelect)
         }
-        if (chapterTabLabels.isNotEmpty()) {
-            BookTabRow(labels = chapterTabLabels, selectedIndex = chapterTabSelected, onSelect = onChapterTabSelect)
+        if (hasChapterTabs) {
+            ComicTabRowWithSort(
+                labels = chapterTabLabels,
+                selectedIndex = chapterTabSelected,
+                onSelect = onChapterTabSelect,
+                chapterDescending = chapterDescending,
+                onChapterSortToggle = onChapterSortToggle,
+            )
+        } else if (hasMoreTabs) {
+            ComicTabRowWithSort(
+                labels = moreTabLabels,
+                selectedIndex = moreTabSelected,
+                onSelect = onMoreTabSelect,
+                chapterDescending = chapterDescending,
+                onChapterSortToggle = onChapterSortToggle,
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.book_comic_sort_title),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ChapterSortButton(chapterDescending, onChapterSortToggle)
+            }
         }
     }
+}
+
+@Composable
+private fun ComicTabRowWithSort(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    chapterDescending: Boolean,
+    onChapterSortToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BookTabRow(
+            labels = labels,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = Modifier.weight(1f),
+        )
+        ChapterSortButton(chapterDescending, onChapterSortToggle)
+    }
+}
+
+@Composable
+private fun ChapterSortButton(
+    descending: Boolean,
+    onToggle: () -> Unit,
+) {
+    val description =
+        stringResource(
+            if (descending) R.string.book_chapter_sort_asc else R.string.book_chapter_sort_desc,
+        )
+    SortDirectionButton(
+        descending = descending,
+        description = description,
+        onClick = onToggle,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

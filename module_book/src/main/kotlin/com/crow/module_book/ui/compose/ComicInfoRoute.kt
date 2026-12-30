@@ -127,6 +127,23 @@ fun ComicInfoRoute(
     var chapterTabLabels by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
     var cachedChapterIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 排序只作用于当前详情：默认沿用偏好，局部切换并随页面返回保留，不回写全局
+    var chapterDescending by rememberSaveable(pathword) {
+        mutableStateOf(MangaXPreferencesConfig.mComicChapterReverse)
+    }
+    // 来源顺序保持不变，仅按当前方向派生一次展示列表，避免重复反转
+    val displayChapters =
+        remember(chapterItems, chapterDescending) {
+            chapterDisplayOrder(chapterItems, chapterDescending)
+        }
+    // 续读/未读首次阅读沿用原默认顺序，避免本地展示开关反向影响业务取章
+    val defaultReadChapters =
+        remember(chapterItems, usingLocalCatalog) {
+            chapterDisplayOrder(
+                chapterItems,
+                !usingLocalCatalog && MangaXPreferencesConfig.mComicChapterReverse,
+            )
+        }
 
     // 非 Compose 状态：普通 remember 字段
     val listState =
@@ -282,8 +299,8 @@ fun ComicInfoRoute(
         isRefreshing = false
         isError = false
         addBookChapterSlector(chapterResp.mTotal, isChangeGroup)
-        // 按偏好决定章节顺序：默认正序，开启倒序后最新章节排在最前
-        chapterItems = if (MangaXPreferencesConfig.mComicChapterReverse) chapterResp.mList.reversed() else chapterResp.mList
+        // 保留章节来源顺序，展示方向由页面派生状态统一处理，避免多次反转
+        chapterItems = chapterResp.mList
     }
 
     // ---- 交互回调 ----
@@ -411,12 +428,12 @@ fun ComicInfoRoute(
                 it.mAccount == MangaXPreferencesConfig.mCopyName && it.mBookUuid == comicInfoPage?.mComic?.mUuid
             }
         if (usingLocalCatalog) {
-            val item = chapterItems.firstOrNull { it.uuid == chapter?.mChapterCurrentUuid } ?: chapterItems.first()
+            val item = defaultReadChapters.firstOrNull { it.uuid == chapter?.mChapterCurrentUuid } ?: defaultReadChapters.first()
             startComicActivity(item.name, item.comicPathWord, item.comicId.orEmpty(), item.uuid.orEmpty(), item.prev, item.next)
             return
         }
         if (chapter == null) {
-            val comic = chapterItems.first()
+            val comic = defaultReadChapters.first()
             val browser = vm.mComicBrowser
             if (browser == null) {
                 startComicActivity(
@@ -565,6 +582,7 @@ fun ComicInfoRoute(
             usingLocalCatalog = true
             vm.applyCachedComicInfo(info)
             comicInfoPage = info
+            // 离线目录同样保留来源顺序，展示层再按当前排序方向派生
             chapterItems = downloaded
             showComicInfoPage()
         }
@@ -803,7 +821,7 @@ fun ComicInfoRoute(
             moreTabSelected = moreTabSelected,
             chapterTabLabels = chapterTabLabels,
             chapterTabSelected = chapterTabSelected,
-            chapters = chapterItems,
+            chapters = displayChapters,
             readChapter = readChapter,
             cachedChapterIds = cachedChapterIds,
             listState = listState,
@@ -827,6 +845,8 @@ fun ComicInfoRoute(
             onMoreTabSelect = { onMoreTabSelected(it) },
             onChapterTabSelect = { onChapterTabSelected(it) },
             onChapterClick = { onChapterClick(it) },
+            chapterDescending = chapterDescending,
+            onChapterSortToggle = { chapterDescending = !chapterDescending },
         )
     }
 
@@ -866,6 +886,12 @@ fun ComicInfoRoute(
         }
     }
 }
+
+/** 仅派生章节展示顺序，不修改来源列表；方向切换始终基于同一来源计算，避免二次反转。 */
+internal fun <T> chapterDisplayOrder(
+    source: List<T>,
+    descending: Boolean,
+): List<T> = if (descending) source.asReversed() else source
 
 /**
  * 解析离线详情元数据。
