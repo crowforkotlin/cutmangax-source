@@ -227,7 +227,7 @@ private fun RecentReadingCardItem(
         }
     val offline = if (extra?.offline == true) stringResource(R.string.book_recent_offline) else null
     val label =
-        listOfNotNull(readingLabel(item.mChapterName).takeIf { it.isNotBlank() }, position, offline)
+        listOfNotNull(position, offline, readingLabel(item.mChapterName).takeIf { it.isNotBlank() })
             .joinToString(" · ")
     val stats =
         if (extra != null) {
@@ -265,6 +265,7 @@ private fun RecentReadingCardItem(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.76f),
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

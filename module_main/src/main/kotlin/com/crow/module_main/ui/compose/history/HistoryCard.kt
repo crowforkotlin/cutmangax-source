@@ -138,6 +138,7 @@ fun HistoryCard(
                         text = name,
                         fontSize = screenMatchedSp(baseR.dimen.base_sp11),
                         modifier = Modifier.weight(1f),
+                        maxLines = 2,
                     )
                     HistorySourceBadge(text = uiString(mainR.string.main_history_source_cloud))
                 }
@@ -148,9 +149,9 @@ fun HistoryCard(
                 Spacer(Modifier.height(10.dp))
                 HistoryLine(state.time, screenMatchedSp(baseR.dimen.base_sp10))
                 Spacer(Modifier.height(10.dp))
-                HistoryLine(readed, screenMatchedSp(baseR.dimen.base_sp10))
+                HistoryLine(readed, screenMatchedSp(baseR.dimen.base_sp10), maxLines = 2)
                 Spacer(Modifier.height(10.dp))
-                HistoryLine(lastest, screenMatchedSp(baseR.dimen.base_sp10))
+                HistoryLine(lastest, screenMatchedSp(baseR.dimen.base_sp10), maxLines = 2)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -164,12 +165,13 @@ private fun HistoryLine(
     text: String,
     fontSize: TextUnit,
     modifier: Modifier = Modifier.fillMaxWidth(),
+    maxLines: Int = 1,
 ) {
     Text(
         text = text,
         fontSize = fontSize,
         fontWeight = FontWeight.Bold,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier,

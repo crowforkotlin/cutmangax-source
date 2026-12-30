@@ -1,5 +1,6 @@
 package com.crow.module_home.ui.compose
 
+import android.text.TextUtils
 import android.view.Gravity
 import android.widget.TextView
 import androidx.compose.animation.Crossfade
@@ -35,6 +36,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -97,8 +99,6 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -188,14 +188,7 @@ fun Topic(
     dimen10: Dp,
     onClickTopic: (topic: Topices) -> Unit,
 ) {
-    var topics by remember { _topics }
-    LaunchedEffect(topics) {
-        if (topics.isNotEmpty()) {
-            if (MangaXPreferencesConfig.mChineseConvert) {
-                topics = topics.map { it.copy(mTitle = async(Dispatchers.IO) { MangaXChineseConverter.convert(it.mTitle) }.await()) }
-            }
-        }
-    }
+    val topics by _topics
     val visibleTopics = topics.take(4)
     if (visibleTopics.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -219,7 +212,7 @@ fun Topic(
                                 model = getImageUrlByProxy(topic.mImageUrl),
                                 _name = topic.mTitle,
                                 text = topic.mDatetimeCreated,
-                                onClick = { onClickTopic(topic) },
+                                onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -236,7 +229,7 @@ fun Topic(
                     model = getImageUrlByProxy(topic.mImageUrl),
                     _name = topic.mTitle,
                     text = topic.mDatetimeCreated,
-                    onClick = { onClickTopic(topic) },
+                    onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
                     modifier =
                         when (index) {
                             0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
@@ -263,6 +256,18 @@ fun Topic(
 /** 图片加载前按站内横幅比例占位。 */
 private const val TOPIC_BANNER_RATIO = 550f / 180f
 
+@Composable
+private fun rememberDisplayTitle(title: String): String {
+    val convert = MangaXPreferencesConfig.mChineseConvert
+    var display by remember(title, convert) { mutableStateOf(title) }
+    if (convert) {
+        LaunchedEffect(title, convert) {
+            display = MangaXChineseConverter.convert(title)
+        }
+    }
+    return display
+}
+
 /** 专题横幅使用加载到的图片比例，避免图床变体被固定封面比例裁切。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -271,17 +276,11 @@ fun TopicBannerCard(
     _name: String,
     text: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
+    onClick: (String) -> Unit,
 ) {
-    val convert = MangaXPreferencesConfig.mChineseConvert
-    var name by remember(_name, convert) { mutableStateOf(_name) }
+    val name = rememberDisplayTitle(_name)
     val context = LocalContext.current
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
-    if (convert) {
-        LaunchedEffect(_name) {
-            name = MangaXChineseConverter.convert(_name)
-        }
-    }
     Column(modifier = modifier) {
         // 图床返回的尺寸可能不同，换图时先恢复占位比例。
         var bannerRatio by remember(model) { mutableStateOf(TOPIC_BANNER_RATIO) }
@@ -317,7 +316,7 @@ fun TopicBannerCard(
                         color = Color(ContextCompat.getColor(context, mangaR.color.mangax_grey_400_40)),
                         shape = RoundedCornerShape(dimen10),
                     ).combinedClickable(
-                        onClick = onClick,
+                        onClick = { onClick(name) },
                         onLongClick = null,
                     ),
         )
@@ -334,6 +333,7 @@ fun TopicBannerCard(
                 TextView(ctx).apply {
                     maxLines = 2
                     minLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
                     textSize = ctx.px2sp(ctx.resources.getDimension(baseR.dimen.base_sp12))
                     typeface = titleTypeface
@@ -372,19 +372,26 @@ fun InfoCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(_name) }
+    val name = rememberDisplayTitle(_name)
     val context = LocalContext.current
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
-    var progressVisibility by remember { mutableStateOf(true) }
-    var progressPercentage by remember { mutableIntStateOf(0) }
-    if (MangaXPreferencesConfig.mChineseConvert) {
-        LaunchedEffect(Unit) {
-            name = MangaXChineseConverter.convert(_name)
+    var progressVisibility by remember(model) { mutableStateOf(true) }
+    var progressPercentage by remember(model) { mutableIntStateOf(0) }
+    DisposableEffect(model) {
+        val listener =
+            MangaXProgressFactory.createProgressListener(model) { _, _, percentage, _, _ ->
+                progressPercentage = percentage
+            }
+        onDispose { listener.removeProgressListener().remove() }
+    }
+    val imageRequest =
+        remember(context, model) {
+            ImageRequest
+                .Builder(context)
+                .data(model)
+                .allowHardware(false)
+                .build()
         }
-    }
-    MangaXProgressFactory.createProgressListener(model) { _, _, percentage, _, _ ->
-        progressPercentage = percentage
-    }
     Column(modifier = modifier) {
         Box(
             modifier =
@@ -402,12 +409,7 @@ fun InfoCard(
                     ),
         ) {
             AsyncImage(
-                model =
-                    ImageRequest
-                        .Builder(LocalContext.current)
-                        .data(model)
-                        .allowHardware(false)
-                        .build(),
+                model = imageRequest,
                 imageLoader = app.imageLoader,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
@@ -450,6 +452,7 @@ fun InfoCard(
                 TextView(context).apply {
                     maxLines = 2
                     minLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
                     gravity = Gravity.CENTER
                     textSize = context.px2sp(context.resources.getDimension(baseR.dimen.base_sp12))
                     typeface = titleTypeface

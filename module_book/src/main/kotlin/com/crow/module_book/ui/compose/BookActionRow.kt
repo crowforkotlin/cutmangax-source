@@ -1,6 +1,7 @@
 package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import androidx.compose.ui.res.stringResource as uiString
@@ -115,6 +117,7 @@ fun BookActionRow(
         // 固定高度是为了让左侧的圆形收藏按钮与它直径完全一致。
         Button(
             onClick = onReadNow,
+            contentPadding = PaddingValues(horizontal = 12.dp),
             modifier =
                 Modifier
                     .weight(1f)
@@ -122,10 +125,12 @@ fun BookActionRow(
         ) {
             Text(
                 text =
-                    state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, ellipsizeChapter(readingLabel(it))) }
+                    state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, readingLabel(it)) }
                         ?: stringResource(R.string.book_read_now),
                 fontSize = detailScreenMatchedSp(baseR.dimen.base_sp13),
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -162,9 +167,3 @@ private fun ActionIcon(painterId: Int) {
         modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp20)),
     )
 }
-
-/** 章节名超过 6 个字就截断：按钮宽度有限，长章节名会把整行挤变形 */
-private fun ellipsizeChapter(
-    chapter: String,
-    limit: Int = 6,
-): String = if (chapter.length <= limit) chapter else chapter.take(limit) + "..."

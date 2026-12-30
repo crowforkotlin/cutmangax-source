@@ -429,7 +429,7 @@ private fun ChapterListRow(
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Start,
             modifier =

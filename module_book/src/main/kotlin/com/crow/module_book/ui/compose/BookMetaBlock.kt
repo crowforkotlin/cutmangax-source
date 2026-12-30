@@ -44,23 +44,26 @@ fun BookMetaBlock(state: BookMetaState) {
             verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
         ) {
             MetaLine(state.status)
-            MetaLine(state.author)
+            MetaLine(state.author, maxLines = 2)
             MetaLine(state.hot)
             MetaLine(state.update)
-            MetaLine(state.chapter)
+            MetaLine(state.chapter, maxLines = 2)
         }
     }
 }
 
 @Composable
-private fun MetaLine(text: String) {
+private fun MetaLine(
+    text: String,
+    maxLines: Int = 1,
+) {
     Text(
         text = text,
         fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
         fontWeight = FontWeight.Bold,
         // 中级强调色：作者 / 热度 / 更新这类"读一眼即可"的信息不该抢书名的主色
         color = MaterialTheme.colorScheme.secondary,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
 }
