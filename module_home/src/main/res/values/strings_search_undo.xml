@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_search_undo_remove">已删除该条最近搜索</string>
+    <string name="home_search_undo_clear">已清空最近搜索</string>
+    <string name="home_search_undo_action">撤销</string>
+</resources>

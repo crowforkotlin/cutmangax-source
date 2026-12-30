@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -46,6 +51,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -53,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -99,6 +106,8 @@ import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 import com.crow.module_home.ui.helper.SearchHistoryStore
+import com.crow.module_home.ui.helper.SearchHistoryUndo
+import com.crow.module_home.ui.helper.SearchHistoryUndoAction
 import com.crow.module_home.ui.viewmodel.HomeViewModel
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.ui.res.stringResource as uiString
@@ -253,13 +262,59 @@ fun SearchRoute(
     var history by remember(historyAccount) { mutableStateOf(SearchHistoryStore.load(historyAccount)) }
     // 开关同样按账号分区读取，切换账号时与历史列表一起重建，界面立即同步
     var historyEnabled by remember(historyAccount) { mutableStateOf(SearchHistoryStore.isHistoryEnabled(historyAccount)) }
+    // 待撤销快照只保存在页面内且随账号重建，不写入持久化存储；离页或切号后旧提示不会恢复数据
+    var historyUndo by remember(historyAccount) { mutableStateOf<SearchHistoryUndo?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val latestHistoryAccount by rememberUpdatedState(historyAccount)
+
+    /** 立即作废当前快照并收起提示，避免旧提示在状态清空后仍可点击。 */
+    fun cancelHistoryUndo() {
+        historyUndo = null
+        snackbarHostState.currentSnackbarData?.dismiss()
+    }
+
+    DisposableEffect(historyAccount) {
+        onDispose {
+            // 离页或切换账号时同步作废旧快照并收起提示，防止延迟回调写回旧账号
+            cancelHistoryUndo()
+        }
+    }
 
     // 提示文案：null 表示不显示；首次进入给引导文案，查无结果换成空结果文案
     val guideTips = stringResource(R.string.home_search_tips)
     val emptyResultTips = stringResource(R.string.home_saerch_null_result)
+    val undoRemoveMessage = stringResource(R.string.home_search_undo_remove)
+    val undoClearMessage = stringResource(R.string.home_search_undo_clear)
+    val undoActionLabel = stringResource(R.string.home_search_undo_action)
     var comicTips by remember { mutableStateOf<String?>(null) }
     var novelTips by remember { mutableStateOf<String?>(null) }
     var animeTips by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(historyAccount, historyUndo) {
+        val snapshot = historyUndo ?: return@LaunchedEffect
+        // 先收起旧提示，保证任意时刻只保留最后一次删除或清空的撤销机会
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val result =
+            snackbarHostState.showSnackbar(
+                message =
+                    if (snapshot.action == SearchHistoryUndoAction.Clear) {
+                        undoClearMessage
+                    } else {
+                        undoRemoveMessage
+                    },
+                actionLabel = undoActionLabel,
+                duration = SnackbarDuration.Short,
+            )
+        // 回调前再次核对快照仍属于当前页面与账号，离页、切号或关闭历史后不写回任何数据
+        if (
+            result == SnackbarResult.ActionPerformed &&
+            historyUndo === snapshot &&
+            latestHistoryAccount == snapshot.account
+        ) {
+            val restored = SearchHistoryStore.restore(latestHistoryAccount, snapshot)
+            if (restored != null) history = restored
+        }
+        if (historyUndo === snapshot) historyUndo = null
+    }
     LaunchedEffect(Unit) {
         // 从详情返回时 VM 里可能已经有结果，这时不能再盖上引导文案，否则结果被挡住
         if (vm.mComicSearchFlowPage == null) comicTips = guideTips
@@ -365,6 +420,8 @@ fun SearchRoute(
                 refreshFailed = refreshState is LoadState.Error,
             )
         if (action == SearchSubmitAction.Ignore) return
+        // 仅在确实执行搜索时作废撤销快照；空搜索与加载中忽略都不影响旧提示
+        cancelHistoryUndo()
         history = SearchHistoryStore.add(historyAccount, request.keyword)
         lastSubmitAt = SystemClock.elapsedRealtime()
         lastSubmittedRequest = request
@@ -514,13 +571,39 @@ fun SearchRoute(
         keyword = entry
         throttleSubmit(submitCurrent)
     }
+
+    /** 删除与清空共用：读取存储新鲜值执行变更，仅在内容实际变化时生成短时撤销快照。 */
+    fun applyHistoryMutation(
+        action: SearchHistoryUndoAction,
+        mutate: () -> Unit,
+    ) {
+        val before = SearchHistoryStore.load(historyAccount)
+        mutate()
+        val after = history
+        if (before != after) {
+            historyUndo =
+                SearchHistoryUndo(
+                    account = historyAccount,
+                    before = before,
+                    after = after,
+                    action = action,
+                )
+        } else {
+            cancelHistoryUndo()
+        }
+    }
     val removeHistory: (String) -> Unit = { entry ->
-        history = SearchHistoryStore.remove(historyAccount, entry)
+        applyHistoryMutation(SearchHistoryUndoAction.Remove) {
+            history = SearchHistoryStore.remove(historyAccount, entry)
+        }
     }
     val clearHistory: () -> Unit = {
-        history = SearchHistoryStore.clear(historyAccount)
+        applyHistoryMutation(SearchHistoryUndoAction.Clear) {
+            history = SearchHistoryStore.clear(historyAccount)
+        }
     }
     val changeHistoryEnabled: (Boolean) -> Unit = { enabled ->
+        cancelHistoryUndo()
         historyEnabled = SearchHistoryStore.setHistoryEnabled(historyAccount, enabled)
         // 重新读取当前分区：关闭时立即隐藏，开启时恢复保留的旧记录
         history = SearchHistoryStore.load(historyAccount)
@@ -531,10 +614,19 @@ fun SearchRoute(
             SearchTopBar(
                 query = keyword,
                 onQueryChange = { value -> keyword = value },
-                onBack = onBack,
+                onBack = {
+                    cancelHistoryUndo()
+                    onBack()
+                },
                 onSearch = { throttleSubmit(submitCurrent) },
                 historyEnabled = historyEnabled,
                 onHistoryEnabledChange = changeHistoryEnabled,
+            )
+        },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding(),
             )
         },
     ) { paddingValues ->
@@ -601,7 +693,10 @@ fun SearchRoute(
                                     // 错误原因和重试按钮由列表中央展示，避免两层文字叠在一起
                                     onLoadError = { error -> if (error != null) comicTips = null },
                                     onComicInfo = { name, pathword ->
-                                        if (index == tab) onComicInfo(name, pathword)
+                                        if (index == tab) {
+                                            cancelHistoryUndo()
+                                            onComicInfo(name, pathword)
+                                        }
                                     },
                                 )
                             }
@@ -631,7 +726,10 @@ fun SearchRoute(
                                     onEmptyResult = { novelTips = emptyResultTips },
                                     onLoadError = { error -> if (error != null) novelTips = null },
                                     onNovelInfo = { name, pathword ->
-                                        if (index == tab) onNovelInfo(name, pathword)
+                                        if (index == tab) {
+                                            cancelHistoryUndo()
+                                            onNovelInfo(name, pathword)
+                                        }
                                     },
                                 )
                             }
@@ -657,7 +755,10 @@ fun SearchRoute(
                                     onEmptyResult = { animeTips = emptyResultTips },
                                     onLoadError = { error -> if (error != null) animeTips = null },
                                     onAnimeInfo = { name, pathword ->
-                                        if (index == tab) onAnimeInfo(name, pathword)
+                                        if (index == tab) {
+                                            cancelHistoryUndo()
+                                            onAnimeInfo(name, pathword)
+                                        }
                                     },
                                 )
                             }

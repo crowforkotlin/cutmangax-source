@@ -2,6 +2,7 @@ package com.crow.module_home.ui.helper
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -156,6 +157,129 @@ class SearchHistoryStoreTest {
         assertTrue(optionKeys.none { it in historyKeys })
         assertTrue(historyKeys.none { it in optionKeys })
         assertTrue(storage.values.keys.none { it == SearchHistoryStore.LEGACY_KEY })
+    }
+
+    @Test
+    fun undoRemoveRestoresOrderAndCapsAtMax() {
+        val storage = FakeStorage()
+        for (index in 1..SearchHistoryStore.MAX) {
+            SearchHistoryStore.add("alice", "k$index", storage)
+        }
+        val before = SearchHistoryStore.load("alice", storage)
+        val after = SearchHistoryStore.remove("alice", "k4", storage)
+        val snapshot =
+            SearchHistoryUndo(
+                account = "alice",
+                before = before + "溢出",
+                after = after,
+                action = SearchHistoryUndoAction.Remove,
+            )
+
+        assertEquals(before, SearchHistoryStore.restore("alice", snapshot, storage))
+        assertEquals(before, SearchHistoryStore.load("alice", storage))
+        assertNull(SearchHistoryStore.restore("alice", snapshot, storage))
+    }
+
+    @Test
+    fun undoClearRestoresOriginalOrder() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "一", storage)
+        SearchHistoryStore.add("alice", "二", storage)
+        SearchHistoryStore.add("alice", "三", storage)
+        val before = SearchHistoryStore.load("alice", storage)
+        val after = SearchHistoryStore.clear("alice", storage)
+        val snapshot =
+            SearchHistoryUndo(
+                account = "alice",
+                before = before,
+                after = after,
+                action = SearchHistoryUndoAction.Clear,
+            )
+
+        assertEquals(before, SearchHistoryStore.restore("alice", snapshot, storage))
+        assertEquals(before, SearchHistoryStore.load("alice", storage))
+    }
+
+    @Test
+    fun undoRejectsDifferentAccount() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "公共词", storage)
+        SearchHistoryStore.add("alice", "甲词", storage)
+        val before = SearchHistoryStore.load("alice", storage)
+        val after = SearchHistoryStore.remove("alice", "甲词", storage)
+        SearchHistoryStore.add("bob", "公共词", storage)
+        SearchHistoryStore.add("bob", "乙词", storage)
+        val bobAfter = SearchHistoryStore.remove("bob", "乙词", storage)
+        val snapshot =
+            SearchHistoryUndo(
+                account = "alice",
+                before = before,
+                after = after,
+                action = SearchHistoryUndoAction.Remove,
+            )
+
+        // 两账号共享相同的非空删除后列表，仅被删词不同，避免列表差异造成误拒
+        assertTrue(after.isNotEmpty())
+        assertEquals(after, bobAfter)
+        assertNull(SearchHistoryStore.restore("bob", snapshot, storage))
+        assertEquals(after, SearchHistoryStore.load("alice", storage))
+        assertEquals(bobAfter, SearchHistoryStore.load("bob", storage))
+        assertEquals(before, SearchHistoryStore.restore("alice", snapshot, storage))
+        assertEquals(before, SearchHistoryStore.load("alice", storage))
+        assertEquals(bobAfter, SearchHistoryStore.load("bob", storage))
+    }
+
+    @Test
+    fun undoRequiresHistoryEnabled() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "a", storage)
+        SearchHistoryStore.add("alice", "b", storage)
+        val before = SearchHistoryStore.load("alice", storage)
+        val after = SearchHistoryStore.remove("alice", "a", storage)
+        val snapshot =
+            SearchHistoryUndo(
+                account = "alice",
+                before = before,
+                after = after,
+                action = SearchHistoryUndoAction.Remove,
+            )
+
+        SearchHistoryStore.setHistoryEnabled("alice", false, storage)
+        assertNull(SearchHistoryStore.restore("alice", snapshot, storage))
+        SearchHistoryStore.setHistoryEnabled("alice", true, storage)
+        assertEquals(listOf("b"), SearchHistoryStore.load("alice", storage))
+    }
+
+    @Test
+    fun undoKeepsNewDataWhenUnderlyingChanged() {
+        val storage = FakeStorage()
+        SearchHistoryStore.add("alice", "a", storage)
+        SearchHistoryStore.add("alice", "b", storage)
+        val removeBefore = SearchHistoryStore.load("alice", storage)
+        val removeAfter = SearchHistoryStore.remove("alice", "a", storage)
+        val removeSnapshot =
+            SearchHistoryUndo(
+                account = "alice",
+                before = removeBefore,
+                after = removeAfter,
+                action = SearchHistoryUndoAction.Remove,
+            )
+        SearchHistoryStore.add("alice", "new", storage)
+        assertNull(SearchHistoryStore.restore("alice", removeSnapshot, storage))
+        assertEquals(listOf("new", "b"), SearchHistoryStore.load("alice", storage))
+
+        val clearBefore = SearchHistoryStore.load("alice", storage)
+        val clearAfter = SearchHistoryStore.clear("alice", storage)
+        val clearSnapshot =
+            SearchHistoryUndo(
+                account = "alice",
+                before = clearBefore,
+                after = clearAfter,
+                action = SearchHistoryUndoAction.Clear,
+            )
+        SearchHistoryStore.add("alice", "fresh", storage)
+        assertNull(SearchHistoryStore.restore("alice", clearSnapshot, storage))
+        assertEquals(listOf("fresh"), SearchHistoryStore.load("alice", storage))
     }
 
     private class FakeStorage(

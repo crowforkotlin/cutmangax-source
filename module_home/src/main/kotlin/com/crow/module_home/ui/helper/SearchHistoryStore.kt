@@ -5,6 +5,20 @@ import com.crow.base.tools.extensions.baseMMKV
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 
+/** 撤销提示类型：只用于区分文案，不携带关键词内容。 */
+internal enum class SearchHistoryUndoAction {
+    Remove,
+    Clear,
+}
+
+/** 页面内一次删除的不可持久化快照，after 用于核对底层历史是否仍与删除后一致。 */
+internal data class SearchHistoryUndo(
+    val account: String,
+    val before: List<String>,
+    val after: List<String>,
+    val action: SearchHistoryUndoAction,
+)
+
 /**
  * 搜索页最近提交过的关键词。
  *
@@ -95,6 +109,23 @@ object SearchHistoryStore {
         // 清空只移除历史列表键，保留当前账号开关状态，关闭状态下也可清空分区
         storage.remove(keyOf(account))
         return emptyList()
+    }
+
+    /**
+     * 仅当账号一致、当前账号仍开启历史且底层列表等于删除后的结果时才写回。
+     * 快照由页面持有，这里不保存任何全局待撤销状态；不一致时保留期间产生的新数据。
+     */
+    internal fun restore(
+        account: String,
+        snapshot: SearchHistoryUndo,
+        storage: SearchHistoryStorage = MmkvStorage,
+    ): List<String>? {
+        if (snapshot.account != account || !isHistoryEnabled(account, storage)) return null
+        val key = keyOf(account)
+        if (loadByKey(key, storage) != snapshot.after) return null
+        val restored = snapshot.before.take(MAX)
+        saveByKey(key, restored, storage)
+        return restored
     }
 
     private fun keyOf(account: String): String = if (account.isBlank()) GUEST_KEY else ACCOUNT_KEY_PREFIX + account

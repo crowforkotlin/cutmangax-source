@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_search_undo_remove">Removed from recent searches</string>
+    <string name="home_search_undo_clear">Recent searches cleared</string>
+    <string name="home_search_undo_action">Undo</string>
+</resources>
