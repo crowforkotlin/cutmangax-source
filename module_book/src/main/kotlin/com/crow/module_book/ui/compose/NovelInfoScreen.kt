@@ -3,9 +3,11 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,25 +15,26 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
+import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
+import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
 import kotlin.math.roundToInt
 import com.crow.base.R as baseR
@@ -77,6 +80,14 @@ fun NovelInfoScreen(
     onVolumeClick: (NovelChapterResult) -> Unit,
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 840
+    // 显示偏好只保留在界面层：默认列表、默认升序，旋转或重建后仍由 rememberSaveable 恢复
+    var grid by rememberSaveable { mutableStateOf(false) }
+    var descending by rememberSaveable { mutableStateOf(false) }
+    // 逆序只生成显示用视图，不复制原列表，也不改动阅读器顺序、缓存或网络数据
+    val displayVolumes =
+        remember(volumes, descending) {
+            if (descending) volumes.asReversed() else volumes
+        }
 
     Column(modifier = Modifier.fillMaxSize()) {
         BookInfoTopBar(title = title, onBack = onBack)
@@ -102,7 +113,15 @@ fun NovelInfoScreen(
                     )
                 }
                 Column(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
-                    NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
+                    NovelTabRow(
+                        chapterTabLabels = chapterTabLabels,
+                        chapterTabSelected = chapterTabSelected,
+                        onChapterTabSelect = onChapterTabSelect,
+                        descending = descending,
+                        grid = grid,
+                        onToggleSort = { descending = !descending },
+                        onToggleGrid = { grid = !grid },
+                    )
                     // 宽屏卷列表是独立的一栏，可以直接做整页左右滑动
                     TabSlideContent(
                         selectedIndex = chapterTabSelected,
@@ -113,9 +132,10 @@ fun NovelInfoScreen(
                             isError = isError,
                             errorText = errorText,
                             onRetry = onRetry,
-                            volumes = volumes,
+                            volumes = displayVolumes,
                             readVolumeId = readVolumeId,
                             cachedVolumeIds = cachedVolumeIds,
+                            grid = grid,
                             listState = listState,
                             onRefresh = onRefresh,
                             onVolumeClick = onVolumeClick,
@@ -136,7 +156,9 @@ fun NovelInfoScreen(
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        // 窄屏内容栏宽度受父布局约束，列数按该栏实际 maxWidth 计算
+                        val columns = detailColumnCount(width = maxWidth, grid = grid)
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -157,28 +179,31 @@ fun NovelInfoScreen(
                                 )
                             }
                             item { BookTabsSlot(pinnedState) }
-                            itemsIndexed(volumes) { index, volume ->
-                                // 切分段标签时卷从侧向滑入：位移挂在条目上，不改布局、不丢滚动位置
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
-                                            .alpha(tabTransition.opacity),
-                                ) {
-                                    ChapterItemCard(
-                                        state =
-                                            ChapterItemState(
-                                                name = volume.name,
-                                                // 卷没有发布时间，旧实现同样固定显示 "--"
-                                                time = "--",
-                                                isRead = readVolumeId != null && volume.id == readVolumeId,
-                                                isCached = volume.id != null && volume.id in cachedVolumeIds,
-                                                showBottomDivider = index == volumes.lastIndex,
-                                            ),
-                                        onClick = { onVolumeClick(volume) },
+                            // 切分段标签时卷从侧向滑入：位移挂在行上，不改布局、不丢滚动位置
+                            detailChapterRows(
+                                count = displayVolumes.size,
+                                grid = grid,
+                                columns = columns,
+                                rowModifier =
+                                    Modifier
+                                        .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
+                                        .alpha(tabTransition.opacity),
+                                stateAt = { index ->
+                                    val volume = displayVolumes[index]
+                                    ChapterItemState(
+                                        name = volume.name,
+                                        // 卷没有发布时间，保留原占位时间 "--"
+                                        time = "--",
+                                        isRead = readVolumeId != null && volume.id == readVolumeId,
+                                        isCached = volume.id != null && volume.id in cachedVolumeIds,
+                                        showBottomDivider = index == displayVolumes.lastIndex,
                                     )
-                                }
-                            }
+                                },
+                                onItemClick = { index ->
+                                    // 点击始终回传显示列表中的原卷对象，避免反序后丢失原对象身份
+                                    onVolumeClick(displayVolumes[index])
+                                },
+                            )
                         }
 
                         BookPinnedStack(
@@ -197,7 +222,15 @@ fun NovelInfoScreen(
                                 )
                             },
                             tabs = {
-                                NovelTabRow(chapterTabLabels, chapterTabSelected, onChapterTabSelect)
+                                NovelTabRow(
+                                    chapterTabLabels = chapterTabLabels,
+                                    chapterTabSelected = chapterTabSelected,
+                                    onChapterTabSelect = onChapterTabSelect,
+                                    descending = descending,
+                                    grid = grid,
+                                    onToggleSort = { descending = !descending },
+                                    onToggleGrid = { grid = !grid },
+                                )
                             },
                         )
 
@@ -264,19 +297,39 @@ private fun NovelTabRow(
     chapterTabLabels: List<String>,
     chapterTabSelected: Int,
     onChapterTabSelect: (Int) -> Unit,
+    descending: Boolean,
+    grid: Boolean,
+    onToggleSort: () -> Unit,
+    onToggleGrid: () -> Unit,
 ) {
-    if (chapterTabLabels.isEmpty()) return
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
     ) {
-        BookTabRow(
-            labels = chapterTabLabels,
-            selectedIndex = chapterTabSelected,
-            onSelect = onChapterTabSelect,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 标签为空时也要保留控制行，用弹性占位把显示控制推到行尾
+            if (chapterTabLabels.isNotEmpty()) {
+                BookTabRow(
+                    labels = chapterTabLabels,
+                    selectedIndex = chapterTabSelected,
+                    onSelect = onChapterTabSelect,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+            DetailDisplayActions(
+                descending = descending,
+                grid = grid,
+                onToggleSort = onToggleSort,
+                onToggleGrid = onToggleGrid,
+            )
+        }
     }
 }
 
@@ -290,37 +343,49 @@ private fun NovelVolumeBox(
     volumes: List<NovelChapterResult>,
     readVolumeId: String?,
     cachedVolumeIds: Set<String> = emptySet(),
+    grid: Boolean,
     listState: LazyListState,
     onRefresh: () -> Unit,
     onVolumeClick: (NovelChapterResult) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxWidth()) {
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LazyColumn(
-                state = listState,
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // 宽屏右栏宽度随左右权重变化，列数按该内容栏实际 maxWidth 计算
+        val columns = detailColumnCount(width = maxWidth, grid = grid)
+        Box(modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
             ) {
-                itemsIndexed(volumes) { index, volume ->
-                    ChapterItemCard(
-                        state =
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
+                ) {
+                    detailChapterRows(
+                        count = volumes.size,
+                        grid = grid,
+                        columns = columns,
+                        stateAt = { index ->
+                            val volume = volumes[index]
                             ChapterItemState(
                                 name = volume.name,
+                                // 卷没有发布时间，保留原占位时间 "--"
                                 time = "--",
                                 isRead = readVolumeId != null && volume.id == readVolumeId,
                                 isCached = volume.id != null && volume.id in cachedVolumeIds,
                                 showBottomDivider = index == volumes.lastIndex,
-                            ),
-                        onClick = { onVolumeClick(volume) },
+                            )
+                        },
+                        onItemClick = { index ->
+                            // 反序传入的显示列表仍持有原卷对象引用
+                            onVolumeClick(volumes[index])
+                        },
                     )
                 }
             }
+            if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
         }
-        if (isError) BookInfoErrorTips(text = errorText, onRetry = onRetry)
     }
 }
