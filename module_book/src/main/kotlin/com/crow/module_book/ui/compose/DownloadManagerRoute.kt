@@ -10,7 +10,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -48,8 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -99,6 +106,9 @@ const val BASE = "download"
 
 /** 短时批量合并窗口：把连续完成或删除事件并入同一次串行增量读取。 */
 private const val REFRESH_BATCH_DELAY_MS = 80L
+
+/** 操作区同行展示的基准可用宽度；系统字体放大时按比例抬高，低于阈值则移到标题下方。 */
+private const val QUEUE_ACTIONS_INLINE_MIN_WIDTH_DP = 300f
 
 /**
  * 下载管理页的 Compose Route：磁盘上已经存了什么。
@@ -857,6 +867,28 @@ fun DownloadManagerRoute(
     }
 }
 
+/**
+ * 判定队列任务的操作区是否需要移到标题下方独立成行。
+ *
+ * widthDp 取条目容器的可用宽度而非设备总宽，fontScale 为系统字体缩放；
+ * 字体放大时标题与按钮同步变宽，所以阈值按字体比例抬高，小字体不降低基准阈值。
+ * 非有限或非正宽度按受限处理，非法字体缩放退回 1 倍，避免异常输入被误判为宽松。
+ */
+internal fun shouldStackQueueActions(
+    widthDp: Float,
+    fontScale: Float,
+): Boolean {
+    if (!widthDp.isFinite() || widthDp <= 0f) return true
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    return widthDp < QUEUE_ACTIONS_INLINE_MIN_WIDTH_DP * safeFontScale
+}
+
+/**
+ * 队列任务行：标题与状态占主列，操作区按容器可用宽度决定同行紧凑还是独立成行。
+ *
+ * 选择模式下整行作为复选控件朗读，复选框只负责视觉呈现并清空自身语义，避免重复播报。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QueueTaskRow(
     item: DownloadQueueItem,
@@ -869,136 +901,163 @@ private fun QueueTaskRow(
     onToggleSelection: () -> Unit = {},
 ) {
     val selectable = item.status != DownloadStatus.COMPLETED
+    // 仅普通浏览、未完成的任务需要显示暂停/继续/重试与取消两个操作。
+    val hasActions = !selectionMode && item.status != DownloadStatus.COMPLETED
     val rowModifier =
         Modifier
             .fillMaxWidth()
             .then(
                 if (selectionMode) {
-                    Modifier.clickable(enabled = selectable, onClick = onToggleSelection)
+                    Modifier.toggleable(
+                        value = selectable && selected,
+                        enabled = selectable,
+                        role = Role.Checkbox,
+                        onValueChange = { onToggleSelection() },
+                    )
                 } else {
                     Modifier
                 },
             ).padding(vertical = 10.dp)
-    Column(
-        modifier = rowModifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stacked = shouldStackQueueActions(maxWidth.value, LocalDensity.current.fontScale)
+        Column(
+            modifier = rowModifier,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (selectionMode) {
-                Checkbox(
-                    checked = selectable && selected,
-                    onCheckedChange =
-                        if (selectable) {
-                            { _ -> onToggleSelection() }
-                        } else {
-                            null
-                        },
-                    enabled = selectable,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${item.bookName} · ${item.itemName}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val statusText =
-                    when (item.status) {
-                        DownloadStatus.QUEUED -> queuedStatus(item)
-                        DownloadStatus.RUNNING ->
-                            if (item.total > 0) {
-                                "${item.saved}/${item.total}"
-                            } else {
-                                stringResource(R.string.book_download_started_count)
-                            }
-                        DownloadStatus.PAUSED -> stringResource(R.string.book_download_paused)
-                        DownloadStatus.FAILED -> stringResource(R.string.book_download_failed, item.error.orEmpty())
-                        DownloadStatus.COMPLETED -> stringResource(R.string.book_download_ready)
-                    }
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color =
-                        if (item.status == DownloadStatus.FAILED) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!selectionMode) {
-                when (item.status) {
-                    DownloadStatus.QUEUED, DownloadStatus.RUNNING ->
-                        TextButton(onClick = onPause) {
-                            Text(stringResource(R.string.book_download_pause))
-                        }
-                    DownloadStatus.PAUSED ->
-                        TextButton(onClick = onResume) {
-                            Text(stringResource(R.string.book_download_resume))
-                        }
-                    DownloadStatus.FAILED ->
-                        TextButton(onClick = onRetry) {
-                            Text(
-                                text = stringResource(R.string.book_download_retry),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    DownloadStatus.COMPLETED -> Unit
-                }
-                if (item.status != DownloadStatus.COMPLETED) {
-                    TextButton(onClick = onCancel) {
-                        Text(stringResource(R.string.book_download_cancel))
-                    }
-                }
-            }
-        }
-        if (!selectionMode && item.status == DownloadStatus.QUEUED && item.waitFor == DownloadWait.WIFI) {
-            TextButton(onClick = { DownloadQueue.allowMobileOnce(item.key) }) {
-                Text(stringResource(R.string.book_download_once))
-            }
-        }
-        if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.PAUSED) {
-            val fraction = item.fraction
-            if (fraction != null) {
-                LinearProgressIndicator(
-                    progress = { fraction.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (item.status == DownloadStatus.RUNNING) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            val averageBytes = item.averageBytesPerSecond
-            val remainingSeconds = item.estimatedRemainingSeconds
-            if (item.kind == DownloadKind.COMIC &&
-                item.status == DownloadStatus.RUNNING &&
-                item.total > item.saved &&
-                averageBytes != null && averageBytes > 0L &&
-                remainingSeconds != null && remainingSeconds > 0L
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.book_download_rate,
-                            formatDownloadBytes(averageBytes),
-                            formatDownloadRemainingTime(remainingSeconds),
-                        ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                if (selectionMode) {
+                    Checkbox(
+                        checked = selectable && selected,
+                        onCheckedChange = null,
+                        enabled = selectable,
+                        modifier = Modifier.clearAndSetSemantics {},
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${item.bookName} · ${item.itemName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val statusText =
+                        when (item.status) {
+                            DownloadStatus.QUEUED -> queuedStatus(item)
+                            DownloadStatus.RUNNING ->
+                                if (item.total > 0) {
+                                    "${item.saved}/${item.total}"
+                                } else {
+                                    stringResource(R.string.book_download_started_count)
+                                }
+                            DownloadStatus.PAUSED -> stringResource(R.string.book_download_paused)
+                            DownloadStatus.FAILED -> stringResource(R.string.book_download_failed, item.error.orEmpty())
+                            DownloadStatus.COMPLETED -> stringResource(R.string.book_download_ready)
+                        }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color =
+                            if (item.status == DownloadStatus.FAILED) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (hasActions && !stacked) {
+                    QueueTaskActions(item.status, onPause, onResume, onRetry, onCancel)
+                }
+            }
+            if (hasActions && stacked) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    QueueTaskActions(item.status, onPause, onResume, onRetry, onCancel)
+                }
+            }
+            if (!selectionMode && item.status == DownloadStatus.QUEUED && item.waitFor == DownloadWait.WIFI) {
+                TextButton(onClick = { DownloadQueue.allowMobileOnce(item.key) }) {
+                    Text(stringResource(R.string.book_download_once))
+                }
+            }
+            if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.PAUSED) {
+                val fraction = item.fraction
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else if (item.status == DownloadStatus.RUNNING) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                val averageBytes = item.averageBytesPerSecond
+                val remainingSeconds = item.estimatedRemainingSeconds
+                if (item.kind == DownloadKind.COMIC &&
+                    item.status == DownloadStatus.RUNNING &&
+                    item.total > item.saved &&
+                    averageBytes != null && averageBytes > 0L &&
+                    remainingSeconds != null && remainingSeconds > 0L
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.book_download_rate,
+                                formatDownloadBytes(averageBytes),
+                                formatDownloadRemainingTime(remainingSeconds),
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
             }
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+/** 操作按钮只有一份实现：同行与换行都按状态直接渲染 TextButton 分支，不创建中间对象。 */
+@Composable
+private fun QueueTaskActions(
+    status: DownloadStatus,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    when (status) {
+        DownloadStatus.QUEUED, DownloadStatus.RUNNING ->
+            TextButton(onClick = onPause) {
+                Text(stringResource(R.string.book_download_pause))
+            }
+        DownloadStatus.PAUSED ->
+            TextButton(onClick = onResume) {
+                Text(stringResource(R.string.book_download_resume))
+            }
+        DownloadStatus.FAILED ->
+            TextButton(onClick = onRetry) {
+                Text(
+                    text = stringResource(R.string.book_download_retry),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        DownloadStatus.COMPLETED -> Unit
+    }
+    if (status != DownloadStatus.COMPLETED) {
+        TextButton(onClick = onCancel) {
+            Text(stringResource(R.string.book_download_cancel))
+        }
+    }
 }
 
 @Composable
