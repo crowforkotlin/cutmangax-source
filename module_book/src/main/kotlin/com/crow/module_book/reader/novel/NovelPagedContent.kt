@@ -251,6 +251,13 @@ internal fun NovelPagedContent(
         }
     // 分页结果按「章 + 正文内容 + 版式」缓存。只在主线程读写；后台任务只返回不可变结果。
     val pageCache = remember { NovelPageCache(PAGE_CACHE_LIMIT) }
+    val diagnostics = remember { if (NovelPaginationMonitor.enabled()) NovelPaginationMonitor() else null }
+    if (diagnostics != null) {
+        NovelPaginationSampling(diagnostics)
+        LaunchedEffect(layoutKey, columnWidthPx > 0 && areaHeight > 0) {
+            if (columnWidthPx > 0 && areaHeight > 0) diagnostics.layoutChanged()
+        }
+    }
     LaunchedEffect(layoutKey, columnWidthPx, areaHeight) {
         if (columnWidthPx > 0 && areaHeight > 0) pageCache.retainLayout(layoutKey)
     }
@@ -260,6 +267,11 @@ internal fun NovelPagedContent(
     var pagerScrolling by remember { mutableStateOf(false) }
     // 用户拖动/惯性滑动期间不接收点击翻页，避免把停止滑动的触摸误当成翻页。
     var userGestureActive by remember { mutableStateOf(false) }
+    if (diagnostics != null) {
+        LaunchedEffect(pagerScrolling, userGestureActive) {
+            diagnostics.interaction(pagerScrolling || userGestureActive)
+        }
+    }
     // 连续翻页累计目标：以稳定页标识记录，动画期间再次点击/音量键只改目标，不叠加动画。
     var turnTargetKey by remember { mutableStateOf<NovelPageKey?>(null) }
     var turnOverflow by remember { mutableIntStateOf(0) }
@@ -289,6 +301,11 @@ internal fun NovelPagedContent(
     // 外部换章时立即以新提交章为中心（不必等 effect 运行一帧），自己滑停提交时保持已滚动窗口。
     val centerChapter =
         if (windowChapter == lastPropChapter || externalRestore) chapterIndex else windowChapter
+    if (diagnostics != null) {
+        LaunchedEffect(centerChapter) {
+            diagnostics.chapterChanged()
+        }
+    }
 
     // 窗口三章正文直接向 Activity 按章节下标取已有列表引用，不复制章节或整本书。
     val centerParagraphs =
@@ -480,10 +497,14 @@ internal fun NovelPagedContent(
                     jobs.remove(chapter)
                     jobContentKeys.remove(chapter)
                 }
-                if (pageCache.get(chapter, chapterContentKey, layoutKey) != null) continue
+                val cached = pageCache.get(chapter, chapterContentKey, layoutKey) != null
+                diagnostics?.windowLookup(cached)
+                if (cached) continue
                 jobContentKeys[chapter] = chapterContentKey
                 jobs[chapter] =
                     launch {
+                        val started = if (diagnostics != null) System.nanoTime() else 0L
+                        var outcome = BuildOutcome.FAILED
                         try {
                             val result =
                                 paginateOffMain(
@@ -498,12 +519,19 @@ internal fun NovelPagedContent(
                                     paragraphSpacingPx = paragraphSpacingPx,
                                     indent = typography.firstLineIndent,
                                 )
+                            outcome = BuildOutcome.COMPLETE
                             if (latestLayoutKey != layoutKey) return@launch
                             if (pageCache.get(chapter, chapterContentKey, layoutKey) == null) {
                                 pageCache.put(chapter, chapterContentKey, layoutKey, result)
                                 cacheRevision++
                             }
+                        } catch (cancelled: CancellationException) {
+                            outcome = BuildOutcome.CANCELLED
+                            throw cancelled
                         } finally {
+                            if (diagnostics != null) {
+                                diagnostics.buildFinished(System.nanoTime() - started, outcome)
+                            }
                             if (jobContentKeys[chapter] == chapterContentKey) {
                                 jobs.remove(chapter)
                                 jobContentKeys.remove(chapter)
