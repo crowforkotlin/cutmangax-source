@@ -6,6 +6,26 @@ import org.junit.Test
 
 class SearchRowTest {
     @Test
+    fun popularitySortMergesLoadedPagesStablyAndKeepsMissingValuesLast() {
+        val first = listOf("a", "b", null, "c")
+        val next = first + listOf("d", "e")
+        val scores = mapOf("a" to 2, "b" to 1, "c" to 2, "d" to 5)
+        val rows = searchRows(next) { it }
+        val sorted = sortSearchRows(rows, SearchSort.Popular, popularity = { scores[it] })
+        assertEquals(listOf("d", "a", null, "c", "b", "e"), sorted.map { it.item })
+        assertEquals(rows, sortSearchRows(rows, SearchSort.Relevance, popularity = { scores[it] }))
+        assertEquals(rows.map { it.key }.toSet(), sorted.map { it.key }.toSet())
+    }
+
+    @Test
+    fun updateSortKeepsUnknownDatesLastAndPreservesTies() {
+        val rows = searchRows(listOf("a", "b", "c", "d", null)) { it }
+        val dates = mapOf("a" to 1L, "c" to 2L, "d" to 2L)
+        val sorted = sortSearchRows(rows, SearchSort.Updated, popularity = { null }, updated = { dates[it] })
+        assertEquals(listOf("c", "d", "a", "b", null), sorted.map { it.item })
+    }
+
+    @Test
     fun appendWhileFirstPageIsBeingMeasured() {
         val data = MutableList(20) { "book-$it" }
         val first = searchRows(data) { it }

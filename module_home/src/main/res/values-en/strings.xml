@@ -1,4 +1,11 @@
 <resources>
+    <string name="home_search_relevance">Relevance</string>
+    <string name="home_search_sort">Sort</string>
+    <string name="home_search_loaded_sort_hint">Popularity sorting applies to loaded results only</string>
+    <string name="home_search_time_progress">Dates available %1$d, checked %2$d / %3$d loaded results</string>
+    <string name="home_search_time_continue">Get more dates</string>
+    <string name="home_search_time_fetch">Get update dates</string>
+    <string name="home_search_time_retry">Retry getting dates</string>
     <string name="home_navigate_back">Back</string>
     <string name="home_search">Search</string>
     <string name="home_login">Sign in</string>

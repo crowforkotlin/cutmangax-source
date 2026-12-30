@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,10 +33,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,6 +81,7 @@ import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_home.R
 import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
 
 /**
  * 搜索页的筛选条件。
@@ -95,6 +100,7 @@ data class SearchCardUiState(
     val author: String = "",
     val hot: String = "",
     val cover: String = "",
+    val updated: String = "",
 )
 
 /**
@@ -110,8 +116,12 @@ data class SearchCardUiState(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(
+internal fun SearchScreen(
     filters: List<SearchFilter>,
+    sort: SearchSort,
+    onSort: (SearchSort) -> Unit,
+    timeProgress: SearchTimeProgress?,
+    onTimeContinue: () -> Unit,
     selected: SearchFilter,
     onSelect: (SearchFilter) -> Unit,
     tips: String?,
@@ -121,59 +131,133 @@ fun SearchScreen(
     onHistoryClear: () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        // 没有任何筛选项时整行连同分隔线都不画：番剧接口只有关键词，不该留一条空标签行
-        if (filters.isNotEmpty()) {
-            FlowRow(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-                horizontalArrangement =
-                    Arrangement.spacedBy(
-                        dimensionResource(baseR.dimen.base_dp10),
-                        Alignment.CenterHorizontally,
-                    ),
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val controlsMaxHeight = maxHeight * 0.5f
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = controlsMaxHeight).verticalScroll(rememberScrollState()),
             ) {
-                filters.forEach { filter ->
-                    // 筛选 chip 用默认 M3 InputChip —— 未选中透明底 + outline 描边，
-                    // 选中时描边消失并出现勾选标记，文字从 onSurfaceVariant 变成 onSurface
-                    InputChip(
-                        selected = filter == selected,
-                        onClick = { onSelect(filter) },
-                        label = {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                    verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp2_5)),
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_search_sort),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                    SearchSort.entries.forEach { option ->
+                        FilterChip(
+                            selected = option == sort,
+                            onClick = { if (option != sort) onSort(option) },
+                            label = {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            when (option) {
+                                                SearchSort.Relevance -> R.string.home_search_relevance
+                                                SearchSort.Popular -> mangaR.string.mangax_hot
+                                                SearchSort.Updated -> mangaR.string.mangax_update_time
+                                            },
+                                        ),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
+                        )
+                    }
+                }
+                if (sort == SearchSort.Popular) {
+                    Text(
+                        text = stringResource(R.string.home_search_loaded_sort_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    )
+                }
+                if (sort == SearchSort.Updated && timeProgress != null) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.home_search_time_progress,
+                                timeProgress.available,
+                                timeProgress.checked,
+                                timeProgress.loaded,
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+                    )
+                    if (timeProgress.loading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else if (timeProgress.checked < timeProgress.loaded) {
+                        TextButton(onClick = onTimeContinue) {
                             Text(
-                                text = stringResource(filter.labelRes),
-                                fontWeight = FontWeight.Bold,
+                                stringResource(
+                                    when {
+                                        timeProgress.failed -> R.string.home_search_time_retry
+                                        timeProgress.checked == 0 -> R.string.home_search_time_fetch
+                                        else -> R.string.home_search_time_continue
+                                    },
+                                ),
                             )
-                        },
+                        }
+                    }
+                }
+                // 没有任何筛选项时整行连同分隔线都不画：番剧接口只有关键词，不该留一条空标签行
+                if (filters.isNotEmpty()) {
+                    FlowRow(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                        horizontalArrangement =
+                            Arrangement.spacedBy(
+                                dimensionResource(baseR.dimen.base_dp10),
+                                Alignment.CenterHorizontally,
+                            ),
+                    ) {
+                        filters.forEach { filter ->
+                            // 筛选 chip 用默认 M3 InputChip —— 未选中透明底 + outline 描边，
+                            // 选中时描边消失并出现勾选标记，文字从 onSurfaceVariant 变成 onSurface
+                            InputChip(
+                                selected = filter == selected,
+                                onClick = { onSelect(filter) },
+                                label = {
+                                    Text(
+                                        text = stringResource(filter.labelRes),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier =
+                            Modifier.padding(
+                                start = dimensionResource(baseR.dimen.base_dp10),
+                                top = dimensionResource(baseR.dimen.base_dp5),
+                                end = dimensionResource(baseR.dimen.base_dp10),
+                                bottom = dimensionResource(baseR.dimen.base_dp1),
+                            ),
+                        thickness = dimensionResource(baseR.dimen.base_dp1),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                 }
             }
-
-            HorizontalDivider(
-                modifier =
-                    Modifier.padding(
-                        start = dimensionResource(baseR.dimen.base_dp10),
-                        top = dimensionResource(baseR.dimen.base_dp5),
-                        end = dimensionResource(baseR.dimen.base_dp10),
-                        bottom = dimensionResource(baseR.dimen.base_dp1),
-                    ),
-                thickness = dimensionResource(baseR.dimen.base_dp1),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            )
-        }
-
-        Box(modifier = Modifier.fillMaxSize()) {
-            list()
-            SearchTips(
-                tips = tips,
-                history = history,
-                onHistoryClick = onHistoryClick,
-                onHistoryRemove = onHistoryRemove,
-                onHistoryClear = onHistoryClear,
-                modifier = Modifier.align(Alignment.Center),
-            )
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                list()
+                SearchTips(
+                    tips = tips,
+                    history = history,
+                    onHistoryClick = onHistoryClick,
+                    onHistoryRemove = onHistoryRemove,
+                    onHistoryClear = onHistoryClear,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
         }
     }
 }
@@ -375,6 +459,13 @@ fun SearchListItem(
             fontSize = dimensionSp(baseR.dimen.base_sp10),
             maxLines = 1,
         )
+        if (state.updated.isNotEmpty()) {
+            SearchCardText(
+                text = state.updated,
+                fontSize = dimensionSp(baseR.dimen.base_sp10),
+                maxLines = 2,
+            )
+        }
     }
 }
 

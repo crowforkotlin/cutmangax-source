@@ -28,6 +28,7 @@ import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 import com.crow.module_home.network.HomeRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
@@ -37,6 +38,24 @@ class HomeViewModel(
     private val repository: HomeRepository,
     private val mHandle: SavedStateHandle,
 ) : BaseMviViewModel<HomeIntent>() {
+    suspend fun searchUpdateTime(
+        tab: Int,
+        pathword: String,
+    ): String? {
+        val response =
+            when (tab) {
+                0 -> repository.getSearchComicUpdate(pathword).first()
+                1 -> repository.getSearchNovelUpdate(pathword).first()
+                else -> error("不支持的搜索类型")
+            }
+        if (response.mCode == 404) return null
+        check(response.mCode == 200) { response.mMessage }
+        return when (tab) {
+            0 -> response.mResults?.comic?.updated
+            else -> response.mResults?.book?.updated
+        }
+    }
+
     /**
      * 轮播图数据
      *

@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -109,6 +110,9 @@ import com.crow.module_home.ui.helper.SearchHistoryStore
 import com.crow.module_home.ui.helper.SearchHistoryUndo
 import com.crow.module_home.ui.helper.SearchHistoryUndoAction
 import com.crow.module_home.ui.viewmodel.HomeViewModel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -123,6 +127,12 @@ internal data class SearchRequest(
     val keyword: String,
     val filter: String,
 )
+
+internal enum class SearchSort {
+    Relevance,
+    Popular,
+    Updated,
+}
 
 /** 保存已提交查询身份，保证从详情页返回或重建后仍能识别同条件重搜。 */
 private val searchRequestSaver =
@@ -255,6 +265,12 @@ fun SearchRoute(
     var tab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var comicFilterIndex by rememberSaveable { mutableIntStateOf(0) }
     var novelFilterIndex by rememberSaveable { mutableIntStateOf(0) }
+    var comicSortIndex by rememberSaveable { mutableIntStateOf(0) }
+    var novelSortIndex by rememberSaveable { mutableIntStateOf(0) }
+    var animeSortIndex by rememberSaveable { mutableIntStateOf(0) }
+    val comicSort = SearchSort.entries[comicSortIndex.coerceIn(SearchSort.entries.indices)]
+    val novelSort = SearchSort.entries[novelSortIndex.coerceIn(SearchSort.entries.indices)]
+    val animeSort = SearchSort.entries[animeSortIndex.coerceIn(SearchSort.entries.indices)]
     val comicSelected = comicFilters()[comicFilterIndex.coerceIn(0, comicFilters().lastIndex)]
     val novelSelected = novelFilters()[novelFilterIndex.coerceIn(0, novelFilters().lastIndex)]
     // 最近搜索只存本机并按账号分区；以 historyAccount 为 key，登录/登出切换账号时立即重建状态
@@ -332,6 +348,7 @@ fun SearchRoute(
     val comicGridState = rememberLazyGridState()
     val novelGridState = rememberLazyGridState()
     val animeGridState = rememberLazyGridState()
+    val sortScope = rememberCoroutineScope()
     LaunchedEffect(comicSearchSeq) { if (comicSearchSeq > 0) comicGridState.scrollToItem(0) }
     LaunchedEffect(novelSearchSeq) { if (novelSearchSeq > 0) novelGridState.scrollToItem(0) }
     LaunchedEffect(animeSearchSeq) { if (animeSearchSeq > 0) animeGridState.scrollToItem(0) }
@@ -397,6 +414,75 @@ fun SearchRoute(
         animeVm.mSearchPageFlow?.let { flow ->
             key(animeSearchSeq, flow) { flow.collectAsLazyPagingItems() }
         }
+
+    val timeCache = remember(historyAccount) { SearchTimeCache() }
+    var timeResults by remember(historyAccount) { mutableStateOf<Map<SearchRequest, Map<SearchTimeKey, SearchTime?>>>(emptyMap()) }
+    var timeBatch by remember(historyAccount) { mutableStateOf<SearchTimeBatch?>(null) }
+    var failedRequest by remember(historyAccount) { mutableStateOf<SearchRequest?>(null) }
+    val activeRequest =
+        when (tab) {
+            0 -> comicRequest
+            1 -> novelRequest
+            else -> animeRequest
+        }?.takeIf { it.account == historyAccount }
+    val activeSort =
+        when (tab) {
+            0 -> comicSort
+            1 -> novelSort
+            else -> animeSort
+        }
+
+    fun loadedTimeKeys(target: Int): List<SearchTimeKey> =
+        when (target) {
+            0 -> comicItems?.itemSnapshotList?.items?.map { it.mPathWord }
+            1 -> novelItems?.itemSnapshotList?.items?.map { it.mPathWord }
+            else -> animeItems?.itemSnapshotList?.items?.map { it.mPathWord }
+        }.orEmpty().filter { it.isNotBlank() }.distinct().map { SearchTimeKey(target, it) }
+
+    fun startTimeBatch() {
+        val request = activeRequest ?: return
+        if (timeBatch != null) return
+        val values = timeResults[request].orEmpty()
+        val keys = loadedTimeKeys(tab).filterNot { it in values }.take(10)
+        if (keys.isEmpty()) return
+        failedRequest = null
+        timeBatch = SearchTimeBatch(request, keys)
+    }
+
+    LaunchedEffect(tab, historyAccount, activeRequest, activeSort, timeBatch) {
+        val batch = timeBatch ?: return@LaunchedEffect
+        if (batch.request != activeRequest || activeSort != SearchSort.Updated) {
+            timeBatch = null
+            return@LaunchedEffect
+        }
+        val result =
+            fetchSearchTimes(batch.keys, timeCache) { key ->
+                if (key.tab == 2) animeVm.searchUpdateTime(key.path) else vm.searchUpdateTime(key.tab, key.path)
+            }
+        currentCoroutineContext().ensureActive()
+        val retained = timeResults.filterKeys { it.tab != batch.request.tab || it == batch.request }
+        timeResults = retained + (batch.request to (retained[batch.request].orEmpty() + result.completed))
+        failedRequest = batch.request.takeIf { result.failed }
+        timeBatch = null
+    }
+
+    val activeKeys =
+        if (activeSort == SearchSort.Updated && activeRequest != null) {
+            remember(tab, comicItems?.itemSnapshotList, novelItems?.itemSnapshotList, animeItems?.itemSnapshotList) {
+                loadedTimeKeys(tab)
+            }
+        } else {
+            emptyList()
+        }
+    val activeTimes = activeRequest?.let { timeResults[it] }.orEmpty()
+    val timeProgress =
+        SearchTimeProgress(
+            checked = activeKeys.count { it in activeTimes },
+            available = activeKeys.count { activeTimes[it] != null },
+            loaded = activeKeys.size,
+            loading = timeBatch?.request == activeRequest && timeBatch != null,
+            failed = failedRequest == activeRequest && failedRequest != null,
+        )
 
     /**
      * 统一提交策略：空关键词不发请求；查询身份完全一致且已有分页对象时复用原对象，
@@ -491,6 +577,28 @@ fun SearchRoute(
     val submitNovel: () -> Unit = { runNovelSearch(novelSelected.value) }
     val submitAnime: () -> Unit = { runAnimeSearch() }
 
+    fun changeSort(
+        target: Int,
+        sort: SearchSort,
+    ) {
+        if (target != tab) return
+        when (target) {
+            0 -> {
+                comicSortIndex = sort.ordinal
+                sortScope.launch { comicGridState.scrollToItem(0) }
+            }
+            1 -> {
+                novelSortIndex = sort.ordinal
+                sortScope.launch { novelGridState.scrollToItem(0) }
+            }
+            else -> {
+                animeSortIndex = sort.ordinal
+                sortScope.launch { animeGridState.scrollToItem(0) }
+            }
+        }
+        if (sort == SearchSort.Updated) startTimeBatch() else timeBatch = null
+    }
+
     /** 当前标签的提交入口：标题栏放大镜与回车都走这里 */
     val submitCurrent: () -> Unit =
         when (tab) {
@@ -508,6 +616,7 @@ fun SearchRoute(
      */
     fun switchTab(target: Int) {
         if (tab == target) return
+        timeBatch = null
         val leavingTabSearched =
             when (tab) {
                 0 -> comicRequest == SearchRequest(historyAccount, 0, keyword, comicSelected.value)
@@ -669,6 +778,10 @@ fun SearchRoute(
                 if (index == 0) {
                     SearchScreen(
                         filters = comicFilters(),
+                        sort = comicSort,
+                        onSort = { changeSort(0, it) },
+                        timeProgress = timeProgress.takeIf { tab == 0 && activeRequest != null },
+                        onTimeContinue = { if (tab == 0) startTimeBatch() },
                         selected = comicSelected,
                         onSelect = { filter ->
                             if (filter != comicSelected) {
@@ -686,6 +799,8 @@ fun SearchRoute(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 ComicSearchList(
                                     items = comicItems,
+                                    sort = comicSort,
+                                    times = activeTimes,
                                     gridState = comicGridState,
                                     onContentLoaded = { comicTips = null },
                                     onEmptyResult = { comicTips = emptyResultTips },
@@ -705,6 +820,10 @@ fun SearchRoute(
                 } else if (index == 1) {
                     SearchScreen(
                         filters = novelFilters(),
+                        sort = novelSort,
+                        onSort = { changeSort(1, it) },
+                        timeProgress = timeProgress.takeIf { tab == 1 && activeRequest != null },
+                        onTimeContinue = { if (tab == 1) startTimeBatch() },
                         selected = novelSelected,
                         onSelect = { filter ->
                             if (filter != novelSelected) {
@@ -721,6 +840,8 @@ fun SearchRoute(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 NovelSearchList(
                                     items = novelItems,
+                                    sort = novelSort,
+                                    times = activeTimes,
                                     gridState = novelGridState,
                                     onContentLoaded = { novelTips = null },
                                     onEmptyResult = { novelTips = emptyResultTips },
@@ -739,6 +860,10 @@ fun SearchRoute(
                     SearchScreen(
                         // 番剧接口只有关键词，没有字段筛选：不渲染筛选行
                         filters = emptyList(),
+                        sort = animeSort,
+                        onSort = { changeSort(2, it) },
+                        timeProgress = timeProgress.takeIf { tab == 2 && activeRequest != null },
+                        onTimeContinue = { if (tab == 2) startTimeBatch() },
                         selected = SearchFilter("", R.string.home_all),
                         onSelect = { },
                         tips = if (keyword.isEmpty()) guideTips else animeTips,
@@ -750,6 +875,8 @@ fun SearchRoute(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 AnimeSearchList(
                                     items = animeItems,
+                                    sort = animeSort,
+                                    times = activeTimes,
                                     gridState = animeGridState,
                                     onContentLoaded = { animeTips = null },
                                     onEmptyResult = { animeTips = emptyResultTips },
@@ -777,6 +904,8 @@ fun SearchRoute(
 @Composable
 private fun AnimeSearchList(
     items: LazyPagingItems<SearchResult>?,
+    sort: SearchSort,
+    times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit,
     onEmptyResult: () -> Unit,
@@ -790,6 +919,9 @@ private fun AnimeSearchList(
     SearchPagingList(
         lazyItems = items,
         pathWord = { it.mPathWord },
+        popularity = { it.mPopular },
+        updated = { times[SearchTimeKey(2, it.mPathWord)]?.millis },
+        sort = sort,
         gridState = gridState,
         onContentLoaded = onContentLoaded,
         onEmptyResult = onEmptyResult,
@@ -802,6 +934,7 @@ private fun AnimeSearchList(
                     author = item.mCompany.mName,
                     hot = formatHotValue(item.mPopular),
                     cover = item.mCover,
+                    updated = if (sort == SearchSort.Updated) times[SearchTimeKey(2, item.mPathWord)]?.text.orEmpty() else "",
                 ),
             onClick = {
                 if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
@@ -967,6 +1100,8 @@ private fun SearchQueryField(
 @Composable
 private fun ComicSearchList(
     items: LazyPagingItems<SearchComicResult>?,
+    sort: SearchSort,
+    times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit,
     onEmptyResult: () -> Unit,
@@ -980,6 +1115,9 @@ private fun ComicSearchList(
     SearchPagingList(
         lazyItems = items,
         pathWord = { it.mPathWord },
+        popularity = { it.mPopular },
+        updated = { times[SearchTimeKey(0, it.mPathWord)]?.millis },
+        sort = sort,
         gridState = gridState,
         onContentLoaded = onContentLoaded,
         onEmptyResult = onEmptyResult,
@@ -993,6 +1131,7 @@ private fun ComicSearchList(
                     author = item.mAuthor.joinToString { it.mName },
                     hot = formatHotValue(item.mPopular ?: 0),
                     cover = item.mImageUrl,
+                    updated = if (sort == SearchSort.Updated) times[SearchTimeKey(0, item.mPathWord)]?.text.orEmpty() else "",
                 ),
             onClick = {
                 if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
@@ -1008,6 +1147,8 @@ private fun ComicSearchList(
 @Composable
 private fun NovelSearchList(
     items: LazyPagingItems<SearchNovelResult>?,
+    sort: SearchSort,
+    times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit,
     onEmptyResult: () -> Unit,
@@ -1021,6 +1162,9 @@ private fun NovelSearchList(
     SearchPagingList(
         lazyItems = items,
         pathWord = { it.mPathWord },
+        popularity = { it.mPopular },
+        updated = { times[SearchTimeKey(1, it.mPathWord)]?.millis },
+        sort = sort,
         gridState = gridState,
         onContentLoaded = onContentLoaded,
         onEmptyResult = onEmptyResult,
@@ -1033,6 +1177,7 @@ private fun NovelSearchList(
                     author = item.mAuthor.joinToString { it.mName },
                     hot = formatHotValue(item.mPopular ?: 0),
                     cover = item.mImageUrl,
+                    updated = if (sort == SearchSort.Updated) times[SearchTimeKey(1, item.mPathWord)]?.text.orEmpty() else "",
                 ),
             onClick = {
                 if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
@@ -1062,6 +1207,9 @@ private fun NovelSearchList(
 private fun <T : Any> SearchPagingList(
     lazyItems: LazyPagingItems<T>,
     pathWord: (T) -> String,
+    popularity: (T) -> Int?,
+    updated: (T) -> Long?,
+    sort: SearchSort,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit = {},
     onEmptyResult: () -> Unit = {},
@@ -1125,7 +1273,15 @@ private fun <T : Any> SearchPagingList(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 val snapshot = lazyItems.itemSnapshotList
-                val rows = remember(snapshot) { searchRows(snapshot, pathWord) }
+                val rows =
+                    remember(snapshot, sort, updated) {
+                        sortSearchRows(
+                            rows = searchRows(snapshot, pathWord),
+                            sort = sort,
+                            popularity = popularity,
+                            updated = updated,
+                        )
+                    }
                 LazyVerticalGrid(
                     columns = MangaXGrid.resolveCells(LocalConfiguration.current),
                     state = gridState,

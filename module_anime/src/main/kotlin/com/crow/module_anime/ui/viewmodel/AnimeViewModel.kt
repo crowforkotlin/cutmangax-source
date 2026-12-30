@@ -47,6 +47,13 @@ import java.net.HttpURLConnection
 class AnimeViewModel(
     val repository: AnimeRepository,
 ) : BaseMviViewModel<AnimeIntent>() {
+    suspend fun searchUpdateTime(pathword: String): String? {
+        val response = repository.getAnimeInfoPage(pathword).first()
+        if (response.mCode == 404) return null
+        check(response.mCode == 200) { response.mMessage }
+        return response.mResults.mCartoon.mDatetimeUpdated
+    }
+
     var mAnimeTotalCount: Int = 0
         private set
 

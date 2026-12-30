@@ -21,6 +21,10 @@ import java.io.File
 class HomeRepository(
     private val service: HomeService,
 ) {
+    fun getSearchComicUpdate(pathword: String) = service.getSearchComicUpdate(pathword).flowOn(Dispatchers.IO)
+
+    fun getSearchNovelUpdate(pathword: String) = service.getSearchNovelUpdate(pathword).flowOn(Dispatchers.IO)
+
     fun getHomePage() = service.getHomePage().flowOn(Dispatchers.IO)
 
     fun getRecPageByRefresh(

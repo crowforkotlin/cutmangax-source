@@ -9,6 +9,7 @@ import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 import com.crow.module_home.model.resp.homepage.results.Results
 import com.crow.module_home.model.resp.search.SearchComicResp
 import com.crow.module_home.model.resp.search.SearchNovelResp
+import com.crow.module_home.model.resp.search.SearchUpdateResp
 import com.crow.module_home.model.resp.topic.TopicResp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonElement
@@ -27,6 +28,18 @@ import retrofit2.http.Query
  * @formatter:on
  **************************/
 interface HomeService {
+    @GET(MangaXStrings.URL.ComicInfo)
+    fun getSearchComicUpdate(
+        @Path(MangaXStrings.PATH_WORD) pathword: String,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyDetailHeader,
+    ): Flow<MangaXResultResp<SearchUpdateResp?>>
+
+    @GET(MangaXStrings.URL.NovelInfo)
+    fun getSearchNovelUpdate(
+        @Path(MangaXStrings.PATH_WORD) pathword: String,
+        @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ): Flow<MangaXResultResp<SearchUpdateResp?>>
+
     @GET(MangaXStrings.URL.HomePage)
     fun getHomePage(
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,

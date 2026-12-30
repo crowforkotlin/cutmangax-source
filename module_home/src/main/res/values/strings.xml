@@ -1,4 +1,11 @@
 <resources>
+    <string name="home_search_relevance">综合</string>
+    <string name="home_search_sort">排序</string>
+    <string name="home_search_loaded_sort_hint">热度排序仅适用于已加载的结果</string>
+    <string name="home_search_time_progress">已获取日期 %1$d 条，已检查 %2$d / %3$d 条已加载结果</string>
+    <string name="home_search_time_continue">继续获取时间</string>
+    <string name="home_search_time_fetch">获取更新时间</string>
+    <string name="home_search_time_retry">获取失败，重试</string>
     <string name="home_navigate_back">返回</string>
 	<string name="home_search">搜索</string>
 	<string name="home_login">登录</string>
