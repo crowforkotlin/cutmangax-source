@@ -39,6 +39,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -190,6 +191,36 @@ private fun AccountHistory(
     // 阅读统计弹窗随账号重建；离开页面或切换账号时组合销毁，读取协程随之取消
     var readingStatisticsVisible by remember(account) { mutableStateOf(false) }
     val normalizedQuery = remember(searchQuery) { historySearchQuery(searchQuery) }
+    val comicSearch =
+        rememberCloudSearchSession(
+            account = account,
+            query = normalizedQuery,
+            memory = vm.comicSearchMemory,
+            fetch = vm.repository::searchComicHistoryPage,
+            itemKey = ::comicCloudKey,
+            matches = { item ->
+                historySearchMatches(normalizedQuery, item.mComic.mName, item.mLastChapterName) ||
+                    historySearchMatches(normalizedQuery, item.mLastChapterName?.let { fixEncodingIfNeeded(it) })
+            },
+        )
+    val novelSearch =
+        rememberCloudSearchSession(
+            account = account,
+            query = normalizedQuery,
+            memory = vm.novelSearchMemory,
+            fetch = vm.repository::searchNovelHistoryPage,
+            itemKey = ::novelCloudKey,
+            matches = { item ->
+                historySearchMatches(normalizedQuery, item.mBook.mName, item.mLastChapterName) ||
+                    historySearchMatches(normalizedQuery, item.mLastChapterName?.let { fixEncodingIfNeeded(it) })
+            },
+        )
+    DisposableEffect(selectedTab, isSearching, comicSearch, novelSearch) {
+        onDispose {
+            if (comicSearch.running) comicSearch.stop()
+            if (novelSearch.running) novelSearch.stop()
+        }
+    }
     val comicState = remember { HistoryTabState() }
     val novelState = remember { HistoryTabState() }
     val currentState = if (selectedTab == 0) comicState else novelState
@@ -688,10 +719,16 @@ private fun AccountHistory(
 
     // 生命周期进入 ON_PAUSE 时取消尚待撤销的删除，避免后台期间提示计时器超时后迟到清理；
     // 已通过超时校验并开始提交的清理已脱离撤销态，不再随生命周期取消
+    val latestComicSearch by rememberUpdatedState(comicSearch)
+    val latestNovelSearch by rememberUpdatedState(novelSearch)
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_PAUSE) cancelPendingUndo()
+                if (event == Lifecycle.Event.ON_PAUSE) {
+                    cancelPendingUndo()
+                    if (latestComicSearch.running) latestComicSearch.stop()
+                    if (latestNovelSearch.running) latestNovelSearch.stop()
+                }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
@@ -777,6 +814,9 @@ private fun AccountHistory(
             isSearching = false
             searchQuery = ""
         },
+        searchControls = {
+            if (selectedTab == 0) CloudSearchControls(comicSearch) else CloudSearchControls(novelSearch)
+        },
         snackbarHostState = snackbarHostState,
         list = {
             // 漫画 / 小说两页按左右滑动切换，方向随标签下标
@@ -811,6 +851,8 @@ private fun AccountHistory(
                 if (isSearching) {
                     HistorySearchList(
                         selectedTab = page,
+                        comicSearch = comicSearch,
+                        novelSearch = novelSearch,
                         listState = pageSearchListState,
                         dayStamp = dayStamp,
                         dateLabeler = dateLabeler,
@@ -1134,6 +1176,8 @@ private fun NovelHistoryList(
 @Composable
 private fun HistorySearchList(
     selectedTab: Int,
+    comicSearch: CloudSearchSession<ComicHistoryResult>,
+    novelSearch: CloudSearchSession<NovelHistoryResult>,
     listState: LazyListState,
     dayStamp: HistoryDayStamp,
     dateLabeler: HistoryDateLabeler,
@@ -1156,6 +1200,7 @@ private fun HistorySearchList(
     if (selectedTab == 0) {
         HistorySearchContent(
             paging = comicPaging,
+            session = comicSearch,
             listState = listState,
             dayStamp = dayStamp,
             dateLabeler = dateLabeler,
@@ -1176,6 +1221,7 @@ private fun HistorySearchList(
     } else {
         HistorySearchContent(
             paging = novelPaging,
+            session = novelSearch,
             listState = listState,
             dayStamp = dayStamp,
             dateLabeler = dateLabeler,
@@ -1203,6 +1249,7 @@ private fun HistorySearchList(
 @Composable
 private fun <T : Any> HistorySearchContent(
     paging: LazyPagingItems<T>?,
+    session: CloudSearchSession<T>,
     listState: LazyListState,
     dayStamp: HistoryDayStamp,
     dateLabeler: HistoryDateLabeler,
@@ -1214,7 +1261,7 @@ private fun <T : Any> HistorySearchContent(
     onRetry: () -> Unit,
     onLocalClick: (LocalHistoryItem) -> Unit,
     onLocalDelete: (LocalHistoryItem) -> Unit,
-    cloudKey: (T) -> Any,
+    cloudKey: (T) -> String,
     cloudName: (T) -> String?,
     cloudChapter: (T) -> String?,
     decodeChapter: (String) -> String,
@@ -1235,17 +1282,24 @@ private fun <T : Any> HistorySearchContent(
         remember(localItems, query, account) {
             filterLocalHistoryNormalized(localItems, query, account)
         }
-    val filteredCloud =
+    val loadedCloud =
         remember(cloudCache, query) {
             cloudCache.filter(query)
         }
+    val progress = session.progress
+    val filteredCloud =
+        remember(loadedCloud, session, progress) {
+            loadedCloud.distinctBy(cloudKey).filter { cloudKey(it) !in session.scan.seen }
+        }
+    val scannedCloud = session.scan.matches
     val groups = rememberLocalHistoryGroups(filteredLocal, dayStamp.timeZoneId)
-    if (filteredLocal.isEmpty() && filteredCloud.isEmpty()) {
+    if (filteredLocal.isEmpty() && filteredCloud.isEmpty() && progress.matches == 0) {
         // 空结果、加载、失败三者互斥，不叠盖在列表或彼此之上
         HistorySearchStatus(
-            isLoading = isLoading,
-            isError = isError,
-            onRetry = onRetry,
+            isLoading = isLoading || session.running,
+            isError = isError || session.failed,
+            onRetry = if (session.failed) session::start else onRetry,
+            emptyMessage = if (session.stopped) stringResource(R.string.history_cloud_search_stopped) else null,
         )
         return
     }
@@ -1265,7 +1319,10 @@ private fun <T : Any> HistorySearchContent(
             onLocalDelete = onLocalDelete,
         )
         // 云端过滤后无匹配时不显示空标题
-        cloudHistoryHeader(filteredCloud.isNotEmpty())
+        cloudHistoryHeader(filteredCloud.isNotEmpty() || progress.matches > 0)
+        items(count = progress.matches, key = { index -> cloudKey(scannedCloud[index]) }) { index ->
+            cloudItem(scannedCloud[index])
+        }
         items(items = filteredCloud, key = { item -> cloudKey(item) }) { item ->
             cloudItem(item)
         }
@@ -1278,6 +1335,7 @@ private fun HistorySearchStatus(
     isLoading: Boolean,
     isError: Boolean,
     onRetry: () -> Unit,
+    emptyMessage: String? = null,
 ) {
     Box(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -1293,7 +1351,7 @@ private fun HistorySearchStatus(
                     message = stringResource(com.crow.mangax.R.string.mangax_loading_error),
                     onRetry = onRetry,
                 )
-            else -> BrowseMessage(icon = Icons.Outlined.Search, message = stringResource(R.string.history_search_empty))
+            else -> BrowseMessage(icon = Icons.Outlined.Search, message = emptyMessage ?: stringResource(R.string.history_search_empty))
         }
     }
 }

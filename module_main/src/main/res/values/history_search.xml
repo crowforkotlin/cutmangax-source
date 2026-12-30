@@ -4,7 +4,7 @@
     <string name="history_search_placeholder">搜索书名或章节名</string>
     <string name="history_search_close">退出搜索</string>
     <string name="history_search_clear">清除</string>
-    <string name="history_search_scope">本机及已加载的云端记录</string>
+    <string name="history_search_scope">搜索本机及已加载记录，可主动搜索全部云端记录</string>
     <string name="history_search_empty">没有匹配的阅读记录</string>
     <string name="history_search_loading">正在加载记录…</string>
     <string name="history_search_failed">加载失败，点击重试</string>

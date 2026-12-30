@@ -90,6 +90,7 @@ fun HistoryScreen(
     onSearchClose: () -> Unit = {},
     snackbarHostState: SnackbarHostState? = null,
     onReadingStatisticsClick: () -> Unit = {},
+    searchControls: @Composable () -> Unit = {},
     list: @Composable () -> Unit,
 ) {
     // 搜索期间系统返回先退出搜索，不直接离开历史页
@@ -215,7 +216,9 @@ fun HistoryScreen(
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
 
-        if (state.isSearching) {
+        if (state.isSearching && state.searchQuery.isNotBlank()) {
+            searchControls()
+        } else if (state.isSearching) {
             // 明确搜索范围，窄屏与大字号下允许自然换行，不截断说明
             Text(
                 text = stringResource(R.string.history_search_scope),

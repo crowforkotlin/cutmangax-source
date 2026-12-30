@@ -13,6 +13,7 @@ import com.crow.module_main.model.intent.MainIntent
 import com.crow.module_main.model.resp.comic_history.ComicHistoryResult
 import com.crow.module_main.model.resp.novel_history.NovelHistoryResult
 import com.crow.module_main.network.MainRepository
+import com.crow.module_main.ui.compose.history.CloudHistoryMemory
 import com.crow.module_main.ui.compose.history.LocalHistorySnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,8 @@ class HistoryViewModel(
     private var mOrder: String = ""
 
     internal var localSnapshot: LocalHistorySnapshot? = null
+    internal val comicSearchMemory = CloudHistoryMemory<ComicHistoryResult>()
+    internal val novelSearchMemory = CloudHistoryMemory<NovelHistoryResult>()
 
     // 暴露的 漫画流
     var mComicHistoryFlowPager: Flow<PagingData<ComicHistoryResult>>? = null

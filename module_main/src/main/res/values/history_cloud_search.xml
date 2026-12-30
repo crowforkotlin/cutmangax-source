@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_cloud_search_start">搜索全部云端记录</string>
+    <string name="history_cloud_search_stop">停止云端搜索</string>
+    <string name="history_cloud_search_resume">继续云端搜索</string>
+    <string name="history_cloud_search_retry">重试云端搜索</string>
+    <string name="history_cloud_search_login">登录后可搜索全部云端记录</string>
+    <string name="history_cloud_search_progress">已搜索 %1$d 页，匹配 %2$d 条</string>
+    <string name="history_cloud_search_failed">云端搜索失败，可从失败处重试</string>
+    <string name="history_cloud_search_stopped">云端搜索已停止，可继续搜索</string>
+    <string name="history_cloud_search_done">云端搜索完成</string>
+    <string name="history_cloud_search_partial">云端分页未继续推进，搜索结果可能不完整</string>
+</resources>

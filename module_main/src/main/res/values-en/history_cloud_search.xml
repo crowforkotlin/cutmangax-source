@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="history_cloud_search_start">Search all cloud history</string>
+    <string name="history_cloud_search_stop">Stop cloud search</string>
+    <string name="history_cloud_search_resume">Resume cloud search</string>
+    <string name="history_cloud_search_retry">Retry cloud search</string>
+    <string name="history_cloud_search_login">Sign in to search all cloud history</string>
+    <string name="history_cloud_search_progress">Searched %1$d pages, %2$d matches</string>
+    <string name="history_cloud_search_failed">Cloud search failed. Retry to continue from the failed page.</string>
+    <string name="history_cloud_search_stopped">Cloud search stopped. You can resume it.</string>
+    <string name="history_cloud_search_done">Cloud search complete</string>
+    <string name="history_cloud_search_partial">Cloud pagination did not advance. Results may be incomplete.</string>
+</resources>
