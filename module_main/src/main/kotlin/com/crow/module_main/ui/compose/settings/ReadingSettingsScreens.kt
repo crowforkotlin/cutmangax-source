@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.model.entity.comic.reader.ReadingBreakInterval
+import com.crow.module_book.reader.novel.novelAutoParagraphSpacing
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -399,11 +400,16 @@ fun NovelSettingsScreen(
     var paragraphSpacing by remember { mutableIntStateOf(ReaderSetting.mNovelParagraphSpacing) }
     var sidePadding by remember { mutableIntStateOf(ReaderSetting.mNovelSidePadding) }
     var firstLineIndent by remember { mutableStateOf(ReaderSetting.mNovelFirstLineIndent) }
+    var novelAutoFormat by remember { mutableStateOf(ReaderSetting.mNovelAutoFormat) }
     var justify by remember { mutableStateOf(ReaderSetting.mNovelJustify) }
     var novelTheme by remember { mutableIntStateOf(ReaderSetting.mNovelTheme) }
 
     val pageModes = listOf(uiString(UiR.string.base_ui_vertical), uiString(UiR.string.base_ui_horizontal))
     val themes = readerThemeEntries()
+    // 开启自动排版时只展示统一缩进与按字号计算的段距，手动值仍保留在偏好中，关闭后恢复
+    val effectiveParagraphSpacing =
+        if (novelAutoFormat) novelAutoParagraphSpacing(fontSize) else paragraphSpacing
+    val effectiveFirstLineIndent = novelAutoFormat || firstLineIndent
 
     SettingPageScaffold(title = stringResource(bookR.string.book_novel_section), onBack = onBack, embedded = embedded) {
         SettingSectionTitle(uiString(UiR.string.base_ui_turn))
@@ -495,12 +501,17 @@ fun NovelSettingsScreen(
         )
         SettingSliderRow(
             title = uiString(UiR.string.base_ui_paragraph),
-            valueText = "${paragraphSpacing}dp",
-            value = paragraphSpacing.toFloat(),
+            valueText = "${effectiveParagraphSpacing}dp",
+            value = effectiveParagraphSpacing.toFloat(),
             range = ReaderSetting.NOVEL_PARA_SPACING_MIN.toFloat()..ReaderSetting.NOVEL_PARA_SPACING_MAX.toFloat(),
             onValueChange = {
                 paragraphSpacing = it.toInt()
                 ReaderSetting.saveNovelParagraphSpacing(paragraphSpacing)
+                // 手动拖动段距即视为接管排版，关闭自动排版以保留刚设置的手动值
+                if (novelAutoFormat) {
+                    novelAutoFormat = false
+                    ReaderSetting.saveNovelAutoFormat(false)
+                }
             },
         )
         SettingSliderRow(
@@ -515,10 +526,15 @@ fun NovelSettingsScreen(
         )
         SettingSwitchRow(
             title = uiString(UiR.string.base_ui_indent),
-            checked = firstLineIndent,
+            checked = effectiveFirstLineIndent,
             onCheckedChange = {
                 firstLineIndent = it
                 ReaderSetting.saveNovelFirstLineIndent(it)
+                // 手动切换缩进会关闭自动排版，避免后续编辑继续覆盖手动值
+                if (novelAutoFormat) {
+                    novelAutoFormat = false
+                    ReaderSetting.saveNovelAutoFormat(false)
+                }
             },
         )
         SettingSwitchRow(
@@ -527,6 +543,15 @@ fun NovelSettingsScreen(
             onCheckedChange = {
                 justify = it
                 ReaderSetting.saveNovelJustify(it)
+            },
+        )
+        SettingSwitchRow(
+            title = stringResource(bookR.string.book_novel_auto_format),
+            description = stringResource(bookR.string.book_novel_auto_format_hint),
+            checked = novelAutoFormat,
+            onCheckedChange = {
+                novelAutoFormat = it
+                ReaderSetting.saveNovelAutoFormat(it)
             },
         )
 
@@ -556,6 +581,7 @@ fun NovelSettingsScreen(
                 paragraphSpacing = ReaderSetting.mNovelParagraphSpacing
                 sidePadding = ReaderSetting.mNovelSidePadding
                 firstLineIndent = ReaderSetting.mNovelFirstLineIndent
+                novelAutoFormat = ReaderSetting.mNovelAutoFormat
                 justify = ReaderSetting.mNovelJustify
                 novelTheme = ReaderSetting.mNovelTheme
             },

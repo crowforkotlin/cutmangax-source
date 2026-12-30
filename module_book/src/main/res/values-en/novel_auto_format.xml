@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_auto_format">Auto formatting</string>
+    <string name="book_novel_auto_format_hint">Uses a uniform first-line indent and adjusts spacing by font size. Manually changing indent or spacing turns off auto formatting.</string>
+</resources>

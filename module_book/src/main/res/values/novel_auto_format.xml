@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_novel_auto_format">自动排版</string>
+    <string name="book_novel_auto_format_hint">统一首行缩进，按字号调整段距。手动调整缩进或段距会关闭自动排版。</string>
+</resources>

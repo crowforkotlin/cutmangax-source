@@ -126,6 +126,18 @@ class SettingsSearchMatcherTest {
     }
 
     @Test
+    fun search_realIndex_autoFormatTitleAndHintLocateNovelSetting() {
+        val entries = realIndexEntries(resolveAutoFormat = true)
+        for (query in listOf("自动排版", "按字号调整")) {
+            val result =
+                searchSettingsControls(entries, SettingsSearchMatcher.tokenize(query))
+                    .single { it.itemKey == "book_novel_auto_format" }
+            assertEquals(SettingsTab.NOVEL, result.tab)
+            assertEquals("自动排版", result.title)
+        }
+    }
+
+    @Test
     fun search_realIndex_combinationTokensAndWhitespaceMatch() {
         val entries = realIndexEntries()
         assertEquals(
@@ -198,7 +210,7 @@ class SettingsSearchMatcherTest {
     }
 
     /** 本地 JVM 无 Android Context，用资源 ID 到文案的纯函数构造真实索引条目 */
-    private fun realIndexEntries(): List<SettingsSearchEntry> =
+    private fun realIndexEntries(resolveAutoFormat: Boolean = false): List<SettingsSearchEntry> =
         buildSettingsSearchEntries(
             resolveString = { resId ->
                 when (resId) {
@@ -206,6 +218,8 @@ class SettingsSearchMatcherTest {
                     SettingsTab.NOVEL.titleRes -> "小说"
                     UiR.string.base_ui_detail_size -> "详情页字号"
                     UiR.string.base_ui_tap_turn -> "点击左右翻页"
+                    bookR.string.book_novel_auto_format -> if (resolveAutoFormat) "自动排版" else "设置项$resId"
+                    bookR.string.book_novel_auto_format_hint -> if (resolveAutoFormat) "按字号调整" else "设置项$resId"
                     else -> "设置项$resId"
                 }
             },

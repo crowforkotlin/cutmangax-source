@@ -90,6 +90,7 @@ fun NovelSettingsSheet(
     paragraphSpacing: Int,
     sidePadding: Int,
     firstLineIndent: Boolean,
+    autoFormat: Boolean,
     justify: Boolean,
     backgroundUri: String,
     backgroundDim: Int,
@@ -112,6 +113,7 @@ fun NovelSettingsSheet(
     onParagraphSpacingChange: (Int) -> Unit,
     onSidePaddingChange: (Int) -> Unit,
     onFirstLineIndentChange: (Boolean) -> Unit,
+    onAutoFormatChange: (Boolean) -> Unit,
     onJustifyChange: (Boolean) -> Unit,
     onBackgroundUriChange: (String) -> Unit,
     onBackgroundDimChange: (Int) -> Unit,
@@ -200,6 +202,7 @@ fun NovelSettingsSheet(
                     backgroundCustom,
                     textColor,
                     backgroundDim,
+                    autoFormat,
                 )
             NovelProfileSection(
                 current = currentStyle,
@@ -210,6 +213,7 @@ fun NovelSettingsSheet(
                     if (style.paragraphSpacing != paragraphSpacing) onParagraphSpacingChange(style.paragraphSpacing)
                     if (style.sidePadding != sidePadding) onSidePaddingChange(style.sidePadding)
                     if (style.firstLineIndent != firstLineIndent) onFirstLineIndentChange(style.firstLineIndent)
+                    if (style.autoFormat != autoFormat) onAutoFormatChange(style.autoFormat)
                     if (style.justify != justify) onJustifyChange(style.justify)
                     if (style.readerTheme != readerTheme) onReaderThemeChange(style.readerTheme)
                     if (style.backgroundCustom != backgroundCustom) onBackgroundCustomChange(style.backgroundCustom)
@@ -343,12 +347,16 @@ fun NovelSettingsSheet(
             )
 
             ReaderSectionTitle(stringResource(R.string.book_novel_paragraph_spacing))
-            ReaderHint(stringResource(R.string.book_novel_paragraph_spacing_hint, paragraphSpacing))
+            val effectiveSpacing = if (autoFormat) novelAutoParagraphSpacing(fontSize) else paragraphSpacing
+            ReaderHint(stringResource(R.string.book_novel_paragraph_spacing_hint, effectiveSpacing))
             ReaderSliderRow(
-                value = paragraphSpacing.toFloat(),
-                valueText = "$paragraphSpacing",
+                value = effectiveSpacing.toFloat(),
+                valueText = "$effectiveSpacing",
                 range = ReaderSetting.NOVEL_PARA_SPACING_MIN.toFloat()..ReaderSetting.NOVEL_PARA_SPACING_MAX.toFloat(),
-                onValueChange = { onParagraphSpacingChange(it.toInt()) },
+                onValueChange = {
+                    if (autoFormat) onAutoFormatChange(false)
+                    onParagraphSpacingChange(it.toInt())
+                },
             )
 
             ReaderSectionTitle(stringResource(R.string.book_novel_side_padding))
@@ -363,8 +371,11 @@ fun NovelSettingsSheet(
             ReaderSwitchRow(
                 title = stringResource(R.string.book_novel_first_line_indent),
                 hint = stringResource(R.string.book_novel_first_line_indent_hint),
-                checked = firstLineIndent,
-                onCheckedChange = onFirstLineIndentChange,
+                checked = autoFormat || firstLineIndent,
+                onCheckedChange = {
+                    if (autoFormat) onAutoFormatChange(false)
+                    onFirstLineIndentChange(it)
+                },
             )
 
             ReaderSwitchRow(
@@ -372,6 +383,13 @@ fun NovelSettingsSheet(
                 hint = stringResource(R.string.book_novel_justify_hint),
                 checked = justify,
                 onCheckedChange = onJustifyChange,
+            )
+
+            ReaderSwitchRow(
+                title = stringResource(R.string.book_novel_auto_format),
+                hint = stringResource(R.string.book_novel_auto_format_hint),
+                checked = autoFormat,
+                onCheckedChange = onAutoFormatChange,
             )
 
             // ===== 阅读行为 =====
@@ -571,6 +589,14 @@ fun NovelSettingsSheet(
                         onJustifyChange,
                         if (justify) onText else offText,
                         onText,
+                    ),
+                    novelTypographyRestoreItem(
+                        stringResource(R.string.book_novel_auto_format),
+                        autoFormat,
+                        false,
+                        onAutoFormatChange,
+                        if (autoFormat) onText else offText,
+                        offText,
                     ),
                 )
             NovelTypographyRestoreDialog(items, onDismiss = { showTypographyRestore = false })

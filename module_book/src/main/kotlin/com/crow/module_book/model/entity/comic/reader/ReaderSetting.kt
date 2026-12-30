@@ -84,6 +84,7 @@ object ReaderSetting {
     private const val NOVEL_PARAGRAPH_SPACING = "B-NOVEL-PARA-SPACING"
     private const val NOVEL_SIDE_PADDING = "B-NOVEL-SIDE-PADDING"
     private const val NOVEL_FIRST_LINE_INDENT = "B-NOVEL-INDENT"
+    private const val NOVEL_AUTO_FORMAT = "B-NOVEL-AUTO-FORMAT"
     private const val NOVEL_JUSTIFY = "B-NOVEL-JUSTIFY"
     private const val NOVEL_BG_URI = "B-NOVEL-BG-URI"
     private const val NOVEL_BG_DIM = "B-NOVEL-BG-DIM"
@@ -389,6 +390,20 @@ object ReaderSetting {
         mNovelFirstLineIndent = value
     }
 
+    /**
+     * 轻小说自动排版开关。
+     *
+     * 使用独立键保存，开启或关闭只切换开关本身，不覆盖用户原有的手动缩进与段距；
+     * 手动调整缩进或段距时由设置页关闭本开关，从而恢复手动值。
+     */
+    var mNovelAutoFormat: Boolean = false
+        private set
+
+    fun saveNovelAutoFormat(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_AUTO_FORMAT, value)
+        mNovelAutoFormat = value
+    }
+
     /** 两端对齐。 */
     var mNovelJustify: Boolean = true
         private set
@@ -566,6 +581,7 @@ object ReaderSetting {
         baseMMKV.removeValueForKey(NOVEL_PARAGRAPH_SPACING)
         baseMMKV.removeValueForKey(NOVEL_SIDE_PADDING)
         baseMMKV.removeValueForKey(NOVEL_FIRST_LINE_INDENT)
+        baseMMKV.removeValueForKey(NOVEL_AUTO_FORMAT)
         baseMMKV.removeValueForKey(NOVEL_JUSTIFY)
         baseMMKV.removeValueForKey(NOVEL_THEME)
         sync()
@@ -624,6 +640,7 @@ object ReaderSetting {
                 .getInt(NOVEL_SIDE_PADDING, NOVEL_SIDE_PADDING_DEFAULT)
                 .coerceIn(NOVEL_SIDE_PADDING_MIN, NOVEL_SIDE_PADDING_MAX)
         mNovelFirstLineIndent = baseMMKV.getBoolean(NOVEL_FIRST_LINE_INDENT, true)
+        mNovelAutoFormat = baseMMKV.getBoolean(NOVEL_AUTO_FORMAT, false)
         mNovelJustify = baseMMKV.getBoolean(NOVEL_JUSTIFY, true)
         mNovelBackgroundUri = baseMMKV.getString(NOVEL_BG_URI, "") ?: ""
         mNovelBackgroundDim =

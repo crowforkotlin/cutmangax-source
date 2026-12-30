@@ -26,6 +26,7 @@ internal data class NovelReadingStyle(
     val backgroundCustom: Int,
     val textColor: Int,
     val backgroundDim: Int,
+    val autoFormat: Boolean = false,
 )
 
 @Serializable

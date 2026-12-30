@@ -62,6 +62,8 @@ import com.crow.module_book.reader.novel.isNovelJumpSamePlace
 import com.crow.module_book.reader.novel.loadNovelBookmarks
 import com.crow.module_book.reader.novel.matchesNovelReturnSource
 import com.crow.module_book.reader.novel.normalizeNovelJumpProgress
+import com.crow.module_book.reader.novel.novelAutoParagraphSpacing
+import com.crow.module_book.reader.novel.novelBodyParagraphs
 import com.crow.module_book.reader.novel.novelBookmarkStorageKey
 import com.crow.module_book.reader.novel.novelReturnOrigin
 import com.crow.module_book.reader.novel.removeNovelBookmark
@@ -187,6 +189,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mParagraphSpacing by mutableIntStateOf(ReaderSetting.mNovelParagraphSpacing)
     private var mSidePadding by mutableIntStateOf(ReaderSetting.mNovelSidePadding)
     private var mFirstLineIndent by mutableStateOf(ReaderSetting.mNovelFirstLineIndent)
+    private var mAutoFormat by mutableStateOf(ReaderSetting.mNovelAutoFormat)
     private var mJustify by mutableStateOf(ReaderSetting.mNovelJustify)
     private var mBackgroundUri by mutableStateOf(ReaderSetting.mNovelBackgroundUri)
     private var mBackgroundDim by mutableIntStateOf(ReaderSetting.mNovelBackgroundDim)
@@ -259,6 +262,7 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     override fun onResume() {
         super.onResume()
+        mAutoFormat = ReaderSetting.mNovelAutoFormat
         syncReaderKeepScreenOn()
         prefetchForeground = true
         refreshNextVolumePrefetch()
@@ -294,6 +298,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mParagraphSpacing = ReaderSetting.mNovelParagraphSpacing
         mSidePadding = ReaderSetting.mNovelSidePadding
         mFirstLineIndent = ReaderSetting.mNovelFirstLineIndent
+        mAutoFormat = ReaderSetting.mNovelAutoFormat
         mJustify = ReaderSetting.mNovelJustify
         mBackgroundUri = ReaderSetting.mNovelBackgroundUri
         mBackgroundDim = ReaderSetting.mNovelBackgroundDim
@@ -388,9 +393,9 @@ class NovelReaderActivity : BaseActivityImpl() {
                                         fontFamily = fontFamily,
                                         fontSize = mFontSize,
                                         lineHeightPercent = mLineHeight,
-                                        paragraphSpacing = mParagraphSpacing,
+                                        paragraphSpacing = if (mAutoFormat) novelAutoParagraphSpacing(mFontSize) else mParagraphSpacing,
                                         sidePadding = mSidePadding,
-                                        firstLineIndent = mFirstLineIndent,
+                                        firstLineIndent = mAutoFormat || mFirstLineIndent,
                                         justify = mJustify,
                                     ),
                                 palette =
@@ -601,6 +606,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                             paragraphSpacing = mParagraphSpacing,
                             sidePadding = mSidePadding,
                             firstLineIndent = mFirstLineIndent,
+                            autoFormat = mAutoFormat,
                             justify = mJustify,
                             backgroundUri = mBackgroundUri,
                             backgroundDim = mBackgroundDim,
@@ -648,6 +654,10 @@ class NovelReaderActivity : BaseActivityImpl() {
                             onFirstLineIndentChange = { value ->
                                 ReaderSetting.saveNovelFirstLineIndent(value)
                                 mFirstLineIndent = value
+                            },
+                            onAutoFormatChange = { value ->
+                                ReaderSetting.saveNovelAutoFormat(value)
+                                mAutoFormat = value
                             },
                             onJustifyChange = { value ->
                                 ReaderSetting.saveNovelJustify(value)
@@ -1168,11 +1178,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                 volume.contents.mapNotNull { entry ->
                     val start = (entry.startLines ?: 0).coerceIn(0, lines.size)
                     val end = entry.endLines.coerceIn(start, lines.size)
-                    val body =
-                        lines
-                            .subList(start, end)
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
+                    val body = novelBodyParagraphs(lines, start, end)
                     if (body.isEmpty()) null else ChapterSlice(entry.name.trim(), body)
                 }
             }

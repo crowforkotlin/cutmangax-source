@@ -130,6 +130,7 @@ data class ReaderPrefsBackup(
     val novelReverseTap: Boolean = false,
     val novelTapZones: String? = null,
     val novelVolumeKeyPage: Boolean = true,
+    val novelAutoFormat: Boolean = false,
 )
 
 /** 旧记录缺失时间时保留为 0，不能把导入时间当成阅读时间。 */

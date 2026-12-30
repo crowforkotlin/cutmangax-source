@@ -734,6 +734,7 @@ object BackupManager {
                 novelParagraphSpacing = mNovelParagraphSpacing,
                 novelSidePadding = mNovelSidePadding,
                 novelFirstLineIndent = mNovelFirstLineIndent,
+                novelAutoFormat = mNovelAutoFormat,
                 novelJustify = mNovelJustify,
                 novelBackgroundDim = mNovelBackgroundDim,
                 novelPageLines = mNovelPageLines,
@@ -779,6 +780,7 @@ object BackupManager {
             saveNovelParagraphSpacing(prefs.novelParagraphSpacing)
             saveNovelSidePadding(prefs.novelSidePadding)
             saveNovelFirstLineIndent(prefs.novelFirstLineIndent)
+            saveNovelAutoFormat(prefs.novelAutoFormat)
             saveNovelJustify(prefs.novelJustify)
             saveNovelBackgroundDim(prefs.novelBackgroundDim)
             saveNovelPageLines(prefs.novelPageLines)

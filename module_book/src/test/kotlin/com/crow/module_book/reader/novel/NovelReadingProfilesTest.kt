@@ -376,5 +376,16 @@ class NovelReadingProfilesTest {
         assertEquals(1, loaded.size)
         assertEquals("兼容", loaded[0].name)
         assertTrue(loaded[0].style.firstLineIndent)
+        assertEquals(false, loaded[0].style.autoFormat)
+    }
+
+    @Test
+    fun autoFormatSurvivesRoundTripAndBuiltInPresets() {
+        val original = style().copy(autoFormat = true)
+        val encoded = NovelReadingProfiles.encodeProfiles(listOf(profile("自动", original)))
+        assertEquals(original, NovelReadingProfiles.decodeProfiles(encoded).single().style)
+        for (preset in NovelPreset.entries) {
+            assertTrue(original.withPreset(preset).autoFormat)
+        }
     }
 }

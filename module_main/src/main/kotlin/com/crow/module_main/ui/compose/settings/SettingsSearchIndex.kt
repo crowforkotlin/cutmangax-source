@@ -267,6 +267,13 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     item(novelTab, "base_ui_margin", UiR.string.base_ui_margin, UiR.string.base_ui_layout),
                     item(novelTab, "base_ui_indent", UiR.string.base_ui_indent, UiR.string.base_ui_layout),
                     item(novelTab, "base_ui_justify", UiR.string.base_ui_justify, UiR.string.base_ui_layout),
+                    item(
+                        novelTab,
+                        "book_novel_auto_format",
+                        bookR.string.book_novel_auto_format,
+                        UiR.string.base_ui_layout,
+                        aliasesRes = listOf(bookR.string.book_novel_auto_format_hint),
+                    ),
                     item(novelTab, "base_ui_display", UiR.string.base_ui_display),
                     item(
                         novelTab,
