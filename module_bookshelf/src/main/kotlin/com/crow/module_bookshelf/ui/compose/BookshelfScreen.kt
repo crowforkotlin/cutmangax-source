@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -24,6 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +80,8 @@ fun BookshelfScreen(
     ascending: Boolean,
     onSortSelect: (BookshelfSort) -> Unit,
     onToggleDirection: () -> Unit,
+    filter: BookshelfFilter = BookshelfFilter.ALL,
+    onFilterSelect: (BookshelfFilter) -> Unit = {},
     isComicTab: Boolean,
     /** 是否已登录：未登录时不显示"未收藏 / 加载失败"，只提示登录 */
     isLoggedIn: Boolean = true,
@@ -218,6 +226,9 @@ fun BookshelfScreen(
                     fontWeight = FontWeight.Bold,
                 )
             }
+            if (isLoggedIn) {
+                BookshelfFilterSelector(filter, onFilterSelect)
+            }
         }
 
         Box(
@@ -293,3 +304,44 @@ private fun BookshelfSortField(
         label = { Text(stringResource(labelRes), fontWeight = FontWeight.Bold) },
     )
 }
+
+@Composable
+private fun BookshelfFilterSelector(
+    selected: BookshelfFilter,
+    onSelect: (BookshelfFilter) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(
+                text = stringResource(R.string.bookshelf_filter_button, stringResource(selected.labelRes())),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BookshelfFilter.values().forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(option.labelRes()),
+                            fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Normal,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        if (option != selected) onSelect(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun BookshelfFilter.labelRes(): Int =
+    when (this) {
+        BookshelfFilter.ALL -> R.string.bookshelf_filter_all
+        BookshelfFilter.UNREAD -> R.string.bookshelf_filter_unread
+        BookshelfFilter.READ -> R.string.bookshelf_filter_read
+        BookshelfFilter.CAUGHT_UP -> R.string.bookshelf_filter_caught_up
+        BookshelfFilter.HAS_UPDATE -> R.string.bookshelf_filter_has_update
+    }

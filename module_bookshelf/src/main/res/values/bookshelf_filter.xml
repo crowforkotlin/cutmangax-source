@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_filter_button">筛选：%1$s</string>
+    <string name="bookshelf_filter_all">全部</string>
+    <string name="bookshelf_filter_unread">未读</string>
+    <string name="bookshelf_filter_read">读过</string>
+    <string name="bookshelf_filter_caught_up">已追平</string>
+    <string name="bookshelf_filter_has_update">有更新</string>
+    <string name="bookshelf_filter_continue">继续加载</string>
+    <string name="bookshelf_filter_load_previous">加载前页</string>
+    <string name="bookshelf_filter_loading">加载中…</string>
+    <string name="bookshelf_filter_load_failed">加载失败</string>
+    <string name="bookshelf_filter_retry">重试</string>
+    <string name="bookshelf_filter_no_match">当前筛选下暂无书籍</string>
+    <string name="bookshelf_filter_no_match_loaded">已加载的书籍中暂无匹配项</string>
+</resources>

@@ -109,6 +109,9 @@ fun BookshelfRoute(
     var tabIndex by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf(BookshelfSort.UPDATED) }
     var ascending by rememberSaveable { mutableStateOf(false) }
+    // 漫画与轻小说筛选各自按账号保存：切标签保留，换账号自动重置为全部
+    var comicFilter by rememberSaveable(readingAccount) { mutableStateOf(BookshelfFilter.ALL) }
+    var novelFilter by rememberSaveable(readingAccount) { mutableStateOf(BookshelfFilter.ALL) }
     var comicError by remember { mutableStateOf(false) }
     var novelError by remember { mutableStateOf(false) }
     var comicEmpty by remember { mutableStateOf(isLoggedIn && vm.mComicFlowPager != null && vm.mComicTotal == 0) }
@@ -125,6 +128,8 @@ fun BookshelfRoute(
     val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
     val currentItems = if (tabIndex == 0) comicItems else novelItems
+    val comicAppliedFilter = if (isLoggedIn) comicFilter else BookshelfFilter.ALL
+    val novelAppliedFilter = if (isLoggedIn) novelFilter else BookshelfFilter.ALL
 
     // 条目数写进 Compose 状态：错误判断在回包里读它，直接读局部 val 会永远拿到 0
     SideEffect {
@@ -207,6 +212,10 @@ fun BookshelfRoute(
         ascending = ascending,
         onSortSelect = { sort = it },
         onToggleDirection = { ascending = !ascending },
+        filter = if (tabIndex == 0) comicAppliedFilter else novelAppliedFilter,
+        onFilterSelect = { filter ->
+            if (tabIndex == 0) comicFilter = filter else novelFilter = filter
+        },
         isComicTab = tabIndex == 0,
         recent = { recent(tabIndex == 1) },
         isEmpty = if (tabIndex == 0) comicEmpty else novelEmpty,
@@ -239,6 +248,9 @@ fun BookshelfRoute(
                 gridState = comicGridState,
                 localReadNames = vm.mLocalReadNames,
                 sortKey = "${sort.name}|$ascending",
+                filter = comicAppliedFilter,
+                isLoggedIn = isLoggedIn,
+                showFilterState = isLoggedIn && !comicError && !comicEmpty,
                 onPullRefreshCheck = { canPullRefresh(true) },
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
@@ -251,6 +263,9 @@ fun BookshelfRoute(
                 gridState = novelGridState,
                 localReadNames = vm.mLocalReadNames,
                 sortKey = "${sort.name}|$ascending",
+                filter = novelAppliedFilter,
+                isLoggedIn = isLoggedIn,
+                showFilterState = isLoggedIn && !novelError && !novelEmpty,
                 onPullRefreshCheck = { canPullRefresh(false) },
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
@@ -267,6 +282,9 @@ private fun BookshelfList(
     gridState: LazyGridState,
     localReadNames: Map<String, String>,
     sortKey: String,
+    filter: BookshelfFilter,
+    isLoggedIn: Boolean,
+    showFilterState: Boolean,
     onPullRefreshCheck: () -> Boolean,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
@@ -275,14 +293,35 @@ private fun BookshelfList(
         Box(modifier = Modifier.fillMaxSize())
         return
     }
-    // 切换排序后回到顶部（仅当 sortKey 实际变化时执行，避免从详情页返回时误滚动）
-    var lastSortKey by rememberSaveable { mutableStateOf(sortKey) }
-    LaunchedEffect(sortKey) {
-        if (lastSortKey != sortKey) {
-            lastSortKey = sortKey
+    // 排序或筛选变化时回到顶部；只改网格位置，不触发整架加载或新建 Pager
+    val scrollResetKey = "$sortKey|${filter.name}"
+    var lastResetKey by rememberSaveable { mutableStateOf(scrollResetKey) }
+    LaunchedEffect(scrollResetKey) {
+        if (lastResetKey != scrollResetKey) {
+            lastResetKey = scrollResetKey
             gridState.scrollToItem(0)
         }
     }
+
+    // 筛选只按已加载快照重算；全部模式仍沿用原 Paging 索引访问与占位
+    val filteredItems: List<MangaAdapterBean> =
+        if (filter == BookshelfFilter.ALL) {
+            emptyList()
+        } else {
+            val snapshotItems = items.itemSnapshotList.items
+            remember(snapshotItems, filter, localReadNames, isLoggedIn) {
+                snapshotItems.filter { item ->
+                    val state =
+                        classifyBookshelfReadState(
+                            item = item,
+                            localReadNames = localReadNames,
+                            loggedIn = isLoggedIn,
+                        )
+                    filter.matches(state)
+                }
+            }
+        }
+    val onItemClick = if (isComic) onComicInfo else onNovelInfo
 
     // 只有"用户下拉"才显示顶部指示器：下拉时调用 items.refresh() 保留现有列表（无白屏闪烁），
     // 等待 loadState.refresh 真正经历 Loading 并完成后再收起，同时保证最短显示时长让用户看到反馈。
@@ -311,31 +350,25 @@ private fun BookshelfList(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (isComic) {
-            LazyVerticalGrid(
-                columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-                state = gridState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            ) {
+        LazyVerticalGrid(
+            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+        ) {
+            if (filter == BookshelfFilter.ALL) {
                 items(
                     count = items.itemCount,
                     key =
                         items.itemKey { item ->
-                            val id =
-                                item.mUuid?.takeIf { it.isNotBlank() }
-                                    ?: item.mPathword?.takeIf { it.isNotBlank() }
-                                    ?: item.hashCode().toString()
-                            "bookshelf-$id"
+                            bookshelfItemKey(item)
                         },
                 ) { index ->
                     val item = items[index]
                     if (item != null) {
-                        BookshelfItem(item, localReadNames["${if (item.mIsComic == true) 1 else 2}:${item.mUuid}"].orEmpty()) {
-                            openDetail(onComicInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
-                        }
+                        BookshelfGridItem(item, localReadNames, isLoggedIn, onItemClick)
                     } else {
                         BookshelfPlaceholder(items)
                     }
@@ -357,56 +390,38 @@ private fun BookshelfList(
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }
-            }
-        } else {
-            // 小说与漫画用同一套网格规则：列数按窗口分档，避免小说页出现整屏单列的超大卡片
-            LazyVerticalGrid(
-                columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-                state = gridState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            ) {
+            } else {
                 items(
-                    count = items.itemCount,
-                    key =
-                        items.itemKey { item ->
-                            val id =
-                                item.mUuid?.takeIf { it.isNotBlank() }
-                                    ?: item.mPathword?.takeIf { it.isNotBlank() }
-                                    ?: item.hashCode().toString()
-                            "bookshelf-$id"
-                        },
+                    count = filteredItems.size,
+                    key = { index -> bookshelfItemKey(filteredItems[index]) },
                 ) { index ->
-                    val item = items[index]
-                    if (item != null) {
-                        BookshelfItem(item, localReadNames["${if (item.mIsComic == true) 1 else 2}:${item.mUuid}"].orEmpty()) {
-                            openDetail(onNovelInfo, item.mName.orEmpty(), item.mPathword.orEmpty())
-                        }
-                    } else {
-                        BookshelfPlaceholder(items)
-                    }
+                    BookshelfGridItem(filteredItems[index], localReadNames, isLoggedIn, onItemClick)
                 }
-                // 页内加载：首屏 / 切排序时在列表里转圈
-                if (items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp48)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                            )
-                        }
-                    }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    BookshelfFilterFooter(
+                        items = items,
+                        filteredItemCount = filteredItems.size,
+                        showFilterState = showFilterState,
+                    )
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }
             }
         }
+    }
+}
+
+@Composable
+private fun BookshelfGridItem(
+    item: MangaAdapterBean,
+    localReadNames: Map<String, String>,
+    loggedIn: Boolean,
+    onOpen: (name: String, pathword: String) -> Unit,
+) {
+    BookshelfItem(
+        item = item,
+        readName = bookshelfReadName(item, localReadNames),
+        loggedIn = loggedIn,
+    ) {
+        openDetail(onOpen, item.mName.orEmpty(), item.mPathword.orEmpty())
     }
 }
 
@@ -494,14 +509,15 @@ private fun bookshelfMatchedSp(
 @Composable
 private fun BookshelfItem(
     item: MangaAdapterBean,
-    localReadName: String,
+    readName: String,
+    loggedIn: Boolean,
     onClick: () -> Unit,
 ) {
     // NEW = 「读过、但还没读到最新那一卷 / 话」。
     // 本地进度优先：阅读器写进本地章节表后角标立刻消失，不必等下一次拉收藏列表。
+    // 阅读名由 bookshelfReadName 统一合并，登录态由上层一次传入，避免逐项读取全局状态。
     val latest = item.mLastChapterName.orEmpty()
-    val readName = localReadName.ifEmpty { item.mLastBrowerName.orEmpty() }
-    val showNew = showUpdateBadge(MangaXPreferencesConfig.mCopyToken.isNotEmpty(), latest, readName)
+    val showNew = showUpdateBadge(loggedIn, latest, readName)
     BookshelfCard(
         state =
             BookshelfCardUiState(
@@ -540,6 +556,179 @@ private fun BookshelfFooter(items: LazyPagingItems<MangaAdapterBean>) {
     }
 }
 
+/**
+ * 点击分页入口时重新读取最新快照与总数并校验加载状态，避免闭包持有旧下标与刷新竞态。
+ */
+private fun LazyPagingItems<MangaAdapterBean>.loadAdjacentPage(previous: Boolean): Boolean {
+    val loadState = loadState
+    if (loadState.refresh is LoadState.Loading) return false
+    val state = if (previous) loadState.prepend else loadState.append
+    if (state !is LoadState.NotLoading || state.endOfPaginationReached) return false
+    val snapshot = itemSnapshotList
+    val totalItemCount = itemCount
+    val index =
+        if (previous) {
+            firstLoadedItemIndex(
+                placeholdersBefore = snapshot.placeholdersBefore,
+                loadedItemCount = snapshot.items.size,
+                totalItemCount = totalItemCount,
+            )
+        } else {
+            lastLoadedItemIndex(
+                placeholdersBefore = snapshot.placeholdersBefore,
+                loadedItemCount = snapshot.items.size,
+                totalItemCount = totalItemCount,
+            )
+        } ?: return false
+    if (index !in 0 until totalItemCount) return false
+    this[index]
+    return true
+}
+
+/**
+ * 筛选模式页脚：只展示已加载快照的匹配项，继续加载与前页入口都由用户点击触发。
+ * 已存在未登录 / 错误 / 空书架遮罩时不重复绘制筛选空态与加载态。
+ */
+@Composable
+private fun BookshelfFilterFooter(
+    items: LazyPagingItems<MangaAdapterBean>,
+    filteredItemCount: Int,
+    showFilterState: Boolean,
+) {
+    if (!showFilterState) return
+    val snapshot = items.itemSnapshotList
+    val placeholdersBefore = snapshot.placeholdersBefore
+    val loadedItemCount = snapshot.items.size
+    val totalItemCount = items.itemCount
+    val canLoadPrevious =
+        firstLoadedItemIndex(
+            placeholdersBefore = placeholdersBefore,
+            loadedItemCount = loadedItemCount,
+            totalItemCount = totalItemCount,
+        ) != null
+    val canLoadNext =
+        lastLoadedItemIndex(
+            placeholdersBefore = placeholdersBefore,
+            loadedItemCount = loadedItemCount,
+            totalItemCount = totalItemCount,
+        ) != null
+    val loadState = items.loadState
+    val refresh = loadState.refresh
+    val prepend = loadState.prepend
+    val append = loadState.append
+    val hasMorePages =
+        append is LoadState.NotLoading && !append.endOfPaginationReached && canLoadNext
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+    ) {
+        if (snapshot.items.isEmpty() && refresh is LoadState.Loading) {
+            BookshelfFilterLoading()
+        } else {
+            if (placeholdersBefore > 0) {
+                BookshelfPagingAction(
+                    state = prepend,
+                    label = stringResource(R.string.bookshelf_filter_load_previous),
+                    enabled = canLoadPrevious,
+                    onLoad = { items.loadAdjacentPage(previous = true) },
+                    onRetry = { items.retry() },
+                )
+            }
+            if (filteredItemCount == 0 && append is LoadState.NotLoading) {
+                Text(
+                    text =
+                        stringResource(
+                            if (hasMorePages) {
+                                R.string.bookshelf_filter_no_match_loaded
+                            } else {
+                                R.string.bookshelf_filter_no_match
+                            },
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+                )
+            }
+            BookshelfPagingAction(
+                state = append,
+                label = stringResource(R.string.bookshelf_filter_continue),
+                enabled = canLoadNext,
+                onLoad = { items.loadAdjacentPage(previous = false) },
+                onRetry = { items.retry() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BookshelfPagingAction(
+    state: LoadState,
+    label: String,
+    enabled: Boolean,
+    onLoad: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (state) {
+        is LoadState.Loading -> BookshelfFilterLoading()
+        is LoadState.Error -> BookshelfFilterLoadError(onRetry)
+        is LoadState.NotLoading ->
+            if (!state.endOfPaginationReached && enabled) {
+                TextButton(onClick = onLoad) {
+                    Text(text = label, fontWeight = FontWeight.Bold)
+                }
+            }
+    }
+}
+
+@Composable
+private fun BookshelfFilterLoading() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+        )
+        Text(
+            text = stringResource(R.string.bookshelf_filter_loading),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun BookshelfFilterLoadError(onRetry: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+    ) {
+        Text(
+            text = stringResource(R.string.bookshelf_filter_load_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
+        )
+        TextButton(onClick = onRetry) {
+            Text(text = stringResource(R.string.bookshelf_filter_retry), fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private fun bookshelfItemKey(item: MangaAdapterBean): String {
+    val id =
+        item.mUuid?.takeIf { it.isNotBlank() }
+            ?: item.mPathword?.takeIf { it.isNotBlank() }
+            ?: item.hashCode().toString()
+    return "bookshelf-$id"
+}
+
 /** 名称或 pathword 为空时详情页没有可展示的内容，直接不跳 */
 private fun openDetail(
     onOpen: (name: String, pathword: String) -> Unit,
@@ -549,9 +738,3 @@ private fun openDetail(
     if (name.isEmpty() || pathword.isEmpty()) return
     onOpen(name, pathword)
 }
-
-internal fun showUpdateBadge(
-    loggedIn: Boolean,
-    latest: String,
-    read: String,
-): Boolean = loggedIn && latest.isNotEmpty() && read.isNotEmpty() && read != latest
