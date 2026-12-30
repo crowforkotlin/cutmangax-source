@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -945,11 +943,10 @@ fun ComicInfoRoute(
         }
     }
 
-    // 评论弹层：用 ModalBottomSheet 承载，展开后占满整屏（旧弹层同样是 STATE_EXPANDED + MATCH_PARENT）
     if (isCommentOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { isCommentOpen = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        MangaXBottomSheet(
+            onDismiss = { isCommentOpen = false },
+            size = BottomSheetSize.Full,
         ) {
             val pager = commentVm.mComicCommentFlowPage
             if (pager == null) {

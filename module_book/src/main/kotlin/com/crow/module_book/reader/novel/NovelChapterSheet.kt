@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,9 +25,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
@@ -61,6 +56,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.SortDirectionButton
+import com.crow.module_book.ui.compose.BottomSheetSize
+import com.crow.module_book.ui.compose.MangaXBottomSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -110,11 +107,6 @@ fun NovelChapterSheet(
 ) {
     if (!visible) return
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // 固定面板含顶部手柄约占屏高六成：内容高度固定，结果多少不会让输入框上下跳动
-    val screenHeight = LocalConfiguration.current.screenHeightDp
-    val handleHeight = dimensionResource(baseR.dimen.base_dp32)
-    val panelHeight = ((screenHeight * 0.6f).dp - handleHeight).coerceAtLeast(0.dp)
     val chapterListState = rememberLazyListState()
     val volumeListState = rememberLazyListState()
     // 每次重新打开都回到章节列表，卷列表只在用户主动切换时出现
@@ -161,7 +153,6 @@ fun NovelChapterSheet(
         volumeNames.getOrNull(safeVolumeIndex)?.takeIf { it.isNotBlank() } ?: fallbackTitle
     val prevVolumeDescription = stringResource(bookR.string.book_previous_volume)
     val nextVolumeDescription = stringResource(bookR.string.book_next_volume)
-    val transparent = Color.Transparent
 
     // 首次打开、切换卷列表或换卷后，按当前章把列表落在靠上的位置
     LaunchedEffect(visible, showingVolumes, safeVolumeIndex, currentIndex, chapters.size, volumeNames.size) {
@@ -204,33 +195,10 @@ fun NovelChapterSheet(
         if (pendingScroll?.id == request.id) pendingScroll = null
     }
 
-    // 与设置页一致：不遮罩、固定约六成屏高，关掉之前也能看到正文
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        // 抽屉固定高度、只有顶部手柄能拖：内容区怎么滑都不会把面板顶上去
-        dragHandle = {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(handleHeight),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(dimensionResource(baseR.dimen.base_dp32))
-                            .height(dimensionResource(baseR.dimen.base_dp4))
-                            .background(
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
-                            ),
-                )
-            }
-        },
-        scrimColor = transparent,
+    MangaXBottomSheet(
+        onDismiss = onDismiss,
+        size = BottomSheetSize.Fixed,
+        transparentScrim = true,
     ) {
         // 使用弹层自身的焦点域，避免清理焦点时影响宿主页面
         val focusManager = LocalFocusManager.current
@@ -244,14 +212,7 @@ fun NovelChapterSheet(
                 focusManager.clearFocus()
             }
         }
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .imePadding()
-                    .navigationBarsPadding()
-                    .height(panelHeight),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             // 紧凑的当前卷标题栏：左右翻卷箭头夹住可切换的卷标题
             Row(
                 modifier =

@@ -2,7 +2,6 @@
 
 package com.crow.module_book.reader.chrome
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +9,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -27,12 +21,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,20 +32,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_book.ui.compose.BottomSheetSize
+import com.crow.module_book.ui.compose.MangaXBottomSheet
 import com.crow.base.R as baseR
 
 /**
  * 阅读设置页。
  *
- * 用 [ModalBottomSheet] 而不是新 Activity / DialogFragment：设置页只在控件层内部
+ * 用 [MangaXBottomSheet] 而不是新 Activity / DialogFragment：设置页只在控件层内部
  * 开合，不碰 Activity 与 Fragment 的生命周期，所以打开再关闭时阅读列表不会重建、
  * 滚动位置与当前页都保持原样。
  *
@@ -107,46 +99,16 @@ fun ReaderSettingsSheet(
 ) {
     if (!visible) return
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // 固定占六成屏高：不随内容滑动改变，也不会因为拖拽意外全屏
-    val screenHeight = LocalConfiguration.current.screenHeightDp
-
-    // 三段式：打开时停在半屏（便于边改边看画面），上拉可占满整屏，回拉回到半屏，
-    // 再往下才收回。靠 Material 的「半展开 + 全展开」两个锚点实现，不能再用 heightIn 卡高度。
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        // 抽屉固定高度、只有顶部手柄能拖：内容区怎么滑都不会把面板顶上去
-        dragHandle = {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(dimensionResource(baseR.dimen.base_dp32)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(dimensionResource(baseR.dimen.base_dp32))
-                            .height(dimensionResource(baseR.dimen.base_dp4))
-                            .background(
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
-                            ),
-                )
-            }
-        },
-        scrimColor = androidx.compose.ui.graphics.Color.Transparent,
+    MangaXBottomSheet(
+        onDismiss = onDismiss,
+        size = BottomSheetSize.Content,
+        transparentScrim = true,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = (screenHeight * 0.6f).dp)
                     .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
                     .padding(
                         start = dimensionResource(baseR.dimen.base_dp15),
                         end = dimensionResource(baseR.dimen.base_dp15),

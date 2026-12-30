@@ -2,7 +2,6 @@
 
 package com.crow.module_book.reader.bookmark
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,24 +10,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,8 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,6 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import com.crow.module_book.reader.novel.formatNovelBookmarkTime
+import com.crow.module_book.ui.compose.BottomSheetSize
+import com.crow.module_book.ui.compose.MangaXBottomSheet
 import com.crow.base.R as baseR
 
 /**
@@ -75,45 +69,15 @@ internal fun <T> BookmarkSheet(
 ) {
     if (!visible) return
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    // 与目录一致固定最多占六成屏高，窄屏与大字号时列表内部滚动而不是顶起面板
-    val screenHeight = LocalConfiguration.current.screenHeightDp
     val listState = rememberLazyListState()
     var pendingDelete by remember { mutableStateOf<T?>(null) }
-    val transparent = Color.Transparent
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        dragHandle = {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(dimensionResource(baseR.dimen.base_dp32)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(dimensionResource(baseR.dimen.base_dp32))
-                            .height(dimensionResource(baseR.dimen.base_dp4))
-                            .background(
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                RoundedCornerShape(dimensionResource(baseR.dimen.base_dp2_5)),
-                            ),
-                )
-            }
-        },
-        scrimColor = transparent,
+    MangaXBottomSheet(
+        onDismiss = onDismiss,
+        size = BottomSheetSize.Content,
+        transparentScrim = true,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier =
                     Modifier
@@ -144,10 +108,7 @@ internal fun <T> BookmarkSheet(
             }
             LazyColumn(
                 state = listState,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = (screenHeight * 0.6f).dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 when {
                     loading -> {
