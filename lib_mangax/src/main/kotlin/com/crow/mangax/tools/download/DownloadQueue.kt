@@ -68,6 +68,8 @@ data class DownloadQueueItem(
     @kotlinx.serialization.Transient val waitFor: DownloadWait? = null,
     @kotlinx.serialization.Transient val averageBytesPerSecond: Long? = null,
     @kotlinx.serialization.Transient val estimatedRemainingSeconds: Long? = null,
+    // 末尾追加默认值，旧版队列快照缺少该字段时仍按普通优先级恢复。
+    val priority: Boolean = false,
 )
 
 /** 落盘的队列快照，仅保留未完成的任务与全局暂停标记。 */
@@ -187,6 +189,12 @@ object DownloadQueue {
     private val deleting = mutableSetOf<Pair<DownloadKind, String>>()
     private val jobs = ConcurrentHashMap<String, Job>()
     private val executors = ConcurrentHashMap<String, DownloadExecutor>()
+
+    // 记录仅本次 WiFi 等待任务获准使用流量的身份，派发时按 key 与 enqueuedAt 消费。
+    private val mobileAllowed = mutableMapOf<String, Long>()
+
+    // 记录任务当前执行代次的归属；失败结算释放派发名额后仍据此拒绝旧任务回调。
+    private val owners = mutableMapOf<String, Job>()
     private var store: DownloadQueueStore? = null
     private var executorFactory: ((DownloadQueueItem) -> DownloadExecutor?)? = null
     private var pendingPersistJob: Job? = null
@@ -255,6 +263,8 @@ object DownloadQueue {
                 persistLocked()
                 jobs.clear()
                 executors.clear()
+                mobileAllowed.clear()
+                owners.clear()
                 _items.value = emptyMap()
                 _isPausedAll.value = false
                 previous.forEach { it.cancel() }
@@ -299,7 +309,6 @@ object DownloadQueue {
                 _isPausedAll.value = true
             }
             val merged = LinkedHashMap<String, DownloadQueueItem>()
-            val toLaunch = ArrayList<String>()
             for (saved in persisted.items.sortedBy { it.enqueuedAt }) {
                 if (saved.key in completedKeys) continue
                 if ((saved.kind to saved.bookKey) in deleting) continue
@@ -312,7 +321,6 @@ object DownloadQueue {
                         saved.status == DownloadStatus.PAUSED || _isPausedAll.value -> DownloadStatus.PAUSED
                         else -> {
                             if (resolveExecutorLocked(saved) != null) {
-                                toLaunch.add(saved.key)
                                 DownloadStatus.QUEUED
                             } else {
                                 DownloadStatus.PAUSED
@@ -323,12 +331,13 @@ object DownloadQueue {
                     saved.copy(
                         status = nextStatus,
                         error = if (nextStatus == DownloadStatus.FAILED) saved.error else null,
+                        waitFor = if (nextStatus == DownloadStatus.QUEUED) networkWait else null,
                     )
             }
             merged.putAll(_items.value)
             _items.value = merged
             persistLocked()
-            toLaunch.forEach { launchWorkerLocked(it) }
+            dispatchLocked()
         }
     }
 
@@ -337,6 +346,13 @@ object DownloadQueue {
         val built = executorFactory?.invoke(item) ?: return null
         executors[item.key] = built
         return built
+    }
+
+    // 任务引用可能只存在于失败结算归属中，统一移除并交给锁外取消。
+    private fun detachJobLocked(key: String): Job? {
+        val job = jobs.remove(key)
+        val owner = owners.remove(key)
+        return job ?: owner
     }
 
     private var progressJob: Job? = null
@@ -393,9 +409,11 @@ object DownloadQueue {
         val toCancel: List<Job>
         val pending: Job?
         synchronized(lock) {
-            toCancel = jobs.values.toList()
+            toCancel = (jobs.values + owners.values).distinct()
             jobs.clear()
             executors.clear()
+            mobileAllowed.clear()
+            owners.clear()
             _items.value = emptyMap()
             _isPausedAll.value = false
             store = null
@@ -432,16 +450,42 @@ object DownloadQueue {
             if ((item.kind to item.bookKey) in deleting) return@synchronized false
             if (item.key in _items.value) return@synchronized false
             executors[item.key] = executor
+            owners.remove(item.key)
             val initialStatus = if (_isPausedAll.value) DownloadStatus.PAUSED else DownloadStatus.QUEUED
             _items.value = _items.value + (
-                item.key to item.copy(status = initialStatus, error = null)
+                item.key to
+                    item.copy(
+                        status = initialStatus,
+                        error = null,
+                        waitFor = if (initialStatus == DownloadStatus.QUEUED) networkWait else null,
+                    )
             )
             persistLocked()
             if (initialStatus == DownloadStatus.QUEUED) {
-                launchWorkerLocked(item.key)
+                dispatchLocked()
             }
             true
         }
+
+    /**
+     * 调整仍在等待派发的任务优先级。
+     *
+     * 只接受同一 enqueuedAt 身份且状态为 QUEUED 的任务；运行中、暂停、失败或已被替换的任务不受影响。
+     */
+    fun setPriority(
+        key: String,
+        enqueuedAt: Long,
+        priority: Boolean,
+    ) {
+        synchronized(lock) {
+            val current = _items.value[key] ?: return
+            if (current.enqueuedAt != enqueuedAt || current.status != DownloadStatus.QUEUED) return
+            if (current.priority == priority) return
+            _items.value = _items.value + (key to current.copy(priority = priority))
+            persistLocked()
+            dispatchLocked()
+        }
+    }
 
     /** 暂停指定任务：先落成 PAUSED 状态再取消协程，确保取消异常不会被误判为失败。 */
     fun pause(key: String) {
@@ -450,8 +494,10 @@ object DownloadQueue {
             val current = _items.value[key] ?: return
             if (current.status != DownloadStatus.QUEUED && current.status != DownloadStatus.RUNNING) return
             _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED, waitFor = null))
-            jobToCancel = jobs.remove(key)
+            mobileAllowed.remove(key)
+            jobToCancel = detachJobLocked(key)
             persistLocked()
+            dispatchLocked()
         }
         jobToCancel?.cancel()
     }
@@ -462,26 +508,32 @@ object DownloadQueue {
             val current = _items.value[key] ?: return
             if (current.status != DownloadStatus.PAUSED || resolveExecutorLocked(current) == null) return
             _isPausedAll.value = false
+            mobileAllowed.remove(key)
+            owners.remove(key)
             _items.value = _items.value + (
-                key to current.copy(status = DownloadStatus.QUEUED, error = null)
+                key to current.copy(status = DownloadStatus.QUEUED, error = null, waitFor = networkWait)
             )
             persistLocked()
-            launchWorkerLocked(key)
+            dispatchLocked()
         }
     }
 
     /** 重试已失败任务，保留原任务上下文直接重新入列执行。 */
     fun retry(key: String) {
+        var stale: Job? = null
         synchronized(lock) {
             val current = _items.value[key] ?: return
             if (current.status != DownloadStatus.FAILED || resolveExecutorLocked(current) == null) return
             _isPausedAll.value = false
+            mobileAllowed.remove(key)
             _items.value = _items.value + (
-                key to current.copy(status = DownloadStatus.QUEUED, error = null)
+                key to current.copy(status = DownloadStatus.QUEUED, error = null, waitFor = networkWait)
             )
+            stale = detachJobLocked(key)
             persistLocked()
-            launchWorkerLocked(key)
+            dispatchLocked()
         }
+        stale?.cancel()
     }
 
     /** 暂停所有等待中或执行中的任务。 */
@@ -489,15 +541,17 @@ object DownloadQueue {
         val toCancel = mutableListOf<Job>()
         synchronized(lock) {
             _isPausedAll.value = true
+            mobileAllowed.clear()
             val updated = _items.value.toMutableMap()
             for ((key, item) in _items.value) {
                 if (item.status == DownloadStatus.QUEUED || item.status == DownloadStatus.RUNNING) {
                     updated[key] = item.copy(status = DownloadStatus.PAUSED, waitFor = null)
-                    jobs.remove(key)?.let { toCancel.add(it) }
+                    detachJobLocked(key)?.let { toCancel.add(it) }
                 }
             }
             _items.value = updated
             persistLocked()
+            dispatchLocked()
         }
         toCancel.forEach { it.cancel() }
     }
@@ -507,16 +561,16 @@ object DownloadQueue {
         synchronized(lock) {
             _isPausedAll.value = false
             val updated = _items.value.toMutableMap()
-            val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
                 if (item.status == DownloadStatus.PAUSED && resolveExecutorLocked(item) != null) {
-                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
-                    toLaunch.add(key)
+                    mobileAllowed.remove(key)
+                    owners.remove(key)
+                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null, waitFor = networkWait)
                 }
             }
             _items.value = updated
             persistLocked()
-            toLaunch.forEach { launchWorkerLocked(it) }
+            dispatchLocked()
         }
     }
 
@@ -525,16 +579,16 @@ object DownloadQueue {
         synchronized(lock) {
             _isPausedAll.value = false
             val updated = _items.value.toMutableMap()
-            val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
                 if (item.status == DownloadStatus.FAILED && resolveExecutorLocked(item) != null) {
-                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
-                    toLaunch.add(key)
+                    mobileAllowed.remove(key)
+                    owners.remove(key)
+                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null, waitFor = networkWait)
                 }
             }
             _items.value = updated
             persistLocked()
-            toLaunch.forEach { launchWorkerLocked(it) }
+            dispatchLocked()
         }
     }
 
@@ -557,7 +611,6 @@ object DownloadQueue {
                 // 锁内再次核对账号代次，避免切换账号后把旧选择作用到新队列。
                 if (expectedGeneration != accountGeneration || selection.isEmpty()) return@synchronized 0
                 var updated: MutableMap<String, DownloadQueueItem>? = null
-                val toLaunch = mutableListOf<String>()
                 var count = 0
                 for ((key, enqueuedAt) in selection) {
                     val current = _items.value[key] ?: continue
@@ -567,7 +620,8 @@ object DownloadQueue {
                             if (current.status != DownloadStatus.QUEUED && current.status != DownloadStatus.RUNNING) continue
                             val target = updated ?: _items.value.toMutableMap().also { updated = it }
                             target[key] = current.copy(status = DownloadStatus.PAUSED, waitFor = null)
-                            jobs.remove(key)?.let { toCancel.add(it) }
+                            mobileAllowed.remove(key)
+                            detachJobLocked(key)?.let { toCancel.add(it) }
                             count++
                         }
                         // 继续与重试失败的目标状态一致，仅允许的源状态不同，合并后避免重复更新与入队逻辑。
@@ -576,8 +630,14 @@ object DownloadQueue {
                                 if (action == DownloadBatchAction.RESUME) DownloadStatus.PAUSED else DownloadStatus.FAILED
                             if (current.status != expectedStatus || resolveExecutorLocked(current) == null) continue
                             val target = updated ?: _items.value.toMutableMap().also { updated = it }
-                            target[key] = current.copy(status = DownloadStatus.QUEUED, error = null)
-                            toLaunch.add(key)
+                            mobileAllowed.remove(key)
+                            owners.remove(key)
+                            target[key] =
+                                current.copy(
+                                    status = DownloadStatus.QUEUED,
+                                    error = null,
+                                    waitFor = networkWait,
+                                )
                             count++
                         }
                     }
@@ -586,7 +646,7 @@ object DownloadQueue {
                 if (action != DownloadBatchAction.PAUSE) _isPausedAll.value = false
                 _items.value = next
                 persistLocked()
-                toLaunch.forEach { launchWorkerLocked(it) }
+                dispatchLocked()
                 count
             }
         toCancel.forEach { it.cancel() }
@@ -606,11 +666,13 @@ object DownloadQueue {
                     (item.status == DownloadStatus.QUEUED || item.status == DownloadStatus.RUNNING)
                 ) {
                     updated[key] = item.copy(status = DownloadStatus.PAUSED, waitFor = null)
-                    jobs.remove(key)?.let { toCancel.add(it) }
+                    mobileAllowed.remove(key)
+                    detachJobLocked(key)?.let { toCancel.add(it) }
                 }
             }
             _items.value = updated
             persistLocked()
+            dispatchLocked()
         }
         toCancel.forEach { it.cancel() }
     }
@@ -622,18 +684,18 @@ object DownloadQueue {
         synchronized(lock) {
             _isPausedAll.value = false
             val updated = _items.value.toMutableMap()
-            val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
                 if (item.kind == kind && item.bookKey == bookKey &&
                     item.status == DownloadStatus.PAUSED && resolveExecutorLocked(item) != null
                 ) {
-                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
-                    toLaunch.add(key)
+                    mobileAllowed.remove(key)
+                    owners.remove(key)
+                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null, waitFor = networkWait)
                 }
             }
             _items.value = updated
             persistLocked()
-            toLaunch.forEach { launchWorkerLocked(it) }
+            dispatchLocked()
         }
     }
 
@@ -644,18 +706,18 @@ object DownloadQueue {
         synchronized(lock) {
             _isPausedAll.value = false
             val updated = _items.value.toMutableMap()
-            val toLaunch = mutableListOf<String>()
             for ((key, item) in _items.value) {
                 if (item.kind == kind && item.bookKey == bookKey &&
                     item.status == DownloadStatus.FAILED && resolveExecutorLocked(item) != null
                 ) {
-                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null)
-                    toLaunch.add(key)
+                    mobileAllowed.remove(key)
+                    owners.remove(key)
+                    updated[key] = item.copy(status = DownloadStatus.QUEUED, error = null, waitFor = networkWait)
                 }
             }
             _items.value = updated
             persistLocked()
-            toLaunch.forEach { launchWorkerLocked(it) }
+            dispatchLocked()
         }
     }
 
@@ -665,8 +727,10 @@ object DownloadQueue {
         synchronized(lock) {
             _items.value = _items.value - key
             executors.remove(key)
-            jobToCancel = jobs.remove(key)
+            mobileAllowed.remove(key)
+            jobToCancel = detachJobLocked(key)
             persistLocked()
+            dispatchLocked()
         }
         jobToCancel?.cancel()
     }
@@ -680,7 +744,10 @@ object DownloadQueue {
                     .map { it.key }
             if (completedKeys.isEmpty()) return
             _items.value = _items.value - completedKeys.toSet()
-            completedKeys.forEach { executors.remove(it) }
+            completedKeys.forEach {
+                executors.remove(it)
+                owners.remove(it)
+            }
             persistLocked()
         }
     }
@@ -700,9 +767,11 @@ object DownloadQueue {
             _items.value = _items.value - targetKeys.toSet()
             targetKeys.forEach { key ->
                 executors.remove(key)
-                jobs.remove(key)?.let { toCancel.add(it) }
+                mobileAllowed.remove(key)
+                detachJobLocked(key)?.let { toCancel.add(it) }
             }
             persistLocked()
+            dispatchLocked()
         }
         toCancel.forEach { it.cancel() }
     }
@@ -758,24 +827,21 @@ object DownloadQueue {
         synchronized(lock) {
             if (networkWait == reason) return
             networkWait = reason
-            val restart = mutableListOf<String>()
+            mobileAllowed.clear()
             _items.value =
                 _items.value.mapValues { (key, item) ->
                     when {
                         item.status != DownloadStatus.QUEUED && item.status != DownloadStatus.RUNNING -> item
                         reason != null -> {
-                            jobs.remove(key)?.let { cancelled.add(it) }
+                            detachJobLocked(key)?.let { cancelled.add(it) }
                             item.copy(status = DownloadStatus.QUEUED, waitFor = reason)
                         }
-                        item.waitFor != null -> {
-                            restart.add(key)
-                            item.copy(waitFor = null)
-                        }
+                        item.waitFor != null -> item.copy(waitFor = null)
                         else -> item
                     }
                 }
             persistLocked()
-            restart.forEach { launchWorkerLocked(it) }
+            dispatchLocked()
         }
         cancelled.forEach { it.cancel() }
     }
@@ -784,7 +850,10 @@ object DownloadQueue {
         synchronized(lock) {
             val item = _items.value[key] ?: return
             if (networkWait != DownloadWait.WIFI || item.waitFor != DownloadWait.WIFI || item.status != DownloadStatus.QUEUED) return
-            launchWorkerLocked(key, allowMobile = true)
+            // 放行资格按任务身份保留到真正进入 RUNNING，未获派发名额或尚未启动时不会丢失。
+            mobileAllowed[key] = item.enqueuedAt
+            _items.value = _items.value + (key to item.copy(waitFor = null))
+            dispatchLocked()
         }
     }
 
@@ -793,29 +862,100 @@ object DownloadQueue {
         owner: Job,
         message: String,
     ) {
-        // 连接可能在系统报告丢网前就已断开。先释放下载名额，留给网络回调、暂停或删除操作接管任务的时间。
+        // 执行器已经结束，先释放派发名额让后续任务补位，同时保留本次执行归属等待网络确认。
+        synchronized(lock) {
+            if (jobs[key] === owner && owners[key] === owner) {
+                jobs.remove(key)
+                dispatchLocked()
+            }
+        }
+        // 连接可能在系统报告丢网前就已断开。结算期间留给网络回调、暂停或删除操作接管任务。
         delay(NETWORK_SETTLE_MS)
         DownloadNetwork.refresh()
         synchronized(lock) {
-            val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return
-            if (current.status != DownloadStatus.RUNNING) return
+            if (owners[key] !== owner) return
+            val current = _items.value[key]
+            if (current == null || current.status != DownloadStatus.RUNNING) {
+                owners.remove(key)
+                if (current?.status == DownloadStatus.QUEUED) dispatchLocked()
+                return
+            }
             _items.value = _items.value + (key to current.copy(status = DownloadStatus.FAILED, error = message))
+            owners.remove(key)
             persistLocked()
+            dispatchLocked()
         }
     }
 
-    private fun launchWorkerLocked(
-        key: String,
-        allowMobile: Boolean = false,
-    ) {
+    /**
+     * 在队列锁内按优先级与入队时间选择至多 MAX_CONCURRENCY 个任务派发。
+     *
+     * 已派发与运行中的任务共同占用名额且不撤销重启，无空位直接返回；
+     * 有名额时单遍选出最优的至多两个任务，并列时保持队列 Map 的入队顺序。
+     */
+    private fun dispatchLocked() {
+        val staleJobs = mutableListOf<Job>()
+        for ((key, job) in jobs.entries.toList()) {
+            val status = _items.value[key]?.status
+            if (status != DownloadStatus.QUEUED && status != DownloadStatus.RUNNING && jobs[key] === job) {
+                jobs.remove(key)
+                if (owners[key] === job) owners.remove(key)
+                staleJobs.add(job)
+            }
+        }
+        staleJobs.forEach { it.cancel() }
+
+        val slots = MAX_CONCURRENCY - jobs.size
+        if (slots <= 0) return
+
+        val blocked = networkWait
+        // 断网或仅 WiFi 且没有任何放行时不可能派发，直接返回避免扫描整张队列表。
+        if (blocked != null && mobileAllowed.isEmpty()) return
+
+        // 单遍维护最多 slots 个候选，优先级高者在前，其次入队时间早者；
+        // 两者都相同则保留扫描顺序，即入队 Map 中的先后。
+        val picked = ArrayList<DownloadQueueItem>(slots)
+        for (item in _items.value.values) {
+            if (item.status != DownloadStatus.QUEUED || jobs.containsKey(item.key)) continue
+            if ((item.kind to item.bookKey) in deleting) continue
+            if (blocked != null && mobileAllowed[item.key] != item.enqueuedAt) continue
+            var index = picked.size
+            for (position in picked.indices) {
+                val current = picked[position]
+                val better =
+                    if (item.priority != current.priority) {
+                        item.priority
+                    } else {
+                        item.enqueuedAt < current.enqueuedAt
+                    }
+                if (better) {
+                    index = position
+                    break
+                }
+            }
+            if (index >= slots) continue
+            // 仅对可能入选的任务解析执行器，缺失时跳过并继续比较后续任务。
+            if (resolveExecutorLocked(item) == null) continue
+            if (picked.size == slots) picked.removeAt(slots - 1)
+            picked.add(index, item)
+        }
+
+        for (item in picked) {
+            val current = _items.value[item.key] ?: continue
+            if (current.status != DownloadStatus.QUEUED || jobs.containsKey(item.key)) continue
+            if (current.waitFor != null) {
+                _items.value = _items.value + (item.key to current.copy(waitFor = null))
+            }
+            launchWorkerLocked(item.key)
+        }
+    }
+
+    private fun launchWorkerLocked(key: String) {
         val item = _items.value[key] ?: return
+        if (item.status != DownloadStatus.QUEUED || jobs.containsKey(key)) return
         val book = item.kind to item.bookKey
         if (book in deleting) return
         val executor = resolveExecutorLocked(item) ?: return
-        val blocked = networkWait?.takeUnless { allowMobile && it == DownloadWait.WIFI }
-        if (item.waitFor != blocked) _items.value = _items.value + (key to item.copy(waitFor = blocked))
-        if (blocked != null) return
-        jobs.remove(key)?.cancel()
         // LAZY 启动保证 jobs[key] 在协程体 finally 运行前就已完成注册，杜绝并发覆盖误删
         val job =
             DownloadTasks.scope.launch(start = CoroutineStart.LAZY) {
@@ -827,13 +967,19 @@ object DownloadQueue {
                             DownloadNetwork.refresh()
                             val active =
                                 synchronized(lock) {
-                                    val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized false
+                                    val current =
+                                        _items.value[key]?.takeIf {
+                                            jobs[key] === owner && it.enqueuedAt == item.enqueuedAt
+                                        } ?: return@synchronized false
                                     if (current.status != DownloadStatus.QUEUED) return@synchronized false
+                                    if (mobileAllowed[key] == current.enqueuedAt) mobileAllowed.remove(key)
                                     _items.value = _items.value + (
                                         key to
                                             current.copy(
                                                 status = DownloadStatus.RUNNING,
                                                 error = null,
+                                                // 进入执行即不再展示网络等待提示。
+                                                waitFor = null,
                                                 // 新一轮执行从零采样，旧速度与剩余时间不跨轮沿用。
                                                 averageBytesPerSecond = null,
                                                 estimatedRemainingSeconds = null,
@@ -849,7 +995,10 @@ object DownloadQueue {
                             val report: (saved: Int, total: Int, fraction: Float?) -> Unit = { saved, total, fraction ->
                                 val estimate = meter?.estimate(total, saved)
                                 synchronized(lock) {
-                                    val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
+                                    val current =
+                                        _items.value[key]?.takeIf {
+                                            jobs[key] === owner && it.enqueuedAt == item.enqueuedAt
+                                        } ?: return@synchronized
                                     if (current.status == DownloadStatus.RUNNING) {
                                         val countChanged = saved != current.saved || total != current.total
                                         _items.value = _items.value + (
@@ -879,7 +1028,10 @@ object DownloadQueue {
                         failIfConnected(key, owner, failure)
                     } else {
                         synchronized(lock) {
-                            val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
+                            val current =
+                                _items.value[key]?.takeIf {
+                                    jobs[key] === owner && it.enqueuedAt == item.enqueuedAt
+                                } ?: return@synchronized
                             if (current.status != DownloadStatus.RUNNING) return@synchronized
                             _items.value = _items.value + (
                                 key to
@@ -891,15 +1043,30 @@ object DownloadQueue {
                                     )
                             )
                             executors.remove(key)
+                            mobileAllowed.remove(key)
+                            if (owners[key] === owner) owners.remove(key)
+                            jobs.remove(key)
                             persistLocked()
+                            dispatchLocked()
                         }
                     }
                 } catch (_: CancellationException) {
                     synchronized(lock) {
-                        val current = _items.value[key]?.takeIf { jobs[key] === owner } ?: return@synchronized
-                        if (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.QUEUED) {
+                        val current =
+                            _items.value[key]?.takeIf {
+                                owners[key] === owner && it.enqueuedAt == item.enqueuedAt
+                            }
+                        if (current != null &&
+                            (current.status == DownloadStatus.RUNNING || current.status == DownloadStatus.QUEUED)
+                        ) {
                             _items.value = _items.value + (key to current.copy(status = DownloadStatus.PAUSED, waitFor = null))
+                            mobileAllowed.remove(key)
+                            owners.remove(key)
+                            jobs.remove(key)
                             persistLocked()
+                            dispatchLocked()
+                        } else if (current != null && owners[key] === owner) {
+                            owners.remove(key)
                         }
                     }
                 } catch (throwable: Throwable) {
@@ -907,13 +1074,18 @@ object DownloadQueue {
                 } finally {
                     synchronized(lock) {
                         val currentJob = coroutineContext[Job]
+                        var released = false
                         if (jobs[key] === currentJob) {
                             jobs.remove(key)
+                            released = true
                         }
+                        if (owners[key] === currentJob) owners.remove(key)
+                        if (released) dispatchLocked()
                     }
                 }
             }
         jobs[key] = job
+        owners[key] = job
         trackWriter(job, book)
         job.start()
     }

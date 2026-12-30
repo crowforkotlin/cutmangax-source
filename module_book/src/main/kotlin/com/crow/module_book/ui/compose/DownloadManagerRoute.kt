@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -29,11 +30,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -57,6 +62,8 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,8 +114,11 @@ const val BASE = "download"
 /** 短时批量合并窗口：把连续完成或删除事件并入同一次串行增量读取。 */
 private const val REFRESH_BATCH_DELAY_MS = 80L
 
-/** 操作区同行展示的基准可用宽度；系统字体放大时按比例抬高，低于阈值则移到标题下方。 */
+/** 两个文字按钮同行展示的基准可用宽度；系统字体放大时按比例抬高，低于阈值则移到标题下方。 */
 private const val QUEUE_ACTIONS_INLINE_MIN_WIDTH_DP = 300f
+
+/** 排队项增加优先图标后共有三个操作，需为图标和间距多留宽度，基准阈值相应提高。 */
+private const val QUEUE_PRIORITY_ACTIONS_INLINE_MIN_WIDTH_DP = 360f
 
 /**
  * 下载管理页的 Compose Route：磁盘上已经存了什么。
@@ -167,17 +177,7 @@ fun DownloadManagerRoute(
     val queueMap by DownloadQueue.items.collectAsStateWithLifecycle()
     val queueList =
         remember(queueMap) {
-            queueMap.values.sortedWith(
-                compareBy<DownloadQueueItem> {
-                    when (it.status) {
-                        DownloadStatus.RUNNING -> 0
-                        DownloadStatus.QUEUED -> 1
-                        DownloadStatus.PAUSED -> 2
-                        DownloadStatus.FAILED -> 3
-                        DownloadStatus.COMPLETED -> 4
-                    }
-                }.thenBy { it.enqueuedAt },
-            )
+            queueMap.values.sortedWith(downloadQueueComparator)
         }
     val activeCount = queueList.count { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.RUNNING }
     val pausedCount = queueList.count { it.status == DownloadStatus.PAUSED }
@@ -822,6 +822,15 @@ fun DownloadManagerRoute(
                             lazyItems(queueList, key = { it.key }) { task ->
                                 QueueTaskRow(
                                     item = task,
+                                    onPriorityChange = { prioritized ->
+                                        if (page == tabIndex &&
+                                            tabIndex == 2 &&
+                                            !selectionMode &&
+                                            task.status == DownloadStatus.QUEUED
+                                        ) {
+                                            DownloadQueue.setPriority(task.key, task.enqueuedAt, prioritized)
+                                        }
+                                    },
                                     onPause = { if (page == tabIndex) DownloadQueue.pause(task.key) },
                                     onResume = { if (page == tabIndex) DownloadQueue.resume(task.key) },
                                     onRetry = { if (page == tabIndex) DownloadQueue.retry(task.key) },
@@ -867,20 +876,71 @@ fun DownloadManagerRoute(
     }
 }
 
+private val downloadQueueComparator =
+    Comparator<DownloadQueueItem> { left, right ->
+        compareDownloadQueueOrder(
+            leftStatus = left.status,
+            leftPriority = left.priority,
+            leftEnqueuedAt = left.enqueuedAt,
+            rightStatus = right.status,
+            rightPriority = right.priority,
+            rightEnqueuedAt = right.enqueuedAt,
+        )
+    }
+
+private fun downloadQueueStatusRank(status: DownloadStatus): Int =
+    when (status) {
+        DownloadStatus.RUNNING -> 0
+        DownloadStatus.QUEUED -> 1
+        DownloadStatus.PAUSED -> 2
+        DownloadStatus.FAILED -> 3
+        DownloadStatus.COMPLETED -> 4
+    }
+
+/**
+ * 比较两个队列任务的展示顺序。
+ *
+ * 先按状态分组；同组内仅 QUEUED 使用 priority 优先，优先级相同时按原入队时间。
+ * 非 QUEUED 状态忽略 priority，避免运行、暂停或失败任务被重新排序。
+ */
+internal fun compareDownloadQueueOrder(
+    leftStatus: DownloadStatus,
+    leftPriority: Boolean,
+    leftEnqueuedAt: Long,
+    rightStatus: DownloadStatus,
+    rightPriority: Boolean,
+    rightEnqueuedAt: Long,
+): Int {
+    val statusOrder = downloadQueueStatusRank(leftStatus) - downloadQueueStatusRank(rightStatus)
+    if (statusOrder != 0) return statusOrder
+    if (leftStatus == DownloadStatus.QUEUED && leftPriority != rightPriority) {
+        return if (leftPriority) -1 else 1
+    }
+    return leftEnqueuedAt.compareTo(rightEnqueuedAt)
+}
+
 /**
  * 判定队列任务的操作区是否需要移到标题下方独立成行。
  *
  * widthDp 取条目容器的可用宽度而非设备总宽，fontScale 为系统字体缩放；
  * 字体放大时标题与按钮同步变宽，所以阈值按字体比例抬高，小字体不降低基准阈值。
+ * 两个文字按钮沿用 300dp 阈值，存在优先图标时改用 360dp 阈值；
  * 非有限或非正宽度按受限处理，非法字体缩放退回 1 倍，避免异常输入被误判为宽松。
  */
 internal fun shouldStackQueueActions(
     widthDp: Float,
     fontScale: Float,
+    hasPriorityAction: Boolean = false,
 ): Boolean {
     if (!widthDp.isFinite() || widthDp <= 0f) return true
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    return widthDp < QUEUE_ACTIONS_INLINE_MIN_WIDTH_DP * safeFontScale
+    val minWidthDp =
+        if (hasPriorityAction) {
+            QUEUE_PRIORITY_ACTIONS_INLINE_MIN_WIDTH_DP
+        } else {
+            QUEUE_ACTIONS_INLINE_MIN_WIDTH_DP
+        }
+    return widthDp < minWidthDp * safeFontScale
 }
 
 /**
@@ -892,6 +952,7 @@ internal fun shouldStackQueueActions(
 @Composable
 private fun QueueTaskRow(
     item: DownloadQueueItem,
+    onPriorityChange: (Boolean) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRetry: () -> Unit,
@@ -901,8 +962,10 @@ private fun QueueTaskRow(
     onToggleSelection: () -> Unit = {},
 ) {
     val selectable = item.status != DownloadStatus.COMPLETED
-    // 仅普通浏览、未完成的任务需要显示暂停/继续/重试与取消两个操作。
+    // 仅普通浏览、未完成的任务需要显示暂停/继续/重试与取消操作。
     val hasActions = !selectionMode && item.status != DownloadStatus.COMPLETED
+    // 仅等待中的排队项在非多选时提供优先切换，不影响移动数据、选择与其他状态操作。
+    val showPriorityToggle = !selectionMode && item.status == DownloadStatus.QUEUED
     val rowModifier =
         Modifier
             .fillMaxWidth()
@@ -919,7 +982,12 @@ private fun QueueTaskRow(
                 },
             ).padding(vertical = 10.dp)
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val stacked = shouldStackQueueActions(maxWidth.value, LocalDensity.current.fontScale)
+        val stacked =
+            shouldStackQueueActions(
+                widthDp = maxWidth.value,
+                fontScale = LocalDensity.current.fontScale,
+                hasPriorityAction = showPriorityToggle,
+            )
         Column(
             modifier = rowModifier,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -973,7 +1041,16 @@ private fun QueueTaskRow(
                     )
                 }
                 if (hasActions && !stacked) {
-                    QueueTaskActions(item.status, onPause, onResume, onRetry, onCancel)
+                    QueueTaskActions(
+                        status = item.status,
+                        priority = item.priority,
+                        showPriorityToggle = showPriorityToggle,
+                        onPriorityChange = onPriorityChange,
+                        onPause = onPause,
+                        onResume = onResume,
+                        onRetry = onRetry,
+                        onCancel = onCancel,
+                    )
                 }
             }
             if (hasActions && stacked) {
@@ -982,7 +1059,16 @@ private fun QueueTaskRow(
                     horizontalArrangement = Arrangement.End,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    QueueTaskActions(item.status, onPause, onResume, onRetry, onCancel)
+                    QueueTaskActions(
+                        status = item.status,
+                        priority = item.priority,
+                        showPriorityToggle = showPriorityToggle,
+                        onPriorityChange = onPriorityChange,
+                        onPause = onPause,
+                        onResume = onResume,
+                        onRetry = onRetry,
+                        onCancel = onCancel,
+                    )
                 }
             }
             if (!selectionMode && item.status == DownloadStatus.QUEUED && item.waitFor == DownloadWait.WIFI) {
@@ -1026,15 +1112,54 @@ private fun QueueTaskRow(
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** 操作按钮只有一份实现：同行与换行都按状态直接渲染 TextButton 分支，不创建中间对象。 */
+/** 操作按钮只有一份实现：同行与换行都在此处按状态直接渲染按钮分支，不创建额外集合或中间对象。 */
 @Composable
 private fun QueueTaskActions(
     status: DownloadStatus,
+    priority: Boolean,
+    showPriorityToggle: Boolean,
+    onPriorityChange: (Boolean) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    if (showPriorityToggle && status == DownloadStatus.QUEUED) {
+        val priorityStateDescription =
+            stringResource(
+                if (priority) {
+                    R.string.book_download_priority_on
+                } else {
+                    R.string.book_download_priority_off
+                },
+            )
+        IconToggleButton(
+            checked = priority,
+            onCheckedChange = onPriorityChange,
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .semantics { stateDescription = priorityStateDescription },
+        ) {
+            Icon(
+                imageVector = Icons.Default.ArrowUpward,
+                contentDescription =
+                    stringResource(
+                        if (priority) {
+                            R.string.book_download_cancel_priority
+                        } else {
+                            R.string.book_download_priority
+                        },
+                    ),
+                tint =
+                    if (priority) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+    }
     when (status) {
         DownloadStatus.QUEUED, DownloadStatus.RUNNING ->
             TextButton(onClick = onPause) {

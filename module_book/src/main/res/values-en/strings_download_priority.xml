@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_priority">Prioritize download</string>
+    <string name="book_download_cancel_priority">Cancel priority</string>
+    <string name="book_download_priority_on">Prioritized</string>
+    <string name="book_download_priority_off">Not prioritized</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_download_priority">优先下载</string>
+    <string name="book_download_cancel_priority">取消优先</string>
+    <string name="book_download_priority_on">已优先</string>
+    <string name="book_download_priority_off">未优先</string>
+</resources>
