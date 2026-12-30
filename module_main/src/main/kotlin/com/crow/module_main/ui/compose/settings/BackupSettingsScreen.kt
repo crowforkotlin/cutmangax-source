@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,8 @@ import com.crow.module_main.backup.BackupCodec
 import com.crow.module_main.backup.BackupManager
 import com.crow.module_main.backup.BackupSnapshot
 import com.crow.module_main.backup.BackupTooLargeException
+import com.crow.module_main.backup.ProgressConflictPolicy
+import com.crow.module_main.backup.ProgressConflictPreview
 import com.crow.module_main.backup.WebDavClient
 import com.crow.module_main.backup.WebDavConfig
 import com.crow.module_main.backup.WebDavPrefs
@@ -247,6 +250,8 @@ fun BackupSettingsScreen(
                             isBusy = false
                         }
                         if (loaded != null) {
+                            restorePrefs = true
+                            restoreHistory = true
                             pendingRestore = loaded
                         } else {
                             toast(
@@ -481,7 +486,23 @@ fun BackupSettingsScreen(
     val snapshot = pendingRestore
     if (snapshot != null) {
         // 每次新预览都重置仅补缺选择，避免沿用上一次恢复策略。
-        var restoreOnlyMissing by remember(snapshot.exportedAtMillis) { mutableStateOf(false) }
+        var policy by remember(snapshot) { mutableStateOf(ProgressConflictPolicy()) }
+        var onlyMissing by remember(snapshot) { mutableStateOf(false) }
+        var conflicts by remember(snapshot, restoreHistory) { mutableStateOf<ProgressConflictPreview?>(null) }
+        var comparisonFailed by remember(snapshot, restoreHistory) { mutableStateOf(false) }
+        LaunchedEffect(snapshot, restoreHistory) {
+            policy = ProgressConflictPolicy()
+            onlyMissing = false
+            if (restoreHistory) {
+                try {
+                    conflicts = withContext(Dispatchers.IO) { BackupManager.progressConflicts(snapshot) }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    comparisonFailed = true
+                }
+            }
+        }
         val exportTime =
             remember(snapshot.exportedAtMillis) {
                 SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(snapshot.exportedAtMillis))
@@ -519,12 +540,14 @@ fun BackupSettingsScreen(
                     if (restoreHistory) {
                         RestoreOptionRow(
                             label = context.getString(MainR.string.restore_conflict_only_missing),
-                            checked = restoreOnlyMissing,
+                            checked = onlyMissing,
                             enabled = !isBusy,
-                            onCheckedChange = { restoreOnlyMissing = it },
+                            onCheckedChange = {
+                                onlyMissing = it
+                            },
                         )
                         val hintRes =
-                            if (restoreOnlyMissing) {
+                            if (onlyMissing) {
                                 MainR.string.restore_conflict_only_missing_hint
                             } else {
                                 MainR.string.restore_conflict_merge_hint
@@ -534,17 +557,31 @@ fun BackupSettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val current = conflicts
+                        if (current != null) {
+                            ProgressConflictControls(current, policy.copy(onlyMissing = onlyMissing), enabled = !isBusy) {
+                                policy = it
+                            }
+                        } else {
+                            Text(
+                                context.getString(
+                                    if (comparisonFailed) MainR.string.progress_conflict_failed else MainR.string.progress_conflict_loading,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    enabled = !isBusy && (restorePrefs || restoreHistory),
+                    enabled = !isBusy && (restorePrefs || restoreHistory) && (!restoreHistory || conflicts != null),
                     onClick = {
                         val applyPrefs = restorePrefs
                         val applyHistory = restoreHistory
                         // 进入协程前捕获本次策略，防止等待期间界面切换改变实际恢复行为。
-                        val applyOnlyMissing = restoreOnlyMissing
+                        val applyPolicy = policy.copy(reviewedTimes = conflicts?.times, onlyMissing = onlyMissing)
                         if (!isBusy) {
                             scope.launch {
                                 if (isBusy) return@launch
@@ -557,7 +594,7 @@ fun BackupSettingsScreen(
                                                 snapshot = snapshot,
                                                 restorePrefs = applyPrefs,
                                                 restoreHistory = applyHistory,
-                                                onlyMissing = applyOnlyMissing,
+                                                conflictPolicy = applyPolicy,
                                             )
                                         }
                                     } catch (cancel: kotlinx.coroutines.CancellationException) {

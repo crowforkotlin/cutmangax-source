@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_conflict_total">%1$d records have different positions</string>
+    <string name="progress_conflict_chapter">Comic and novel chapters</string>
+    <string name="progress_conflict_page">Comic pages</string>
+    <string name="progress_conflict_novel">Exact novel positions</string>
+    <string name="progress_conflict_newest">Merge by time</string>
+    <string name="progress_conflict_local">Keep local</string>
+    <string name="progress_conflict_backup">Use backup</string>
+    <string name="progress_conflict_inherit">Use category choice</string>
+    <string name="progress_conflict_details">Adjust individual records</string>
+    <string name="progress_conflict_hint">Missing records are still added. Missing-only mode keeps all existing records. Otherwise, individual choices override categories, and matching timestamps keep the local record.</string>
+    <string name="progress_conflict_failed">Could not read local progress. Close the preview and try again.</string>
+    <string name="progress_conflict_loading">Comparing reading progress…</string>
+    <string name="progress_conflict_guest">Guest</string>
+    <string name="progress_conflict_unknown_time">Unknown time</string>
+    <string name="progress_conflict_previous">Previous</string>
+    <string name="progress_conflict_next">Next</string>
+    <string name="progress_conflict_page_number">%1$d / %2$d</string>
+    <string name="progress_conflict_local_detail">Local  %1$s · %2$s</string>
+    <string name="progress_conflict_backup_detail">Backup  %1$s · %2$s</string>
+    <string name="progress_conflict_comic">Comic</string>
+    <string name="progress_conflict_novel_type">Novel</string>
+    <string name="progress_conflict_page_position">Page %1$d</string>
+    <string name="progress_conflict_chapter_position">Chapter %1$d</string>
+    <string name="progress_conflict_chapter_end">End of %1$s</string>
+    <string name="progress_conflict_paragraph">%1$s · Paragraph %2$d · Character offset %3$d</string>
+</resources>

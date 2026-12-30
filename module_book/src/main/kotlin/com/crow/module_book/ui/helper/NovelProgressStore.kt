@@ -246,11 +246,13 @@ object NovelProgressStore {
     fun merge(
         entry: Entry,
         onlyMissing: Boolean = false,
+        decision: ((Progress?) -> Boolean)? = null,
     ): Boolean {
         val (account, path, volume, progress) = entry
         if (path.isBlank() || volume.isBlank()) return false
         val local = load(path, volume, account)
-        if (!newerThanLocal(progress, local, onlyMissing)) return false
+        if (decision != null && !isValid(progress)) return false
+        if (!(decision?.invoke(local) ?: newerThanLocal(progress, local, onlyMissing))) return false
         baseMMKV.putString(recordKey(account, path, volume), encode(progress))
         return true
     }

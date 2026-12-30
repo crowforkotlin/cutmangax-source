@@ -86,6 +86,102 @@ data class RestoreResult(
  * 历史记录按时间戳新旧合并而不是先清空再覆盖，确保在旧备份恢复时不会丢失手机上刚读到的最新进度。
  */
 object BackupManager {
+    /** 批量读取本机记录，只列出阅读位置确实不同的条目。 */
+    fun progressConflicts(snapshot: BackupSnapshot): ProgressConflictPreview {
+        val chapters =
+            (if (snapshot.chapters.isEmpty()) emptyList() else appMangaXDatabase.mChapterDao.getAll()).associateBy {
+                ProgressKey(ProgressKind.CHAPTER, it.mAccount, it.mBookUuid, it.mChapterType.toString())
+            }
+        val pages =
+            (if (snapshot.comicPages.isEmpty()) emptyList() else appMangaXDatabase.mComicDao.getAllComic()).associateBy {
+                ProgressKey(ProgressKind.COMIC_PAGE, it.mAccount, it.mComicUUID)
+            }
+        val positions =
+            (
+                if (snapshot.novelPositions.isEmpty()) {
+                    emptyList()
+                } else {
+                    NovelProgressStore.entries(
+                        snapshot.novelPositions.map {
+                            it.pathword to
+                                it.volumeId
+                        },
+                    )
+                }
+            ).associateBy { ProgressKey(ProgressKind.NOVEL_POSITION, it.account, it.pathword, it.volumeId) }
+        val names = snapshot.chapters.associate { (it.account to it.bookUuid) to it.bookName }
+        val entries =
+            buildList {
+                for (item in snapshot.chapters.newestByKey({ it.progressKey() }, ChapterProgressBackup::updatedAtMillis)) {
+                    val key = item.progressKey()
+                    val local = chapters[key] ?: continue
+                    if (local.mChapterCurrentUuid != item.chapterCurrentUuid) {
+                        add(
+                            ProgressConflict(
+                                key,
+                                item.bookName,
+                                local.mUpdatedAt.time,
+                                item.updatedAtMillis,
+                                DisplayProgress.Chapter(local.mChapterName),
+                                DisplayProgress.Chapter(item.chapterName),
+                            ),
+                        )
+                    }
+                }
+                for (item in snapshot.comicPages.newestByKey({ it.progressKey() }, ComicPageProgressBackup::updatedAtMillis)) {
+                    val key = item.progressKey()
+                    val local = pages[key] ?: continue
+                    if (local.mChapterUUID != item.chapterUuid ||
+                        local.mChapterPagePosition != item.chapterPagePosition ||
+                        local.mChapterPagePositionOffset != item.chapterPagePositionOffset
+                    ) {
+                        add(
+                            ProgressConflict(
+                                key,
+                                names[item.account to item.comicUuid] ?: item.comicUuid,
+                                local.mUpdatedAt.time,
+                                item.updatedAtMillis,
+                                DisplayProgress.Page(local.mChapterPagePosition),
+                                DisplayProgress.Page(item.chapterPagePosition),
+                            ),
+                        )
+                    }
+                }
+                for (item in snapshot.novelPositions.latestNovelPositions()) {
+                    val key = item.progressKey()
+                    val local = positions[key]?.progress ?: continue
+                    val incoming = item.toNovelProgress() ?: continue
+                    if (local.copy(updatedAt = 0L) != incoming.copy(updatedAt = 0L)) {
+                        add(
+                            ProgressConflict(
+                                key,
+                                "${item.pathword} · ${item.volumeId}",
+                                local.updatedAt,
+                                item.updatedAtMillis,
+                                DisplayProgress.Novel(
+                                    local.chapterIndex,
+                                    local.isAtEnd,
+                                    local.location?.paragraphIndex,
+                                    local.location?.charOffset,
+                                ),
+                                DisplayProgress.Novel(
+                                    item.chapterIndex,
+                                    item.index == NovelProgressStore.AT_END,
+                                    item.paragraph,
+                                    item.character,
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        return ProgressConflictPreview(
+            entries,
+            entries.groupingBy { it.key.kind }.eachCount(),
+            entries.associate { it.key to it.localTime },
+        )
+    }
+
     fun defaultBackupFileName(nowMillis: Long = System.currentTimeMillis()): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(nowMillis))
         return "cutmangax-backup-$stamp.json"
@@ -95,35 +191,50 @@ object BackupManager {
         context: Context,
         skipDownloadedBooks: Boolean = false,
         report: (String) -> Unit = {},
+    ): BackupSnapshot = captureSnapshotInternal(context, skipDownloadedBooks, true, report)
+
+    private fun captureSnapshotInternal(
+        context: Context,
+        skipDownloadedBooks: Boolean,
+        includeHistory: Boolean,
+        report: (String) -> Unit = {},
     ): BackupSnapshot {
         val appContext = context.applicationContext
         val chapters =
-            appMangaXDatabase.mChapterDao.getAll().map {
-                ChapterProgressBackup(
-                    account = it.mAccount,
-                    bookUuid = it.mBookUuid,
-                    pathWord = it.mPathWord,
-                    bookName = it.mBookName,
-                    chapterType = it.mChapterType,
-                    chapterName = it.mChapterName,
-                    chapterCurrentUuid = it.mChapterCurrentUuid,
-                    chapterNextUuid = it.mChapterNextUuid,
-                    chapterPrevUuid = it.mChapterPrevUuid,
-                    updatedAtMillis = it.mUpdatedAt.time,
-                )
+            if (!includeHistory) {
+                emptyList()
+            } else {
+                appMangaXDatabase.mChapterDao.getAll().map {
+                    ChapterProgressBackup(
+                        account = it.mAccount,
+                        bookUuid = it.mBookUuid,
+                        pathWord = it.mPathWord,
+                        bookName = it.mBookName,
+                        chapterType = it.mChapterType,
+                        chapterName = it.mChapterName,
+                        chapterCurrentUuid = it.mChapterCurrentUuid,
+                        chapterNextUuid = it.mChapterNextUuid,
+                        chapterPrevUuid = it.mChapterPrevUuid,
+                        updatedAtMillis = it.mUpdatedAt.time,
+                    )
+                }
             }
         val comicPages =
-            appMangaXDatabase.mComicDao.getAllComic().map {
-                ComicPageProgressBackup(
-                    account = it.mAccount,
-                    comicUuid = it.mComicUUID,
-                    chapterUuid = it.mChapterUUID,
-                    chapterId = it.mChapterId,
-                    chapterPagePosition = it.mChapterPagePosition,
-                    chapterPagePositionOffset = it.mChapterPagePositionOffset,
-                    updatedAtMillis = it.mUpdatedAt.time,
-                    createdAtMillis = it.mCreatedAt.time,
-                )
+            if (!includeHistory) {
+                emptyList()
+            } else {
+                appMangaXDatabase.mComicDao.getAllComic().map {
+                    ComicPageProgressBackup(
+                        account = it.mAccount,
+                        comicUuid = it.mComicUUID,
+                        chapterUuid = it.mChapterUUID,
+                        chapterId = it.mChapterId,
+                        chapterPagePosition = it.mChapterPagePosition,
+                        chapterPagePositionOffset = it.mChapterPagePositionOffset,
+                        updatedAtMillis = it.mUpdatedAt.time,
+                        createdAtMillis = it.mCreatedAt.time,
+                    )
+                }
             }
         // 恢复不会改动下载目录，安全副本可跳过下载目录清单扫描，避免恢复前额外遍历目录。
         val downloadedBooks: List<DownloadedBookBackup> =
@@ -174,19 +285,23 @@ object BackupManager {
             chapters = chapters,
             comicPages = comicPages,
             novelPositions =
-                NovelProgressStore.entries(guestVolumes).map { (account, path, volume, progress) ->
-                    NovelPositionBackup(
-                        account,
-                        path,
-                        volume,
-                        progress.chapterIndex,
-                        progress.index,
-                        progress.offset,
-                        progress.mode,
-                        progress.location?.paragraphIndex,
-                        progress.location?.charOffset,
-                        progress.updatedAt,
-                    )
+                if (!includeHistory) {
+                    emptyList()
+                } else {
+                    NovelProgressStore.entries(guestVolumes).map { (account, path, volume, progress) ->
+                        NovelPositionBackup(
+                            account,
+                            path,
+                            volume,
+                            progress.chapterIndex,
+                            progress.index,
+                            progress.offset,
+                            progress.mode,
+                            progress.location?.paragraphIndex,
+                            progress.location?.charOffset,
+                            progress.updatedAt,
+                        )
+                    }
                 },
             downloadedBooks = downloadedBooks,
             importedFonts = fonts.fonts,
@@ -204,10 +319,12 @@ object BackupManager {
         restorePrefs: Boolean = true,
         restoreHistory: Boolean = true,
         onlyMissing: Boolean = false,
+        conflictPolicy: ProgressConflictPolicy = ProgressConflictPolicy(),
     ): RestoreResult {
+        val effectivePolicy = if (onlyMissing) conflictPolicy.copy(onlyMissing = true) else conflictPolicy
         val appContext = context.applicationContext
         // 恢复写入前先保存当前可备份数据；任何一步失败都抛专用异常，禁止继续写入。
-        createRestorePoint(appContext, restorePrefs)
+        createRestorePoint(appContext, restorePrefs, restoreHistory)
         var restoredFonts = 0
         var restoredBackground = false
         var skippedAssets = 0
@@ -265,7 +382,7 @@ object BackupManager {
                     )
                 for (item in chapters) {
                     val existing = localChapterMap[Triple(item.account, item.chapterType, item.bookUuid)]
-                    if (shouldWriteRestoredProgress(existing?.mUpdatedAt?.time, item.updatedAtMillis, onlyMissing)) {
+                    if (effectivePolicy.shouldWrite(item.progressKey(), existing?.mUpdatedAt?.time, item.updatedAtMillis)) {
                         appMangaXDatabase.mChapterDao.upSertChapter(
                             MangaXChapterEntity(
                                 mAccount = item.account,
@@ -295,7 +412,7 @@ object BackupManager {
                     )
                 for (item in pages) {
                     val existing = localPageMap[item.account to item.comicUuid]
-                    if (shouldWriteRestoredProgress(existing?.mUpdatedAt?.time, item.updatedAtMillis, onlyMissing)) {
+                    if (effectivePolicy.shouldWrite(item.progressKey(), existing?.mUpdatedAt?.time, item.updatedAtMillis)) {
                         appMangaXDatabase.mComicDao.upSertReaderComic(
                             MangaXMineReaderComicEntity(
                                 mAccount = item.account,
@@ -316,7 +433,15 @@ object BackupManager {
             for (item in positions) {
                 val progress = item.toNovelProgress() ?: continue
                 val entry = NovelProgressStore.Entry(item.account, item.pathword, item.volumeId, progress)
-                if (NovelProgressStore.merge(entry, onlyMissing)) mergedNovelPositions++
+                if (NovelProgressStore.merge(
+                        entry,
+                        decision = { local ->
+                            effectivePolicy.shouldWriteNovel(item.progressKey(), local?.updatedAt, item.updatedAtMillis)
+                        },
+                    )
+                ) {
+                    mergedNovelPositions++
+                }
             }
         }
 
@@ -335,10 +460,11 @@ object BackupManager {
     private fun createRestorePoint(
         appContext: Context,
         restorePrefs: Boolean,
+        restoreHistory: Boolean,
     ) {
         val restorePoint =
             try {
-                captureSnapshot(appContext, skipDownloadedBooks = true)
+                captureSnapshotInternal(appContext, skipDownloadedBooks = true, includeHistory = restoreHistory)
             } catch (error: RestorePointException) {
                 throw error
             } catch (error: CancellationException) {

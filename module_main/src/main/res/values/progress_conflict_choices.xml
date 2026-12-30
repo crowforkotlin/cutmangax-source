@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="progress_conflict_total">发现 %1$d 条位置不同的记录</string>
+    <string name="progress_conflict_chapter">漫画和小说章节</string>
+    <string name="progress_conflict_page">漫画页码</string>
+    <string name="progress_conflict_novel">小说精确进度</string>
+    <string name="progress_conflict_newest">按时间合并</string>
+    <string name="progress_conflict_local">保留本机</string>
+    <string name="progress_conflict_backup">使用备份</string>
+    <string name="progress_conflict_inherit">使用分类选择</string>
+    <string name="progress_conflict_details">逐条调整</string>
+    <string name="progress_conflict_hint">本机缺少的记录仍会补入。仅补缺开启时保留所有已有记录。其余情况下逐条选择优先于分类，时间相同保留本机。</string>
+    <string name="progress_conflict_failed">无法读取本机进度，请关闭预览后重试。</string>
+    <string name="progress_conflict_loading">正在比较阅读进度…</string>
+    <string name="progress_conflict_guest">游客</string>
+    <string name="progress_conflict_unknown_time">未知时间</string>
+    <string name="progress_conflict_previous">上一页</string>
+    <string name="progress_conflict_next">下一页</string>
+    <string name="progress_conflict_page_number">%1$d / %2$d</string>
+    <string name="progress_conflict_local_detail">本机  %1$s · %2$s</string>
+    <string name="progress_conflict_backup_detail">备份  %1$s · %2$s</string>
+    <string name="progress_conflict_comic">漫画</string>
+    <string name="progress_conflict_novel_type">小说</string>
+    <string name="progress_conflict_page_position">第 %1$d 页</string>
+    <string name="progress_conflict_chapter_position">第 %1$d 章</string>
+    <string name="progress_conflict_chapter_end">%1$s末尾</string>
+    <string name="progress_conflict_paragraph">%1$s · 第 %2$d 段 · 字符偏移 %3$d</string>
+</resources>
