@@ -39,6 +39,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,6 +89,8 @@ fun BookshelfCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
 ) {
     // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
     var name by remember(state.name) { mutableStateOf(state.name) }
@@ -98,25 +102,26 @@ fun BookshelfCard(
                 state.name
             }
     }
-    val longClickLabel = if (onLongClick != null) stringResource(R.string.bookshelf_groups_assign) else null
+    val longClickLabel = if (onLongClick != null) stringResource(R.string.bookshelf_selection_select) else null
 
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 7.5.dp),
+                .padding(horizontal = 5.dp, vertical = 7.5.dp)
+                .semantics { if (selectionMode) selected = isSelected }
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClickLabel = longClickLabel,
+                    onLongClick = onLongClick,
+                ),
     ) {
         // 用 BoxWithConstraints 拿到封面的实际宽度：更新角标的所有尺寸都按
         // scale = 封面宽 / 120dp 等比缩放，而不是固定 dp/sp（否则小卡片上会显得过大）
         BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
             val badgeScale = (maxWidth / BADGE_BASE_WIDTH).coerceIn(0.5f, 3f)
             Card(
-                modifier =
-                    Modifier.fillMaxSize().combinedClickable(
-                        onClick = onClick,
-                        onLongClickLabel = longClickLabel,
-                        onLongClick = onLongClick,
-                    ),
+                modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
                 border =
@@ -150,6 +155,7 @@ fun BookshelfCard(
                             ),
                 )
             }
+            if (isSelected) BookshelfSelectionBadge(Modifier.align(Alignment.TopStart))
         }
         Text(
             text = name,

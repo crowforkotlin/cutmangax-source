@@ -1,6 +1,7 @@
 package com.crow.module_bookshelf.ui.compose
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DimenRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -128,6 +130,7 @@ fun BookshelfRoute(
     readingAccount: String = MangaXPreferencesConfig.mCopyName,
     recent: @Composable (isNovel: Boolean) -> Unit = {},
     retopRequest: Int = 0,
+    active: Boolean = true,
 ) {
     val vm: BookshelfViewModel = koinViewModel()
     val context = LocalContext.current
@@ -142,7 +145,6 @@ fun BookshelfRoute(
     var comicGroup by remember(readingAccount, isLoggedIn) { mutableStateOf<BookshelfGroupSelection>(BookshelfGroupSelection.All) }
     var novelGroup by remember(readingAccount, isLoggedIn) { mutableStateOf<BookshelfGroupSelection>(BookshelfGroupSelection.All) }
     var managingGroups by remember(readingAccount, isLoggedIn) { mutableStateOf(false) }
-    var pickingKeys by remember(readingAccount, isLoggedIn) { mutableStateOf<Set<String>?>(null) }
     val controller = vm.groupController
     val groups = controller.groups?.takeIf { isLoggedIn && readingAccount.isNotBlank() && controller.account == readingAccount }
 
@@ -179,6 +181,58 @@ fun BookshelfRoute(
     val currentItems = if (tabIndex == 0) comicItems else novelItems
     val comicAppliedFilter = if (isLoggedIn) comicFilter else BookshelfFilter.ALL
     val novelAppliedFilter = if (isLoggedIn) novelFilter else BookshelfFilter.ALL
+    val currentFilter = if (tabIndex == 0) comicAppliedFilter else novelAppliedFilter
+    val selectionUi =
+        remember(active, isLoggedIn, readingAccount, tabIndex, sort, ascending, currentFilter, currentSelection) {
+            BookshelfSelectionUiState()
+        }
+    val selecting = active && isLoggedIn && selectionUi.selection.active
+
+    fun updateSelection(next: BookshelfSelectionState) {
+        if (!selectionUi.selection.active && next.active) {
+            selectionUi.session = Any()
+            selectionUi.available = emptySet()
+        } else if (!next.active) {
+            selectionUi.session = null
+            selectionUi.saving = false
+            selectionUi.available = emptySet()
+            selectionUi.pickingKeys = null
+            selectionUi.confirmRemove = false
+        }
+        selectionUi.selection = next
+    }
+
+    fun toggleSelection(key: String) {
+        if (selectionUi.saving) return
+        if (!selectionUi.selection.active) {
+            updateSelection(BookshelfSelectionState(setOf(key)))
+        } else if (selectionUi.available.isNotEmpty()) {
+            updateSelection(selectionUi.selection.toggle(key, selectionUi.available))
+        }
+    }
+
+    fun updateAvailable(keys: Set<String>) {
+        selectionUi.available = keys
+        val next = selectionUi.selection.reconcile(keys)
+        if (!next.active) {
+            updateSelection(next)
+        } else {
+            selectionUi.selection = next
+        }
+    }
+    BackHandler(enabled = selecting) { updateSelection(BookshelfSelectionState()) }
+
+    fun submit(change: BookshelfGroupChange) {
+        val session = selectionUi.session ?: return
+        if (!selecting || groups == null || selectionUi.saving) return
+        selectionUi.saving = true
+        controller.change(readingAccount, change) { success ->
+            if (selectionUi.session === session) {
+                selectionUi.saving = false
+                if (success) updateSelection(BookshelfSelectionState())
+            }
+        }
+    }
 
     // 条目数写进 Compose 状态：错误判断在回包里读它，直接读局部 val 会永远拿到 0
     SideEffect {
@@ -254,6 +308,30 @@ fun BookshelfRoute(
         }
     }
 
+    val canRemoveFromGroup =
+        if (selecting) {
+            val selectedKeys = selectionUi.selection.keys
+            remember(selectedKeys, groups) { selectedKeys.any { groups?.assignments?.containsKey(it) == true } }
+        } else {
+            false
+        }
+    val selectionBar: @Composable () -> Unit = {
+        BookshelfSelectionBar(
+            count = selectionUi.selection.keys.size,
+            busy = selectionUi.saving || selectionUi.available.isEmpty(),
+            canMove = groups != null,
+            canRemoveFromGroup = canRemoveFromGroup,
+            onClose = { updateSelection(BookshelfSelectionState()) },
+            onSelectAll = { updateSelection(selectionUi.selection.selectAll(selectionUi.available)) },
+            onInvert = { updateSelection(selectionUi.selection.invert(selectionUi.available)) },
+            onMove = {
+                if (groups != null) {
+                    selectionUi.pickingKeys = selectionUi.selection.keys intersect selectionUi.available
+                }
+            },
+            onRemoveFromGroup = { selectionUi.confirmRemove = true },
+        )
+    }
     BookshelfScreen(
         tabIndex = tabIndex,
         onTabSelect = { tabIndex = it },
@@ -261,6 +339,7 @@ fun BookshelfRoute(
         ascending = ascending,
         onSortSelect = { sort = it },
         onToggleDirection = { ascending = !ascending },
+        selectionBar = if (selecting) selectionBar else null,
         filter = if (tabIndex == 0) comicAppliedFilter else novelAppliedFilter,
         onFilterSelect = { filter ->
             if (tabIndex == 0) comicFilter = filter else novelFilter = filter
@@ -339,7 +418,11 @@ fun BookshelfRoute(
                 filter = comicAppliedFilter,
                 groups = groups,
                 groupSelection = comicSelection,
-                onGroup = { key -> pickingKeys = setOf(key) },
+                selecting = selecting && tabIndex == 0,
+                selection = selectionUi.selection,
+                selectionEnabled = active && tabIndex == 0 && isLoggedIn && !selectionUi.saving,
+                onToggle = ::toggleSelection,
+                onAvailable = ::updateAvailable,
                 readingAccount = readingAccount,
                 isLoggedIn = isLoggedIn,
                 showFilterState = isLoggedIn && !comicError && !comicEmpty,
@@ -358,7 +441,11 @@ fun BookshelfRoute(
                 filter = novelAppliedFilter,
                 groups = groups,
                 groupSelection = novelSelection,
-                onGroup = { key -> pickingKeys = setOf(key) },
+                selecting = selecting && tabIndex == 1,
+                selection = selectionUi.selection,
+                selectionEnabled = active && tabIndex == 1 && isLoggedIn && !selectionUi.saving,
+                onToggle = ::toggleSelection,
+                onAvailable = ::updateAvailable,
                 readingAccount = readingAccount,
                 isLoggedIn = isLoggedIn,
                 showFilterState = isLoggedIn && !novelError && !novelEmpty,
@@ -368,27 +455,62 @@ fun BookshelfRoute(
             )
         },
     )
-    if (groups != null && managingGroups) {
+    if (active && groups != null && managingGroups) {
         BookshelfGroupManager(groups.groups, { managingGroups = false }) { change ->
             controller.change(readingAccount, change)
         }
     }
-    val keys = pickingKeys
-    if (groups != null && keys != null) {
+    val keys = selectionUi.pickingKeys
+    val validPicked = keys?.let { it intersect selectionUi.available intersect selectionUi.selection.keys }
+    LaunchedEffect(validPicked) {
+        if (keys != null && validPicked.isNullOrEmpty()) selectionUi.pickingKeys = null
+    }
+    if (selecting && groups != null && !validPicked.isNullOrEmpty()) {
         BookshelfGroupPicker(
             groups = groups.groups,
-            currentGroupId = keys.singleOrNull()?.let { groups.assignments[it] },
-            onDismiss = { pickingKeys = null },
+            currentGroupId = validPicked.singleOrNull()?.let { groups.assignments[it] },
+            onDismiss = { selectionUi.pickingKeys = null },
             onAssign = { id ->
-                vm.assignGroups(readingAccount, keys, id)
-                pickingKeys = null
+                val valid = validPicked intersect selectionUi.available intersect selectionUi.selection.keys
+                if (id == null && valid.size > 1) {
+                    selectionUi.confirmRemove = true
+                } else if (valid.isNotEmpty()) {
+                    submit(BookshelfGroupChange.Assign(valid, id))
+                }
+                selectionUi.pickingKeys = null
             },
             onCreateAndAssign = { name ->
-                vm.createGroup(readingAccount, name, keys)
-                pickingKeys = null
+                val valid = validPicked intersect selectionUi.available intersect selectionUi.selection.keys
+                if (valid.isNotEmpty()) submit(BookshelfGroupChange.Create(name, valid))
+                selectionUi.pickingKeys = null
             },
         )
     }
+    if (selecting && selectionUi.confirmRemove) {
+        AlertDialog(
+            onDismissRequest = { selectionUi.confirmRemove = false },
+            text = { Text(stringResource(R.string.bookshelf_selection_confirm_remove, selectionUi.selection.keys.size)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectionUi.confirmRemove = false
+                    val valid = selectionUi.selection.keys intersect selectionUi.available
+                    if (valid.isNotEmpty()) submit(BookshelfGroupChange.Assign(valid, null))
+                }) { Text(stringResource(R.string.bookshelf_selection_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectionUi.confirmRemove = false }) { Text(stringResource(R.string.bookshelf_selection_cancel)) }
+            },
+        )
+    }
+}
+
+private class BookshelfSelectionUiState {
+    var selection by mutableStateOf(BookshelfSelectionState())
+    var available by mutableStateOf(emptySet<String>())
+    var pickingKeys by mutableStateOf<Set<String>?>(null)
+    var confirmRemove by mutableStateOf(false)
+    var saving by mutableStateOf(false)
+    var session: Any? = null
 }
 
 /** 已下载筛选状态：matchedKeys 保留上一批结果供扫描期间复用，hasResult 标记当前筛选是否已有本轮结果。 */
@@ -443,7 +565,11 @@ private fun BookshelfList(
     filter: BookshelfFilter,
     groups: BookshelfGroups?,
     groupSelection: BookshelfGroupSelection,
-    onGroup: (String) -> Unit,
+    selecting: Boolean,
+    selection: BookshelfSelectionState,
+    selectionEnabled: Boolean,
+    onToggle: (String) -> Unit,
+    onAvailable: (Set<String>) -> Unit,
     readingAccount: String,
     isLoggedIn: Boolean,
     showFilterState: Boolean,
@@ -452,6 +578,9 @@ private fun BookshelfList(
     onNovelInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
+        LaunchedEffect(selecting) {
+            if (selecting) onAvailable(emptySet())
+        }
         Box(modifier = Modifier.fillMaxSize())
         return
     }
@@ -562,6 +691,21 @@ private fun BookshelfList(
                 candidates.filter { matchesBookshelfGroup(bookshelfLocalKey(it), groupSelection, groups) }
             }
         }
+    val availableKeys =
+        if (selecting) {
+            val loaded =
+                if (filter == BookshelfFilter.ALL && groupSelection == BookshelfGroupSelection.All) {
+                    items.itemSnapshotList.items
+                } else {
+                    filteredItems
+                }
+            remember(loaded) { bookshelfSelectionKeys(loaded, ::bookshelfLocalKey) }
+        } else {
+            emptySet()
+        }
+    LaunchedEffect(selecting, availableKeys) {
+        if (selecting) onAvailable(availableKeys)
+    }
     val onItemClick = if (isComic) onComicInfo else onNovelInfo
 
     // 只有"用户下拉"才显示顶部指示器：下拉时调用 items.refresh() 保留现有列表（无白屏闪烁），
@@ -608,7 +752,16 @@ private fun BookshelfList(
                 ) { index ->
                     val item = items[index]
                     if (item != null) {
-                        BookshelfGridItem(item, localReadNames, isLoggedIn, onItemClick, groups != null, onGroup)
+                        BookshelfGridItem(
+                            item = item,
+                            localReadNames = localReadNames,
+                            loggedIn = isLoggedIn,
+                            onOpen = onItemClick,
+                            selectionEnabled = selectionEnabled,
+                            selecting = selecting,
+                            selection = selection,
+                            onToggle = onToggle,
+                        )
                     } else {
                         BookshelfPlaceholder(items)
                     }
@@ -635,7 +788,16 @@ private fun BookshelfList(
                     count = filteredItems.size,
                     key = { index -> bookshelfItemKey(filteredItems[index]) },
                 ) { index ->
-                    BookshelfGridItem(filteredItems[index], localReadNames, isLoggedIn, onItemClick, groups != null, onGroup)
+                    BookshelfGridItem(
+                        item = filteredItems[index],
+                        localReadNames = localReadNames,
+                        loggedIn = isLoggedIn,
+                        onOpen = onItemClick,
+                        selectionEnabled = selectionEnabled,
+                        selecting = selecting,
+                        selection = selection,
+                        onToggle = onToggle,
+                    )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     BookshelfFilterFooter(
@@ -656,17 +818,25 @@ private fun BookshelfGridItem(
     localReadNames: Map<String, String>,
     loggedIn: Boolean,
     onOpen: (name: String, pathword: String) -> Unit,
-    groupingEnabled: Boolean,
-    onGroup: (String) -> Unit,
+    selectionEnabled: Boolean,
+    selecting: Boolean,
+    selection: BookshelfSelectionState,
+    onToggle: (String) -> Unit,
 ) {
-    val key = if (groupingEnabled) bookshelfLocalKey(item) else null
+    val key = if (selectionEnabled || selecting) bookshelfLocalKey(item) else null
     BookshelfItem(
         item = item,
         readName = bookshelfReadName(item, localReadNames),
         loggedIn = loggedIn,
-        onLongClick = key?.let { { onGroup(it) } },
+        onLongClick = if (selectionEnabled) key?.let { { onToggle(it) } } else null,
+        selectionMode = selecting,
+        isSelected = selecting && key != null && key in selection.keys,
     ) {
-        openDetail(onOpen, item.mName.orEmpty(), item.mPathword.orEmpty())
+        if (selecting) {
+            if (selectionEnabled && key != null) onToggle(key)
+        } else {
+            openDetail(onOpen, item.mName.orEmpty(), item.mPathword.orEmpty())
+        }
     }
 }
 
@@ -757,6 +927,8 @@ private fun BookshelfItem(
     readName: String,
     loggedIn: Boolean,
     onLongClick: (() -> Unit)?,
+    selectionMode: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
 ) {
     // NEW = 「读过、但还没读到最新那一卷 / 话」。
@@ -795,6 +967,8 @@ private fun BookshelfItem(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         onLongClick = onLongClick,
+        selectionMode = selectionMode,
+        isSelected = isSelected,
     )
 }
 

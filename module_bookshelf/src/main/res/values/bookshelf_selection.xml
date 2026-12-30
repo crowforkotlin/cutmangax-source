@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_selection_close">退出多选</string>
+    <string name="bookshelf_selection_actions">多选操作</string>
+    <string name="bookshelf_selection_select">选择此项</string>
+    <string name="bookshelf_selection_confirm_remove">将所选 %1$d 项移出分组？</string>
+    <string name="bookshelf_selection_confirm">确认移出</string>
+    <string name="bookshelf_selection_cancel">取消</string>
+    <string name="bookshelf_selection_count">已选择 %1$d 项</string>
+    <string name="bookshelf_selection_all">全选已加载项</string>
+    <string name="bookshelf_selection_invert">反选</string>
+    <string name="bookshelf_selection_move">移动分组</string>
+    <string name="bookshelf_selection_ungroup">移出分组</string>
+</resources>

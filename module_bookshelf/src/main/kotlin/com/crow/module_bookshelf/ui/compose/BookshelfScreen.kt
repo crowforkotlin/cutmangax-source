@@ -130,6 +130,7 @@ fun BookshelfScreen(
     onFilterSelect: (BookshelfFilter) -> Unit = {},
     groupButton: @Composable () -> Unit = {},
     groupLabel: @Composable () -> Unit = {},
+    selectionBar: (@Composable () -> Unit)? = null,
     isComicTab: Boolean,
     /** 是否已登录：未登录时不显示"未收藏 / 加载失败"，只提示登录 */
     isLoggedIn: Boolean = true,
@@ -160,74 +161,78 @@ fun BookshelfScreen(
                     onTabSelect = onTabSelect,
                 ),
     ) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.bookshelf_name),
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge,
-                )
-            },
-            actions = {
-                // 下载与历史放在最左：这两个入口原本只在侧滑栏里，看书时伸手最远
-                IconButton(onClick = onOpenDownload) {
-                    Icon(
-                        imageVector = Icons.Filled.Download,
-                        contentDescription = stringResource(R.string.bookshelf_download),
+        if (selectionBar != null) {
+            selectionBar()
+        } else {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.bookshelf_name),
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge,
                     )
-                }
-                IconButton(onClick = onOpenHistory) {
-                    Icon(
-                        imageVector = Icons.Filled.History,
-                        contentDescription = stringResource(R.string.bookshelf_history),
-                    )
-                }
-                // 未登录才给设置入口（与主页一致）；登录后收起，头像直接贴右边
-                if (!isLoggedIn) {
-                    IconButton(onClick = onOpenSettings) {
+                },
+                actions = {
+                    // 下载与历史放在最左：这两个入口原本只在侧滑栏里，看书时伸手最远
+                    IconButton(onClick = onOpenDownload) {
                         Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = stringResource(R.string.bookshelf_name),
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = stringResource(R.string.bookshelf_download),
                         )
                     }
-                }
-                // 与主页顶栏同款：有头像就铺满按钮，未登录显示 primary 色的「登录」
-                IconButton(onClick = onAvatarClick) {
+                    IconButton(onClick = onOpenHistory) {
+                        Icon(
+                            imageVector = Icons.Filled.History,
+                            contentDescription = stringResource(R.string.bookshelf_history),
+                        )
+                    }
+                    // 未登录才给设置入口（与主页一致）；登录后收起，头像直接贴右边
                     if (!isLoggedIn) {
-                        Text(
-                            text = stringResource(R.string.bookshelf_login),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    } else if (avatar == null) {
-                        // 已登录但头像还没下载好：先用应用图标当默认头像（与关于页同一个图）
-                        androidx.compose.foundation.Image(
-                            painter =
-                                androidx.compose.ui.res
-                                    .painterResource(com.crow.mangax.R.drawable.base_icon_app),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape),
-                        )
-                    } else {
-                        AndroidView(
-                            factory = { ctx -> android.widget.ImageView(ctx) },
-                            update = { view ->
-                                view.setImageDrawable(avatar)
-                                view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .clip(androidx.compose.foundation.shape.CircleShape),
-                        )
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = stringResource(R.string.bookshelf_name),
+                            )
+                        }
                     }
-                }
-            },
-            colors = MangaXThemeDefaults.topAppBarColors(),
-            // 状态栏内边距由外壳统一给，这里再吃一次会把标题顶下去一整条
-            windowInsets = WindowInsets(0, 0, 0, 0),
-        )
+                    // 与主页顶栏同款：有头像就铺满按钮，未登录显示 primary 色的「登录」
+                    IconButton(onClick = onAvatarClick) {
+                        if (!isLoggedIn) {
+                            Text(
+                                text = stringResource(R.string.bookshelf_login),
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        } else if (avatar == null) {
+                            // 已登录但头像还没下载好：先用应用图标当默认头像（与关于页同一个图）
+                            androidx.compose.foundation.Image(
+                                painter =
+                                    androidx.compose.ui.res
+                                        .painterResource(com.crow.mangax.R.drawable.base_icon_app),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.CircleShape),
+                            )
+                        } else {
+                            AndroidView(
+                                factory = { ctx -> android.widget.ImageView(ctx) },
+                                update = { view ->
+                                    view.setImageDrawable(avatar)
+                                    view.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .clip(androidx.compose.foundation.shape.CircleShape),
+                            )
+                        }
+                    }
+                },
+                colors = MangaXThemeDefaults.topAppBarColors(),
+                // 状态栏内边距由外壳统一给，这里再吃一次会把标题顶下去一整条
+                windowInsets = WindowInsets(0, 0, 0, 0),
+            )
+        }
 
         TabRow(selectedTabIndex = tabIndex) {
             Tab(
@@ -242,43 +247,45 @@ fun BookshelfScreen(
             )
         }
 
-        recent()
+        if (selectionBar == null) {
+            recent()
 
-        // 排序、升降序与筛选固定在同一行：左侧按可用宽度自适应，右侧两个图标按钮不参与压缩
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = dimensionResource(baseR.dimen.base_dp10),
-                        top = dimensionResource(baseR.dimen.base_dp2_5),
-                        end = dimensionResource(baseR.dimen.base_dp10),
-                    ),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BookshelfSortSelector(
-                selectedSort = sort,
-                onSelect = onSortSelect,
-                modifier = Modifier.weight(1f),
-            )
-            SortDirectionButton(
-                descending = !ascending,
-                description =
-                    stringResource(
-                        if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
-                    ),
-                onClick = onToggleDirection,
-            )
-            if (isLoggedIn) {
-                BookshelfFilterSelector(
-                    selectedFilter = filter,
-                    onSelect = onFilterSelect,
+            // 排序、升降序与筛选固定在同一行：左侧按可用宽度自适应，右侧两个图标按钮不参与压缩
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = dimensionResource(baseR.dimen.base_dp10),
+                            top = dimensionResource(baseR.dimen.base_dp2_5),
+                            end = dimensionResource(baseR.dimen.base_dp10),
+                        ),
+                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BookshelfSortSelector(
+                    selectedSort = sort,
+                    onSelect = onSortSelect,
+                    modifier = Modifier.weight(1f),
                 )
-                groupButton()
+                SortDirectionButton(
+                    descending = !ascending,
+                    description =
+                        stringResource(
+                            if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
+                        ),
+                    onClick = onToggleDirection,
+                )
+                if (isLoggedIn) {
+                    BookshelfFilterSelector(
+                        selectedFilter = filter,
+                        onSelect = onFilterSelect,
+                    )
+                    groupButton()
+                }
             }
+            if (isLoggedIn) groupLabel()
         }
-        if (isLoggedIn) groupLabel()
 
         Box(
             modifier =

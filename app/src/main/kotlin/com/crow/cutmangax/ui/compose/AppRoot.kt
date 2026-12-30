@@ -508,6 +508,7 @@ fun AppRoot() {
 
                                 AppRoute.BOOKSHELF ->
                                     BookshelfRoute(
+                                        active = selectedTopTab == AppRoute.BOOKSHELF && !hasSecondary,
                                         onSearch = {
                                             secondaryNavController.navigate(
                                                 AppRoute.searchRoute(AppRoute.SEARCH_TAB_COMIC),

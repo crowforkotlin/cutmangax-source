@@ -65,24 +65,36 @@ internal class BookshelfGroupController(
     fun change(
         expectedAccount: String,
         change: BookshelfGroupChange,
+        onResult: (Boolean) -> Unit = {},
     ) {
-        if (account != expectedAccount || groups == null) return
+        if (account != expectedAccount || groups == null) {
+            onResult(false)
+            return
+        }
         val version = generation
         scope.launch {
             mutex.withLock {
                 if (generation != version) return@withLock
-                try {
-                    lateinit var updated: BookshelfGroups
-                    BookshelfAccountStorage.update(expectedAccount, NAMESPACE) { raw ->
-                        updated = changeBookshelfGroups(decodeBookshelfGroups(raw), change)
-                        encodeBookshelfGroups(updated)
+                val success =
+                    try {
+                        lateinit var updated: BookshelfGroups
+                        BookshelfAccountStorage.update(expectedAccount, NAMESPACE) { raw ->
+                            updated = changeBookshelfGroups(decodeBookshelfGroups(raw), change)
+                            encodeBookshelfGroups(updated)
+                        }
+                        if (generation == version) {
+                            groups = updated
+                        }
+                        true
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (generation == version) {
+                            failureCount++
+                        }
+                        false
                     }
-                    if (generation == version) groups = updated
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    if (generation == version) failureCount++
-                }
+                if (generation == version) onResult(success)
             }
         }
     }

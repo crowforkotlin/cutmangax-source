@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookshelf_selection_close">Exit selection</string>
+    <string name="bookshelf_selection_actions">Selection actions</string>
+    <string name="bookshelf_selection_select">Select this item</string>
+    <string name="bookshelf_selection_confirm_remove">Remove %1$d selected items from their groups?</string>
+    <string name="bookshelf_selection_confirm">Remove</string>
+    <string name="bookshelf_selection_cancel">Cancel</string>
+    <string name="bookshelf_selection_count">%1$d selected</string>
+    <string name="bookshelf_selection_all">Select loaded</string>
+    <string name="bookshelf_selection_invert">Invert selection</string>
+    <string name="bookshelf_selection_move">Move to group</string>
+    <string name="bookshelf_selection_ungroup">Remove from group</string>
+</resources>
