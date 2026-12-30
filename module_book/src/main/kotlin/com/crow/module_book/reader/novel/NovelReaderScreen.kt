@@ -57,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
@@ -69,7 +68,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.crow.module_book.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -547,27 +545,14 @@ fun NovelReaderScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(palette.background)) {
-        // 背景图：固定不动（放在滚动容器外层），上面压一层可调遮罩保证文字可读
+        // 背景放在滚动容器外层，翻页时保持固定。
         if (palette.imageUri.isNotEmpty()) {
-            // 新值是自己拷进私有目录的绝对路径；旧值可能是 content:// 或 file://，
-            // 三种都交给 Coil，不要在这里按前缀分支处理
-            val model: Any =
-                remember(palette.imageUri) {
-                    if (palette.imageUri.contains("://")) palette.imageUri else java.io.File(palette.imageUri)
-                }
-            AsyncImage(
-                model = model,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+            NovelBackgroundImage(
+                uri = palette.imageUri,
+                dim = palette.imageDim,
+                edit = NovelBackgroundEdits.get(palette.imageUri),
                 modifier = Modifier.fillMaxSize(),
             )
-            if (palette.imageDim > 0) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = palette.imageDim / 100f)),
-                )
-            }
         }
 
         // 逐页模式：正文交给 HorizontalPager；滚动模式仍是下面这个 LazyColumn。

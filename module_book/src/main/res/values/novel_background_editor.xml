@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_bg_edit_title">编辑小说背景</string>
+    <string name="novel_bg_zoom">缩放</string>
+    <string name="novel_bg_horizontal">水平平移</string>
+    <string name="novel_bg_vertical">垂直平移</string>
+    <string name="novel_bg_brightness">亮度</string>
+    <string name="novel_bg_blur">模糊</string>
+    <string name="novel_bg_mask">遮罩</string>
+    <string name="novel_bg_reset">重置</string>
+    <string name="novel_bg_cancel">取消</string>
+    <string name="novel_bg_apply">应用</string>
+</resources>

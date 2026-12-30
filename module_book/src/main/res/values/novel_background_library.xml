@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_bg_recent">最近使用</string>
+    <string name="novel_bg_thumbnail">背景图 %1$d</string>
+    <string name="novel_bg_edit_action">编辑背景</string>
+    <string name="novel_bg_remove">移除背景</string>
+    <string name="novel_bg_remove_confirm">确定从最近使用中移除此背景图？此操作将删除应用内的副本。</string>
+    <string name="novel_bg_import_failure">导入失败，请检查图片是否损坏或超过 8 MiB、8192 像素单边或 16777216 总像素限制。</string>
+    <string name="novel_bg_save_failure">背景编辑保存失败，请重试。</string>
+    <string name="novel_bg_remove_failure">背景移除失败，请重试。</string>
+</resources>

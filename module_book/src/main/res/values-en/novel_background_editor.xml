@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_bg_edit_title">Edit novel background</string>
+    <string name="novel_bg_zoom">Zoom</string>
+    <string name="novel_bg_horizontal">Horizontal position</string>
+    <string name="novel_bg_vertical">Vertical position</string>
+    <string name="novel_bg_brightness">Brightness</string>
+    <string name="novel_bg_blur">Blur</string>
+    <string name="novel_bg_mask">Overlay</string>
+    <string name="novel_bg_reset">Reset</string>
+    <string name="novel_bg_cancel">Cancel</string>
+    <string name="novel_bg_apply">Apply</string>
+</resources>

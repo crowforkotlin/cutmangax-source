@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="novel_bg_recent">Recently used</string>
+    <string name="novel_bg_thumbnail">Background image %1$d</string>
+    <string name="novel_bg_edit_action">Edit background</string>
+    <string name="novel_bg_remove">Remove background</string>
+    <string name="novel_bg_remove_confirm">Remove this background from recently used? The app’s copy will be deleted.</string>
+    <string name="novel_bg_import_failure">Import failed. Check for damage or limits of 8 MiB, 8192 pixels per side and 16777216 pixels total.</string>
+    <string name="novel_bg_save_failure">Could not save background edits. Try again.</string>
+    <string name="novel_bg_remove_failure">Could not remove the background. Try again.</string>
+</resources>

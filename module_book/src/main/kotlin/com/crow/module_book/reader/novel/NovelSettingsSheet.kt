@@ -2,9 +2,6 @@
 
 package com.crow.module_book.reader.novel
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,14 +63,6 @@ import com.crow.module_book.reader.chrome.ReaderHint
 import com.crow.module_book.reader.chrome.ReaderSectionTitle
 import com.crow.module_book.reader.chrome.ReaderSliderRow
 import com.crow.module_book.reader.chrome.ReaderSwitchRow
-import com.crow.module_book.ui.helper.NovelBackgroundStore
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
@@ -135,66 +124,16 @@ fun NovelSettingsSheet(
     onBackgroundCustomChange: (Int) -> Unit,
     onTextColorChange: (Int) -> Unit,
 ) {
-    // 作用域与任务必须放在 visible 判断之前：关闭设置页时提前返回，
-    // 放在后面会让它们离开组合而被取消，正在拷贝的背景图会半途中断。
-    val scope = rememberCoroutineScope()
-    var importJob by remember { mutableStateOf<Job?>(null) }
+    val backgroundLibrary = rememberNovelBackgroundLibrary(visible, backgroundUri, onBackgroundUriChange, onBackgroundDimChange)
 
     if (!visible) return
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 固定占六成屏高：不随内容滑动改变，也不会因为拖拽意外全屏
     val screenHeight = LocalConfiguration.current.screenHeightDp
-    val context = LocalContext.current
     // 取色器当前在调背景还是字体颜色；null 表示没打开
     var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
     var showTypographyRestore by remember { mutableStateOf(false) }
-
-    // 两条取图路径都留：Photo Picker 直接进相册（Android 13+ 原生，低版本由 Play 服务提供），
-    // SAF 的 OpenDocument 进「文件」。
-    // 两者拿到的授权都不足以长期使用（相册只给一次性读权限，拿不到可持久化的那种），
-    // 所以选完统一拷进应用私有目录再存路径，见 NovelBackgroundStore。
-    val importPicked: (android.net.Uri?) -> Unit = { uri ->
-        if (uri != null) {
-            val previousJob = importJob
-            val oldPath = backgroundUri
-            importJob =
-                scope.launch {
-                    previousJob?.cancelAndJoin()
-                    var pendingPath: String? = null
-                    try {
-                        val path =
-                            withContext(Dispatchers.IO) {
-                                NovelBackgroundStore.import(context, uri).also { pendingPath = it }
-                            }
-                        if (path != null) {
-                            // 先在主线程发布新路径，再在 IO 线程清理旧文件
-                            onBackgroundUriChange(path)
-                            pendingPath = null
-                            withContext(Dispatchers.IO) {
-                                NovelBackgroundStore.clear(context, oldPath)
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        // 被新的选择或清除取消时，只清理尚未发布的新副本
-                        pendingPath?.let { orphan ->
-                            withContext(NonCancellable + Dispatchers.IO) {
-                                NovelBackgroundStore.clear(context, orphan)
-                            }
-                        }
-                        throw e
-                    }
-                }
-        }
-    }
-    val pickFromGallery =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.PickVisualMedia(),
-        ) { uri -> importPicked(uri) }
-    val pickFromFiles =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.OpenDocument(),
-        ) { uri -> importPicked(uri) }
 
     // 三段式：打开时停在半屏（便于边改边看），上拉可占满整屏，回拉回到半屏，
     // 再往下才收回。这靠 Material 的「半展开 + 全展开」两个锚点实现，
@@ -342,48 +281,7 @@ fun NovelSettingsSheet(
 
             ReaderSectionTitle(stringResource(R.string.book_novel_background_image))
             ReaderHint(stringResource(R.string.book_novel_background_image_hint))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                TextButton(
-                    onClick = {
-                        pickFromGallery.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
-                ) {
-                    Text(text = uiString(UiR.string.base_ui_gallery), fontWeight = FontWeight.Bold)
-                }
-                TextButton(onClick = { pickFromFiles.launch(arrayOf("image/*")) }) {
-                    Text(text = uiString(UiR.string.base_ui_choose_file), fontWeight = FontWeight.Bold)
-                }
-                if (backgroundUri.isNotEmpty()) {
-                    TextButton(
-                        onClick = {
-                            // 立即发布空路径且只发布一次，再取消旧任务并在 IO 线程清理文件
-                            onBackgroundUriChange("")
-                            val previousJob = importJob
-                            val oldPath = backgroundUri
-                            previousJob?.cancel()
-                            importJob =
-                                scope.launch {
-                                    previousJob?.join()
-                                    withContext(Dispatchers.IO) {
-                                        NovelBackgroundStore.clear(context, oldPath)
-                                    }
-                                }
-                        },
-                    ) {
-                        Text(
-                            text =
-                                androidx.compose.ui.res
-                                    .stringResource(com.crow.base.R.string.base_action_clear),
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
+            NovelBackgroundPanel(backgroundLibrary, backgroundDim)
             if (backgroundUri.isNotEmpty()) {
                 ReaderSliderRow(
                     value = backgroundDim.toFloat(),
