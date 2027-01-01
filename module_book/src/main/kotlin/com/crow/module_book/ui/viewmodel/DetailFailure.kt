@@ -1,6 +1,8 @@
 package com.crow.module_book.ui.viewmodel
 
 import com.crow.base.application.AppMessage
+import com.crow.mangax.model.resp.ResultErrorKind
+import com.crow.mangax.model.resp.classifyResultError
 
 /** 详情失败只向界面传递可展示的提示，避免暴露原始响应或异常中的地址。 */
 internal enum class DetailFailure(
@@ -8,6 +10,7 @@ internal enum class DetailFailure(
 ) {
     OFFICIAL_APP(AppMessage.OFFICIAL),
     LIMITED(AppMessage.LIMITED),
+    WORK_GONE(AppMessage.WORK_GONE),
     INCOMPLETE(AppMessage.INCOMPLETE),
     REJECTED(AppMessage.REJECTED),
     UNAVAILABLE(AppMessage.UNAVAILABLE),
@@ -22,13 +25,11 @@ internal enum class DetailFailure(
             uuid: String?,
         ): DetailFailure? {
             if (code == 200 && !uuid.isNullOrBlank()) return null
-            val text = message.filterNot { it.isWhitespace() }
-            return when {
-                text.contains("app", ignoreCase = true) &&
-                    listOf("官方", "官网", "官網").any { it in text } -> OFFICIAL_APP
-                code == 429 || "频繁" in text || "頻繁" in text -> LIMITED
-                code == 200 -> INCOMPLETE
-                else -> REJECTED
+            return when (classifyResultError(code, message)) {
+                ResultErrorKind.OFFICIAL -> OFFICIAL_APP
+                ResultErrorKind.LIMITED -> LIMITED
+                ResultErrorKind.WORK_GONE -> WORK_GONE
+                ResultErrorKind.REJECTED -> if (code == 200) INCOMPLETE else REJECTED
             }
         }
 

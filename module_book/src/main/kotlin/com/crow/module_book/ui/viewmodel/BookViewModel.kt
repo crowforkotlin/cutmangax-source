@@ -20,7 +20,6 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
-import com.crow.mangax.model.resp.isWorkGone
 import com.crow.module_book.R
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicChapterResp
@@ -397,11 +396,7 @@ class BookViewModel(
     }
 
     private fun chapterFailure(value: MangaXResultResp<*>): String =
-        if (value.isWorkGone()) {
-            AppMessage.WORK_GONE()
-        } else {
-            DetailFailure.fromResponse(value.mCode, value.mMessage, null)?.hint ?: DetailFailure.UNAVAILABLE.hint
-        }
+        DetailFailure.fromResponse(value.mCode, value.mMessage, null)?.hint ?: DetailFailure.UNAVAILABLE.hint
 
     private suspend fun getComicChapter(
         intent: BookIntent.GetComicChapter,
