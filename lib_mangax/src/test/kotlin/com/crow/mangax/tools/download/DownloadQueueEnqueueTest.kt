@@ -1,9 +1,14 @@
 package com.crow.mangax.tools.download
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -66,6 +71,47 @@ class DownloadQueueEnqueueTest {
             enqueuedAt = enqueuedAt,
             pathword = bookKey,
         )
+
+    @Test
+    fun deletionWaitsForMetadataAndRejectsNewWriters() =
+        runBlocking {
+            DownloadQueue.restore(queueStore = MemoryQueueStore(), isCompleteOnDisk = { false })
+            val started = CompletableDeferred<Unit>()
+            val stopping = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val stopped = CompletableDeferred<Unit>()
+            val unexpectedWriter = CountDownLatch(1)
+            DownloadQueue.writeMetadata(DownloadKind.COMIC, "book") {
+                try {
+                    started.complete(Unit)
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) {
+                        stopping.complete(Unit)
+                        release.await()
+                        stopped.complete(Unit)
+                    }
+                }
+            }
+            try {
+                withTimeout(5_000) { started.await() }
+                val deletion =
+                    async(Dispatchers.IO) {
+                        DownloadQueue.deleteBook(DownloadKind.COMIC, "book") {
+                            assertTrue(stopped.isCompleted)
+                            DownloadQueue.writeMetadata(DownloadKind.COMIC, "book") { unexpectedWriter.countDown() }
+                            assertFalse(unexpectedWriter.await(200, TimeUnit.MILLISECONDS))
+                            true
+                        }
+                    }
+                withTimeout(5_000) { stopping.await() }
+                assertFalse(deletion.isCompleted)
+                release.complete(Unit)
+                assertTrue(withTimeout(5_000) { deletion.await() })
+            } finally {
+                release.complete(Unit)
+            }
+        }
 
     @Test
     fun duplicateEnqueueKeepsPausedProgressAndDoesNotPersistAgain() =

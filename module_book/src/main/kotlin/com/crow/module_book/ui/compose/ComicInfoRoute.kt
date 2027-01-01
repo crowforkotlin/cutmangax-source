@@ -43,6 +43,8 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.ComicDownloadStore
+import com.crow.mangax.tools.download.DownloadKind
+import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
@@ -840,15 +842,21 @@ fun ComicInfoRoute(
                             val uuid = info?.mComic?.mUuid
                             if (!uuid.isNullOrBlank()) {
                                 val appContext = context.applicationContext
-                                scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                                    if (ComicDownloadStore.downloadedCount(appContext, uuid) > 0) {
-                                        runCatching {
+                                val json = bookInfoJson
+                                DownloadQueue.writeMetadata(DownloadKind.COMIC, uuid) {
+                                    try {
+                                        if (ComicDownloadStore.downloadedCount(appContext, uuid) > 0) {
                                             ComicDownloadStore.writeInfo(
                                                 appContext,
                                                 uuid,
-                                                bookInfoJson.encodeToString(ComicInfoResp.serializer(), info),
+                                                json.encodeToString(ComicInfoResp.serializer(), info),
+                                                createIfMissing = false,
                                             )
                                         }
+                                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        // 详情更新失败时保留原有离线数据。
                                     }
                                 }
                             }

@@ -14,7 +14,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStreamWriter
 
 /** 章节清单与图片存放在应用私有目录，清理系统缓存时仍可离线阅读。 */
 object ComicDownloadStore {
@@ -379,11 +381,60 @@ object ComicDownloadStore {
         context: Context,
         bookUuid: String,
         json: String,
+        createIfMissing: Boolean = true,
     ) {
         runCatching {
-            val dir = bookDir(context, bookUuid)
-            if (!dir.isDirectory && !dir.mkdirs()) return
-            infoFile(context, bookUuid).writeText(json, Charsets.UTF_8)
+            // 被动更新不能触发旧缓存迁移，否则删除后可能重新导入作品目录。
+            val downloadRoot =
+                if (createIfMissing) {
+                    root(context)
+                } else {
+                    File(File(context.filesDir, DownloadSpace.DOWNLOAD_DIR_NAME), ROOT)
+                }
+            writeInfo(downloadRoot, bookUuid, json, createIfMissing)
+        }
+    }
+
+    /** 同目录临时文件完整刷盘后替换，避免读取端看到未写完的详情。 */
+    internal fun writeInfo(
+        root: File,
+        bookUuid: String,
+        json: String,
+        createIfMissing: Boolean = true,
+        writeTemporary: (File, String) -> Unit = ::writeSynced,
+        publish: (File, File) -> Boolean = File::renameTo,
+    ): Boolean {
+        var temporary: File? = null
+        return try {
+            val canonicalRoot = root.canonicalFile
+            val dir = File(canonicalRoot, sanitise(bookUuid))
+            if (dir.canonicalFile != dir) return false
+            // 页面刷新只更新现有作品，不能在删除后重新创建下载目录。
+            if (!dir.isDirectory && (!createIfMissing || (!dir.mkdirs() && !dir.isDirectory))) return false
+            val target = File(dir, INFO)
+            if (dir.canonicalFile != dir || target.canonicalFile != target) return false
+            // 并发写入各用独立临时文件，避免清理或覆盖另一份未提交的数据。
+            val temp = File.createTempFile(".comic-info-", ".tmp", dir)
+            temporary = temp
+            writeTemporary(temp, json)
+            if (dir.canonicalFile != dir || target.canonicalFile != target) return false
+            publish(temp, target)
+        } catch (_: Exception) {
+            false
+        } finally {
+            runCatching { temporary?.delete() }
+        }
+    }
+
+    private fun writeSynced(
+        file: File,
+        text: String,
+    ) {
+        FileOutputStream(file).use { output ->
+            val writer = OutputStreamWriter(output, Charsets.UTF_8).buffered()
+            writer.write(text)
+            writer.flush()
+            output.fd.sync()
         }
     }
 
