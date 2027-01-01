@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -44,11 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,10 +58,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.extensions.appComicCardWidth
-import com.crow.mangax.tools.extensions.appDp10
-import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.card.ComicCoverImage
 import com.crow.module_home.R
@@ -385,20 +375,6 @@ fun SearchListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val cardWidth = with(density) { (appComicCardWidth - appDp10).toDp() }
-
-    // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
-    var name by remember(state.name) { mutableStateOf(state.name) }
-    LaunchedEffect(state.name) {
-        name =
-            if (MangaXPreferencesConfig.mChineseConvert) {
-                MangaXChineseConverter.convert(state.name)
-            } else {
-                state.name
-            }
-    }
-
     Column(
         modifier =
             modifier.padding(
@@ -409,7 +385,7 @@ fun SearchListItem(
     ) {
         Card(
             onClick = onClick,
-            modifier = Modifier.width(cardWidth),
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
             border =
@@ -427,31 +403,37 @@ fun SearchListItem(
                         .aspectRatio(3f / 4f),
             )
         }
+        SearchCardLabels(state)
+    }
+}
+
+@Composable
+internal fun SearchCardLabels(state: SearchCardUiState?) {
+    val name = if (state != null) rememberDisplayTitle(state.name) else ""
+    SearchCardText(
+        text = name,
+        fontSize = dimensionSp(baseR.dimen.base_sp12),
+        maxLines = 2,
+        minLines = 2,
+        modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
+    )
+    SearchCardText(
+        text = state?.author.orEmpty(),
+        fontSize = dimensionSp(baseR.dimen.base_sp10),
+        maxLines = 1,
+        modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
+    )
+    SearchCardText(
+        text = state?.hot.orEmpty(),
+        fontSize = dimensionSp(baseR.dimen.base_sp10),
+        maxLines = 1,
+    )
+    if (state != null && state.updated.isNotEmpty()) {
         SearchCardText(
-            text = name,
-            fontSize = dimensionSp(baseR.dimen.base_sp12),
+            text = state.updated,
+            fontSize = dimensionSp(baseR.dimen.base_sp10),
             maxLines = 2,
-            minLines = 2,
-            modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
         )
-        SearchCardText(
-            text = state.author,
-            fontSize = dimensionSp(baseR.dimen.base_sp10),
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
-        )
-        SearchCardText(
-            text = state.hot,
-            fontSize = dimensionSp(baseR.dimen.base_sp10),
-            maxLines = 1,
-        )
-        if (state.updated.isNotEmpty()) {
-            SearchCardText(
-                text = state.updated,
-                fontSize = dimensionSp(baseR.dimen.base_sp10),
-                maxLines = 2,
-            )
-        }
     }
 }
 

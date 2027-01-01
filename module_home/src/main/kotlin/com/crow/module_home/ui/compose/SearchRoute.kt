@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -74,7 +73,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -85,9 +83,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
@@ -96,8 +92,6 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.mangax.tools.extensions.MangaXGrid
-import com.crow.mangax.tools.extensions.appComicCardWidth
-import com.crow.mangax.tools.extensions.appDp10
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowseMessage
@@ -120,8 +114,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_anime.R as animeR
@@ -1377,8 +1369,6 @@ private fun SearchItemPlaceholder(
     paging: LazyPagingItems<*>,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val cardWidth = with(density) { (appComicCardWidth - appDp10).toDp() }
     Box(
         modifier =
             modifier
@@ -1390,32 +1380,18 @@ private fun SearchItemPlaceholder(
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier =
                     Modifier
-                        .width(cardWidth)
+                        .fillMaxWidth()
                         .aspectRatio(3f / 4f)
                         .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
-            SearchPlaceholderText(
-                fontSize = dimensionSp(baseR.dimen.base_sp12),
-                maxLines = 2,
-                minLines = 2,
-                modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
-            )
-            SearchPlaceholderText(
-                fontSize = dimensionSp(baseR.dimen.base_sp10),
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
-            )
-            SearchPlaceholderText(
-                fontSize = dimensionSp(baseR.dimen.base_sp10),
-                maxLines = 1,
-            )
+            SearchCardLabels(null)
         }
         if (paging.loadState.prepend is LoadState.Error) {
             BrowsePageRetry { paging.retry() }
@@ -1426,25 +1402,4 @@ private fun SearchItemPlaceholder(
             )
         }
     }
-}
-
-/** 透明文字只用来撑出与 [SearchListItem] 一致的行高，不显示内容。 */
-@Composable
-private fun SearchPlaceholderText(
-    fontSize: TextUnit,
-    maxLines: Int,
-    modifier: Modifier = Modifier,
-    minLines: Int = 1,
-) {
-    Text(
-        text = uiString(UiR.string.base_ui_placeholder),
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        maxLines = maxLines,
-        minLines = minLines,
-        overflow = TextOverflow.Ellipsis,
-        color = Color.Transparent,
-        modifier = modifier.fillMaxWidth(),
-    )
 }
