@@ -3,7 +3,6 @@ package com.crow.module_main.backup
 import android.content.Context
 import android.content.SharedPreferences
 import com.crow.mangax.model.MangaXPreferencesConfig
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.security.MessageDigest
 
 internal const val AUTO_BACKUP_CLOUD_REMOTE_FILE = "cutmangax-auto-backup.json"
@@ -30,16 +29,10 @@ internal data class AutoBackupCloudRecord(
     val timestamp: Long,
 )
 
-// 手动文件名参与指纹绑定；含 URL 歧义字符或与固定远端文件同名（忽略大小写）时整组配置不可用。
-internal fun isUnambiguousManualFileName(fileName: String): Boolean {
-    if (fileName.isEmpty() || fileName == "." || fileName == ".." || fileName != fileName.trim()) {
-        return false
-    }
-    if (fileName.any { it in "%?#/\\" || it.isISOControl() }) return false
-    return !fileName.equals(AUTO_BACKUP_CLOUD_REMOTE_FILE, ignoreCase = true)
-}
+// 自动任务沿用手动文件名的严格约束，避免绑定与上传指向不同目标。
+internal fun isUnambiguousManualFileName(fileName: String): Boolean =
+    fileName.isNotBlank() && WebDavTargets.fileName(fileName, allowAutomatic = false) == fileName
 
-// 复用已有规范化与 OkHttp 解析，不自行解析 URL；查询串和片段会造成远端目标歧义，直接拒绝。
 internal fun resolveAutoBackupCloudEndpoint(
     rawUrl: String,
     username: String,
@@ -47,13 +40,7 @@ internal fun resolveAutoBackupCloudEndpoint(
     copyName: String,
 ): AutoBackupCloudEndpoint? {
     if (!isUnambiguousManualFileName(manualFileName)) return null
-    val normalized =
-        runCatching {
-            WebDavClient.normalizeDirectoryUrl(rawUrl).getOrNull()
-        }.getOrNull() ?: return null
-    val url = normalized.toHttpUrlOrNull() ?: return null
-    if (!url.isHttps || url.username.isNotEmpty() || url.password.isNotEmpty()) return null
-    if (url.query != null || url.fragment != null || url.host.isBlank()) return null
+    val url = WebDavTargets.directory(rawUrl) ?: return null
     val binding = autoBackupCloudFingerprint(url.toString(), username, manualFileName, copyName)
     return AutoBackupCloudEndpoint(url.host, binding)
 }

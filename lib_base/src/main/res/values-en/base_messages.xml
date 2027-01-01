@@ -37,8 +37,8 @@
     <string name="base_msg_backup_format">Not a CutmangaX backup (format %1$s).</string>
     <string name="base_msg_backup_version">This backup uses a newer format (version %1$s). Update the app before restoring.</string>
     <string name="base_msg_dav_required">Enter the WebDAV folder URL.</string>
-    <string name="base_msg_dav_url">Use an HTTPS WebDAV URL and enter your credentials separately.</string>
-    <string name="base_msg_dav_name">Enter a file name without a folder path.</string>
+    <string name="base_msg_dav_url">Use an HTTPS WebDAV URL without credentials, query or fragment.</string>
+    <string name="base_msg_dav_name">Use a single file name without paths, percent signs, question marks or hash signs. The automatic backup name is reserved.</string>
     <string name="base_msg_dav_connected">Connected (HTTP %1$d).</string>
     <string name="base_msg_dav_saved">Backup uploaded to WebDAV (HTTP %1$d).</string>
     <string name="base_msg_dav_missing">Backup not found on WebDAV (HTTP 404).</string>

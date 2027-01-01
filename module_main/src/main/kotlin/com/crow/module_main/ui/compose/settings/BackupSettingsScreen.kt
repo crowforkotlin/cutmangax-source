@@ -50,6 +50,7 @@ import com.crow.base.tools.extensions.toast
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.ui.compose.theme.textOn
+import com.crow.module_main.backup.AUTO_BACKUP_CLOUD_REMOTE_FILE
 import com.crow.module_main.backup.BackupCodec
 import com.crow.module_main.backup.BackupManager
 import com.crow.module_main.backup.BackupSnapshot
@@ -58,6 +59,8 @@ import com.crow.module_main.backup.ProgressConflictPolicy
 import com.crow.module_main.backup.ProgressConflictPreview
 import com.crow.module_main.backup.WebDavClient
 import com.crow.module_main.backup.WebDavConfig
+import com.crow.module_main.backup.WebDavHttpException
+import com.crow.module_main.backup.WebDavMessageException
 import com.crow.module_main.backup.WebDavPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,9 +110,28 @@ fun BackupSettingsScreen(
             remoteFileName = remoteFileName,
         )
 
-    fun saveDavForm(): WebDavConfig {
+    fun davError(
+        error: Throwable,
+        fallback: Int,
+    ): String =
+        when (error) {
+            is WebDavHttpException, is WebDavMessageException -> error.message.orEmpty()
+            else -> error.networkHint() ?: context.getString(fallback)
+        }
+
+    fun saveDavForm(downloading: Boolean = false): WebDavConfig? {
         val cfg = currentDavConfig()
-        WebDavPrefs.save(cfg)
+        val validation = WebDavClient.validateManualConfig(cfg, downloading)
+        if (validation.isFailure) {
+            val msg = davError(validation.exceptionOrNull()!!, UiR.string.base_ui_invalid)
+            statusMessage = msg
+            toast(msg)
+            return null
+        }
+        // 恢复历史自动备份时不保存其保留名称，避免覆盖手动配置和自动授权。
+        if (!downloading || !cfg.remoteFileName.equals(AUTO_BACKUP_CLOUD_REMOTE_FILE, ignoreCase = true)) {
+            WebDavPrefs.save(cfg)
+        }
         return cfg
     }
 
@@ -349,8 +371,8 @@ fun BackupSettingsScreen(
                     testButton = { buttonModifier ->
                         OutlinedButton(
                             enabled = !isBusy,
-                            onClick = {
-                                val cfg = saveDavForm()
+                            onClick = click@{
+                                val cfg = saveDavForm() ?: return@click
                                 scope.launch {
                                     isBusy = true
                                     statusMessage = context.getString(UiR.string.base_ui_testing)
@@ -358,9 +380,7 @@ fun BackupSettingsScreen(
                                     isBusy = false
                                     val msg =
                                         res.getOrElse {
-                                            it.networkHint() ?: it.message ?: context.getString(
-                                                UiR.string.base_ui_connect_error,
-                                            )
+                                            davError(it, UiR.string.base_ui_connect_error)
                                         }
                                     statusMessage = msg
                                     toast(msg)
@@ -379,8 +399,8 @@ fun BackupSettingsScreen(
                     uploadButton = { buttonModifier ->
                         Button(
                             enabled = !isBusy,
-                            onClick = {
-                                val cfg = saveDavForm()
+                            onClick = click@{
+                                val cfg = saveDavForm() ?: return@click
                                 scope.launch {
                                     isBusy = true
                                     statusMessage = context.getString(UiR.string.base_ui_uploading)
@@ -427,9 +447,7 @@ fun BackupSettingsScreen(
                                                 if (err is BackupTooLargeException) {
                                                     context.getString(MainR.string.main_backup_too_large)
                                                 } else {
-                                                    err.networkHint() ?: err.message ?: context.getString(
-                                                        UiR.string.base_ui_upload_error,
-                                                    )
+                                                    davError(err, UiR.string.base_ui_upload_error)
                                                 }
                                             statusMessage = msg
                                             toast(msg)
@@ -446,8 +464,8 @@ fun BackupSettingsScreen(
 
             OutlinedButton(
                 enabled = !isBusy,
-                onClick = {
-                    val cfg = saveDavForm()
+                onClick = click@{
+                    val cfg = saveDavForm(downloading = true) ?: return@click
                     scope.launch {
                         isBusy = true
                         statusMessage = context.getString(UiR.string.base_ui_downloading)
@@ -472,7 +490,7 @@ fun BackupSettingsScreen(
                                     if (err is BackupTooLargeException) {
                                         context.getString(MainR.string.main_backup_too_large)
                                     } else {
-                                        err.networkHint() ?: context.getString(UiR.string.base_ui_invalid)
+                                        davError(err, UiR.string.base_ui_invalid)
                                     }
                                 statusMessage = msg
                                 toast(msg)

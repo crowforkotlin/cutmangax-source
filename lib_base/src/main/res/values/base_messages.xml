@@ -37,8 +37,8 @@
     <string name="base_msg_backup_format">不是 CutmangaX 备份文件（format=%1$s）</string>
     <string name="base_msg_backup_version">备份版本过新（version=%1$s），请升级应用后再恢复</string>
     <string name="base_msg_dav_required">请先填写 WebDAV 目录地址</string>
-    <string name="base_msg_dav_url">WebDAV 地址格式无效（请使用 HTTPS 地址并单独填写账号密码）</string>
-    <string name="base_msg_dav_name">备份文件名只能是单级文件名，不能包含路径分隔符</string>
+    <string name="base_msg_dav_url">WebDAV 地址必须为 HTTPS，且不能包含账号、查询参数或片段</string>
+    <string name="base_msg_dav_name">请输入单级文件名，不能包含路径、百分号、问号、井号或使用自动备份保留名</string>
     <string name="base_msg_dav_connected">连接成功（HTTP %1$d）</string>
     <string name="base_msg_dav_saved">已备份到 WebDAV（HTTP %1$d）</string>
     <string name="base_msg_dav_missing">云端未找到备份文件（HTTP 404）</string>

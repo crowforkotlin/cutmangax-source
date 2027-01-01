@@ -6,7 +6,6 @@ import com.crow.base.tools.extensions.baseMMKV
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,6 +17,10 @@ internal class WebDavHttpException(
     val code: Int,
     message: String,
 ) : IllegalStateException(message)
+
+internal class WebDavMessageException(
+    message: String,
+) : IllegalArgumentException(message)
 
 private const val APP_WEBDAV_URL = "A-WEBDAV-URL"
 private const val APP_WEBDAV_USER = "A-WEBDAV-USER"
@@ -35,6 +38,14 @@ data class WebDavConfig(
     }
 }
 
+/** 按持久化规则比较配置，密码必须逐字保留。 */
+internal fun normalizeWebDavConfigForStorage(config: WebDavConfig): WebDavConfig =
+    config.copy(
+        serverUrl = config.serverUrl.trim(),
+        username = config.username.trim(),
+        remoteFileName = config.remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
+    )
+
 /** WebDAV 凭据只在本机 MMKV 独立存放，不写进导出的 JSON，防止云端备份反向泄露账号密码。 */
 object WebDavPrefs {
     fun load(): WebDavConfig =
@@ -51,8 +62,9 @@ object WebDavPrefs {
 
     fun save(config: WebDavConfig) =
         synchronized(AutoBackupCloud) {
-            val previous = load()
-            if (previous != config) {
+            val normalized = normalizeWebDavConfigForStorage(config)
+            val previous = normalizeWebDavConfigForStorage(load())
+            if (previous != normalized) {
                 // 配置代际独立于密码，修改后改回也不能恢复旧任务授权。
                 baseMMKV.putString(
                     "A-WEBDAV-REVISION",
@@ -62,13 +74,10 @@ object WebDavPrefs {
                 )
                 AutoBackupRetry.interrupt()
             }
-            baseMMKV.putString(APP_WEBDAV_URL, config.serverUrl.trim())
-            baseMMKV.putString(APP_WEBDAV_USER, config.username.trim())
-            SecretStore.save(APP_WEBDAV_PASS, config.password)
-            baseMMKV.putString(
-                APP_WEBDAV_FILE,
-                config.remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE },
-            )
+            baseMMKV.putString(APP_WEBDAV_URL, normalized.serverUrl)
+            baseMMKV.putString(APP_WEBDAV_USER, normalized.username)
+            SecretStore.save(APP_WEBDAV_PASS, normalized.password)
+            baseMMKV.putString(APP_WEBDAV_FILE, normalized.remoteFileName)
         }
 
     fun revision(): String = baseMMKV.getString("A-WEBDAV-REVISION", "").orEmpty()
@@ -96,32 +105,47 @@ object WebDavClient {
             .build()
     }
 
-    /** 校验并标准化 WebDAV 目录地址，只放行 HTTPS 并补齐结尾斜杠。 */
+    /** 目录只接受无凭据、查询和片段的 HTTPS 地址。 */
     fun normalizeDirectoryUrl(rawUrl: String): Result<String> =
         runCatching {
-            val trimmed = rawUrl.trim()
-            require(trimmed.isNotEmpty()) { AppMessage.DAV_REQUIRED() }
-            val parsed = trimmed.toHttpUrlOrNull()
-            require(
-                parsed != null && parsed.isHttps && parsed.username.isEmpty() && parsed.password.isEmpty() && parsed.host.isNotBlank(),
-            ) {
-                AppMessage.DAV_URL()
-            }
-            if (trimmed.endsWith("/")) trimmed else "$trimmed/"
+            if (rawUrl.isBlank()) throw WebDavMessageException(AppMessage.DAV_REQUIRED())
+            val directory = WebDavTargets.directory(rawUrl)
+            (directory ?: throw WebDavMessageException(AppMessage.DAV_URL())).toString()
         }
 
-    /** 拼出目标备份文件 URL，拒绝含斜杠或路径穿越片段的文件名。 */
+    /** 恢复允许读取固定自动备份名，手动上传则必须与该名称隔离。 */
     fun resolveFileUrl(
         rawUrl: String,
         remoteFileName: String,
+    ): Result<String> = resolveTargetUrl(rawUrl, remoteFileName, allowAutomatic = true)
+
+    internal fun resolveManualUploadUrl(
+        rawUrl: String,
+        remoteFileName: String,
+    ): Result<String> = resolveTargetUrl(rawUrl, remoteFileName, allowAutomatic = false)
+
+    private fun resolveTargetUrl(
+        rawUrl: String,
+        remoteFileName: String,
+        allowAutomatic: Boolean,
     ): Result<String> =
         runCatching {
-            val dirUrl = normalizeDirectoryUrl(rawUrl).getOrThrow()
-            val fileName = remoteFileName.trim().ifBlank { WebDavConfig.DEFAULT_REMOTE_FILE }
-            require('/' !in fileName && '\\' !in fileName && !fileName.contains("..")) {
-                AppMessage.DAV_NAME()
-            }
-            "$dirUrl$fileName"
+            val url =
+                WebDavTargets.directory(rawUrl) ?: throw WebDavMessageException(
+                    if (rawUrl.isBlank()) AppMessage.DAV_REQUIRED() else AppMessage.DAV_URL(),
+                )
+            val name = WebDavTargets.fileName(remoteFileName, allowAutomatic) ?: throw WebDavMessageException(AppMessage.DAV_NAME())
+            WebDavTargets.file(url, name).toString()
+        }
+
+    internal fun validateManualConfig(
+        config: WebDavConfig,
+        downloading: Boolean,
+    ): Result<String> =
+        if (downloading) {
+            resolveFileUrl(config.serverUrl, config.remoteFileName)
+        } else {
+            resolveManualUploadUrl(config.serverUrl, config.remoteFileName)
         }
 
     suspend fun testConnection(config: WebDavConfig): Result<String> =
@@ -150,23 +174,30 @@ object WebDavClient {
     suspend fun upload(
         config: WebDavConfig,
         jsonContent: String,
-    ): Result<String> = uploadBody(config, null) { jsonContent.toRequestBody(jsonMediaType) }
+    ): Result<String> = uploadBody(config, automatic = false, cancellation = null) { jsonContent.toRequestBody(jsonMediaType) }
 
     internal suspend fun upload(
         config: WebDavConfig,
         jsonContent: ByteArray,
         cancellation: AutoBackupCancellation,
-    ): Result<String> = uploadBody(config, cancellation) { jsonContent.toRequestBody(jsonMediaType) }
+    ): Result<String> = uploadBody(config, automatic = true, cancellation = cancellation) { jsonContent.toRequestBody(jsonMediaType) }
 
     private suspend fun uploadBody(
         config: WebDavConfig,
+        automatic: Boolean,
         cancellation: AutoBackupCancellation?,
         body: () -> RequestBody,
     ): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val dirUrl = normalizeDirectoryUrl(config.serverUrl).getOrThrow()
-                val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
+                val fileUrl =
+                    if (!automatic) {
+                        resolveManualUploadUrl(config.serverUrl, config.remoteFileName).getOrThrow()
+                    } else {
+                        require(config.remoteFileName == AUTO_BACKUP_CLOUD_REMOTE_FILE)
+                        resolveFileUrl(config.serverUrl, AUTO_BACKUP_CLOUD_REMOTE_FILE).getOrThrow()
+                    }
                 // 首次使用子目录时先顺手建目录；服务端已有目录或不支持 MKCOL（405）均放行继续 PUT
                 runCatching {
                     val mkcol = requestBuilder(dirUrl, config).method("MKCOL", emptyBody).build()
@@ -188,11 +219,11 @@ object WebDavClient {
                 val fileUrl = resolveFileUrl(config.serverUrl, config.remoteFileName).getOrThrow()
                 val get = requestBuilder(fileUrl, config).get().build()
                 client.newCall(get).execute().use { resp ->
-                    if (resp.code == 404) error(AppMessage.DAV_MISSING())
+                    if (resp.code == 404) throw WebDavMessageException(AppMessage.DAV_MISSING())
                     ensureHttpOk(resp.code, allowMultiStatus = false)
-                    val body = resp.body ?: error(AppMessage.DAV_EMPTY())
+                    val body = resp.body
                     val text = body.byteStream().use { BackupCodec.readText(it, body.contentLength()) }
-                    text.takeIf { it.isNotBlank() } ?: error(AppMessage.DAV_EMPTY())
+                    text.takeIf { it.isNotBlank() } ?: throw WebDavMessageException(AppMessage.DAV_EMPTY())
                 }
             }
         }
