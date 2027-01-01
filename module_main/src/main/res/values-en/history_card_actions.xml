@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_history_card_open_detail">View work details</string>
+    <string name="main_history_delete_local_named">Delete local record for %1$s</string>
+</resources>

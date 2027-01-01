@@ -1,6 +1,5 @@
 package com.crow.module_main.ui.compose.history
 
-import android.view.ViewGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,18 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_main.R
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -105,7 +98,7 @@ internal fun historyProgress(
 /**
  * 本机记录卡片。
  *
- * 与 [HistoryCard] 保持同样的信息层级：标题一行、进度一行、时间一行，
+ * 与 [HistoryCard] 保持同样的信息层级：标题、进度、时间，
  * 用「本机」角标说明它和服务端记录不是同一来源。
  */
 @Composable
@@ -137,25 +130,32 @@ fun LocalHistoryCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
-                .padding(horizontal = 5.dp, vertical = 10.dp),
+                .clickable(
+                    onClickLabel = uiString(R.string.main_history_card_open_detail),
+                    onClick = onClick,
+                ).padding(horizontal = 5.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             HistorySourceBadge(text = uiString(R.string.main_history_source_local))
             if (onDelete != null) {
+                val deleteDescription =
+                    if (name.isBlank()) {
+                        uiString(R.string.main_history_delete_local_desc)
+                    } else {
+                        uiString(R.string.main_history_delete_local_named, name)
+                    }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = uiString(R.string.main_history_delete_local_desc),
+                        contentDescription = deleteDescription,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -177,78 +177,5 @@ fun LocalHistoryCard(
         )
         Spacer(Modifier.height(10.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-/**
- * 本机记录列表适配器。
- *
- * 条目视图是一个 [ComposeView]，卡片本身由 [LocalHistoryCard] 绘制；
- * 与历史页服务端列表用同一个 RecyclerView（ConcatAdapter 拼在一起），
- * 所以这里只负责把数据翻译成卡片状态。
- */
-class LocalHistoryAdapter(
-    private val onClick: (LocalHistoryItem) -> Unit,
-) : ListAdapter<LocalHistoryItem, LocalHistoryAdapter.HistoryVH>(DiffCallback()) {
-    inner class HistoryVH(
-        view: ComposeView,
-    ) : RecyclerView.ViewHolder(view) {
-        /** 当前条目：点击时用它，避免回收期间 position 失效 */
-        private var mItem: LocalHistoryItem? = null
-
-        private var mState by mutableStateOf<LocalHistoryItem?>(null)
-
-        init {
-            // 条目会被 RecyclerView 回收再复用：默认策略在 detach 时销毁组合，
-            // 复用回来时 setContent 已经执行过，卡片就会变成空白。
-            view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            view.setContent {
-                MangaXTheme {
-                    val item = mState
-                    if (item != null) {
-                        LocalHistoryCard(item = item, onClick = { mItem?.let(onClick) })
-                    }
-                }
-            }
-        }
-
-        fun bind(item: LocalHistoryItem) {
-            mItem = item
-            mState = item
-        }
-    }
-
-    class DiffCallback : DiffUtil.ItemCallback<LocalHistoryItem>() {
-        override fun areItemsTheSame(
-            oldItem: LocalHistoryItem,
-            newItem: LocalHistoryItem,
-        ): Boolean = oldItem.mUuid == newItem.mUuid
-
-        override fun areContentsTheSame(
-            oldItem: LocalHistoryItem,
-            newItem: LocalHistoryItem,
-        ): Boolean = oldItem == newItem
-    }
-
-    override fun onCreateViewHolder(
-        parent: ViewGroup,
-        viewType: Int,
-    ): HistoryVH {
-        val view =
-            ComposeView(parent.context).apply {
-                layoutParams =
-                    RecyclerView.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    )
-            }
-        return HistoryVH(view)
-    }
-
-    override fun onBindViewHolder(
-        holder: HistoryVH,
-        position: Int,
-    ) {
-        holder.bind(getItem(position))
     }
 }

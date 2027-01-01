@@ -64,4 +64,13 @@ class LocalHistoryTest {
         assertEquals("第4话", historyProgress("第4话", -1, "章级进度") { "第 $it 页" })
         assertEquals("章级进度", historyProgress("", 0, "章级进度") { "第 $it 页" })
     }
+
+    @Test
+    fun coverWidthUsesAvailableWidthWithCap() {
+        assertEquals(62, historyCoverWidth(240, 96))
+        assertEquals(78, historyCoverWidth(300, 96))
+        assertEquals(96, historyCoverWidth(600, 96))
+        assertEquals(40, historyCoverWidth(200, 40))
+        assertEquals(0, historyCoverWidth(0, 96))
+    }
 }
