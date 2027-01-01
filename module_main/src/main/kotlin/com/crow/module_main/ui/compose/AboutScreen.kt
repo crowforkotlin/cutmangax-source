@@ -1,6 +1,5 @@
 package com.crow.module_main.ui.compose
 
-import androidx.annotation.DimenRes
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -43,13 +42,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_main.R
 import com.crow.base.R as baseR
@@ -185,7 +182,7 @@ fun AboutScreen(
                             if (index > 0) Spacer(Modifier.height(10.dp))
                             Text(
                                 text = paragraph,
-                                fontSize = screenMatchedSp(baseR.dimen.base_sp13),
+                                fontSize = resourceTextSize(baseR.dimen.base_sp13),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -211,7 +208,7 @@ fun AboutScreen(
 
             Text(
                 text = stringResource(R.string.main_about_app_version, state.versionName),
-                fontSize = screenMatchedSp(baseR.dimen.base_sp12),
+                fontSize = resourceTextSize(baseR.dimen.base_sp12),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier =
@@ -247,13 +244,13 @@ private fun AboutLinkRow(
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = screenMatchedSp(baseR.dimen.base_sp13),
+                fontSize = resourceTextSize(baseR.dimen.base_sp13),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = value,
-                fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+                fontSize = resourceTextSize(baseR.dimen.base_sp12_5),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -264,19 +261,4 @@ private fun AboutLinkRow(
             modifier = Modifier.size(20.dp),
         )
     }
-}
-
-/**
- * 把 XML 侧 screenMatch 生成的 sp 尺寸换算回 Compose 的 sp。
- *
- * 直接写 dp 会在不同屏幕密度下与旧页面字号不一致，而字号是 screenMatch 按屏幕
- * 宽高生成的，只能反算。
- */
-@Composable
-private fun screenMatchedSp(
-    @DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
 }

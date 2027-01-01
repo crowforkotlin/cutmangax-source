@@ -1,25 +1,14 @@
 package com.crow.mangax.ui.compose
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/**
- * 左侧占用剩余宽度并允许横向滚动，避免窄屏压缩右侧站点文案。
- * 方向按钮复用现有图标组件，保持 48dp 命中区且不重复绘制。
- */
+/** 排序选项和方向按钮共用筛选行的对齐与滚动方式。 */
 @Composable
 public fun SortRow(
     sortLabel: String,
@@ -31,72 +20,47 @@ public fun SortRow(
     onToggleDirection: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     siteButton: (@Composable () -> Unit)? = null,
+    view: WorkView? = null,
+    titlePeers: List<String> = listOf(sortLabel),
+    horizontalPadding: Dp = 16.dp,
 ) {
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(
-                    start = 10.dp,
-                    top = 2.5.dp,
-                    end = 10.dp,
-                ),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = sortLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FilterChip(
-                selected = !byHot,
-                onClick = { if (byHot) onToggleField(false) },
-                label = {
-                    Text(
-                        text = updateTimeLabel,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-            )
-            FilterChip(
-                selected = byHot,
-                onClick = { if (!byHot) onToggleField(true) },
-                label = {
-                    Text(
-                        text = hotLabel,
-                        fontWeight = FontWeight.Bold,
-                    )
-                },
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
+    FilterChipRow(
+        title = sortLabel,
+        titlePeers = titlePeers,
+        horizontalPadding = horizontalPadding,
+        trailingWidth = (if (siteButton == null) 0.dp else 104.dp) + if (view == null) 48.dp else 96.dp,
+        modifier = modifier,
+        trailingContent = {
             if (siteButton != null) {
-                siteButton()
+                Box(Modifier.weight(1f, fill = false).widthIn(max = 104.dp)) {
+                    siteButton()
+                }
             }
-            SortDirectionButton(
-                descending = !ascending,
-                description =
-                    stringResource(
-                        if (ascending) {
-                            com.crow.mangax.R.string.mangax_detail_display_sort_desc
-                        } else {
-                            com.crow.mangax.R.string.mangax_detail_display_sort_asc
-                        },
-                    ),
-                onClick = { onToggleDirection(!ascending) },
-            )
-        }
+            if (view != null) {
+                val grid = view.grid
+                DetailDisplayActions(
+                    descending = !ascending,
+                    grid = grid,
+                    onToggleSort = { onToggleDirection(!ascending) },
+                    onToggleGrid = { view.saveGrid(!grid) },
+                )
+            } else {
+                SortDirectionButton(
+                    descending = !ascending,
+                    description =
+                        stringResource(
+                            if (ascending) {
+                                com.crow.mangax.R.string.mangax_detail_display_sort_desc
+                            } else {
+                                com.crow.mangax.R.string.mangax_detail_display_sort_asc
+                            },
+                        ),
+                    onClick = { onToggleDirection(!ascending) },
+                )
+            }
+        },
+    ) {
+        item { FilterOptionChip(updateTimeLabel, !byHot) { if (byHot) onToggleField(false) } }
+        item { FilterOptionChip(hotLabel, byHot) { if (!byHot) onToggleField(true) } }
     }
 }

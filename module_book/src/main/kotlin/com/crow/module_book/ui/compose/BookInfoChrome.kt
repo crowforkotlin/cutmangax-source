@@ -14,13 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.base.R as baseR
 
@@ -61,7 +60,7 @@ fun BookInfoTopBar(
                 text = title,
                 color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
                 fontWeight = FontWeight.Bold,
-                fontSize = dimensionResource(baseR.dimen.base_sp17).value.sp,
+                fontSize = resourceTextSize(baseR.dimen.base_sp17),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

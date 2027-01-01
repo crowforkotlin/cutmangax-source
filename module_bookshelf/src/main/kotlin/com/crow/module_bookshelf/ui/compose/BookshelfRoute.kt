@@ -3,14 +3,12 @@ package com.crow.module_bookshelf.ui.compose
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DimenRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,11 +17,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -45,16 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -75,10 +66,16 @@ import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
+import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
+import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.module_bookshelf.R
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
@@ -98,10 +95,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.viewmodel.koinViewModel
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
 import com.crow.base.R as baseR
-import com.crow.mangax.R as mangaR
 
 /**
  * 书架目的地。
@@ -739,7 +733,13 @@ private fun BookshelfList(
         LaunchedEffect(selecting) {
             if (selecting) onAvailable(emptySet())
         }
-        if (isLoggedIn && showInitialLoading) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
+        if (isLoggedIn &&
+            showInitialLoading
+        ) {
+            LoadingSkeletonGrid(grid = WorkView.Bookshelf.grid)
+        } else {
+            Box(modifier = Modifier.fillMaxSize())
+        }
         return
     }
     // 排序或筛选变化时回到顶部；只改网格位置，不触发整架加载或新建 Pager
@@ -893,16 +893,16 @@ private fun BookshelfList(
         modifier = Modifier.fillMaxSize(),
     ) {
         if (showInitialLoading && items.itemCount == 0 && items.loadState.refresh is LoadState.Loading) {
-            LoadingSkeletonGrid()
+            LoadingSkeletonGrid(grid = WorkView.Bookshelf.grid)
             return@PullToRefreshBox
         }
         LazyVerticalGrid(
-            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+            columns = rememberWorkGridCells(WorkView.Bookshelf.grid),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
         ) {
             if (!filtered) {
                 items(
@@ -1004,33 +1004,8 @@ private fun BookshelfPlaceholder(
     items: LazyPagingItems<MangaAdapterBean>,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 7.5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
-            BookshelfPlaceholderText(
-                fontSize = bookshelfMatchedSp(baseR.dimen.base_sp12),
-                maxLines = 2,
-                minLines = 2,
-                modifier = Modifier.padding(2.5.dp),
-            )
-            BookshelfPlaceholderText(
-                fontSize = bookshelfMatchedSp(baseR.dimen.base_sp12),
-                maxLines = 1,
-            )
-        }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (WorkView.Bookshelf.grid) WorkGridPlaceholder() else WorkListCardPlaceholder()
         if (items.loadState.prepend is LoadState.Error) {
             BrowsePageRetry { items.retry() }
         } else {
@@ -1043,33 +1018,9 @@ private fun BookshelfPlaceholder(
 }
 
 @Composable
-private fun BookshelfPlaceholderText(
-    fontSize: TextUnit,
-    maxLines: Int,
-    modifier: Modifier = Modifier,
-    minLines: Int = 1,
-) {
-    Text(
-        text = uiString(UiR.string.base_ui_placeholder),
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        maxLines = maxLines,
-        minLines = minLines,
-        overflow = TextOverflow.Ellipsis,
-        color = Color.Transparent,
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
 private fun bookshelfMatchedSp(
     @DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
-}
+): TextUnit = resourceTextSize(id)
 
 /** 书架卡片：未登录没有「已读」信息，角标一律不显示；登录后读过最新话的也不显示 */
 @Composable
@@ -1117,12 +1068,15 @@ private fun BookshelfItem(
                 isEstimated = chapterUpdate?.second == true,
                 hasNote = annotation?.note?.isNotEmpty() == true,
                 hasTags = annotation?.tags?.isNotEmpty() == true,
+                readName = readName,
+                latest = latest,
             ),
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         onLongClick = onLongClick,
         selectionMode = selectionMode,
         isSelected = isSelected,
+        grid = WorkView.Bookshelf.grid,
     )
 }
 

@@ -31,19 +31,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import com.crow.mangax.tools.extensions.MangaXGrid
+import androidx.compose.ui.unit.dp
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
+import com.crow.mangax.ui.compose.WorkView
+import com.crow.mangax.ui.compose.WorkViewButton
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
+import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
@@ -67,6 +72,7 @@ fun RecommendRoute(
     onBack: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
 ) {
+    val grid = WorkView.Recommend.grid
     val recommend = vm.mRecommend
     val gridState = rememberLazyGridState()
 
@@ -98,6 +104,7 @@ fun RecommendRoute(
                     style = MaterialTheme.typography.titleLarge,
                 )
             },
+            actions = { WorkViewButton(WorkView.Recommend) },
             navigationIcon = {
                 IconButton(onClick = onBack) {
                     Icon(
@@ -113,7 +120,7 @@ fun RecommendRoute(
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
         if (recommend.value.isEmpty() && vm.mRecLoading) {
-            LoadingSkeletonGrid()
+            LoadingSkeletonGrid(grid = grid)
             return@Column
         }
         if (recommend.value.isEmpty() && vm.mRecFailed) {
@@ -136,16 +143,16 @@ fun RecommendRoute(
             return@Column
         }
         LazyVerticalGrid(
-            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+            columns = rememberWorkGridCells(grid),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding =
                 PaddingValues(
-                    horizontal = dimensionResource(baseR.dimen.base_dp1),
+                    horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp,
                     vertical = dimensionResource(baseR.dimen.base_dp5),
                 ),
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
         ) {
             itemsIndexed(
                 items = recommend.value,
@@ -157,11 +164,13 @@ fun RecommendRoute(
                         ComicCardUiState(
                             name = comic.mName,
                             hot = formatHotValue(comic.mPopular),
-                            time = "",
                             cover = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
+                            author = workListNames(grid, comic.mAuthorResult) { it.name },
+                            categories = workListNames(grid, comic.mTheme) { it.mName },
                         ),
                     onClick = { onComicInfo(comic.mName, comic.mPathWord) },
                     modifier = Modifier.fillMaxWidth(),
+                    grid = grid,
                 )
             }
             // 底部状态：正在取下一批 / 已经到底

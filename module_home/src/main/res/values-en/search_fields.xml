@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_search_alias">Alias</string>
+    <string name="home_search_categories">Categories</string>
+    <string name="home_search_year">Year</string>
+    <string name="home_search_company">Company</string>
+    <string name="home_search_field">%1$s: %2$s</string>
+    <string name="home_search_keyword">Keyword</string>
+</resources>

@@ -1,32 +1,29 @@
 package com.crow.module_home.ui.compose
 
 import android.os.SystemClock
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Warning
@@ -38,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -45,8 +43,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -65,15 +63,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,21 +80,27 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import com.crow.base.application.networkHint
+import com.crow.base.tools.extensions.baseMMKV
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.base.ui.viewmodel.doOnError
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.BrowsePageRetry
-import com.crow.mangax.ui.compose.LoadingSkeletonGrid
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.tabSwipe
+import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
+import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
+import com.crow.mangax.ui.compose.card.workGridCoverMaxWidth
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.search.SearchResult
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -112,11 +114,21 @@ import com.crow.module_home.ui.helper.SearchHistoryUndoAction
 import com.crow.module_home.ui.viewmodel.HomeViewModel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 import com.crow.module_anime.R as animeR
+
+/** 搜索详情联动所选条目。 */
+data class SearchResultSelection(
+    val tab: Int,
+    val pathword: String,
+)
 
 /** 搜索请求身份：账号、标签、已提交关键词、筛选类型完全一致才允许复用原分页对象。 */
 internal data class SearchRequest(
@@ -125,6 +137,12 @@ internal data class SearchRequest(
     val keyword: String,
     val filter: String,
 )
+
+private fun searchSortKey(tab: Int): String = "home_search_sort_$tab"
+
+private fun searchAscendingKey(tab: Int): String = "home_search_ascending_$tab"
+
+private fun readSearchSort(tab: Int): Int = baseMMKV.getInt(searchSortKey(tab), 0).takeIf { it in SearchSort.entries.indices } ?: 0
 
 internal enum class SearchSort {
     Relevance,
@@ -251,6 +269,8 @@ fun SearchRoute(
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
     onAnimeInfo: (name: String, pathword: String) -> Unit = { _, _ -> },
+    selectedResult: SearchResultSelection? = null,
+    onResetSelection: () -> Unit = {},
 ) {
     val vm: HomeViewModel = koinViewModel()
     // 番剧搜索在番剧模块自己的 ViewModel 上（mSearchPageFlow），三个标签共用这一个搜索页
@@ -259,13 +279,17 @@ fun SearchRoute(
 
     // 关键词、当前 Tab、筛选条件都要跨进程/返回恢复：从详情页返回时页面会重建，
     // 用 remember 会让「在轻小说 Tab 点进详情、返回后跳回漫画 Tab」，输入的关键词也会丢
+    val poster = WorkView.Search.grid
     var keyword by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     var comicFilterIndex by rememberSaveable { mutableIntStateOf(0) }
     var novelFilterIndex by rememberSaveable { mutableIntStateOf(0) }
-    var comicSortIndex by rememberSaveable { mutableIntStateOf(0) }
-    var novelSortIndex by rememberSaveable { mutableIntStateOf(0) }
-    var animeSortIndex by rememberSaveable { mutableIntStateOf(0) }
+    var comicSortIndex by rememberSaveable { mutableIntStateOf(readSearchSort(0)) }
+    var novelSortIndex by rememberSaveable { mutableIntStateOf(readSearchSort(1)) }
+    var animeSortIndex by rememberSaveable { mutableIntStateOf(readSearchSort(2)) }
+    var comicAscending by rememberSaveable { mutableStateOf(baseMMKV.getBoolean(searchAscendingKey(0), false)) }
+    var novelAscending by rememberSaveable { mutableStateOf(baseMMKV.getBoolean(searchAscendingKey(1), false)) }
+    var animeAscending by rememberSaveable { mutableStateOf(baseMMKV.getBoolean(searchAscendingKey(2), false)) }
     val comicSort = SearchSort.entries[comicSortIndex.coerceIn(SearchSort.entries.indices)]
     val novelSort = SearchSort.entries[novelSortIndex.coerceIn(SearchSort.entries.indices)]
     val animeSort = SearchSort.entries[animeSortIndex.coerceIn(SearchSort.entries.indices)]
@@ -441,7 +465,7 @@ fun SearchRoute(
         val request = activeRequest ?: return
         if (timeBatch != null) return
         val values = timeResults[request].orEmpty()
-        val keys = loadedTimeKeys(tab).filterNot { it in values }.take(10)
+        val keys = loadedTimeKeys(tab).filterNot { it in values || timeCache.get(it) != null }.take(10)
         if (keys.isEmpty()) return
         failedRequest = null
         timeBatch = SearchTimeBatch(request, keys)
@@ -465,14 +489,19 @@ fun SearchRoute(
     }
 
     val activeKeys =
-        if (activeSort == SearchSort.Updated && activeRequest != null) {
+        if (activeRequest != null && (activeSort == SearchSort.Updated || !poster)) {
             remember(tab, comicItems?.itemSnapshotList, novelItems?.itemSnapshotList, animeItems?.itemSnapshotList) {
                 loadedTimeKeys(tab)
             }
         } else {
             emptyList()
         }
-    val activeTimes = activeRequest?.let { timeResults[it] }.orEmpty()
+    val storedTimes = activeRequest?.let { timeResults[it] }.orEmpty()
+    // 已有缓存可直接显示与排序，缺失时只由用户选择更新时间后显式请求。
+    val activeTimes =
+        remember(activeKeys, storedTimes, timeCache) {
+            knownSearchTimes(activeKeys, storedTimes, timeCache::get)
+        }
     val timeProgress =
         SearchTimeProgress(
             checked = activeKeys.count { it in activeTimes },
@@ -532,6 +561,7 @@ fun SearchRoute(
             submitted = comicRequest,
             clearTips = { comicTips = null },
             startNewStream = {
+                onResetSelection()
                 comicRequest = request
                 vm.input(HomeIntent.SearchComic(request.keyword, type))
                 comicSearchSeq++
@@ -548,6 +578,7 @@ fun SearchRoute(
             submitted = novelRequest,
             clearTips = { novelTips = null },
             startNewStream = {
+                onResetSelection()
                 novelRequest = request
                 vm.input(HomeIntent.SearchNovel(request.keyword, type))
                 novelSearchSeq++
@@ -564,6 +595,7 @@ fun SearchRoute(
             submitted = animeRequest,
             clearTips = { animeTips = null },
             startNewStream = {
+                onResetSelection()
                 animeRequest = request
                 animeVm.input(AnimeIntent.AnimeSearchIntent(request.keyword))
                 animeSearchSeq++
@@ -580,6 +612,7 @@ fun SearchRoute(
         sort: SearchSort,
     ) {
         if (target != tab) return
+        baseMMKV.putInt(searchSortKey(target), sort.ordinal)
         when (target) {
             0 -> {
                 comicSortIndex = sort.ordinal
@@ -595,6 +628,28 @@ fun SearchRoute(
             }
         }
         if (sort == SearchSort.Updated) startTimeBatch() else timeBatch = null
+    }
+
+    fun changeDirection(
+        target: Int,
+        ascending: Boolean,
+    ) {
+        if (target != tab) return
+        baseMMKV.putBoolean(searchAscendingKey(target), ascending)
+        when (target) {
+            0 -> {
+                comicAscending = ascending
+                sortScope.launch { comicGridState.scrollToItem(0) }
+            }
+            1 -> {
+                novelAscending = ascending
+                sortScope.launch { novelGridState.scrollToItem(0) }
+            }
+            else -> {
+                animeAscending = ascending
+                sortScope.launch { animeGridState.scrollToItem(0) }
+            }
+        }
     }
 
     /** 当前标签的提交入口：标题栏放大镜与回车都走这里 */
@@ -614,6 +669,7 @@ fun SearchRoute(
      */
     fun switchTab(target: Int) {
         if (tab == target) return
+        onResetSelection()
         timeBatch = null
         val leavingTabSearched =
             when (tab) {
@@ -749,7 +805,7 @@ fun SearchRoute(
                         onTabSelect = { switchTab(it) },
                     ),
         ) {
-            TabRow(selectedTabIndex = tab) {
+            PrimaryTabRow(selectedTabIndex = tab) {
                 Tab(
                     selected = tab == 0,
                     onClick = { switchTab(0) },
@@ -778,6 +834,8 @@ fun SearchRoute(
                         filters = comicFilters(),
                         sort = comicSort,
                         onSort = { changeSort(0, it) },
+                        ascending = comicAscending,
+                        onAscendingChange = { changeDirection(0, it) },
                         timeProgress = timeProgress.takeIf { tab == 0 && activeRequest != null },
                         onTimeContinue = { if (tab == 0) startTimeBatch() },
                         selected = comicSelected,
@@ -789,16 +847,23 @@ fun SearchRoute(
                             }
                         },
                         tips = if (keyword.isEmpty()) guideTips else comicTips,
+                        poster = poster,
+                        onPosterChange = { WorkView.Search.saveGrid(it) },
                         history = if (keyword.isEmpty() && historyEnabled) history else emptyList(),
                         onHistoryClick = submitHistory,
                         onHistoryRemove = removeHistory,
                         onHistoryClear = clearHistory,
-                        list = {
+                        list = { header ->
                             Box(modifier = Modifier.fillMaxSize()) {
                                 ComicSearchList(
+                                    active = tab == 0,
+                                    header = header,
+                                    poster = poster,
+                                    selectedResult = selectedResult,
                                     items = comicItems,
                                     awaitingItems = keyword.isNotEmpty() && activeRequest != null,
                                     sort = comicSort,
+                                    ascending = comicAscending,
                                     times = activeTimes,
                                     gridState = comicGridState,
                                     onContentLoaded = { comicTips = null },
@@ -821,6 +886,8 @@ fun SearchRoute(
                         filters = novelFilters(),
                         sort = novelSort,
                         onSort = { changeSort(1, it) },
+                        ascending = novelAscending,
+                        onAscendingChange = { changeDirection(1, it) },
                         timeProgress = timeProgress.takeIf { tab == 1 && activeRequest != null },
                         onTimeContinue = { if (tab == 1) startTimeBatch() },
                         selected = novelSelected,
@@ -831,16 +898,23 @@ fun SearchRoute(
                             }
                         },
                         tips = if (keyword.isEmpty()) guideTips else novelTips,
+                        poster = poster,
+                        onPosterChange = { WorkView.Search.saveGrid(it) },
                         history = if (keyword.isEmpty() && historyEnabled) history else emptyList(),
                         onHistoryClick = submitHistory,
                         onHistoryRemove = removeHistory,
                         onHistoryClear = clearHistory,
-                        list = {
+                        list = { header ->
                             Box(modifier = Modifier.fillMaxSize()) {
                                 NovelSearchList(
+                                    active = tab == 1,
+                                    header = header,
+                                    poster = poster,
+                                    selectedResult = selectedResult,
                                     items = novelItems,
                                     awaitingItems = keyword.isNotEmpty() && activeRequest != null,
                                     sort = novelSort,
+                                    ascending = novelAscending,
                                     times = activeTimes,
                                     gridState = novelGridState,
                                     onContentLoaded = { novelTips = null },
@@ -862,21 +936,30 @@ fun SearchRoute(
                         filters = emptyList(),
                         sort = animeSort,
                         onSort = { changeSort(2, it) },
+                        ascending = animeAscending,
+                        onAscendingChange = { changeDirection(2, it) },
                         timeProgress = timeProgress.takeIf { tab == 2 && activeRequest != null },
                         onTimeContinue = { if (tab == 2) startTimeBatch() },
                         selected = SearchFilter("", R.string.home_all),
                         onSelect = { },
                         tips = if (keyword.isEmpty()) guideTips else animeTips,
+                        poster = poster,
+                        onPosterChange = { WorkView.Search.saveGrid(it) },
                         history = if (keyword.isEmpty() && historyEnabled) history else emptyList(),
                         onHistoryClick = submitHistory,
                         onHistoryRemove = removeHistory,
                         onHistoryClear = clearHistory,
-                        list = {
+                        list = { header ->
                             Box(modifier = Modifier.fillMaxSize()) {
                                 AnimeSearchList(
+                                    active = tab == 2,
+                                    header = header,
+                                    poster = poster,
+                                    selectedResult = selectedResult,
                                     items = animeItems,
                                     awaitingItems = keyword.isNotEmpty() && activeRequest != null,
                                     sort = animeSort,
+                                    ascending = animeAscending,
                                     times = activeTimes,
                                     gridState = animeGridState,
                                     onContentLoaded = { animeTips = null },
@@ -904,9 +987,14 @@ fun SearchRoute(
  */
 @Composable
 private fun AnimeSearchList(
+    active: Boolean,
+    header: @Composable (Int) -> Unit,
+    poster: Boolean,
+    selectedResult: SearchResultSelection?,
     items: LazyPagingItems<SearchResult>?,
     awaitingItems: Boolean,
     sort: SearchSort,
+    ascending: Boolean,
     times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit,
@@ -915,31 +1003,58 @@ private fun AnimeSearchList(
     onAnimeInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
-        if (awaitingItems) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
+        SearchInitialList(header = header, poster = poster, gridState = gridState, loading = awaitingItems)
         return
     }
     SearchPagingList(
+        active = active,
+        hasFilterRow = false,
         lazyItems = items,
+        header = header,
+        poster = poster,
+        selectedPath = selectedResult?.takeIf { it.tab == 2 }?.pathword,
         pathWord = { it.mPathWord },
-        popularity = { it.mPopular },
+        popularity = { it.mPopular.takeIf { value -> value > 0 } },
         updated = { times[SearchTimeKey(2, it.mPathWord)]?.millis },
         sort = sort,
+        ascending = ascending,
         gridState = gridState,
         onContentLoaded = onContentLoaded,
         onEmptyResult = onEmptyResult,
         onFirstLoadError = onLoadError,
-    ) { item ->
+    ) { item, cancelAppend, maxCoverWidth ->
         SearchListItem(
+            maxCoverWidth = maxCoverWidth,
+            poster = poster,
+            selected = selectedResult == SearchResultSelection(2, item.mPathWord),
             state =
                 SearchCardUiState(
                     name = item.mName,
                     author = item.mCompany.mName,
-                    hot = formatHotValue(item.mPopular),
+                    creatorLabel = R.string.home_search_company,
+                    alias = item.mAlias.orEmpty(),
+                    categories =
+                        item.mTheme
+                            .mapNotNull { element ->
+                                when (element) {
+                                    is JsonPrimitive -> element.takeIf { it.isString }?.contentOrNull
+                                    is JsonObject -> (element["name"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                                    else -> null
+                                }
+                            }.filter { it.isNotBlank() }
+                            .joinToString(),
+                    year = item.mYears,
+                    hot =
+                        item.mPopular
+                            .takeIf { it > 0 }
+                            ?.let { formatHotValue(it) }
+                            .orEmpty(),
                     cover = item.mCover,
-                    updated = if (sort == SearchSort.Updated) times[SearchTimeKey(2, item.mPathWord)]?.text.orEmpty() else "",
+                    updated = times[SearchTimeKey(2, item.mPathWord)]?.text.orEmpty(),
                 ),
             onClick = {
                 if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                    cancelAppend()
                     onAnimeInfo(item.mName, item.mPathWord)
                 }
             },
@@ -995,12 +1110,6 @@ private fun SearchTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onSearch) {
-                Icon(
-                    imageVector = Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.home_search),
-                )
-            }
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(
@@ -1045,7 +1154,7 @@ private fun SearchTopBar(
 /**
  * 搜索输入框。
  *
- * 聚焦时轻微放大作为输入反馈；回车（ImeAction.Search）与放大镜走同一个提交入口。
+ * 回车与放大镜走同一个提交入口。
  */
 @Composable
 private fun SearchQueryField(
@@ -1053,13 +1162,6 @@ private fun SearchQueryField(
     onQueryChange: (String) -> Unit,
     onSubmit: () -> Unit,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    val fieldScale by animateFloatAsState(
-        targetValue = if (focused) 1.02f else 1f,
-        animationSpec = tween(durationMillis = 150),
-        label = "searchFieldScale",
-    )
-
     TextField(
         value = query,
         onValueChange = onQueryChange,
@@ -1067,14 +1169,28 @@ private fun SearchQueryField(
         placeholder = {
             Text(
                 text = stringResource(R.string.home_search),
-                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
+        leadingIcon = {
+            IconButton(onClick = onSubmit) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.home_search))
+            }
+        },
+        trailingIcon =
+            if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onQueryChange("") }) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(baseR.string.base_action_clear))
+                    }
+                }
+            } else {
+                null
+            },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-        shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
+        shape = RoundedCornerShape(50),
         colors =
             TextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -1082,13 +1198,7 @@ private fun SearchQueryField(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
             ),
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .scale(fieldScale)
-                .onFocusChanged {
-                    focused = it.isFocused
-                },
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
@@ -1101,9 +1211,14 @@ private fun SearchQueryField(
  */
 @Composable
 private fun ComicSearchList(
+    active: Boolean,
+    header: @Composable (Int) -> Unit,
+    poster: Boolean,
+    selectedResult: SearchResultSelection?,
     items: LazyPagingItems<SearchComicResult>?,
     awaitingItems: Boolean,
     sort: SearchSort,
+    ascending: Boolean,
     times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit,
@@ -1112,32 +1227,51 @@ private fun ComicSearchList(
     onComicInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
-        if (awaitingItems) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
+        SearchInitialList(header = header, poster = poster, gridState = gridState, loading = awaitingItems)
         return
     }
     SearchPagingList(
+        active = active,
+        hasFilterRow = true,
         lazyItems = items,
+        header = header,
+        poster = poster,
+        selectedPath = selectedResult?.takeIf { it.tab == 0 }?.pathword,
         pathWord = { it.mPathWord },
-        popularity = { it.mPopular },
+        popularity = { it.mPopular?.takeIf { value -> value > 0 } },
         updated = { times[SearchTimeKey(0, it.mPathWord)]?.millis },
         sort = sort,
+        ascending = ascending,
         gridState = gridState,
         onContentLoaded = onContentLoaded,
         onEmptyResult = onEmptyResult,
         onFirstLoadError = onLoadError,
-    ) { item ->
+    ) { item, cancelAppend, maxCoverWidth ->
         SearchListItem(
+            maxCoverWidth = maxCoverWidth,
+            poster = poster,
+            selected = selectedResult == SearchResultSelection(0, item.mPathWord),
             // 与旧 SearchAdapterComicRvAdapter 一致：书名 + 作者 + 热度 + 封面
             state =
                 SearchCardUiState(
                     name = item.mName,
-                    author = item.mAuthor.joinToString { it.mName },
-                    hot = formatHotValue(item.mPopular ?: 0),
+                    author =
+                        item.mAuthor
+                            .map { it.mName }
+                            .filter { it.isNotBlank() }
+                            .joinToString(),
+                    alias = item.mAlias,
+                    hot =
+                        item.mPopular
+                            ?.takeIf { it > 0 }
+                            ?.let { formatHotValue(it) }
+                            .orEmpty(),
                     cover = item.mImageUrl,
-                    updated = if (sort == SearchSort.Updated) times[SearchTimeKey(0, item.mPathWord)]?.text.orEmpty() else "",
+                    updated = times[SearchTimeKey(0, item.mPathWord)]?.text.orEmpty(),
                 ),
             onClick = {
                 if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                    cancelAppend()
                     onComicInfo(item.mName, item.mPathWord)
                 }
             },
@@ -1149,9 +1283,14 @@ private fun ComicSearchList(
 /** 轻小说结果列表：卡片带作者、热度、封面 */
 @Composable
 private fun NovelSearchList(
+    active: Boolean,
+    header: @Composable (Int) -> Unit,
+    poster: Boolean,
+    selectedResult: SearchResultSelection?,
     items: LazyPagingItems<SearchNovelResult>?,
     awaitingItems: Boolean,
     sort: SearchSort,
+    ascending: Boolean,
     times: Map<SearchTimeKey, SearchTime?>,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit,
@@ -1160,31 +1299,49 @@ private fun NovelSearchList(
     onNovelInfo: (name: String, pathword: String) -> Unit,
 ) {
     if (items == null) {
-        if (awaitingItems) LoadingSkeletonGrid() else Box(modifier = Modifier.fillMaxSize())
+        SearchInitialList(header = header, poster = poster, gridState = gridState, loading = awaitingItems)
         return
     }
     SearchPagingList(
+        active = active,
+        hasFilterRow = true,
         lazyItems = items,
+        header = header,
+        poster = poster,
+        selectedPath = selectedResult?.takeIf { it.tab == 1 }?.pathword,
         pathWord = { it.mPathWord },
-        popularity = { it.mPopular },
+        popularity = { it.mPopular?.takeIf { value -> value > 0 } },
         updated = { times[SearchTimeKey(1, it.mPathWord)]?.millis },
         sort = sort,
+        ascending = ascending,
         gridState = gridState,
         onContentLoaded = onContentLoaded,
         onEmptyResult = onEmptyResult,
         onFirstLoadError = onLoadError,
-    ) { item ->
+    ) { item, cancelAppend, maxCoverWidth ->
         SearchListItem(
+            maxCoverWidth = maxCoverWidth,
+            poster = poster,
+            selected = selectedResult == SearchResultSelection(1, item.mPathWord),
             state =
                 SearchCardUiState(
                     name = item.mName,
-                    author = item.mAuthor.joinToString { it.mName },
-                    hot = formatHotValue(item.mPopular ?: 0),
+                    author =
+                        item.mAuthor
+                            .map { it.mName }
+                            .filter { it.isNotBlank() }
+                            .joinToString(),
+                    hot =
+                        item.mPopular
+                            ?.takeIf { it > 0 }
+                            ?.let { formatHotValue(it) }
+                            .orEmpty(),
                     cover = item.mImageUrl,
-                    updated = if (sort == SearchSort.Updated) times[SearchTimeKey(1, item.mPathWord)]?.text.orEmpty() else "",
+                    updated = times[SearchTimeKey(1, item.mPathWord)]?.text.orEmpty(),
                 ),
             onClick = {
                 if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                    cancelAppend()
                     onNovelInfo(item.mName, item.mPathWord)
                 }
             },
@@ -1209,16 +1366,22 @@ private fun NovelSearchList(
  */
 @Composable
 private fun <T : Any> SearchPagingList(
+    active: Boolean,
+    hasFilterRow: Boolean,
     lazyItems: LazyPagingItems<T>,
+    header: @Composable (Int) -> Unit,
+    poster: Boolean,
+    selectedPath: String?,
     pathWord: (T) -> String,
     popularity: (T) -> Int?,
     updated: (T) -> Long?,
     sort: SearchSort,
+    ascending: Boolean,
     gridState: LazyGridState,
     onContentLoaded: () -> Unit = {},
     onEmptyResult: () -> Unit = {},
     onFirstLoadError: (String?) -> Unit = {},
-    itemContent: @Composable (T) -> Unit,
+    itemContent: @Composable (T, () -> Unit, Dp) -> Unit,
 ) {
     val refreshState = lazyItems.loadState.refresh
     val refreshLoading = refreshState is LoadState.Loading
@@ -1256,97 +1419,117 @@ private fun <T : Any> SearchPagingList(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        if (uiState.refreshingWithContent) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    val snapshot = lazyItems.itemSnapshotList
+    val rawRows = remember(snapshot) { searchRows(snapshot, pathWord) }
+    val rows =
+        remember(rawRows, sort, ascending, updated) {
+            sortSearchRows(
+                rows = rawRows,
+                sort = sort,
+                popularity = popularity,
+                updated = updated,
+                ascending = ascending,
+            )
         }
-        if (uiState.refreshErrorWithContent) {
-            BrowseInlineError(onRetry = { lazyItems.retry() })
+    val explicitAppend = usesExplicitSearchAppend(sort, ascending)
+    val firstLoaded = remember(rawRows) { rawRows.indexOfFirst { it.item != null } }
+    var pendingAppend by remember(lazyItems, sort, ascending, active, selectedPath) {
+        mutableStateOf<SearchAppendRequest?>(null)
+    }
+    // 用户滚动或离开结果时取消定位，避免异步追加抢走当前阅读位置。
+    LaunchedEffect(pendingAppend) {
+        val request = pendingAppend ?: return@LaunchedEffect
+        snapshotFlow { gridState.isScrollInProgress }.first { it }
+        if (pendingAppend == request) pendingAppend = null
+    }
+    LaunchedEffect(rawRows, pendingAppend, active, selectedPath, refreshState, appendState) {
+        val request = pendingAppend ?: return@LaunchedEffect
+        if (!active || refreshState is LoadState.Loading) {
+            pendingAppend = null
+            return@LaunchedEffect
         }
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-        ) {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = !refreshing,
-                enter = fadeIn(animationSpec = tween(durationMillis = 220)),
-                exit = fadeOut(animationSpec = tween(durationMillis = 120)),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                val snapshot = lazyItems.itemSnapshotList
-                val rows =
-                    remember(snapshot, sort, updated) {
-                        sortSearchRows(
-                            rows = searchRows(snapshot, pathWord),
-                            sort = sort,
-                            popularity = popularity,
-                            updated = updated,
-                        )
-                    }
-                LazyVerticalGrid(
-                    columns = MangaXGrid.resolveCells(LocalConfiguration.current),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-                    verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-                    horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-                ) {
-                    // 网格可能在下一批数据到达后才测量，数量、标识和点击对象必须来自同一批。
-                    items(count = rows.size, key = { rows[it].key }) { index ->
-                        // 仅向当前分页发送访问提示，避免刷新缩短列表后读取旧索引。
-                        if (lazyItems.itemSnapshotList === snapshot) lazyItems[index]
-                        val item = rows[index].item
-                        if (item != null) {
-                            itemContent(item)
-                        } else {
-                            SearchItemPlaceholder(paging = lazyItems)
-                        }
-                    }
-
-                    // 追加页脚：加载中转圈，失败可重试；独占一整行
-                    when (val append = lazyItems.loadState.append) {
-                        is LoadState.Loading ->
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                        strokeWidth = dimensionResource(baseR.dimen.base_dp3),
-                                    )
-                                }
-                            }
-
-                        is LoadState.Error ->
-                            item(span = { GridItemSpan(maxLineSpan) }) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    BrowsePageRetry { lazyItems.retry() }
-                                }
-                            }
-
-                        else -> Unit
-                    }
+        if (appendState is LoadState.Error) return@LaunchedEffect
+        val target = searchAppendTargetIndex(rawRows, rows, request.lastKey)
+        if (target != null) {
+            pendingAppend = null
+            val visibleKeys = gridState.layoutInfo.visibleItemsInfo.map { it.key }
+            if (isSearchAppendPosition(request, visibleKeys, gridState.isScrollInProgress)) {
+                val preceding =
+                    1 + (if (uiState.refreshingWithContent || refreshing) 1 else 0) +
+                        (if (uiState.refreshErrorWithContent) 1 else 0)
+                gridState.requestScrollToItem(target + preceding)
+            }
+        } else if (appendState is LoadState.NotLoading && appendState.endOfPaginationReached) {
+            pendingAppend = null
+        }
+    }
+    val requestAppend: () -> Unit = {
+        val last = rawRows.indexOfLast { it.item != null }
+        if (active && last >= 0 && (pendingAppend == null || appendState is LoadState.Error) && appendState !is LoadState.Loading) {
+            pendingAppend =
+                SearchAppendRequest(
+                    lastKey = rawRows[last].key,
+                    firstKey =
+                        gridState.layoutInfo.visibleItemsInfo
+                            .firstOrNull {
+                                it.index == gridState.firstVisibleItemIndex
+                            }?.key,
+                )
+            if (appendState is LoadState.Error) {
+                lazyItems.retry()
+            } else if (lazyItems.itemSnapshotList === snapshot) {
+                // 只在用户请求时提示原始分页末项，排序后的索引不能作为分页访问提示。
+                lazyItems[last]
+            } else {
+                pendingAppend = null
+            }
+        }
+    }
+    LaunchedEffect(selectedPath) {
+        if (selectedPath != null) {
+            val index = rows.indexOfFirst { it.item?.let(pathWord) == selectedPath }
+            if (index >= 0) {
+                val preceding =
+                    1 +
+                        (if (uiState.refreshingWithContent || refreshing) 1 else 0) +
+                        (if (uiState.refreshErrorWithContent) 1 else 0)
+                val target = index + preceding
+                if (gridState.layoutInfo.visibleItemsInfo.none { it.index == target }) {
+                    gridState.requestScrollToItem(target)
                 }
             }
-
-            if (refreshing) {
-                LoadingSkeletonGrid()
+        }
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val maxCoverWidth =
+            resolveSearchCoverWidth(
+                viewportHeight = maxHeight.value,
+                fontScale = LocalDensity.current.fontScale,
+                coverPoster = MangaXPreferencesConfig.mPosterCover,
+                hasFilterRow = hasFilterRow,
+                normalMaxWidth = workGridCoverMaxWidth().value,
+            ).dp
+        LazyVerticalGrid(
+            columns = searchColumns(poster, maxWidth.value),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = SEARCH_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(SEARCH_GRID_SPACING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(SEARCH_GRID_SPACING_DP.dp),
+        ) {
+            item(key = "search-controls", span = { GridItemSpan(maxLineSpan) }) { header(snapshot.items.size) }
+            if (uiState.refreshingWithContent || refreshing) {
+                item(key = "search-refresh", span = { GridItemSpan(maxLineSpan) }) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
             }
-
+            if (uiState.refreshErrorWithContent) {
+                item(key = "search-refresh-error", span = { GridItemSpan(maxLineSpan) }) {
+                    BrowseInlineError(onRetry = { lazyItems.retry() })
+                }
+            }
             if (firstLoadFailed) {
-                Box(modifier = Modifier.align(Alignment.Center).verticalScroll(rememberScrollState())) {
+                item(key = "search-error", span = { GridItemSpan(maxLineSpan) }) {
                     BrowseMessage(
                         icon = Icons.Outlined.Warning,
                         message = errorMessage ?: stringResource(mangaR.string.mangax_loading_error),
@@ -1354,52 +1537,112 @@ private fun <T : Any> SearchPagingList(
                     )
                 }
             }
+            items(count = rows.size, key = { "result:${rows[it].key}" }) { index ->
+                val item = rows[index].item
+                if (lazyItems.itemSnapshotList === snapshot &&
+                    (!explicitAppend || (item == null && (firstLoaded < 0 || index < firstLoaded)))
+                ) {
+                    lazyItems[index]
+                }
+                if (item != null) {
+                    itemContent(item, { pendingAppend = null }, maxCoverWidth)
+                } else {
+                    SearchItemPlaceholder(paging = lazyItems, poster = poster, maxCoverWidth = maxCoverWidth)
+                }
+            }
+            when (lazyItems.loadState.append) {
+                is LoadState.Loading ->
+                    item(key = "search-append", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
+                        }
+                    }
+                is LoadState.Error ->
+                    item(key = "search-append-error", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            BrowsePageRetry { if (explicitAppend) requestAppend() else lazyItems.retry() }
+                        }
+                    }
+                is LoadState.NotLoading -> {
+                    if (explicitAppend && active && firstLoaded >= 0 && !appendState.endOfPaginationReached) {
+                        item(key = "search-append-action", span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                                TextButton(onClick = requestAppend) {
+                                    Text(stringResource(R.string.home_search_load_more))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-/**
- * 卡片占位：与 [SearchListItem] 相同的外边距、卡片宽度与封面比例，并保留底部四行文字高度。
- *
- * 高度必须和真实卡片一致，否则 LazyVerticalGrid 会认为空槽高度为 0，一帧内把它们全部组合出来。
- * 向前加载失败时在占位中央给重试按钮，成功重试后占位会被真实条目替换。
- */
+/** 初始状态与结果共用同一滚动容器。 */
+@Composable
+private fun SearchInitialList(
+    header: @Composable (Int) -> Unit,
+    poster: Boolean,
+    gridState: LazyGridState,
+    loading: Boolean,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        LazyVerticalGrid(
+            columns = searchColumns(poster, maxWidth.value),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = SEARCH_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(SEARCH_GRID_SPACING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(SEARCH_GRID_SPACING_DP.dp),
+        ) {
+            item(key = "search-controls", span = { GridItemSpan(maxLineSpan) }) { header(0) }
+            if (loading) {
+                item(key = "search-loading", span = { GridItemSpan(maxLineSpan) }) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun searchColumns(
+    poster: Boolean,
+    availableWidth: Float,
+): GridCells {
+    val layout =
+        resolveSearchGridLayout(
+            poster = poster,
+            fixed = MangaXPreferencesConfig.mGridColumns,
+            fontScale = LocalDensity.current.fontScale,
+            availableWidth = availableWidth,
+            windowWidth = LocalConfiguration.current.screenWidthDp.toFloat(),
+        )
+    return GridCells.Fixed(layout.fixedColumns)
+}
+
+/** 占位保持与当前卡片一致的比例，避免一次组合全部空槽。 */
 @Composable
 private fun SearchItemPlaceholder(
     paging: LazyPagingItems<*>,
+    poster: Boolean,
+    maxCoverWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = dimensionResource(baseR.dimen.base_dp5),
-                    vertical = dimensionResource(baseR.dimen.base_dp12_5),
-                ),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
-            SearchCardLabels(null)
+        if (poster) {
+            WorkGridPlaceholder(Modifier.wrapContentWidth().widthIn(max = maxCoverWidth))
+        } else {
+            WorkListCardPlaceholder()
         }
         if (paging.loadState.prepend is LoadState.Error) {
             BrowsePageRetry { paging.retry() }
         } else {
-            CircularProgressIndicator(
-                modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
-            )
+            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
         }
     }
 }

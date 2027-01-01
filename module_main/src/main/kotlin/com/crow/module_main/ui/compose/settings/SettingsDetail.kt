@@ -135,9 +135,8 @@ internal fun SettingsDetailContent(
                     onStartPageChange = { index ->
                         MangaXPreferencesConfig.saveStartPage(index)
                     },
-                    onFontScaleChange = { settings, comic, detail ->
-                        MangaXPreferencesConfig.saveFontScaleSettings(settings)
-                        MangaXPreferencesConfig.saveFontScaleComic(comic)
+                    onFontScaleChange = { interfaceScale, detail ->
+                        MangaXPreferencesConfig.saveFontScaleInterface(interfaceScale)
                         MangaXPreferencesConfig.saveFontScaleDetail(detail)
                     },
                     onGridColumnsChange = { columns ->
@@ -155,8 +154,10 @@ internal fun SettingsDetailContent(
                         MangaXPreferencesConfig.saveCoverOriginal(false)
                         MangaXPreferencesConfig.saveHotAccurateDisplay(false)
                         MangaXPreferencesConfig.saveGridColumns(0)
+                        MangaXPreferencesConfig.saveWorkListMask(0)
+                        MangaXPreferencesConfig.savePosterCover(true)
                         MangaXPreferencesConfig.saveFontScaleSettings(1.15f)
-                        MangaXPreferencesConfig.saveFontScaleComic(1f)
+                        MangaXPreferencesConfig.saveFontScaleInterface(1f)
                         MangaXPreferencesConfig.saveFontScaleDetail(1f)
                         MangaXPreferencesConfig.saveFontFamilyId("system")
                         // 字体族回到系统字体，需要重建一次让 XML 页面同步换字

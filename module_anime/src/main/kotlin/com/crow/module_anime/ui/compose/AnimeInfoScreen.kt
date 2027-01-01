@@ -1,7 +1,5 @@
 package com.crow.module_anime.ui.compose
 
-import androidx.annotation.DimenRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,8 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -63,19 +59,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.crow.base.tools.extensions.WindowSizeClass
-import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.DetailCoverAndMeta
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailGridTile
 import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
+import com.crow.mangax.ui.compose.LocalEmbeddedDetail
 import com.crow.mangax.ui.compose.card.ComicCoverImage
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_anime.R
 import com.crow.module_anime.model.resp.chapter.AnimeChapterResult
@@ -170,7 +166,7 @@ fun AnimeInfoScreen(
                     text = state.name,
                     color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surface),
                     fontWeight = FontWeight.Bold,
-                    fontSize = dimensionResource(baseR.dimen.base_sp17).value.sp,
+                    fontSize = resourceTextSize(baseR.dimen.base_sp17),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
@@ -187,7 +183,7 @@ fun AnimeInfoScreen(
         }
         // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布；两侧共用同一份剧集区域
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
-            val isWide = maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
+            val isWide = !LocalEmbeddedDetail.current && maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
             val onPlayFirst = {
                 if (state.chapters.isNotEmpty()) {
                     onChapterClick(0)
@@ -413,7 +409,7 @@ private fun ChapterListRow(
         Text(
             text = title,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+            fontSize = resourceTextSize(baseR.dimen.base_sp12_5),
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -442,21 +438,20 @@ private fun InfoHeader(
     onThemeClick: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth()) {
-            CoverImage(
-                url = state.cover,
-                loading = state.isLoadingInfo,
-                onClick = onCoverClick,
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                InfoLine(state.company)
-                InfoLine(state.hot)
-                InfoLine(state.showTime)
-                InfoLine(state.updateTime)
-                InfoLine(state.newChapter)
-            }
-        }
+        DetailCoverAndMeta(
+            cover = { modifier ->
+                CoverImage(url = state.cover, loading = state.isLoadingInfo, onClick = onCoverClick, modifier = modifier)
+            },
+            meta = {
+                Column {
+                    InfoLine(state.company)
+                    InfoLine(state.hot)
+                    InfoLine(state.showTime)
+                    InfoLine(state.updateTime)
+                    InfoLine(state.newChapter)
+                }
+            },
+        )
 
         Spacer(Modifier.height(10.dp))
         AnimeActionRow(
@@ -481,7 +476,7 @@ private fun InfoHeader(
             Spacer(Modifier.height(10.dp))
             Text(
                 text = state.brief,
-                fontSize = screenMatchedSp(baseR.dimen.base_sp12),
+                fontSize = resourceTextSize(baseR.dimen.base_sp12),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 10,
@@ -512,32 +507,25 @@ private fun AnimeActionRow(
         Text(
             text = stringResource(R.string.anime_start_watch),
             fontWeight = FontWeight.Bold,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+            fontSize = resourceTextSize(baseR.dimen.base_sp12_5),
         )
     }
 }
 
-/**
- * 封面卡片。
- *
- * 宽度沿用 `appComicCardWidth`：这个值由屏幕宽高算出，直接写 dp 会在
- * 平板上和漫画卡片对不齐；高度按封面比例（849 / 1200）从宽度推出。
- */
+/** 封面高度按实际分配宽度和图片比例计算。 */
 @Composable
 private fun CoverImage(
     url: String,
     loading: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val width = with(density) { appComicCardWidth.toDp() }
     val openCoverAction = stringResource(R.string.anime_detail_cover_open_action)
     val coverDescription = stringResource(R.string.anime_detail_cover_description)
 
     Card(
         modifier =
-            Modifier
-                .width(width)
+            modifier
                 .aspectRatio(3f / 4f)
                 .clickable(
                     role = Role.Button,
@@ -545,18 +533,13 @@ private fun CoverImage(
                     onClick = onClick,
                 ),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         ComicCoverImage(
             url = url,
             allowOriginal = false,
             contentDescription = coverDescription,
             initialLoading = loading,
-            // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(1.dp / 2f),
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -564,15 +547,13 @@ private fun CoverImage(
 /** 一行信息：公司 / 热度 / 上映时间 / 更新时间 / 最新一章 */
 @Composable
 private fun InfoLine(text: String) {
+    if (text.isBlank()) return
     Text(
         text = text,
-        fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+        fontSize = resourceTextSize(baseR.dimen.base_sp12_5),
         fontWeight = FontWeight.Bold,
-        // 次级强调色：作者 / 热度 / 更新时间这类"读一眼"的信息不与书名抢焦点
         color = MaterialTheme.colorScheme.secondary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp10)),
+        modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp5)),
     )
 }
 
@@ -602,26 +583,11 @@ private fun ThemeTag(
     ) {
         Text(
             text = name,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+            fontSize = resourceTextSize(baseR.dimen.base_sp12_5),
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
-}
-
-/**
- * 把 XML 侧 screenMatch 生成的 sp 尺寸换算回 Compose 的 sp。
- *
- * detailScreenMatchedSp 是 module_book 里的私有函数，模块间不共享；这里按同一算法重算：
- * 读资源像素值，再按当前 density（含 fontScale）反算成 sp，保证与漫画 / 轻小说详情页同字号。
- */
-@Composable
-private fun screenMatchedSp(
-    @DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
 }

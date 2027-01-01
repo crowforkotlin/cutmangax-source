@@ -20,7 +20,7 @@ fun InterfaceSettingsScreen(
     onBack: () -> Unit,
     onChineseConvertChange: (Boolean) -> Unit,
     onStartPageChange: (Int) -> Unit,
-    onFontScaleChange: (Float, Float, Float) -> Unit,
+    onFontScaleChange: (Float, Float) -> Unit,
     onGridColumnsChange: (Int) -> Unit,
     /** 字体选中后由宿主重建 Activity：XML 页面里已建好的控件不会自己换字 */
     onFontSelected: () -> Unit = {},
@@ -33,9 +33,9 @@ fun InterfaceSettingsScreen(
 ) {
     var chineseConvert by remember { mutableStateOf(MangaXPreferencesConfig.mChineseConvert) }
     var startPage by remember { mutableIntStateOf(MangaXPreferencesConfig.mStartPage.coerceIn(0, 2)) }
-    var fontSettings by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleSettings) }
-    var fontComic by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleComic) }
+    var fontInterface by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleInterface) }
     var fontDetail by remember { mutableStateOf(MangaXPreferencesConfig.mFontScaleDetail) }
+    var posterCover by remember { mutableStateOf(MangaXPreferencesConfig.mPosterCover) }
     var columns by remember { mutableIntStateOf(MangaXPreferencesConfig.mGridColumns) }
 
     // 与底栏 / 侧栏的命名保持一致；番剧已并入浏览页的 tab，不再单独提供
@@ -49,7 +49,7 @@ fun InterfaceSettingsScreen(
             uiString(UiR.string.base_ui_grid_count, 5) to 5,
             uiString(UiR.string.base_ui_grid_count, 6) to 6,
         )
-    val detailFontOptions =
+    val fontOptions =
         listOf(
             uiString(UiR.string.base_ui_small) to 0.90f,
             uiString(UiR.string.base_ui_normal) to 1.00f,
@@ -108,9 +108,19 @@ fun InterfaceSettingsScreen(
                 MangaXPreferencesConfig.saveHotAccurateDisplay(it)
             },
         )
+        val coverOptions = listOf(uiString(MainR.string.settings_cover_poster), uiString(MainR.string.settings_cover_classic))
+        SettingSelectRow(
+            title = uiString(MainR.string.settings_cover_style),
+            value = coverOptions[if (posterCover) 0 else 1],
+            options = coverOptions,
+            onSelect = { index ->
+                posterCover = index == 0
+                MangaXPreferencesConfig.savePosterCover(posterCover)
+            },
+        )
         val columnIndex = gridColumnOptions.indexOfFirst { it.second == columns }.coerceAtLeast(0)
         SettingSelectRow(
-            title = uiString(UiR.string.base_ui_columns),
+            title = uiString(MainR.string.settings_grid_columns),
             value = gridColumnOptions[columnIndex].first,
             options = gridColumnOptions.map { it.first },
             onSelect = { index ->
@@ -120,18 +130,30 @@ fun InterfaceSettingsScreen(
             },
         )
         SettingSectionTitle(uiString(UiR.string.base_ui_font))
+        val interfaceFontIndex =
+            fontOptions.indexOfFirst { kotlin.math.abs(it.second - fontInterface) < 0.01f }.takeIf { it >= 0 } ?: 1
+        SettingSelectRow(
+            title = uiString(MainR.string.settings_interface_font_size),
+            value = fontOptions[interfaceFontIndex].first,
+            options = fontOptions.map { it.first },
+            onSelect = { index ->
+                val picked = fontOptions[index].second
+                fontInterface = picked
+                onFontScaleChange(picked, fontDetail)
+            },
+        )
         val detailFontIndex =
-            detailFontOptions
+            fontOptions
                 .indexOfFirst { kotlin.math.abs(it.second - fontDetail) < 0.01f }
                 .takeIf { it >= 0 } ?: 1
         SettingSelectRow(
             title = uiString(UiR.string.base_ui_detail_size),
-            value = detailFontOptions[detailFontIndex].first,
-            options = detailFontOptions.map { it.first },
+            value = fontOptions[detailFontIndex].first,
+            options = fontOptions.map { it.first },
             onSelect = { index ->
-                val picked = detailFontOptions[index].second
+                val picked = fontOptions[index].second
                 fontDetail = picked
-                onFontScaleChange(fontSettings, fontComic, picked)
+                onFontScaleChange(fontInterface, picked)
             },
         )
         // 重置后换 key 重建字体区，避免其内部 remember 仍停留在旧字体
@@ -144,10 +166,10 @@ fun InterfaceSettingsScreen(
                 // 回调已写入默认值，重新读取偏好，保证本页控件状态与持久化一致
                 chineseConvert = MangaXPreferencesConfig.mChineseConvert
                 startPage = MangaXPreferencesConfig.mStartPage.coerceIn(0, 2)
-                fontSettings = MangaXPreferencesConfig.mFontScaleSettings
-                fontComic = MangaXPreferencesConfig.mFontScaleComic
+                fontInterface = MangaXPreferencesConfig.mFontScaleInterface
                 fontDetail = MangaXPreferencesConfig.mFontScaleDetail
                 columns = MangaXPreferencesConfig.mGridColumns
+                posterCover = MangaXPreferencesConfig.mPosterCover
                 updatePrefix = MangaXPreferencesConfig.mUpdatePrefix
                 coverOriginal = MangaXPreferencesConfig.mCoverOriginal
                 hotAccurate = MangaXPreferencesConfig.mHotAccurateDisplay

@@ -6,13 +6,25 @@ internal const val NOVEL_AUTO_SCROLL_MAX_FRAME_DELTA_NANOS: Long = 50_000_000L
 /** 自动滚动仍按低频上报阅读互动，避免逐帧刷新阅读时长与休息提醒。 */
 internal const val NOVEL_AUTO_SCROLL_INTERACTION_INTERVAL_NANOS: Long = 15_000_000_000L
 
-/** 三档速度按 dp/s 定义，像素步长再乘当前屏幕密度，保持不同设备观感一致。 */
+/** 自定义与预设共用 dp/s 单位，设置和备份都保存整数。 */
+internal const val NOVEL_AUTO_SCROLL_SPEED_MIN = 1
+internal const val NOVEL_AUTO_SCROLL_SPEED_MAX = 200
+internal const val NOVEL_AUTO_SCROLL_SPEED_DEFAULT = 28
+
+/** 固定编号用于持久化，避免调整枚举顺序改变旧设置。 */
 internal enum class NovelAutoScrollSpeed(
+    val id: Int,
     val dpPerSecond: Float,
 ) {
-    SLOW(18f),
-    NORMAL(28f),
-    FAST(42f),
+    SLOW(0, 18f),
+    NORMAL(1, 28f),
+    FAST(2, 42f),
+    CUSTOM(3, 0f),
+    ;
+
+    companion object {
+        fun fromId(id: Int): NovelAutoScrollSpeed = entries.firstOrNull { it.id == id } ?: NORMAL
+    }
 }
 
 /** 屏幕密度合理上限，覆盖现有高密度屏并留余量；超出视为异常输入，避免位移被异常放大。 */
@@ -31,16 +43,15 @@ internal fun novelAutoScrollFrameDeltaNanos(
     return (frameNanos - previousFrameNanos).coerceAtMost(NOVEL_AUTO_SCROLL_MAX_FRAME_DELTA_NANOS)
 }
 
-/** 按实际帧差计算本帧位移；输入非法或超出既有档位与密度范围时返回 0，避免向列表提交无效滚动。 */
+/** 按实际帧差计算位移，限制异常速度与密度以避免跳段。 */
 internal fun novelAutoScrollStepPx(
     frameDeltaNanos: Long,
     dpPerSecond: Float,
     density: Float,
 ): Float {
     if (frameDeltaNanos <= 0L || !dpPerSecond.isFinite() || !density.isFinite()) return 0f
-    // 速度必须落在既有三档枚举范围内，拒绝异常倍率绕过档位约束。
-    if (dpPerSecond < NovelAutoScrollSpeed.SLOW.dpPerSecond ||
-        dpPerSecond > NovelAutoScrollSpeed.FAST.dpPerSecond
+    if (dpPerSecond < NOVEL_AUTO_SCROLL_SPEED_MIN ||
+        dpPerSecond > NOVEL_AUTO_SCROLL_SPEED_MAX
     ) {
         return 0f
     }

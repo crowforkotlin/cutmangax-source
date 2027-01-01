@@ -7,17 +7,18 @@ package com.crow.mangax.model
 
 import android.os.Build
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.crow.base.tools.extensions.SecretStore
 import com.crow.base.tools.extensions.baseMMKV
 import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.tools.extensions.MODE_COPY
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.crow.mangax.ui.compose.WorkView
+import com.crow.mangax.ui.compose.normalizeWorkListMask
+import com.crow.mangax.ui.compose.updateWorkListMask
 import java.util.Locale
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
 
 // @formatter:off
 
@@ -35,6 +36,8 @@ private const val APP_FONT_IMPORTS = "A-FONT-IMPORTS"
 private const val APP_FONT_MANIFEST = "A-FONT-MANIFEST"
 private const val APP_FONT_LOCK = "A-FONT-LOCK"
 private const val APP_GRID_COLUMNS = "A-GRID-COLUMNS"
+private const val APP_WORK_LIST_MASK = "A-WORK-LIST-MASK"
+private const val APP_POSTER_COVER = "A-POSTER-COVER"
 private const val APP_UPDATE_PREFIX = "A-UP"
 private const val APP_CHINESE_CONVERT = "A-CC"
 private const val APP_COVER_ORIGINAL = "A-CO"
@@ -159,12 +162,7 @@ object MangaXPreferencesConfig {
         baseMMKV.putBoolean(APP_DYNAMIC_COLOR, value)
     }
 
-    /**
-     * 字号倍率，按页面分别设置。
-     *
-     * 拆成三项而不是一个全局值：设置页需要放大才看得清，而阅读器和详情页放大后会挤掉封面与按钮，
-     * 用户的实际诉求是"能分别调"。
-     */
+    /** 界面与详情字号分别保存，旧备份沿用原字段。 */
     var mFontScaleSettings: Float = 1.15f
         private set
 
@@ -173,15 +171,15 @@ object MangaXPreferencesConfig {
         mFontScaleSettings = value
     }
 
-    var mFontScaleComic: Float = 1f
+    var mFontScaleInterface: Float by mutableFloatStateOf(1f)
         private set
 
-    fun saveFontScaleComic(value: Float) {
+    fun saveFontScaleInterface(value: Float) {
         baseMMKV.putFloat(APP_FONT_COMIC, value)
-        mFontScaleComic = value
+        mFontScaleInterface = value
     }
 
-    var mFontScaleDetail: Float = 1f
+    var mFontScaleDetail: Float by mutableFloatStateOf(1f)
         private set
 
     fun saveFontScaleDetail(value: Float) {
@@ -256,6 +254,32 @@ object MangaXPreferencesConfig {
     fun saveGridColumns(value: Int) {
         baseMMKV.putInt(APP_GRID_COLUMNS, value)
         mGridColumns = value
+    }
+
+    /** 位值表示对应页面组使用列表，默认零保留所有页面的网格。 */
+    var mWorkListMask: Int by mutableIntStateOf(normalizeWorkListMask(baseMMKV.getInt(APP_WORK_LIST_MASK, 0)))
+        private set
+
+    fun saveWorkListMask(mask: Int) {
+        val normalized = normalizeWorkListMask(mask)
+        baseMMKV.putInt(APP_WORK_LIST_MASK, normalized)
+        mWorkListMask = normalized
+    }
+
+    fun saveWorkGrid(
+        view: WorkView,
+        grid: Boolean,
+    ) {
+        saveWorkListMask(updateWorkListMask(mWorkListMask, view, grid))
+    }
+
+    /** 封面样式使用可观察状态，使已打开的网格立即更新。 */
+    var mPosterCover: Boolean by mutableStateOf(baseMMKV.getBoolean(APP_POSTER_COVER, true))
+        private set
+
+    fun savePosterCover(value: Boolean) {
+        baseMMKV.putBoolean(APP_POSTER_COVER, value)
+        mPosterCover = value
     }
 
     /** 书架更新前置 */
@@ -364,7 +388,7 @@ object MangaXPreferencesConfig {
     }
 
     /** 简繁体转换 */
-    var mChineseConvert: Boolean = true
+    var mChineseConvert: Boolean by mutableStateOf(true)
         private set
 
     fun saveChineseConvert(value: Boolean) {
@@ -665,9 +689,11 @@ object MangaXPreferencesConfig {
         mCopyName = baseMMKV.getString(APP_COPY_NAME, "") ?: ""
         mDeveloperModeEnable = baseMMKV.getBoolean(APP_DEVELOPER_MODE, false)
         mGridColumns = baseMMKV.getInt(APP_GRID_COLUMNS, 0)
+        mWorkListMask = normalizeWorkListMask(baseMMKV.getInt(APP_WORK_LIST_MASK, 0))
+        mPosterCover = baseMMKV.getBoolean(APP_POSTER_COVER, true)
         mComicChapterReverse = baseMMKV.getBoolean(APP_COMIC_CHAPTER_REVERSE, false)
         mFontScaleSettings = baseMMKV.getFloat(APP_FONT_SETTINGS, 1.15f)
-        mFontScaleComic = baseMMKV.getFloat(APP_FONT_COMIC, 1f)
+        mFontScaleInterface = baseMMKV.getFloat(APP_FONT_COMIC, 1f)
         mFontScaleDetail = baseMMKV.getFloat(APP_FONT_DETAIL, 1f)
         mFontFamilyId = baseMMKV.getString(APP_FONT_FAMILY, MangaXFontCatalog.SYSTEM_ID) ?: MangaXFontCatalog.SYSTEM_ID
         mFontImports = baseMMKV.getString(APP_FONT_IMPORTS, "") ?: ""

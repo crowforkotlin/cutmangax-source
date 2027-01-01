@@ -1,6 +1,5 @@
 package com.crow.module_book.ui.compose
 
-import androidx.annotation.DimenRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,12 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.base.R as baseR
 
 /**
@@ -40,47 +36,22 @@ fun BookMetaBlock(state: BookMetaState) {
     SelectionContainer {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            // 行距沿用旧布局的 marginTop = base_dp10
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
+            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            MetaLine(state.status)
-            MetaLine(state.author, maxLines = 2)
-            MetaLine(state.hot)
-            MetaLine(state.update)
-            MetaLine(state.chapter, maxLines = 2)
+            listOf(state.status, state.author, state.hot, state.update, state.chapter)
+                .filter { it.isNotBlank() }
+                .forEach { MetaLine(it) }
         }
     }
 }
 
 @Composable
-private fun MetaLine(
-    text: String,
-    maxLines: Int = 1,
-) {
+private fun MetaLine(text: String) {
     Text(
         text = text,
-        fontSize = screenMatchedSp(baseR.dimen.base_sp12_5),
+        fontSize = resourceTextSize(baseR.dimen.base_sp12_5),
         fontWeight = FontWeight.Bold,
         // 中级强调色：作者 / 热度 / 更新这类"读一眼即可"的信息不该抢书名的主色
         color = MaterialTheme.colorScheme.secondary,
-        maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
     )
-}
-
-/**
- * 把 XML 侧 screenMatch 生成的 sp 尺寸换算回 Compose 的 sp。
- *
- * screenMatch 会按屏幕宽度生成 `values-swXXXdp`：同一份 `base_sp12_5` 在 411dp 宽的手机上
- * 实际是 14.3sp。这里直接写 `12.5.sp` 会比旁边仍是 XML 的简介（base_sp12）小一圈，
- * 所以读资源再按当前 density 反算，保证与未迁移的控件同尺寸。
- */
-@Composable
-private fun screenMatchedSp(
-    @DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    // toSp() 按当前 density 与 fontScale 反算，等价于 XML 侧 sp 的渲染尺寸
-    return with(density) { px.toSp() }
 }

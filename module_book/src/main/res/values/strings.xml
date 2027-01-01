@@ -219,4 +219,18 @@
 	<string name="book_download_active_banner">进行中 %1$d · 失败 %2$d</string>
     <string name="book_reader_reverse_volume_key_page">反转音量键翻页</string>
     <string name="book_reader_reverse_volume_key_page_hint">开启后，音量上键翻下一页，音量下键翻上一页</string>
+    <string name="book_novel_dual_half_page">双栏半页翻页</string>
+    <string name="book_novel_dual_half_page_hint">开启后每次前进或后退一栏，关闭时每次翻动整屏。</string>
+    <string name="book_novel_timed_action">定时翻页</string>
+    <string name="book_novel_timed_interval">翻页间隔</string>
+    <string name="book_novel_seconds">秒</string>
+    <string name="book_novel_timed_start">开始翻页</string>
+    <string name="book_novel_number_range">请输入 %1$d–%2$d 的整数</string>
+    <string name="book_novel_timed_unavailable">当前没有可继续翻阅的已就绪页面</string>
+    <string name="book_novel_timed_touch_hint">轻触正文即可暂停</string>
+    <string name="book_novel_speed_custom">自定义</string>
+    <string name="book_novel_speed_label">自定义速度</string>
+    <string name="book_novel_speed_unit">dp/秒</string>
+    <string name="book_novel_speed_value">自定义 (%1$d dp/秒)</string>
+    <string name="book_novel_number_reset">恢复默认值</string>
 </resources>

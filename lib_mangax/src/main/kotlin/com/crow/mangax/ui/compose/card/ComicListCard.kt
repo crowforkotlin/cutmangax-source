@@ -1,148 +1,70 @@
 package com.crow.mangax.ui.compose.card
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.base.R as baseR
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import com.crow.mangax.R as mangaR
 
-/**
- * 列表页卡片的显示内容。
- *
- * 漫画与小说两个列表用的是同一份卡片布局，只是数据来源不同，所以状态也共用一份。
- */
-data class ComicCardUiState(
+/** 漫画、小说和番剧的网格与列表使用同一份封面数据。 */
+public data class ComicCardUiState(
     val name: String = "",
     val hot: String = "",
     val time: String = "",
     val cover: String = "",
+    val timeLabel: Int? = mangaR.string.mangax_update_time,
+    val author: String = "",
+    val categories: String = "",
 )
 
-/**
- * 漫画 / 小说列表卡片（Compose 版）。
- *
- * 封面比例取 849 / 1200（约 3 : 4），
- * 之前按屏幕算出的固定高度会把封面裁成偏方的比例，封面人物会被压扁。
- */
 @Composable
-fun ComicListCard(
+public fun ComicListCard(
     state: ComicCardUiState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    grid: Boolean = true,
 ) {
-    // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
-    var name by remember(state.name) { mutableStateOf(state.name) }
-    LaunchedEffect(state.name) {
-        name =
-            if (MangaXPreferencesConfig.mChineseConvert) {
-                MangaXChineseConverter.convert(state.name)
+    if (!grid) {
+        val hot = if (state.hot.isNotBlank()) stringResource(mangaR.string.mangax_hot) + " · " + state.hot else ""
+        val time =
+            if (state.time.isNotBlank() &&
+                state.timeLabel != null
+            ) {
+                stringResource(state.timeLabel) + " · " + state.time
             } else {
-                state.name
+                state.time
             }
+        val author = if (state.author.isNotBlank()) stringResource(mangaR.string.mangax_author) + " · " + state.author else ""
+        val categories =
+            if (state.categories.isNotBlank()) {
+                stringResource(
+                    mangaR.string.mangax_categories,
+                ) + " · " + state.categories
+            } else {
+                ""
+            }
+        val details = listOf(author, hot, time, categories).filter { it.isNotBlank() }
+        WorkListCard(title = state.name, cover = state.cover, details = details, onClick = onClick, modifier = modifier)
+        return
     }
-
+    val subtitle = listOf(state.hot, state.time).filter { it.isNotBlank() }.joinToString(" · ")
     Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 7.5.dp),
+        Modifier
+            .wrapContentWidth()
+            .widthIn(
+                max = workGridCoverMaxWidth(),
+            ).then(modifier)
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Card(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-            border =
-                BorderStroke(
-                    width = dimensionResource(baseR.dimen.base_dp1),
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                ),
-            elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
-        ) {
-            ComicCoverImage(
-                url = state.cover,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        // 内缩半个描边宽度，让 1dp 描边落在图片外沿，不压住封面
-                        .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
-            )
-        }
-        CardTitle(
-            text = name,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp11),
-            maxLines = 2,
-            minLines = 2,
-            modifier = Modifier.padding(2.5.dp),
-        )
-        CardTitle(
-            text = state.hot,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp10),
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 2.5.dp),
-        )
-        CardTitle(
-            text = state.time,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp10),
-            maxLines = 2,
-        )
+        WorkGridCover(title = state.name, cover = state.cover, subtitle = subtitle)
+        WorkGridLabels(title = state.name, subtitle = subtitle)
     }
-}
-
-/** 卡片下方的一行居中文字 */
-@Composable
-private fun CardTitle(
-    text: String,
-    fontSize: TextUnit,
-    maxLines: Int,
-    minLines: Int = 1,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = text,
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        maxLines = maxLines,
-        minLines = minLines,
-        overflow = TextOverflow.Ellipsis,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-/**
- * 把 XML 侧 screenMatch 生成的 sp 尺寸换算成 Compose 的 sp。
- */
-@Composable
-private fun screenMatchedSp(
-    @androidx.annotation.DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
 }

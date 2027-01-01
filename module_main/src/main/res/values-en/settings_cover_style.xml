@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_cover_style">Grid cover style</string>
+    <string name="settings_cover_poster">On cover</string>
+    <string name="settings_cover_classic">Below cover</string>
+</resources>

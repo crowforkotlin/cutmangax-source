@@ -398,6 +398,7 @@ fun NovelSettingsScreen(
 ) {
     var paged by remember { mutableStateOf(ReaderSetting.mNovelPaged) }
     var dualColumn by remember { mutableStateOf(ReaderSetting.mNovelDualColumn) }
+    var dualHalfPage by remember { mutableStateOf(ReaderSetting.mNovelDualHalfPage) }
     var tapPage by remember { mutableStateOf(ReaderSetting.mNovelTapPage) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelVolumeKeyPage) }
     var reverseVolumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelReverseVolumeKeyPage) }
@@ -441,6 +442,17 @@ fun NovelSettingsScreen(
                     ReaderSetting.saveNovelDualColumn(it)
                 },
             )
+            if (dualColumn) {
+                SettingSwitchRow(
+                    title = stringResource(bookR.string.book_novel_dual_half_page),
+                    description = stringResource(bookR.string.book_novel_dual_half_page_hint),
+                    checked = dualHalfPage,
+                    onCheckedChange = {
+                        dualHalfPage = it
+                        ReaderSetting.saveNovelDualHalfPage(it)
+                    },
+                )
+            }
         }
         if (!paged) {
             SettingSliderRow(
@@ -586,6 +598,7 @@ fun NovelSettingsScreen(
                 // 回调已写入默认值并 sync，重新读取偏好，保证本页控件状态一致
                 paged = ReaderSetting.mNovelPaged
                 dualColumn = ReaderSetting.mNovelDualColumn
+                dualHalfPage = ReaderSetting.mNovelDualHalfPage
                 tapPage = ReaderSetting.mNovelTapPage
                 volumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
                 reverseVolumeKeyPage = ReaderSetting.mNovelReverseVolumeKeyPage

@@ -1,7 +1,6 @@
 package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,9 +28,11 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.crow.base.tools.extensions.WindowSizeClass
+import com.crow.mangax.ui.compose.DetailCoverAndMeta
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
+import com.crow.mangax.ui.compose.LocalEmbeddedDetail
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
@@ -61,7 +62,6 @@ fun NovelInfoScreen(
     metaState: BookMetaState,
     actionState: BookActionState,
     descState: BookDescState,
-    fontScale: Float,
     /** 点简介里的 tag：跳分类结果页（旧 View 宿主不传，默认不响应） */
     onThemeClick: (String) -> Unit = {},
     chapterTabLabels: List<String>,
@@ -82,7 +82,7 @@ fun NovelInfoScreen(
     onVolumeClick: (NovelChapterResult) -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
+        val isWide = !LocalEmbeddedDetail.current && maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
         val density = LocalDensity.current
         // 排序与布局偏好交给共享显示状态持久化，页面只观察当前值并转发切换动作
         val displayState = rememberDetailDisplayState(DetailKind.NOVEL)
@@ -113,12 +113,11 @@ fun NovelInfoScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
-                        NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick)
+                        NovelCoverAndMeta(coverState, metaState, onCoverClick)
                         // 宽屏也是按钮紧跟封面、简介在后
-                        NovelActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
+                        NovelActionRow(actionState, onCollect, onDownload, onComment, onReadNow)
                         BookDescBlock(
                             state = descState,
-                            fontScale = fontScale,
                             onThemeClick = onThemeClick,
                             modifier = Modifier.padding(vertical = dimensionResource(baseR.dimen.base_dp5)),
                         )
@@ -184,12 +183,11 @@ fun NovelInfoScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                             ) {
-                                item { NovelCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
+                                item { NovelCoverAndMeta(coverState, metaState, onCoverClick) }
                                 item { BookButtonsSlot(pinnedState) }
                                 item {
                                     BookDescBlock(
                                         state = descState,
-                                        fontScale = fontScale,
                                         onThemeClick = onThemeClick,
                                         modifier =
                                             Modifier.padding(
@@ -239,7 +237,6 @@ fun NovelInfoScreen(
                                         onDownload,
                                         onComment,
                                         onReadNow,
-                                        fontScale,
                                     )
                                 },
                                 tabs = {
@@ -284,24 +281,18 @@ fun NovelInfoScreen(
 private fun NovelCoverAndMeta(
     coverState: BookCoverState,
     metaState: BookMetaState,
-    fontScale: Float,
     onCoverClick: () -> Unit,
 ) {
-    Row(
+    DetailCoverAndMeta(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp10),
-                    end = dimensionResource(baseR.dimen.base_dp10),
-                    top = dimensionResource(baseR.dimen.base_dp5),
-                ),
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
-        verticalAlignment = Alignment.Top,
-    ) {
-        BookCoverCard(state = coverState, onClick = onCoverClick, fontScale = fontScale)
-        BookMetaBlock(state = metaState)
-    }
+            Modifier.padding(
+                start = dimensionResource(baseR.dimen.base_dp10),
+                end = dimensionResource(baseR.dimen.base_dp10),
+                top = dimensionResource(baseR.dimen.base_dp5),
+            ),
+        cover = { modifier -> BookCoverCard(state = coverState, onClick = onCoverClick, modifier = modifier) },
+        meta = { BookMetaBlock(state = metaState) },
+    )
 }
 
 @Composable
@@ -311,7 +302,6 @@ private fun NovelActionRow(
     onDownload: () -> Unit,
     onComment: () -> Unit,
     onReadNow: () -> Unit,
-    fontScale: Float,
 ) {
     BookActionRow(
         state = actionState,
@@ -319,7 +309,6 @@ private fun NovelActionRow(
         onDownload = onDownload,
         onComment = onComment,
         onReadNow = onReadNow,
-        fontScale = fontScale,
         modifier =
             Modifier
                 .fillMaxWidth()

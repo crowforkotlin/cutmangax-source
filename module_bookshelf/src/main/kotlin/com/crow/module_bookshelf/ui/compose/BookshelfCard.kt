@@ -1,34 +1,28 @@
 package com.crow.module_bookshelf.ui.compose
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -36,17 +30,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.mangax.ui.compose.card.ComicCoverImage
+import com.crow.mangax.ui.compose.card.WorkGridCover
+import com.crow.mangax.ui.compose.card.WorkGridLabels
+import com.crow.mangax.ui.compose.card.WorkListCard
+import com.crow.mangax.ui.compose.card.workGridCoverMaxWidth
+import com.crow.mangax.ui.compose.card.workGridCoverRatio
 import com.crow.module_bookshelf.R
-import com.crow.base.R as baseR
+import com.crow.mangax.R as mangaR
 
 /**
  * 书架卡片的显示内容。
@@ -63,14 +57,15 @@ data class BookshelfCardUiState(
     val isEstimated: Boolean = false,
     val hasNote: Boolean = false,
     val hasTags: Boolean = false,
+    val readName: String = "",
+    val latest: String = "",
 )
 
 /**
  * 书架卡片（Compose 版）。
  *
  * 对应原来的 `bookshelf_fragment_rv.xml`：封面卡片 + 未读角标 + 书名 + 更新时间。
- * 封面比例取 849 / 1200（约 3 : 4）；
- * 颜色取 [MaterialTheme]，换主题色不需要 recreate；字号按 screenMatch 的 dimens 反算。
+ * 封面比例随展示设置变化，角标保持与实际封面宽度一致。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -81,24 +76,39 @@ fun BookshelfCard(
     onLongClick: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
+    grid: Boolean = true,
 ) {
-    // 书名可能是繁体：设置里开了简繁转换就转一次（转换是 suspend 的，只能放协程里）
-    var name by remember(state.name) { mutableStateOf(state.name) }
-    LaunchedEffect(state.name) {
-        name =
-            if (MangaXPreferencesConfig.mChineseConvert) {
-                MangaXChineseConverter.convert(state.name)
-            } else {
-                state.name
-            }
-    }
     val longClickLabel = if (onLongClick != null) stringResource(R.string.bookshelf_selection_select) else null
+    if (!grid) {
+        val read = if (state.readName.isNotBlank()) stringResource(mangaR.string.mangax_read_to) + " · " + state.readName else ""
+        val latest = if (state.latest.isNotBlank()) stringResource(mangaR.string.mangax_latest_chapter) + " · " + state.latest else ""
+        val time = if (state.time.isNotBlank()) stringResource(mangaR.string.mangax_update_time) + " · " + state.time else ""
+        WorkListCard(
+            title = state.name,
+            cover = state.cover,
+            details = listOf(read, latest, time).filter { it.isNotBlank() },
+            onClick = onClick,
+            modifier = modifier.semantics { if (selectionMode) selected = isSelected },
+            selected = isSelected,
+            onLongClick = onLongClick,
+            onLongClickLabel = longClickLabel,
+            coverOverlay = {
+                BoxWithConstraints(Modifier.matchParentSize()) {
+                    BookshelfCardBadges(state, isSelected, maxWidth)
+                }
+            },
+        )
+        return
+    }
 
     Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
-            modifier
+            Modifier
+                .wrapContentWidth()
+                .widthIn(max = workGridCoverMaxWidth())
+                .then(modifier)
                 .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 7.5.dp)
                 .semantics { if (selectionMode) selected = isSelected }
                 .combinedClickable(
                     onClick = onClick,
@@ -108,85 +118,47 @@ fun BookshelfCard(
     ) {
         // 用 BoxWithConstraints 拿到封面的实际宽度：更新角标的所有尺寸都按
         // scale = 封面宽 / 120dp 等比缩放，而不是固定 dp/sp（否则小卡片上会显得过大）
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(3f / 4f)) {
-            val badgeScale = (maxWidth / BADGE_BASE_WIDTH).coerceIn(0.5f, 3f)
-            Card(
+        BoxWithConstraints(Modifier.widthIn(max = workGridCoverMaxWidth()).fillMaxWidth().aspectRatio(workGridCoverRatio())) {
+            WorkGridCover(
+                title = state.name,
+                cover = state.cover,
+                subtitle = state.time,
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                border =
-                    BorderStroke(
-                        width = dimensionResource(baseR.dimen.base_dp1),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
-            ) {
-                ComicCoverImage(
-                    url = state.cover,
-                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
-                )
-            }
-            if (state.showNew) {
-                UpdateBadge(
-                    scale = badgeScale,
-                    maxWidth = (maxWidth - BADGE_EDGE_OFFSET * badgeScale).coerceAtLeast(0.dp),
-                    updateCount = state.updateCount,
-                    isEstimated = state.isEstimated,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(
-                                top = BADGE_EDGE_OFFSET * badgeScale,
-                                end = BADGE_EDGE_OFFSET * badgeScale,
-                            ),
-                )
-            }
-            if (isSelected) BookshelfSelectionBadge(Modifier.align(Alignment.TopStart))
-            if (state.hasNote || state.hasTags) {
-                BookshelfAnnotationHint(state.hasNote, state.hasTags, Modifier.align(Alignment.BottomEnd).padding(4.dp))
-            }
+                titleBottomInset = if (state.hasNote || state.hasTags) 24.dp else 0.dp,
+            )
+            BookshelfCardBadges(state, isSelected, maxWidth)
         }
-        Text(
-            text = name,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12),
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth().padding(2.5.dp),
-        )
-        Text(
-            text = state.time,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12),
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        WorkGridLabels(title = state.name, subtitle = state.time)
     }
 }
 
-/**
- * 把 XML 侧 screenMatch 生成的 sp 尺寸换算成 Compose 的 sp。
- *
- * screenMatch 会按屏幕宽度生成 `values-swXXXdp`，同一份 `base_sp12` 在不同屏宽下并不相同；
- * 直接写死 sp 会和旁边仍是 XML 的控件差一截。
- */
+/** 更新、备注与选中标记共用实际封面尺寸，列表和网格保持一致。 */
 @Composable
-private fun screenMatchedSp(
-    @androidx.annotation.DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
+private fun BoxScope.BookshelfCardBadges(
+    state: BookshelfCardUiState,
+    isSelected: Boolean,
+    maxWidth: Dp,
+) {
+    val badgeScale = (maxWidth / BADGE_BASE_WIDTH).coerceIn(0.5f, 3f)
+    if (state.showNew) {
+        UpdateBadge(
+            scale = badgeScale,
+            maxWidth = (maxWidth - BADGE_EDGE_OFFSET * badgeScale).coerceAtLeast(0.dp),
+            updateCount = state.updateCount,
+            isEstimated = state.isEstimated,
+            modifier =
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(
+                        top = BADGE_EDGE_OFFSET * badgeScale,
+                        end = BADGE_EDGE_OFFSET * badgeScale,
+                    ),
+        )
+    }
+    if (isSelected) BookshelfSelectionBadge(Modifier.align(Alignment.TopStart))
+    if (state.hasNote || state.hasTags) {
+        BookshelfAnnotationHint(state.hasNote, state.hasTags, Modifier.align(Alignment.BottomEnd).padding(4.dp))
+    }
 }
 
 /**

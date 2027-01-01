@@ -1,7 +1,6 @@
 package com.crow.module_anime.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,16 +8,13 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,20 +30,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.FilterChoiceRow
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.module_anime.R
 import com.crow.module_anime.model.intent.AnimeIntent
@@ -70,6 +71,7 @@ fun AnimeCategoryRoute(
     onBack: () -> Unit,
     onAnimeInfo: (pathword: String, name: String) -> Unit,
 ) {
+    val grid = WorkView.Category.grid
     val vm: AnimeViewModel = koinViewModel()
     var yearIndex by rememberSaveable { mutableIntStateOf(0) }
     var sortByHot by rememberSaveable { mutableStateOf(false) }
@@ -138,15 +140,18 @@ fun AnimeCategoryRoute(
             windowInsets = WindowInsets(0, 0, 0, 0),
         )
 
-        FilterChipsRow(
+        FilterChoiceRow(
             title = stringResource(R.string.anime_year),
+            titlePeers = animeFilterTitles(),
             allLabel = allLabel,
             options = yearLabels.drop(1),
             selected = yearIndex,
             onSelect = { index, _ -> yearIndex = index },
         )
         com.crow.mangax.ui.compose.SortRow(
+            view = WorkView.Category,
             sortLabel = stringResource(R.string.anime_sort),
+            titlePeers = animeFilterTitles(),
             updateTimeLabel = stringResource(mangaR.string.mangax_update_time),
             hotLabel = stringResource(mangaR.string.mangax_hot),
             byHot = sortByHot,
@@ -157,16 +162,16 @@ fun AnimeCategoryRoute(
 
         val items = vm.mAnimePagerFlow?.collectAsLazyPagingItems()
         if (items == null) {
-            LoadingSkeletonGrid()
+            LoadingSkeletonGrid(grid = grid)
         } else {
             val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
             LazyVerticalGrid(
-                columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+                columns = rememberWorkGridCells(grid),
                 state = if (skeleton) rememberLazyGridState() else gridState,
                 userScrollEnabled = !skeleton,
-                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+                contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(
@@ -184,19 +189,21 @@ fun AnimeCategoryRoute(
                                     name = item.mName.orEmpty(),
                                     hot = formatHotValue(item.mPopular),
                                     time = item.mYears,
+                                    timeLabel = R.string.anime_year,
                                     cover = item.mCover.orEmpty(),
                                 ),
                             onClick = { onAnimeInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
                             modifier = Modifier.fillMaxWidth(),
+                            grid = grid,
                         )
                     } else {
-                        AnimeCardPlaceholder(items)
+                        AnimeCardPlaceholder(items, grid = grid)
                     }
                 }
 
                 // 空结果、首次加载与失败重试共用同一全行状态项，失败时不展示异常原文
                 if (skeleton) {
-                    loadingSkeletonItems()
+                    loadingSkeletonItems(grid)
                 } else if (items.itemCount == 0) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         BrowseGridStatus(
@@ -210,50 +217,6 @@ fun AnimeCategoryRoute(
                         items.retry()
                     }
                 }
-            }
-        }
-    }
-}
-
-/** 年份行：标题 + 「全部」+ 年份 chips（横向滚动） */
-@Composable
-private fun FilterChipsRow(
-    title: String,
-    allLabel: String,
-    options: List<String>,
-    selected: Int,
-    onSelect: (Int, String) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LazyRow(
-            modifier = Modifier.padding(start = dimensionResource(baseR.dimen.base_dp5)),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            item {
-                FilterChip(
-                    selected = selected == 0,
-                    onClick = { if (selected != 0) onSelect(0, allLabel) },
-                    label = { Text(text = allLabel, fontWeight = FontWeight.Bold) },
-                )
-            }
-            itemsIndexed(options) { index, label ->
-                FilterChip(
-                    selected = selected == index + 1,
-                    onClick = { if (selected != index + 1) onSelect(index + 1, label) },
-                    label = { Text(text = label, fontWeight = FontWeight.Bold) },
-                )
             }
         }
     }

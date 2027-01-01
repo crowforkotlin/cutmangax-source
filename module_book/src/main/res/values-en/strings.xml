@@ -217,4 +217,18 @@
     <string name="book_download_active_banner">Active: %1$d · Failed: %2$d</string>
     <string name="book_reader_reverse_volume_key_page">Reverse volume buttons</string>
     <string name="book_reader_reverse_volume_key_page_hint">Volume up goes forward and volume down goes back.</string>
+    <string name="book_novel_dual_half_page">Turn one column at a time</string>
+    <string name="book_novel_dual_half_page_hint">In two-column mode, move one column per turn. When off, turn a full screen.</string>
+    <string name="book_novel_timed_action">Timed page turns</string>
+    <string name="book_novel_timed_interval">Page turn interval</string>
+    <string name="book_novel_seconds">seconds</string>
+    <string name="book_novel_timed_start">Start turning</string>
+    <string name="book_novel_number_range">Enter a whole number from %1$d to %2$d</string>
+    <string name="book_novel_timed_unavailable">No ready page is available to continue</string>
+    <string name="book_novel_timed_touch_hint">Touch the page to pause</string>
+    <string name="book_novel_speed_custom">Custom</string>
+    <string name="book_novel_speed_label">Custom speed</string>
+    <string name="book_novel_speed_unit">dp/s</string>
+    <string name="book_novel_speed_value">Custom (%1$d dp/s)</string>
+    <string name="book_novel_number_reset">Reset value</string>
 </resources>

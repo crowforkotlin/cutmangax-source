@@ -777,10 +777,12 @@ object BackupManager {
                 dynamicColor = mDynamicColor,
                 startPage = mStartPage,
                 fontScaleSettings = mFontScaleSettings,
-                fontScaleComic = mFontScaleComic,
+                fontScaleComic = mFontScaleInterface,
                 fontScaleDetail = mFontScaleDetail,
                 fontFamilyId = mFontFamilyId,
                 gridColumns = mGridColumns,
+                workListMask = mWorkListMask,
+                posterCover = mPosterCover,
                 updatePrefix = mUpdatePrefix,
                 hotAccurateDisplay = mHotAccurateDisplay,
                 chineseConvert = mChineseConvert,
@@ -808,10 +810,12 @@ object BackupManager {
             saveDynamicColor(prefs.dynamicColor)
             saveStartPage(prefs.startPage)
             saveFontScaleSettings(prefs.fontScaleSettings)
-            saveFontScaleComic(prefs.fontScaleComic)
+            saveFontScaleInterface(prefs.fontScaleComic)
             saveFontScaleDetail(prefs.fontScaleDetail)
             saveFontFamilyId(prefs.fontFamilyId)
             saveGridColumns(prefs.gridColumns)
+            prefs.workListMask?.let { saveWorkListMask(it) }
+            savePosterCover(prefs.posterCover)
             saveUpdatePrefix(prefs.updatePrefix)
             saveHotAccurateDisplay(prefs.hotAccurateDisplay)
             saveChineseConvert(prefs.chineseConvert)
@@ -869,6 +873,10 @@ object BackupManager {
                 novelTextColor = mNovelTextColor,
                 novelPaged = mNovelPaged,
                 novelDualColumn = mNovelDualColumn,
+                novelDualHalfPage = mNovelDualHalfPage,
+                novelTimedSeconds = mNovelTimedSeconds,
+                novelAutoScrollMode = mNovelAutoScrollMode,
+                novelAutoScrollCustomSpeed = mNovelAutoScrollCustomSpeed,
                 novelTapPage = mNovelTapPage,
                 novelReverseTap = mNovelTapZones.reversed,
                 novelTapZones = mNovelTapZones.pattern,
@@ -917,6 +925,10 @@ object BackupManager {
             saveNovelTextColor(prefs.novelTextColor)
             saveNovelPaged(prefs.novelPaged)
             saveNovelDualColumn(prefs.novelDualColumn)
+            saveNovelDualHalfPage(prefs.novelDualHalfPage)
+            saveNovelTimedSeconds(prefs.novelTimedSeconds)
+            saveNovelAutoScrollMode(prefs.novelAutoScrollMode)
+            saveNovelAutoScrollCustomSpeed(prefs.novelAutoScrollCustomSpeed)
             saveNovelTapPage(prefs.novelTapPage)
             // 旧备份没有点击分区，不能把本机已经调整过的操作重置为默认。
             NovelTapZones.restore(prefs.novelTapZones, prefs.novelReverseTap)?.let { saveNovelTapZones(it) }

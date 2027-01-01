@@ -80,8 +80,6 @@ fun BookActionRow(
     onComment: () -> Unit,
     onReadNow: () -> Unit,
     modifier: Modifier = Modifier,
-    /** 详情页字号倍率，见 BookCoverCard 的同名参数 */
-    fontScale: Float = 1f,
 ) {
     val readLabel =
         state.readChapter?.let { uiString(UiR.string.base_ui_continue_title, readingLabel(it)) }

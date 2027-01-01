@@ -33,6 +33,7 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.model.copy.CopySiteResolver
 import com.crow.mangax.tools.extensions.MangaXThemeExt
+import com.crow.mangax.ui.compose.ProvideWindowTextScale
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.network.BookRepository
@@ -148,7 +149,7 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
         // 外壳整棵交给 Compose（抽屉 + 一级导航 + NavHost），页面内容原样复用
         mComposeRoot.setContent {
             MangaXTheme {
-                AppRoot()
+                ProvideWindowTextScale { AppRoot() }
             }
         }
     }

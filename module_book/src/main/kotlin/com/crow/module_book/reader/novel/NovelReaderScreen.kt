@@ -8,12 +8,14 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -72,7 +75,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crow.module_book.R
+import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.reader.chrome.ReaderControlsAccessibility
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -132,6 +139,7 @@ fun NovelReaderScreen(
     initialPage: Int = 0,
     /** 逐页模式下是否允许分两栏（宽屏才真正生效） */
     dualColumn: Boolean = true,
+    dualHalfPage: Boolean = false,
     /** 按章节下标取正文列表引用：逐页模式用它后台预分页与跨章滚动窗口，越界返回空列表 */
     paragraphsFor: (Int) -> List<String> = { index ->
         if (index == chapterIndex) paragraphs else emptyList()
@@ -144,6 +152,7 @@ fun NovelReaderScreen(
     /** 打开书签面板；仅由当前卷回调触发 */
     onOpenBookmarks: () -> Unit = {},
     onSelectedBookmark: (NovelLocation, String) -> Unit = { _, _ -> },
+    timedPageAllowed: Boolean = true,
     /** 自动滚动运行态由上层统一受生命周期与覆盖层控制，默认关闭 */
     autoScrollRunning: Boolean = false,
     onAutoScrollRunningChange: (Boolean) -> Unit = {},
@@ -174,6 +183,35 @@ fun NovelReaderScreen(
     }
     // 逐页显示状态由正文组件写入，顶栏只读取自己关心的那一小块
     val pagedDisplayState = remember(paged) { NovelPagedDisplayState() }
+    var timedRunning by remember { mutableStateOf(false) }
+    var timedDialog by remember { mutableStateOf(false) }
+    val stopTimed: () -> Unit = {
+        timedRunning = false
+        timedDialog = false
+    }
+    var autoScrollSpeed by remember {
+        mutableStateOf(NovelAutoScrollSpeed.fromId(ReaderSetting.mNovelAutoScrollMode))
+    }
+    var autoScrollCustomSpeed by remember { mutableIntStateOf(ReaderSetting.mNovelAutoScrollCustomSpeed) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestStopTimed by rememberUpdatedState(stopTimed)
+    DisposableEffect(lifecycleOwner) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE) latestStopTimed()
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    autoScrollSpeed = NovelAutoScrollSpeed.fromId(ReaderSetting.mNovelAutoScrollMode)
+                    autoScrollCustomSpeed = ReaderSetting.mNovelAutoScrollCustomSpeed
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(paged, timedPageAllowed, loading, paragraphs.isEmpty(), paragraphSelectionActive, typography, dualColumn, dualHalfPage) {
+        // 覆盖层、恢复与版式改变后必须重新由用户开启。
+        stopTimed()
+    }
+
     var viewportHeight by remember { mutableIntStateOf(0) }
     var viewportWidth by remember { mutableIntStateOf(0) }
     // 翻页要滚动动画，而 detectTapGestures 的 onTap 不是挂起函数，所以借一个作用域
@@ -268,10 +306,11 @@ fun NovelReaderScreen(
     val autoScrollTouchGate = remember { NovelAutoScrollTouchGate() }
     var autoScrollPanelVisible by remember { mutableStateOf(false) }
     var autoScrollResumable by remember { mutableStateOf(false) }
-    var autoScrollSpeed by remember { mutableStateOf(NovelAutoScrollSpeed.NORMAL) }
     val latestOnAutoScrollRunningChange by rememberUpdatedState(onAutoScrollRunningChange)
     val latestOnAutoScrollInteraction by rememberUpdatedState(onAutoScrollInteraction)
-    val latestAutoScrollSpeed by rememberUpdatedState(autoScrollSpeed)
+    val latestAutoScrollSpeed by rememberUpdatedState(
+        if (autoScrollSpeed == NovelAutoScrollSpeed.CUSTOM) autoScrollCustomSpeed.toFloat() else autoScrollSpeed.dpPerSecond,
+    )
     val latestAutoScrollDensity by rememberUpdatedState(density.density)
     val autoScrollEligible =
         !paged &&
@@ -400,7 +439,7 @@ fun NovelReaderScreen(
                     val stepPx =
                         novelAutoScrollStepPx(
                             frameDeltaNanos = frameDeltaNanos,
-                            dpPerSecond = latestAutoScrollSpeed.dpPerSecond,
+                            dpPerSecond = latestAutoScrollSpeed,
                             density = latestAutoScrollDensity,
                         )
                     if (stepPx <= 0f) continue
@@ -582,18 +621,41 @@ fun NovelReaderScreen(
                 hasPrevVolume = hasPrevVolume,
                 hasNextVolume = hasNextVolume,
                 dualColumn = dualColumn,
+                dualHalfPage = dualHalfPage,
                 restore = restore,
                 onRestoreConsumed = onRestoreConsumed,
                 paragraphsFor = paragraphsFor,
                 displayState = pagedDisplayState,
                 onPositionSettled = onPositionSettled,
-                onRegisterKeyHandler = onRegisterKeyHandler,
+                onRegisterKeyHandler = { handler ->
+                    onRegisterKeyHandler { direction ->
+                        latestStopTimed()
+                        handler(direction)
+                    }
+                },
                 onPrevChapter = onPrevChapter,
                 onNextChapter = onNextChapter,
                 onToggleToolbar = { toolbarVisible = !toolbarVisible },
                 modifier = Modifier.fillMaxSize(),
                 onParagraphSelected = onParagraphSelect,
                 paragraphSelectionActive = paragraphSelectionActive,
+                onLayoutChanged = {
+                    if (timedRunning) {
+                        stopTimed()
+                        toolbarVisible = true
+                    }
+                },
+                timedRunning = timedRunning,
+                timedSeconds = ReaderSetting.mNovelTimedSeconds,
+                onStopTimed = {
+                    stopTimed()
+                    toolbarVisible = true
+                },
+                isTimedActive = {
+                    timedRunning && timedPageAllowed &&
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                },
+                onTimedInteraction = onAutoScrollInteraction,
             )
         } else {
             LazyColumn(
@@ -878,9 +940,19 @@ fun NovelReaderScreen(
                     if (!paged && autoScrollPanelVisible) {
                         NovelAutoScrollPanel(
                             speed = autoScrollSpeed,
+                            customSpeed = autoScrollCustomSpeed,
                             resumable = autoScrollResumable,
                             startEnabled = autoScrollEligible,
-                            onSpeedChange = { autoScrollSpeed = it },
+                            onSpeedChange = {
+                                ReaderSetting.saveNovelAutoScrollMode(it.id)
+                                autoScrollSpeed = it
+                            },
+                            onCustomSpeedChange = {
+                                ReaderSetting.saveNovelAutoScrollCustomSpeed(it)
+                                ReaderSetting.saveNovelAutoScrollMode(NovelAutoScrollSpeed.CUSTOM.id)
+                                autoScrollCustomSpeed = it
+                                autoScrollSpeed = NovelAutoScrollSpeed.CUSTOM
+                            },
                             onStart = {
                                 if (autoScrollEligible) {
                                     autoScrollPanelVisible = false
@@ -925,6 +997,14 @@ fun NovelReaderScreen(
                             onClick = onOpenBookmarks,
                             modifier = Modifier.weight(1f),
                         )
+                        if (paged) {
+                            ReaderBarAction(
+                                icon = { tint -> Icon(Icons.Filled.PlayArrow, null, tint = tint) },
+                                label = uiString(R.string.book_novel_timed_action),
+                                onClick = { timedDialog = true },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         if (!paged) {
                             ReaderBarAction(
                                 icon = { tint ->
@@ -983,6 +1063,36 @@ fun NovelReaderScreen(
             }
         }
 
+        if (timedDialog) {
+            val entry = pagedDisplayState.entry
+            val canStart =
+                timedPageAllowed && !loading && restore == null && !paragraphSelectionActive &&
+                    entry != null && (entry.pageIndex < entry.pageCount - 1 || entry.chapterIndex < chapterCount - 1) &&
+                    lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            NovelNumberInputDialog(
+                title = uiString(R.string.book_novel_timed_action),
+                label = uiString(R.string.book_novel_timed_interval) + " (" + uiString(R.string.book_novel_seconds) + ")",
+                initialValue = ReaderSetting.mNovelTimedSeconds,
+                range = ReaderSetting.NOVEL_TIMED_MIN..ReaderSetting.NOVEL_TIMED_MAX,
+                confirmLabel = uiString(R.string.book_novel_timed_start),
+                confirmEnabled = canStart,
+                hint = uiString(R.string.book_novel_timed_touch_hint),
+                unavailableMessage = if (canStart) null else uiString(R.string.book_novel_timed_unavailable),
+                onDismiss = { timedDialog = false },
+                onConfirm = { seconds ->
+                    ReaderSetting.saveNovelTimedSeconds(seconds)
+                    timedDialog = false
+                    if (canStart && paged && paragraphs.isNotEmpty() &&
+                        !paragraphSelectionActive &&
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    ) {
+                        toolbarVisible = false
+                        timedRunning = true
+                    }
+                },
+            )
+        }
+
         selectedParagraph?.let { target ->
             NovelParagraphSelectionDialog(
                 target = target,
@@ -996,22 +1106,21 @@ fun NovelReaderScreen(
     }
 }
 
-/** 轻量自动阅读面板：档位与开始/继续都收在工具栏内，按权重均分以适配窄屏和大字号。 */
+/** 预设与自定义共用同一运行入口，取消输入时保留当前选择。 */
 @Composable
 private fun NovelAutoScrollPanel(
     speed: NovelAutoScrollSpeed,
+    customSpeed: Int,
     resumable: Boolean,
     startEnabled: Boolean,
     onSpeedChange: (NovelAutoScrollSpeed) -> Unit,
+    onCustomSpeedChange: (Int) -> Unit,
     onStart: () -> Unit,
 ) {
+    var customDialog by remember { mutableStateOf(false) }
     val startLabel =
         uiString(
-            if (resumable) {
-                R.string.book_novel_auto_scroll_resume
-            } else {
-                R.string.book_novel_auto_scroll_start
-            },
+            if (resumable) R.string.book_novel_auto_scroll_resume else R.string.book_novel_auto_scroll_start,
         )
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1024,62 +1133,95 @@ private fun NovelAutoScrollPanel(
                     vertical = dimensionResource(baseR.dimen.base_dp2_5),
                 ),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = dimensionResource(baseR.dimen.base_dp5)),
         ) {
-            for (option in NovelAutoScrollSpeed.entries) {
-                val label =
-                    uiString(
-                        when (option) {
-                            NovelAutoScrollSpeed.SLOW -> R.string.book_novel_auto_scroll_speed_slow
-                            NovelAutoScrollSpeed.NORMAL -> R.string.book_novel_auto_scroll_speed_normal
-                            NovelAutoScrollSpeed.FAST -> R.string.book_novel_auto_scroll_speed_fast
-                        },
-                    )
-                val selected = option == speed
-                val contentColor =
-                    if (selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                TextButton(
-                    onClick = { onSpeedChange(option) },
-                    contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp2_5)),
-                    modifier = Modifier.weight(1f).semantics { this.selected = option == speed },
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = contentColor,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(),
+            val wide = maxWidth >= (480 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp
+            val presets: @Composable (Modifier) -> Unit = { itemModifier ->
+                for (option in listOf(NovelAutoScrollSpeed.SLOW, NovelAutoScrollSpeed.NORMAL, NovelAutoScrollSpeed.FAST)) {
+                    NovelSpeedOption(
+                        label =
+                            uiString(
+                                when (option) {
+                                    NovelAutoScrollSpeed.SLOW -> R.string.book_novel_auto_scroll_speed_slow
+                                    NovelAutoScrollSpeed.NORMAL -> R.string.book_novel_auto_scroll_speed_normal
+                                    NovelAutoScrollSpeed.FAST -> R.string.book_novel_auto_scroll_speed_fast
+                                    NovelAutoScrollSpeed.CUSTOM -> R.string.book_novel_speed_custom
+                                },
+                            ),
+                        selected = speed == option,
+                        onClick = { onSpeedChange(option) },
+                        modifier = itemModifier,
                     )
                 }
             }
-            TextButton(
-                onClick = onStart,
-                enabled = startEnabled,
-                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp5)),
-                modifier = Modifier.weight(1.2f),
-            ) {
-                Text(
-                    text = startLabel,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
+            val actions: @Composable (Modifier) -> Unit = { itemModifier ->
+                NovelSpeedOption(
+                    label = uiString(R.string.book_novel_speed_value, customSpeed),
+                    selected = speed == NovelAutoScrollSpeed.CUSTOM,
+                    onClick = { customDialog = true },
+                    modifier = itemModifier,
                 )
+                TextButton(
+                    onClick = onStart,
+                    enabled = startEnabled,
+                    modifier = itemModifier.heightIn(min = 48.dp),
+                ) {
+                    Text(startLabel, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+            }
+            if (wide) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    presets(Modifier.weight(1f))
+                    actions(Modifier.weight(1f))
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        presets(Modifier.weight(1f))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        actions(Modifier.weight(1f))
+                    }
+                }
             }
         }
+    }
+    if (customDialog) {
+        NovelNumberInputDialog(
+            title = uiString(R.string.book_novel_speed_custom),
+            label = uiString(R.string.book_novel_speed_label) + " (" + uiString(R.string.book_novel_speed_unit) + ")",
+            initialValue = customSpeed,
+            range = NOVEL_AUTO_SCROLL_SPEED_MIN..NOVEL_AUTO_SCROLL_SPEED_MAX,
+            resetValue = NOVEL_AUTO_SCROLL_SPEED_DEFAULT,
+            confirmLabel = uiString(UiR.string.base_action_confirm),
+            onDismiss = { customDialog = false },
+            onConfirm = {
+                onCustomSpeedChange(it)
+                customDialog = false
+            },
+        )
+    }
+}
+
+/** 预设与自定义使用一致的选中语义和触控高度。 */
+@Composable
+private fun NovelSpeedOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp).semantics { this.selected = selected },
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

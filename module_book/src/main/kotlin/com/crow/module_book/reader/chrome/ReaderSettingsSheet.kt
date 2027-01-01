@@ -34,6 +34,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,12 +45,27 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.ui.compose.BottomSheetSize
 import com.crow.module_book.ui.compose.MangaXBottomSheet
 import com.crow.base.R as baseR
+
+// 滚到末尾后的向上余量留在设置列表内，避免弹层继续处理滚动和惯性。
+internal object ReaderSettingsScrollBoundary : NestedScrollConnection {
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = Offset(x = 0f, y = available.y.coerceAtMost(0f))
+
+    override suspend fun onPostFling(
+        consumed: Velocity,
+        available: Velocity,
+    ): Velocity = Velocity(x = 0f, y = available.y.coerceAtMost(0f))
+}
 
 /**
  * 阅读设置页。
@@ -109,14 +128,15 @@ fun ReaderSettingsSheet(
 
     MangaXBottomSheet(
         onDismiss = onDismiss,
-        size = BottomSheetSize.Content,
+        size = BottomSheetSize.Fixed,
         transparentScrim = true,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .nestedScroll(ReaderSettingsScrollBoundary)
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
                     .padding(
                         start = dimensionResource(baseR.dimen.base_dp15),
                         end = dimensionResource(baseR.dimen.base_dp15),

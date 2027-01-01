@@ -69,7 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.crow.mangax.ui.compose.BrowseMessage
-import com.crow.mangax.ui.compose.SortDirectionButton
+import com.crow.mangax.ui.compose.DetailDisplayActions
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
@@ -261,41 +262,59 @@ fun BookshelfScreen(
         if (selectionBar == null) {
             recent()
 
-            // 排序、升降序与筛选固定在同一行：左侧按可用宽度自适应，右侧两个图标按钮不参与压缩
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = dimensionResource(baseR.dimen.base_dp10),
-                            top = dimensionResource(baseR.dimen.base_dp2_5),
-                            end = dimensionResource(baseR.dimen.base_dp10),
-                        ),
-                horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-                verticalAlignment = Alignment.CenterVertically,
+            // 窄屏和大字号将筛选移到下一行，排序文字与各操作保留独立点击区。
+            BoxWithConstraints(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = dimensionResource(baseR.dimen.base_dp10),
+                        top = dimensionResource(baseR.dimen.base_dp2_5),
+                        end = dimensionResource(baseR.dimen.base_dp10),
+                    ),
             ) {
-                BookshelfSortSelector(
-                    selectedSort = sort,
-                    onSelect = onSortSelect,
-                    modifier = Modifier.weight(1f),
-                )
-                SortDirectionButton(
-                    descending = !ascending,
-                    description =
-                        stringResource(
-                            if (ascending) R.string.bookshelf_order_asc else R.string.bookshelf_order_desc,
-                        ),
-                    onClick = onToggleDirection,
-                )
-                if (isLoggedIn) {
-                    BookshelfFilterSelector(
-                        selectedFilter = filter,
-                        onSelect = onFilterSelect,
-                        onTagFilter = onTagFilter,
-                        tagFiltered = tagFiltered,
-                        tagReadFailed = tagReadFailed,
-                    )
-                    groupButton()
+                val stackFilters = isLoggedIn && maxWidth < 480.dp * maxOf(1f, LocalDensity.current.fontScale / 1.2f)
+                val spacing = dimensionResource(baseR.dimen.base_dp5)
+                val filterActions: @Composable () -> Unit = {
+                    if (isLoggedIn) {
+                        BookshelfFilterSelector(
+                            selectedFilter = filter,
+                            onSelect = onFilterSelect,
+                            onTagFilter = onTagFilter,
+                            tagFiltered = tagFiltered,
+                            tagReadFailed = tagReadFailed,
+                        )
+                        groupButton()
+                    }
+                }
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BookshelfSortSelector(
+                            selectedSort = sort,
+                            onSelect = onSortSelect,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!stackFilters) filterActions()
+                        val grid = WorkView.Bookshelf.grid
+                        DetailDisplayActions(
+                            descending = !ascending,
+                            grid = grid,
+                            onToggleSort = onToggleDirection,
+                            onToggleGrid = { WorkView.Bookshelf.saveGrid(!grid) },
+                        )
+                    }
+                    if (stackFilters) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            filterActions()
+                        }
+                    }
                 }
             }
             if (isLoggedIn) groupLabel()

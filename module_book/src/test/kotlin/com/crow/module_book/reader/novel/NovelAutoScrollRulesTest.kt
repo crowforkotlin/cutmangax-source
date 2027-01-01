@@ -109,6 +109,40 @@ class NovelAutoScrollRulesTest {
     }
 
     @Test
+    fun customSpeedUsesActualFrameTimeAcrossTheWholeRange() {
+        for (speed in listOf(1f, 18f, 28f, 42f, 200f)) {
+            val step = novelAutoScrollStepPx(20_000_000L, speed, 2f)
+            assertEquals(speed * 0.04, step.toDouble(), 0.0001)
+        }
+        assertEquals(0.0, novelAutoScrollStepPx(20_000_000L, 0.5f, 2f).toDouble(), 0.0)
+        assertEquals(0.0, novelAutoScrollStepPx(20_000_000L, 201f, 2f).toDouble(), 0.0)
+        assertEquals(NovelAutoScrollSpeed.NORMAL, NovelAutoScrollSpeed.fromId(-1))
+        assertEquals(NovelAutoScrollSpeed.CUSTOM, NovelAutoScrollSpeed.fromId(3))
+    }
+
+    @Test
+    fun maximumSpeedClampsStallsAndMatchesRefreshRates() {
+        val maxStep =
+            novelAutoScrollStepPx(
+                novelAutoScrollFrameDeltaNanos(1_000_000_000L, 3_000_000_000L),
+                200f,
+                1f,
+            )
+        assertEquals(10.0, maxStep.toDouble(), 0.0001)
+        for (hz in listOf(60, 120)) {
+            var distance = 0.0
+            var previous = 1_000_000_000L
+            for (frame in 1..hz) {
+                val now = 1_000_000_000L + frame * 1_000_000_000L / hz
+                val delta = novelAutoScrollFrameDeltaNanos(previous, now)
+                distance += novelAutoScrollStepPx(delta, 200f, 1f)
+                previous = now
+            }
+            assertEquals(200.0, distance, 0.001)
+        }
+    }
+
+    @Test
     fun interactionGateOnlyCountsEffectiveMovementAtLowFrequency() {
         val gate = NovelAutoScrollInteractionGate()
         val start = 1_000_000_000L

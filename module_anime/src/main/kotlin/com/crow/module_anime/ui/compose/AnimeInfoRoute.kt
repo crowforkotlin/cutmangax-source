@@ -21,6 +21,7 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.ProvideDetailTextScale
 import com.crow.module_anime.R
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.info.AnimeInfoResp
@@ -266,16 +267,18 @@ fun AnimeInfoRoute(
         }
     }
 
-    AnimeInfoScreen(
-        state = state,
-        onBack = onBack,
-        onRefresh = { refresh() },
-        onCoverClick = { openCover() },
-        onChapterClick = { playChapter(it) },
-        onThemeClick = { name -> onTagClick(name, vm.mAnimeThemePaths[name].orEmpty()) },
-        // 本页在 NavHost 里：系统栏内边距由 AppRoot 的 Scaffold 统一加过，
-        // 顶栏与内容再各加一次会白多一整条状态栏 / 导航栏高度
-        topBarWindowInsets = WindowInsets(0, 0, 0, 0),
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    )
+    ProvideDetailTextScale {
+        AnimeInfoScreen(
+            state = state,
+            onBack = onBack,
+            onRefresh = { refresh() },
+            onCoverClick = { openCover() },
+            onChapterClick = { playChapter(it) },
+            onThemeClick = { name -> onTagClick(name, vm.mAnimeThemePaths[name].orEmpty()) },
+            // 本页在 NavHost 里：系统栏内边距由 AppRoot 的 Scaffold 统一加过，
+            // 顶栏与内容再各加一次会白多一整条状态栏 / 导航栏高度
+            topBarWindowInsets = WindowInsets(0, 0, 0, 0),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        )
+    }
 }

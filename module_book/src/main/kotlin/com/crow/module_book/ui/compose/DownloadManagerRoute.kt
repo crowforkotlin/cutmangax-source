@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -55,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
@@ -84,9 +82,12 @@ import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.DownloadWait
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.download.formatDownloadBytes
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
 import com.crow.module_book.reader.chrome.ReaderSwitchRow
@@ -957,9 +958,11 @@ fun DownloadManagerRoute(
                             }
                         LazyVerticalGrid(
                             state = gridState,
-                            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+                            columns = rememberWorkGridCells(WorkView.Downloads.grid),
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+                            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
                         ) {
                             items(rows, key = { it.key }) { row ->
                                 DownloadCard(
@@ -971,6 +974,7 @@ fun DownloadManagerRoute(
                                         ),
                                     onClick = { if (page == tabIndex) openDetail(row) },
                                     onLongClick = { if (page == tabIndex) pendingDelete = row },
+                                    grid = WorkView.Downloads.grid,
                                 )
                             }
                         }

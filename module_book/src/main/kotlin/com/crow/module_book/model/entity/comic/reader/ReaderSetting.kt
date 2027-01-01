@@ -3,6 +3,10 @@
 package com.crow.module_book.model.entity.comic.reader
 
 import com.crow.base.tools.extensions.baseMMKV
+import com.crow.module_book.reader.novel.NOVEL_AUTO_SCROLL_SPEED_DEFAULT
+import com.crow.module_book.reader.novel.NOVEL_AUTO_SCROLL_SPEED_MAX
+import com.crow.module_book.reader.novel.NOVEL_AUTO_SCROLL_SPEED_MIN
+import com.crow.module_book.reader.novel.NovelAutoScrollSpeed
 import com.crow.module_book.reader.novel.NovelTapZones
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 
@@ -30,6 +34,11 @@ object ReaderSetting {
     const val NOVEL_BG_DIM_MIN = 0
     const val NOVEL_BG_DIM_MAX = 80
     const val NOVEL_BG_DIM_DEFAULT = 40
+
+    /** 定时翻页间隔以整秒保存。 */
+    const val NOVEL_TIMED_MIN = 1
+    const val NOVEL_TIMED_MAX = 600
+    const val NOVEL_TIMED_DEFAULT = 10
 
     /** 翻页距离：0 表示整屏，其余按行数（1..40）。 */
     const val NOVEL_PAGE_LINES_MIN = 0
@@ -96,6 +105,10 @@ object ReaderSetting {
     private const val NOVEL_VOLUME_KEY_PAGE = "B-NOVEL-VOLUME-KEY"
     private const val NOVEL_PAGE_LINES = "B-NOVEL-PAGE-LINES"
     private const val NOVEL_PAGED = "B-NOVEL-PAGED"
+    private const val NOVEL_AUTO_SCROLL_MODE = "B-NOVEL-AUTO-SCROLL-MODE"
+    private const val NOVEL_AUTO_SCROLL_CUSTOM_SPEED = "B-NOVEL-AUTO-SCROLL-CUSTOM-SPEED"
+    private const val NOVEL_TIMED_SECONDS = "B-NOVEL-TIMED-SECONDS"
+    private const val NOVEL_DUAL_HALF_PAGE = "B-NOVEL-DUAL-HALF-PAGE"
     private const val NOVEL_DUAL_COLUMN = "B-NOVEL-DUAL-COLUMN"
     private const val NOVEL_BG_CUSTOM = "B-NOVEL-BG-CUSTOM"
     private const val NOVEL_TEXT_COLOR = "B-NOVEL-TEXT-COLOR"
@@ -505,6 +518,44 @@ object ReaderSetting {
         mNovelDualColumn = value
     }
 
+    /** 速度和模式分开保存，切回预设时保留上次输入的自定义值。 */
+    var mNovelAutoScrollMode: Int = NovelAutoScrollSpeed.NORMAL.id
+        private set
+
+    var mNovelAutoScrollCustomSpeed: Int = NOVEL_AUTO_SCROLL_SPEED_DEFAULT
+        private set
+
+    fun saveNovelAutoScrollMode(value: Int) {
+        val mode = NovelAutoScrollSpeed.fromId(value).id
+        baseMMKV.putInt(NOVEL_AUTO_SCROLL_MODE, mode)
+        mNovelAutoScrollMode = mode
+    }
+
+    fun saveNovelAutoScrollCustomSpeed(value: Int) {
+        val speed = value.coerceIn(NOVEL_AUTO_SCROLL_SPEED_MIN, NOVEL_AUTO_SCROLL_SPEED_MAX)
+        baseMMKV.putInt(NOVEL_AUTO_SCROLL_CUSTOM_SPEED, speed)
+        mNovelAutoScrollCustomSpeed = speed
+    }
+
+    /** 定时翻页只保存间隔，运行状态必须由用户重新开启。 */
+    var mNovelTimedSeconds: Int = NOVEL_TIMED_DEFAULT
+        private set
+
+    fun saveNovelTimedSeconds(value: Int) {
+        val seconds = value.coerceIn(NOVEL_TIMED_MIN, NOVEL_TIMED_MAX)
+        baseMMKV.putInt(NOVEL_TIMED_SECONDS, seconds)
+        mNovelTimedSeconds = seconds
+    }
+
+    /** 双栏翻页步长独立保存，关闭双栏后保留选择。 */
+    var mNovelDualHalfPage: Boolean = false
+        private set
+
+    fun saveNovelDualHalfPage(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_DUAL_HALF_PAGE, value)
+        mNovelDualHalfPage = value
+    }
+
     /** 关闭后点击任意区域都只切换工具栏。 */
     var mNovelTapPage: Boolean = true
         private set
@@ -595,6 +646,10 @@ object ReaderSetting {
      */
     fun resetNovelSettings() {
         baseMMKV.removeValueForKey(NOVEL_PAGED)
+        baseMMKV.removeValueForKey(NOVEL_AUTO_SCROLL_MODE)
+        baseMMKV.removeValueForKey(NOVEL_AUTO_SCROLL_CUSTOM_SPEED)
+        baseMMKV.removeValueForKey(NOVEL_TIMED_SECONDS)
+        baseMMKV.removeValueForKey(NOVEL_DUAL_HALF_PAGE)
         baseMMKV.removeValueForKey(NOVEL_DUAL_COLUMN)
         baseMMKV.removeValueForKey(NOVEL_TAP_PAGE)
         baseMMKV.removeValueForKey(NOVEL_REVERSE_VOLUME_KEY_PAGE)
@@ -687,6 +742,17 @@ object ReaderSetting {
         mNovelTextColor = baseMMKV.getInt(NOVEL_TEXT_COLOR, -1)
         mNovelPaged = baseMMKV.getBoolean(NOVEL_PAGED, false)
         mNovelDualColumn = baseMMKV.getBoolean(NOVEL_DUAL_COLUMN, true)
+        mNovelDualHalfPage = baseMMKV.getBoolean(NOVEL_DUAL_HALF_PAGE, false)
+        mNovelAutoScrollMode =
+            NovelAutoScrollSpeed
+                .fromId(
+                    baseMMKV.getInt(NOVEL_AUTO_SCROLL_MODE, NovelAutoScrollSpeed.NORMAL.id),
+                ).id
+        mNovelAutoScrollCustomSpeed =
+            baseMMKV
+                .getInt(NOVEL_AUTO_SCROLL_CUSTOM_SPEED, NOVEL_AUTO_SCROLL_SPEED_DEFAULT)
+                .coerceIn(NOVEL_AUTO_SCROLL_SPEED_MIN, NOVEL_AUTO_SCROLL_SPEED_MAX)
+        mNovelTimedSeconds = baseMMKV.getInt(NOVEL_TIMED_SECONDS, NOVEL_TIMED_DEFAULT).coerceIn(NOVEL_TIMED_MIN, NOVEL_TIMED_MAX)
         mNovelPageLines =
             baseMMKV
                 .getInt(NOVEL_PAGE_LINES, NOVEL_PAGE_LINES_DEFAULT)

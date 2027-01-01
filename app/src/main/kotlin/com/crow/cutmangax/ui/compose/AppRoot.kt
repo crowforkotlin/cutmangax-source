@@ -30,6 +30,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -60,9 +62,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -74,13 +79,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -89,6 +99,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -108,6 +120,7 @@ import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.extensions.loadIcon
 import com.crow.mangax.tools.extensions.rememberWindowSizeClass
+import com.crow.mangax.ui.compose.LocalEmbeddedDetail
 import com.crow.mangax.ui.compose.animation.DestinationTapState
 import com.crow.mangax.ui.compose.animation.SlideDirection
 import com.crow.mangax.ui.compose.animation.TabSlideAxis
@@ -135,6 +148,7 @@ import com.crow.module_discover.ui.compose.CategoryRoute
 import com.crow.module_home.ui.compose.ARG_TOPIC
 import com.crow.module_home.ui.compose.HomeRoute
 import com.crow.module_home.ui.compose.RecommendRoute
+import com.crow.module_home.ui.compose.SearchResultSelection
 import com.crow.module_home.ui.compose.SearchRoute
 import com.crow.module_home.ui.compose.TopicRoute
 import com.crow.module_main.ui.compose.AboutRoute
@@ -745,19 +759,13 @@ fun AppRoot() {
                     ),
             ) { entry ->
                 SecondaryPageHost {
-                    AnimeInfoRoute(
-                        pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                    AppDetailContent(
+                        tab = 2,
+                        path = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
                         name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
+                        offline = false,
+                        navigation = secondaryNavController,
                         onBack = { secondaryNavController.popBackStack() },
-                        onCoverPreview = { imageUrl, name ->
-                            secondaryNavController.navigateImagePreview(imageUrl, name)
-                        },
-                        onTagClick = { tagName, tagPathword ->
-                            secondaryNavController.navigate(
-                                "${AppRoute.ANIME_CATEGORY}?${AppRoute.ARG_THEME}=$tagPathword" +
-                                    "&${AppRoute.ARG_TITLE}=${Uri.encode(tagName)}",
-                            )
-                        },
                     )
                 }
             }
@@ -814,19 +822,10 @@ fun AppRoot() {
                         else -> 0
                     }
                 SecondaryPageHost {
-                    SearchRoute(
+                    SearchDetailHost(
                         initialTab = initialTab,
                         historyAccount = account?.mUsername.orEmpty(),
-                        onBack = { secondaryNavController.popBackStack() },
-                        onComicInfo = { name, pathword ->
-                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
-                        },
-                        onNovelInfo = { name, pathword ->
-                            secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = true)
-                        },
-                        onAnimeInfo = { name, pathword ->
-                            secondaryNavController.navigate(buildAnimeDetail(pathword, name))
-                        },
+                        navigation = secondaryNavController,
                     )
                 }
             }
@@ -843,24 +842,12 @@ fun AppRoot() {
                     ),
             ) { entry ->
                 SecondaryPageHost {
-                    ComicInfoRoute(
-                        pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                    AppDetailContent(
+                        tab = 0,
+                        path = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
                         name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
-                        offlineOnly = entry.arguments?.getBoolean(AppRoute.ARG_OFFLINE) ?: false,
-                        onNavigateDownload = { download, bookUuid, bookName, pathword ->
-                            secondaryNavController.navigate(
-                                ComicDownloadRouteNav.build(download, bookUuid, bookName, pathword),
-                            )
-                        },
-                        onCoverPreview = { imageUrl, name ->
-                            secondaryNavController.navigateImagePreview(imageUrl, name)
-                        },
-                        onTagClick = { tagName, tagPathword ->
-                            secondaryNavController.navigate(
-                                "${AppRoute.CATEGORY_COMIC}?${AppRoute.ARG_THEME}=$tagPathword" +
-                                    "&${AppRoute.ARG_TITLE}=${Uri.encode(tagName)}",
-                            )
-                        },
+                        offline = entry.arguments?.getBoolean(AppRoute.ARG_OFFLINE) ?: false,
+                        navigation = secondaryNavController,
                         onBack = { secondaryNavController.popBackStack() },
                     )
                 }
@@ -957,26 +944,12 @@ fun AppRoot() {
                     ),
             ) { entry ->
                 SecondaryPageHost {
-                    NovelInfoRoute(
-                        pathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
+                    AppDetailContent(
+                        tab = 1,
+                        path = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty(),
                         name = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty(),
-                        offlineOnly = entry.arguments?.getBoolean(AppRoute.ARG_OFFLINE) == true,
-                        onNavigateDownload = {
-                            val novelPathword = entry.arguments?.getString(AppRoute.ARG_PATHWORD).orEmpty()
-                            val novelName = entry.arguments?.getString(AppRoute.ARG_NAME).orEmpty()
-                            secondaryNavController.navigate(
-                                "${AppRoute.NOVEL_DOWNLOAD}/$novelPathword/${Uri.encode(novelName)}",
-                            )
-                        },
-                        onCoverPreview = { imageUrl, name ->
-                            secondaryNavController.navigateImagePreview(imageUrl, name)
-                        },
-                        onTagClick = { tagName, tagPathword ->
-                            secondaryNavController.navigate(
-                                "${AppRoute.CATEGORY_NOVEL}?${AppRoute.ARG_THEME}=$tagPathword" +
-                                    "&${AppRoute.ARG_TITLE}=${Uri.encode(tagName)}",
-                            )
-                        },
+                        offline = entry.arguments?.getBoolean(AppRoute.ARG_OFFLINE) == true,
+                        navigation = secondaryNavController,
                         onBack = { secondaryNavController.popBackStack() },
                     )
                 }
@@ -1228,5 +1201,202 @@ private fun ImagePreviewContent(
             },
             onImageLoaded = { decoded -> bitmap = decoded },
         )
+    }
+}
+
+/** 横向空间足够时保留搜索列表，在右侧打开独立详情。 */
+@Composable
+private fun SearchDetailHost(
+    initialTab: Int,
+    historyAccount: String,
+    navigation: NavHostController,
+) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(-1) }
+    var selectedPath by rememberSaveable { mutableStateOf("") }
+    var selectedName by rememberSaveable { mutableStateOf("") }
+    var paneOpen by rememberSaveable { mutableStateOf(false) }
+    var previousAccount by rememberSaveable { mutableStateOf(historyAccount) }
+    val close = { paneOpen = false }
+    val clear = {
+        paneOpen = false
+        selectedTab = -1
+        selectedPath = ""
+        selectedName = ""
+    }
+    LaunchedEffect(historyAccount) {
+        if (previousAccount != historyAccount) {
+            clear()
+            previousAccount = historyAccount
+        }
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val split = supportsSearchDetailPane(maxWidth.value.toInt(), maxHeight.value.toInt())
+        val hasSelection = previousAccount == historyAccount && selectedTab in 0..2 && selectedPath.isNotBlank()
+        val hasDetail = hasSelection && paneOpen
+        val presentation = searchPanePresentation(split, hasDetail)
+        val focusManager = LocalFocusManager.current
+        LaunchedEffect(presentation) {
+            if (presentation == SearchPanePresentation.Overlay) focusManager.clearFocus(force = true)
+        }
+        val open: (Int, String, String) -> Unit = { tab, name, path ->
+            if (split) {
+                selectedTab = tab
+                selectedName = name
+                selectedPath = path
+                paneOpen = true
+            } else {
+                when (tab) {
+                    0, 1 -> navigation.navigateDetail(pathword = path, name = name, isNovel = tab == 1)
+                    else -> navigation.navigate(buildAnimeDetail(path, name))
+                }
+            }
+        }
+        val listWidth = searchPaneListWidth(maxWidth.value).dp
+        val detailWidth = (maxWidth - listWidth - SEARCH_PANE_GAP_DP.dp).coerceAtLeast(0.dp)
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier =
+                    if (presentation == SearchPanePresentation.Split) {
+                        Modifier.width(listWidth).fillMaxHeight()
+                    } else {
+                        Modifier.fillMaxSize()
+                    }.then(
+                        if (presentation == SearchPanePresentation.Overlay) Modifier.clearAndSetSemantics {} else Modifier,
+                    ),
+            ) {
+                SearchRoute(
+                    initialTab = initialTab,
+                    historyAccount = historyAccount,
+                    onBack = { if (hasDetail) close() else navigation.popBackStack() },
+                    onComicInfo = { name, path -> open(0, name, path) },
+                    onNovelInfo = { name, path -> open(1, name, path) },
+                    onAnimeInfo = { name, path -> open(2, name, path) },
+                    selectedResult = if (hasDetail && split) SearchResultSelection(selectedTab, selectedPath) else null,
+                    onResetSelection = close,
+                )
+            }
+            if (previousAccount == historyAccount) {
+                val title = stringResource(com.crow.cutmangax.R.string.search_detail_pane_title)
+                AnimatedVisibility(
+                    visible = hasDetail,
+                    modifier =
+                        Modifier.align(Alignment.CenterEnd).then(
+                            if (split) {
+                                Modifier.width(detailWidth).fillMaxHeight()
+                            } else {
+                                Modifier.fillMaxSize().pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) awaitPointerEvent()
+                                    }
+                                }
+                            },
+                        ),
+                    enter = fadeIn() + slideInHorizontally(initialOffsetX = { it / 8 }),
+                    exit = fadeOut() + slideOutHorizontally(targetOffsetX = { it / 8 }),
+                ) {
+                    if (selectedTab in 0..2 && selectedPath.isNotBlank()) {
+                        key(selectedTab, selectedPath) {
+                            Box(modifier = Modifier.fillMaxSize().semantics { paneTitle = title }) {
+                                SearchDetailPane(
+                                    tab = selectedTab,
+                                    path = selectedPath,
+                                    name = selectedName,
+                                    navigation = navigation,
+                                    onClose = close,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        BackHandler(enabled = hasDetail, onBack = close)
+    }
+}
+
+/** 每个选中项持有独立的详情状态，离开组合时释放。 */
+@Composable
+private fun SearchDetailPane(
+    tab: Int,
+    path: String,
+    name: String,
+    navigation: NavHostController,
+    onClose: () -> Unit,
+) {
+    val owner = rememberViewModelStoreOwner()
+    CompositionLocalProvider(
+        LocalViewModelStoreOwner provides owner,
+        LocalEmbeddedDetail provides true,
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MangaXThemeDefaults.pageBackground) {
+            AppDetailContent(
+                tab = tab,
+                path = path,
+                name = name,
+                navigation = navigation,
+                onBack = onClose,
+            )
+        }
+    }
+}
+
+/** 主导航与搜索侧栏共用详情入口，其他页面仍交给外层导航。 */
+@Composable
+private fun AppDetailContent(
+    tab: Int,
+    path: String,
+    name: String,
+    navigation: NavHostController,
+    onBack: () -> Unit,
+    offline: Boolean = false,
+) {
+    when (tab) {
+        0 ->
+            ComicInfoRoute(
+                pathword = path,
+                name = name,
+                offlineOnly = offline,
+                onBack = onBack,
+                onNavigateDownload = { download, uuid, bookName, pathword ->
+                    navigation.navigate(ComicDownloadRouteNav.build(download, uuid, bookName, pathword))
+                },
+                onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
+                onTagClick = { title, tag ->
+                    navigation.navigate(
+                        "${AppRoute.CATEGORY_COMIC}?${AppRoute.ARG_THEME}=$tag" +
+                            "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
+                    )
+                },
+            )
+        1 ->
+            NovelInfoRoute(
+                pathword = path,
+                name = name,
+                offlineOnly = offline,
+                onBack = onBack,
+                onNavigateDownload = {
+                    navigation.navigate("${AppRoute.NOVEL_DOWNLOAD}/$path/${Uri.encode(name)}")
+                },
+                onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
+                onTagClick = { title, tag ->
+                    navigation.navigate(
+                        "${AppRoute.CATEGORY_NOVEL}?${AppRoute.ARG_THEME}=$tag" +
+                            "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
+                    )
+                },
+            )
+        2 ->
+            AnimeInfoRoute(
+                pathword = path,
+                name = name,
+                onBack = onBack,
+                onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
+                onTagClick = { title, tag ->
+                    navigation.navigate(
+                        "${AppRoute.ANIME_CATEGORY}?${AppRoute.ARG_THEME}=$tag" +
+                            "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
+                    )
+                },
+            )
     }
 }

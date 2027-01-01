@@ -258,27 +258,6 @@ internal fun topicBannerHeight(
     limit: Float,
 ): Float = if (ratio.isFinite() && ratio > 0f) minOf(width.coerceAtLeast(0f) / ratio, limit.coerceAtLeast(0f)) else 0f
 
-internal fun homeBannerSize(
-    width: Float,
-    viewport: Float,
-    ratio: Float,
-    wide: Boolean,
-): Pair<Float, Float> {
-    if (!ratio.isFinite() || ratio <= 0f) return 0f to 0f
-    val available = (width - if (wide) 20f else 0f).coerceAtLeast(0f)
-    // 短视口允许内容滚动，保留标题和指示器所需空间。
-    val limit = if (wide) minOf(maxOf(120f, viewport * 0.36f), 260f) else maxOf(120f, viewport * 0.34f)
-    val height = minOf(available / ratio, limit)
-    return minOf(available, height * ratio) to height
-}
-
-/**
- * 轮播：高度按实际图片比例算。
- *
- * 旧布局写死 1.875，而站内轮播图是 900×435（约 2.07），比例不一致时
- * [ContentScale.Crop] 会把左右两侧切掉。这里在图片加载完成后拿真实宽高换算比例，
- * 让框和图一致 —— 刚好铺满，不裁边。
- */
 @Composable
 private fun BannerHost(
     banners: MutableState<List<BannerModel>>,
@@ -287,42 +266,27 @@ private fun BannerHost(
     scrollState: ScrollState,
     viewportHeight: androidx.compose.ui.unit.Dp,
 ) {
-    val firstImage = banners.value.firstOrNull()?.mImgUrl
+    val visibleBanners = banners.value
+    if (visibleBanners.isEmpty()) return
+    val firstImage = visibleBanners.first().mImgUrl
     var bannerRatio by rememberSaveable(firstImage) { mutableStateOf(DEFAULT_BANNER_RATIO) }
     var bannerHeight by remember { mutableStateOf(0) }
     val visible by remember(scrollState) { derivedStateOf { bannerHeight > 0 && scrollState.value < bannerHeight } }
-    // 宽屏下若直接铺满全宽，轮播图会被拉成整屏巨幅或上下裁边；
-    // >= 600dp 时保持原始宽高比居中框选 + 圆角卡片，既不失真也给下方内容留出首屏空间
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isWide = maxWidth >= 600.dp
-        val (width, height) = homeBannerSize(maxWidth.value, viewportHeight.value, bannerRatio, isWide)
-        val framed = isWide || width < maxWidth.value
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = if (isWide) 10.dp else 0.dp, vertical = if (isWide) 6.dp else 0.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .width(width.dp)
-                        .height(height.dp)
-                        .onSizeChanged { bannerHeight = it.height }
-                        .then(if (framed) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier),
-            ) {
-                Banner(
-                    _banners = banners,
-                    autoScroll = active && visible,
-                    onClick = onClick,
-                    onImageSize = { width, height ->
-                        if (height > 0 && banners.value.firstOrNull()?.mImgUrl == firstImage) {
-                            bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
-                        }
-                    },
-                )
-            }
-        }
+        val layout =
+            homeBannerStripLayout(maxWidth.value, viewportHeight.value, visibleBanners.size, bannerRatio)
+                ?: return@BoxWithConstraints
+        Banner(
+            banners = visibleBanners,
+            layout = layout,
+            autoScroll = active && visible,
+            onClick = onClick,
+            modifier = Modifier.onSizeChanged { bannerHeight = it.height },
+            onImageSize = { width, height ->
+                if (height > 0 && visibleBanners.first().mImgUrl == firstImage) {
+                    bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
+                }
+            },
+        )
     }
 }

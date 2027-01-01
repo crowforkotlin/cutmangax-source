@@ -32,11 +32,11 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
 import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.NovelDownloadStore
-import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.ProvideDetailTextScale
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.R
@@ -128,10 +128,6 @@ fun NovelInfoRoute(
 
     // 配置读取只在进入页面时取一次：Fragment 版同样是进页面时生效
     val chineseConvert = remember { mChineseConvert }
-    val detailFontScale =
-        remember {
-            MangaXPreferencesConfig.mFontScaleDetail.coerceIn(MangaXUiScale.MIN, MangaXUiScale.MAX)
-        }
     val volumeJson =
         remember {
             kotlinx.serialization.json.Json {
@@ -781,43 +777,44 @@ fun NovelInfoRoute(
         }
     MangaXTheme {
         ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
-            NovelInfoScreen(
-                title = title,
-                initialLoading = (novelInfoPage == null || !catalogReady) && !isError,
-                isRefreshing = isRefreshing,
-                isError = isError,
-                errorText = errorText,
-                coverState = coverState,
-                metaState = metaState,
-                actionState = actionState,
-                descState = descState,
-                fontScale = detailFontScale,
-                chapterTabLabels = directory.labels,
-                chapterTabSelected = selected,
-                volumes = directory.entries(selected),
-                readVolumeId = currentVolume,
-                cachedVolumeIds = cachedVolumeIds,
-                listState = listState,
-                onBack = onBack,
-                onRefresh = { onRefresh() },
-                onRetry = { onRefresh() },
-                onCoverClick = { onCoverClick() },
-                onCollect = { onCollectClick() },
-                onDownload = { onDownloadClick() },
-                onComment = { onCommentClick() },
-                onReadNow = { onReadNowClick() },
-                onThemeClick = { themeName ->
-                    // 分类接口要 pathword：按名字在作品主题表里查回来
-                    val theme =
-                        vm.mNovelInfoPage
-                            ?.mNovel
-                            ?.mTheme
-                            ?.firstOrNull { it.mName == themeName }
-                    onTagClick(themeName, theme?.mPathWord.orEmpty())
-                },
-                onChapterTabSelect = { onChapterTabSelected(it) },
-                onVolumeClick = ::openReader,
-            )
+            ProvideDetailTextScale {
+                NovelInfoScreen(
+                    title = title,
+                    initialLoading = (novelInfoPage == null || !catalogReady) && !isError,
+                    isRefreshing = isRefreshing,
+                    isError = isError,
+                    errorText = errorText,
+                    coverState = coverState,
+                    metaState = metaState,
+                    actionState = actionState,
+                    descState = descState,
+                    chapterTabLabels = directory.labels,
+                    chapterTabSelected = selected,
+                    volumes = directory.entries(selected),
+                    readVolumeId = currentVolume,
+                    cachedVolumeIds = cachedVolumeIds,
+                    listState = listState,
+                    onBack = onBack,
+                    onRefresh = { onRefresh() },
+                    onRetry = { onRefresh() },
+                    onCoverClick = { onCoverClick() },
+                    onCollect = { onCollectClick() },
+                    onDownload = { onDownloadClick() },
+                    onComment = { onCommentClick() },
+                    onReadNow = { onReadNowClick() },
+                    onThemeClick = { themeName ->
+                        // 分类接口要 pathword：按名字在作品主题表里查回来
+                        val theme =
+                            vm.mNovelInfoPage
+                                ?.mNovel
+                                ?.mTheme
+                                ?.firstOrNull { it.mName == themeName }
+                        onTagClick(themeName, theme?.mPathWord.orEmpty())
+                    },
+                    onChapterTabSelect = { onChapterTabSelected(it) },
+                    onVolumeClick = ::openReader,
+                )
+            }
         }
     }
 }

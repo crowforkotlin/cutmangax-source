@@ -98,12 +98,13 @@ internal fun Modifier.novelPagedTapInput(
     tapToPage: Boolean,
     tapZones: NovelTapZones,
     selectionActive: () -> Boolean,
+    consumeSuppressedTap: () -> Boolean,
     toggleToolbar: () -> Unit,
     onTurn: (Int) -> Unit,
 ): Modifier =
     pointerInput(pagerKey, tapToPage, tapZones) {
         detectTapGestures { offset ->
-            if (selectionActive()) return@detectTapGestures
+            if (selectionActive() || consumeSuppressedTap()) return@detectTapGestures
             val direction = tapZones.direction(offset.x, offset.y, size.width, size.height)
             if (!tapToPage || direction == 0) toggleToolbar() else onTurn(direction)
         }

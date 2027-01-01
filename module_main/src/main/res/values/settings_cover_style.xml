@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_cover_style">网格封面样式</string>
+    <string name="settings_cover_poster">标题在图内</string>
+    <string name="settings_cover_classic">标题在图下</string>
+</resources>

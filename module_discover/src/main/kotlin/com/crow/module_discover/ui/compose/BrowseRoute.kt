@@ -1,30 +1,24 @@
 package com.crow.module_discover.ui.compose
 
 import android.os.SystemClock
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,34 +39,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
+import com.crow.mangax.ui.compose.FilterChoiceRow
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.mangax.ui.compose.animation.TabSlidePager
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
+import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
+import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
@@ -86,8 +82,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.viewmodel.koinViewModel
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -225,6 +219,7 @@ private fun ComicPane(
     retopRequest: Int?,
     active: Boolean,
 ) {
+    val grid = WorkView.Browse.grid
     val tag = vm.mComicTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
     var themePath by rememberSaveable { mutableStateOf("") }
@@ -277,6 +272,7 @@ private fun ComicPane(
     val items = pager?.collectAsLazyPagingItems()
     PaneGrid(
         active = active,
+        grid = grid,
         items = items,
         gridState = gridState,
         onRetryTags = { if (vm.mComicTagResp == null) vm.loadComicTags(retry = true) },
@@ -287,6 +283,7 @@ private fun ComicPane(
             }
             if (!vm.comicTagsFailed) {
                 FilterRow(
+                    horizontalPadding = 0.dp,
                     titleRes = R.string.discover_tag,
                     allLabel = stringResource(mangaR.string.mangax_all),
                     options = themes,
@@ -297,6 +294,7 @@ private fun ComicPane(
                     },
                 )
                 FilterRow(
+                    horizontalPadding = 0.dp,
                     titleRes = R.string.discover_location,
                     allLabel = stringResource(mangaR.string.mangax_all),
                     options = regions,
@@ -308,6 +306,8 @@ private fun ComicPane(
                 )
             }
             SortRow(
+                view = WorkView.Browse,
+                horizontalPadding = 0.dp,
                 byHot = sortByHot,
                 ascending = ascending,
                 onToggleField = {
@@ -328,9 +328,12 @@ private fun ComicPane(
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
+                        author = workListNames(grid, item.mAuthor) { it.mName },
+                        categories = workListNames(grid, item.mTheme) { it.mName },
                     ),
                 onClick = { onComicInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 modifier = Modifier.fillMaxWidth(),
+                grid = grid,
             )
         },
         keyOf = { item -> "browse-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
@@ -345,6 +348,7 @@ private fun NovelPane(
     retopRequest: Int?,
     active: Boolean,
 ) {
+    val grid = WorkView.Browse.grid
     val tag = vm.mNovelTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
     var themePath by rememberSaveable { mutableStateOf("") }
@@ -384,6 +388,7 @@ private fun NovelPane(
     val items = pager?.collectAsLazyPagingItems()
     PaneGrid(
         active = active,
+        grid = grid,
         items = items,
         gridState = gridState,
         onRetryTags = { if (vm.mNovelTagResp == null) vm.loadNovelTags(retry = true) },
@@ -395,6 +400,7 @@ private fun NovelPane(
             }
             if (!vm.novelTagsFailed) {
                 FilterRow(
+                    horizontalPadding = 0.dp,
                     titleRes = R.string.discover_tag,
                     allLabel = stringResource(mangaR.string.mangax_all),
                     options = themes,
@@ -406,6 +412,8 @@ private fun NovelPane(
                 )
             }
             SortRow(
+                view = WorkView.Browse,
+                horizontalPadding = 0.dp,
                 byHot = sortByHot,
                 ascending = ascending,
                 onToggleField = {
@@ -426,9 +434,11 @@ private fun NovelPane(
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
+                        author = workListNames(grid, item.mAuthor) { it.mName },
                     ),
                 onClick = { onNovelInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 modifier = Modifier.fillMaxWidth(),
+                grid = grid,
             )
         },
         keyOf = { item -> "browse-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
@@ -445,6 +455,7 @@ private fun NovelPane(
 @Composable
 private fun <T : Any> PaneGrid(
     active: Boolean,
+    grid: Boolean,
     items: LazyPagingItems<T>?,
     gridState: LazyGridState,
     onRetryTags: () -> Unit,
@@ -463,7 +474,7 @@ private fun <T : Any> PaneGrid(
             },
             modifier = Modifier.fillMaxSize(),
         ) {
-            LoadingSkeletonGrid()
+            LoadingSkeletonGrid(grid = grid)
         }
         return
     }
@@ -496,19 +507,19 @@ private fun <T : Any> PaneGrid(
     ) {
         val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
         LazyVerticalGrid(
-            columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+            columns = rememberWorkGridCells(grid),
             state = if (skeleton) rememberLazyGridState() else gridState,
             userScrollEnabled = !skeleton,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
         ) {
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
             item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
             // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免多段整行占位
             if (skeleton) {
-                loadingSkeletonItems()
+                loadingSkeletonItems(grid)
             } else if (items.itemCount == 0) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     BrowseGridStatus(
@@ -528,7 +539,7 @@ private fun <T : Any> PaneGrid(
                 if (item != null) {
                     itemContent(item)
                 } else {
-                    PanePlaceholder(items)
+                    PanePlaceholder(items, grid = grid)
                 }
             }
             // 仅已有数据时展示分页页脚，避免空列表重复加载状态
@@ -544,41 +555,12 @@ private fun <T : Any> PaneGrid(
 private fun PanePlaceholder(
     items: LazyPagingItems<*>,
     modifier: Modifier = Modifier,
+    grid: Boolean = true,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 7.5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
-            PanePlaceholderText(
-                fontSize = discoverDimensionSp(baseR.dimen.base_sp11),
-                maxLines = 2,
-                minLines = 2,
-                modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
-            )
-            PanePlaceholderText(
-                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
-            )
-            PanePlaceholderText(
-                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
-                maxLines = 2,
-            )
-        }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (grid) WorkGridPlaceholder() else WorkListCardPlaceholder()
         if (items.loadState.prepend is LoadState.Error) {
-            BrowsePageRetry(onRetry = { items.retry() })
+            BrowsePageRetry { items.retry() }
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
@@ -588,72 +570,25 @@ private fun PanePlaceholder(
     }
 }
 
-@Composable
-private fun PanePlaceholderText(
-    fontSize: TextUnit,
-    maxLines: Int,
-    modifier: Modifier = Modifier,
-    minLines: Int = 1,
-) {
-    Text(
-        text = uiString(UiR.string.base_ui_placeholder),
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        maxLines = maxLines,
-        minLines = minLines,
-        overflow = TextOverflow.Ellipsis,
-        color = Color.Transparent,
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
-/** 一行可横向滑动的标签：行首小字 + chips，与排序行同一套排布 */
+/** 发现页与分类页共用筛选行。 */
 @Composable
 internal fun FilterRow(
     titleRes: Int,
     allLabel: String,
     options: List<String>,
     selectedIndex: Int,
+    horizontalPadding: Dp = 16.dp,
     onSelect: (Int) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp10),
-                    top = dimensionResource(baseR.dimen.base_dp2_5),
-                    end = dimensionResource(baseR.dimen.base_dp10),
-                ),
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(titleRes),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LazyRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-        ) {
-            item {
-                FilterChip(
-                    selected = selectedIndex == 0,
-                    onClick = { if (selectedIndex != 0) onSelect(0) },
-                    label = { Text(allLabel, fontWeight = FontWeight.Bold) },
-                )
-            }
-            itemsIndexed(options) { index, label ->
-                FilterChip(
-                    selected = index + 1 == selectedIndex,
-                    onClick = { if (index + 1 != selectedIndex) onSelect(index + 1) },
-                    label = { Text(label, fontWeight = FontWeight.Bold) },
-                )
-            }
-        }
-    }
+    FilterChoiceRow(
+        title = stringResource(titleRes),
+        titlePeers = browseFilterTitles(),
+        allLabel = allLabel,
+        options = options,
+        selected = selectedIndex,
+        horizontalPadding = horizontalPadding,
+        onSelect = { index, _ -> onSelect(index) },
+    )
 }
 
 /**

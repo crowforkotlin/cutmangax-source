@@ -20,12 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
+import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
+import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.base.R as baseR
 
 private const val SKELETON_CARD_COUNT = 24
@@ -45,39 +48,34 @@ private fun SkeletonBlock(modifier: Modifier = Modifier) {
 private fun SkeletonCard(
     modifier: Modifier = Modifier,
     announce: Boolean = false,
+    grid: Boolean = true,
 ) {
     val loading = if (announce) stringResource(baseR.string.base_ui_loading) else null
-    Column(
-        modifier =
-            modifier
-                .padding(horizontal = 5.dp, vertical = 8.dp)
-                .clearAndSetSemantics { if (loading != null) contentDescription = loading },
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(3f / 4f))
-        SkeletonBlock(Modifier.fillMaxWidth(0.8f).height(14.dp))
-        SkeletonBlock(Modifier.fillMaxWidth(0.5f).height(10.dp))
-    }
+    val placeholder = modifier.clearAndSetSemantics { if (loading != null) contentDescription = loading }
+    if (grid) WorkGridPlaceholder(placeholder) else WorkListCardPlaceholder(placeholder)
 }
 
 /** 使用所在网格的列宽与间距，限制占位数量以控制首屏开销。 */
-fun LazyGridScope.loadingSkeletonItems() {
+fun LazyGridScope.loadingSkeletonItems(grid: Boolean = true) {
     items(count = SKELETON_CARD_COUNT) { index ->
-        SkeletonCard(Modifier.fillMaxWidth(), announce = index == 0)
+        SkeletonCard(Modifier.fillMaxWidth(), announce = index == 0, grid = grid)
     }
 }
 
 @Composable
-fun LoadingSkeletonGrid(modifier: Modifier = Modifier) {
+fun LoadingSkeletonGrid(
+    modifier: Modifier = Modifier,
+    grid: Boolean = true,
+) {
     LazyVerticalGrid(
-        columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+        columns = rememberWorkGridCells(grid),
         modifier = modifier.fillMaxSize(),
         userScrollEnabled = false,
-        contentPadding = PaddingValues(horizontal = 1.dp, vertical = 5.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+        verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
     ) {
-        loadingSkeletonItems()
+        loadingSkeletonItems(grid)
     }
 }
 
@@ -92,7 +90,7 @@ fun LoadingHomeSkeleton(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SkeletonBlock(Modifier.fillMaxWidth(0.3f).height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 repeat(count) { SkeletonCard(Modifier.weight(1f)) }
             }
             SkeletonBlock(Modifier.fillMaxWidth(0.3f).height(20.dp))

@@ -209,6 +209,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
     private var mPaged by mutableStateOf(ReaderSetting.mNovelPaged)
     private var mDualColumn by mutableStateOf(ReaderSetting.mNovelDualColumn)
+    private var mDualHalfPage by mutableStateOf(ReaderSetting.mNovelDualHalfPage)
 
     /** 滚动模式自动阅读运行态；默认关闭，仅由轻量面板显式开启，生命周期与覆盖层可直接停止。 */
     private var mAutoScrollRunning by mutableStateOf(false)
@@ -272,6 +273,8 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     override fun onResume() {
         super.onResume()
+        mDualColumn = ReaderSetting.mNovelDualColumn
+        mDualHalfPage = ReaderSetting.mNovelDualHalfPage
         mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
         mReverseVolumeKeyPage = ReaderSetting.mNovelReverseVolumeKeyPage
         mAutoFormat = ReaderSetting.mNovelAutoFormat
@@ -322,6 +325,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mPageLines = ReaderSetting.mNovelPageLines
         mPaged = ReaderSetting.mNovelPaged
         mDualColumn = ReaderSetting.mNovelDualColumn
+        mDualHalfPage = ReaderSetting.mNovelDualHalfPage
         mBackgroundCustom = ReaderSetting.mNovelBackgroundCustom
         mTextColor = ReaderSetting.mNovelTextColor
 
@@ -426,6 +430,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 paged = mPaged,
                                 initialPage = 0,
                                 dualColumn = mDualColumn,
+                                dualHalfPage = mDualHalfPage,
                                 // 相邻章正文由回调按需提供，用于后台预分页与跨章滚动窗口
                                 paragraphsFor = chapterParagraphs,
                                 // 顶栏逐页滑动时按章节下标查询标题，不复制整份章节列表
@@ -530,6 +535,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                     evaluateNextVolumePrefetch(progress)
                                 },
                                 listState = listState,
+                                timedPageAllowed = !covered && !readingSession.breakVisible,
                                 autoScrollRunning = mAutoScrollRunning,
                                 onAutoScrollRunningChange = { running ->
                                     if (volumeId == mVolumeId) mAutoScrollRunning = running
@@ -688,6 +694,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 mPageLines = ReaderSetting.mNovelPageLines
                                 mPaged = ReaderSetting.mNovelPaged
                                 mDualColumn = ReaderSetting.mNovelDualColumn
+                                mDualHalfPage = ReaderSetting.mNovelDualHalfPage
                             },
                             onPagedChange = { value ->
                                 if (value != mPaged) {
@@ -715,6 +722,11 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 }
                             },
                             dualColumn = mDualColumn,
+                            dualHalfPage = mDualHalfPage,
+                            onDualHalfPageChange = { value ->
+                                ReaderSetting.saveNovelDualHalfPage(value)
+                                mDualHalfPage = value
+                            },
                             onDualColumnChange = { value ->
                                 ReaderSetting.saveNovelDualColumn(value)
                                 mDualColumn = value

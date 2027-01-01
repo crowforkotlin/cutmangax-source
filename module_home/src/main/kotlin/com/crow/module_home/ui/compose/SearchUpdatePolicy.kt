@@ -39,6 +39,22 @@ internal fun parseSearchTime(value: String?): SearchTime? {
     return SearchTime(text, parsed.time).takeIf { position.index == text.length }
 }
 
+/** 已返回空值也代表已检查，未查询项不得进入结果映射。 */
+internal fun knownSearchTimes(
+    keys: List<SearchTimeKey>,
+    stored: Map<SearchTimeKey, SearchTime?>,
+    cached: (SearchTimeKey) -> SearchTime?,
+): Map<SearchTimeKey, SearchTime?> =
+    buildMap {
+        for (key in keys) {
+            if (key in stored) {
+                put(key, stored[key])
+            } else {
+                cached(key)?.let { put(key, it) }
+            }
+        }
+    }
+
 internal class SearchTimeCache(
     private val now: () -> Long = System::currentTimeMillis,
 ) {

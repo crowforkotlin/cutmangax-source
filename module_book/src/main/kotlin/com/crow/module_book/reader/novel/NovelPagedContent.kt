@@ -2,6 +2,8 @@ package com.crow.module_book.reader.novel
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -39,6 +41,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -55,9 +59,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -148,6 +154,7 @@ internal fun NovelPagedContent(
     palette: NovelPalette,
     /** 是否允许分两栏；真正分不分还要看屏幕尺寸 */
     dualColumn: Boolean,
+    dualHalfPage: Boolean,
     tapToPage: Boolean,
     tapZones: NovelTapZones,
     hasPrevVolume: Boolean,
@@ -172,6 +179,12 @@ internal fun NovelPagedContent(
     onParagraphSelected: (NovelParagraphTarget) -> Unit = {},
     /** 段落选区是否激活：激活期间停止点击与音量键翻页 */
     paragraphSelectionActive: Boolean = false,
+    onLayoutChanged: () -> Unit = {},
+    timedRunning: Boolean = false,
+    timedSeconds: Int = ReaderSetting.NOVEL_TIMED_DEFAULT,
+    onStopTimed: () -> Unit = {},
+    isTimedActive: () -> Boolean = { false },
+    onTimedInteraction: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     val fontResolver = LocalFontFamilyResolver.current
@@ -221,11 +234,12 @@ internal fun NovelPagedContent(
     val measureWidthPx = (columnWidthPx - 2).coerceAtLeast(1)
 
     val fontFamilyId = typography.fontFamily?.hashCode() ?: 0
-    val layoutKey =
+    val geometryKey =
         remember(
             columnWidthPx,
             areaHeight,
             columns,
+            dualHalfPage,
             typography,
             fontFamilyId,
             density.density,
@@ -246,6 +260,9 @@ internal fun NovelPagedContent(
                 fontScale = density.fontScale,
             )
         }
+    val layoutKey = if (columns == 2 && dualHalfPage) "$geometryKey|half" else geometryKey
+    val latestOnLayoutChanged by rememberUpdatedState(onLayoutChanged)
+    LaunchedEffect(layoutKey) { latestOnLayoutChanged() }
     // 分页结果按「章 + 正文内容 + 版式」缓存。只在主线程读写；后台任务只返回不可变结果。
     val pageCache = remember { NovelPageCache(PAGE_CACHE_LIMIT) }
     val diagnostics = remember { if (NovelPaginationMonitor.enabled()) NovelPaginationMonitor() else null }
@@ -255,8 +272,8 @@ internal fun NovelPagedContent(
             if (columnWidthPx > 0 && areaHeight > 0) diagnostics.layoutChanged()
         }
     }
-    LaunchedEffect(layoutKey, columnWidthPx, areaHeight) {
-        if (columnWidthPx > 0 && areaHeight > 0) pageCache.retainLayout(layoutKey)
+    LaunchedEffect(geometryKey, columnWidthPx, areaHeight) {
+        if (columnWidthPx > 0 && areaHeight > 0) pageCache.retainLayout(geometryKey)
     }
 
     // 后台结果回到主线程后立即递增版本号，让滚动中的窗口能及时纳入下一章。
@@ -320,7 +337,7 @@ internal fun NovelPagedContent(
             if (columnWidthPx <= 0 || areaHeight <= 0 || centerParagraphs.isEmpty()) {
                 emptyList()
             } else {
-                pageCache.get(centerChapter, centerContentKey, layoutKey) ?: emptyList()
+                pageCache.grouped(centerChapter, centerContentKey, geometryKey, columns, dualHalfPage)
             }
         }
     val prevPages =
@@ -328,7 +345,7 @@ internal fun NovelPagedContent(
             if (columnWidthPx <= 0 || areaHeight <= 0 || prevParagraphs.isEmpty()) {
                 emptyList()
             } else {
-                pageCache.get(centerChapter - 1, prevContentKey, layoutKey) ?: emptyList()
+                pageCache.grouped(centerChapter - 1, prevContentKey, geometryKey, columns, dualHalfPage)
             }
         }
     val nextPages =
@@ -336,7 +353,7 @@ internal fun NovelPagedContent(
             if (columnWidthPx <= 0 || areaHeight <= 0 || nextParagraphs.isEmpty()) {
                 emptyList()
             } else {
-                pageCache.get(centerChapter + 1, nextContentKey, layoutKey) ?: emptyList()
+                pageCache.grouped(centerChapter + 1, nextContentKey, geometryKey, columns, dualHalfPage)
             }
         }
 
@@ -456,7 +473,8 @@ internal fun NovelPagedContent(
     // 三章窗口的后台预分页：经 Activity 正文回调按章节下标取列表引用，每个任务独立创建
     // TextMeasurer，不碰主线程测量器或 Compose 缓存。窗口滚动时保留仍在窗口内的在途任务，
     // 取消离开窗口的任务；结果回主线程后写入有界缓存并立即驱动窗口读取，不在跨章处同步分页。
-    LaunchedEffect(layoutKey) {
+    val latestGeometryKey by rememberUpdatedState(geometryKey)
+    LaunchedEffect(geometryKey) {
         val jobs = mutableMapOf<Int, Job>()
         val jobContentKeys = mutableMapOf<Int, String>()
         snapshotFlow { latestPrefetchTrigger }.collect { trigger ->
@@ -488,7 +506,7 @@ internal fun NovelPagedContent(
                     jobs.remove(chapter)
                     jobContentKeys.remove(chapter)
                 }
-                val cached = pageCache.get(chapter, chapterContentKey, layoutKey) != null
+                val cached = pageCache.get(chapter, chapterContentKey, geometryKey) != null
                 diagnostics?.windowLookup(cached)
                 if (cached) continue
                 jobContentKeys[chapter] = chapterContentKey
@@ -506,14 +524,13 @@ internal fun NovelPagedContent(
                                     style = textStyle,
                                     columnWidthPx = measureWidthPx,
                                     columnHeightPx = areaHeight,
-                                    columns = columns,
                                     paragraphSpacingPx = paragraphSpacingPx,
                                     indent = typography.firstLineIndent,
                                 )
                             outcome = BuildOutcome.COMPLETE
-                            if (latestLayoutKey != layoutKey) return@launch
-                            if (pageCache.get(chapter, chapterContentKey, layoutKey) == null) {
-                                pageCache.put(chapter, chapterContentKey, layoutKey, result)
+                            if (latestGeometryKey != geometryKey) return@launch
+                            if (pageCache.get(chapter, chapterContentKey, geometryKey) == null) {
+                                pageCache.put(chapter, chapterContentKey, geometryKey, result)
                                 cacheRevision++
                             }
                         } catch (cancelled: CancellationException) {
@@ -943,6 +960,59 @@ internal fun NovelPagedContent(
     // 点击、音量键共用的翻页动作：累计到同一个目标页，由下面的单个动画 effect 驱动。
     val turnPage: (Int) -> Unit = { direction -> applyTurnRequest(direction) }
     val latestTurnPage = rememberUpdatedState(turnPage)
+    val timedTouchGate = remember { NovelAutoScrollTouchGate() }
+    val latestStopTimed by rememberUpdatedState(onStopTimed)
+    val latestIsTimedActive by rememberUpdatedState(isTimedActive)
+    val latestTimedInteraction by rememberUpdatedState(onTimedInteraction)
+
+    // 仅运行定时时观察停稳状态，普通翻页不额外读取 Pager 页号。
+    if (timedRunning) {
+        fun timedDecision(): NovelTimedDecision {
+            val entry = window.entryAt(pagerState.currentPage)
+            val current = binding
+            val matches =
+                entry != null &&
+                    current != null &&
+                    entry.chapterIndex == centerChapter &&
+                    current.chapterIndex == centerChapter &&
+                    current.layoutKey == layoutKey &&
+                    current.contentKey == centerContentKey &&
+                    current.pageIndex == entry.pageIndex
+            val busy =
+                !canTurnNow() || turns.target != null || pagerState.isScrollInProgress ||
+                    pagerScrolling || programmaticRaw >= 0
+            val hasNext = entry != null && (entry.pageIndex < entry.pageCount - 1 || nextParagraphs.isNotEmpty())
+            return novelTimedDecision(matches, busy, hasNext)
+        }
+
+        val decision = timedDecision()
+        val key = if (decision == NovelTimedDecision.TURN) window.entryAt(pagerState.currentPage)?.key else null
+        val latestDecision by rememberUpdatedState<() -> NovelTimedDecision> { timedDecision() }
+        val latestTimedTurn by rememberUpdatedState<(NovelPageKey?) -> Unit> { expected ->
+            if (latestIsTimedActive() &&
+                window.entryAt(pagerState.currentPage)?.key == expected &&
+                timedDecision() == NovelTimedDecision.TURN
+            ) {
+                applyTurnRequest(1)
+                latestTimedInteraction()
+            }
+        }
+        LaunchedEffect(decision, key, timedSeconds) {
+            when (decision) {
+                NovelTimedDecision.WAIT -> {
+                    // 窗口平移与恢复可能短暂失配，超时后结束本轮，避免永久运行。
+                    delay(NOVEL_TIMED_SETTLE_TIMEOUT_MS)
+                    if (latestIsTimedActive() && latestDecision() == NovelTimedDecision.WAIT) latestStopTimed()
+                }
+                NovelTimedDecision.STOP -> if (latestIsTimedActive()) latestStopTimed()
+                NovelTimedDecision.TURN -> {
+                    delay(timedSeconds.coerceIn(ReaderSetting.NOVEL_TIMED_MIN, ReaderSetting.NOVEL_TIMED_MAX) * 1000L)
+                    // 手动输入可能在等待期间到达，必须再次核对目标与互斥状态。
+                    latestTimedTurn(key)
+                }
+            }
+        }
+    }
 
     NovelPagedInputEffects(
         pagerKey = pagerState,
@@ -1092,11 +1162,19 @@ internal fun NovelPagedContent(
         modifier =
             modifier
                 .fillMaxSize()
-                .novelPagedTapInput(
+                .pointerInput(timedTouchGate) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        val wasRunning = latestIsTimedActive()
+                        timedTouchGate.onBodyTouch(wasRunning)
+                        if (wasRunning) latestStopTimed()
+                    }
+                }.novelPagedTapInput(
                     pagerKey = pagerState,
                     tapToPage = tapToPage,
                     tapZones = tapZones,
                     selectionActive = { latestParagraphSelectionActive },
+                    consumeSuppressedTap = { timedTouchGate.consumeSuppressedTap() },
                     toggleToolbar = { latestOnToggleToolbar() },
                     onTurn = { latestTurnPage.value.invoke(it) },
                 ),
@@ -1124,6 +1202,7 @@ internal fun NovelPagedContent(
                 if (entry != null) {
                     NovelPageView(
                         page = entry.page,
+                        columnSlots = columns,
                         chapterIndex = entry.chapterIndex,
                         typography = typography,
                         palette = palette,
@@ -1208,7 +1287,6 @@ private suspend fun paginateOffMain(
     style: TextStyle,
     columnWidthPx: Int,
     columnHeightPx: Int,
-    columns: Int,
     paragraphSpacingPx: Float,
     indent: Boolean,
 ): List<NovelPage> =
@@ -1233,7 +1311,7 @@ private suspend fun paginateOffMain(
             measurer = adapter,
             columnWidthPx = columnWidthPx,
             columnHeightPx = columnHeightPx,
-            columns = columns,
+            columns = 1,
             paragraphSpacingPx = paragraphSpacingPx,
             indent = indent,
         )
@@ -1243,6 +1321,7 @@ private suspend fun paginateOffMain(
 @Composable
 private fun NovelPageView(
     page: NovelPage,
+    columnSlots: Int,
     chapterIndex: Int,
     typography: NovelTypography,
     palette: NovelPalette,
@@ -1304,6 +1383,11 @@ private fun NovelPageView(
                         )
                     }
                 }
+            }
+            // 章末仅有一栏时仍保留双栏栏宽，避免正文突然拉伸。
+            repeat((columnSlots - page.columns.size).coerceAtLeast(0)) {
+                Spacer(modifier = Modifier.width(COLUMN_GUTTER))
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }

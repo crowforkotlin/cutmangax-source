@@ -1,7 +1,5 @@
 package com.crow.module_home.ui.compose
 
-import androidx.annotation.DimenRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,8 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +39,7 @@ import androidx.compose.ui.unit.TextUnit
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.card.ComicCoverImage
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.base.R as baseR
 
@@ -125,7 +122,7 @@ private fun BriefHeader(brief: String) {
         )
         Text(
             text = brief,
-            fontSize = screenMatchedSp(baseR.dimen.base_sp12),
+            fontSize = resourceTextSize(baseR.dimen.base_sp12),
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             maxLines = 10,
@@ -208,20 +205,11 @@ fun TopicListItem(
                         .aspectRatio(TOPIC_COVER_ASPECT_RATIO),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                border =
-                    BorderStroke(
-                        width = dimensionResource(baseR.dimen.base_dp1),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
                 ComicCoverImage(
                     url = state.cover,
-                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             Column(
@@ -230,11 +218,11 @@ fun TopicListItem(
                         .weight(1f)
                         .padding(start = dimensionResource(baseR.dimen.base_dp10)),
             ) {
-                TopicLine(name, screenMatchedSp(baseR.dimen.base_sp11), maxLines = 2)
+                TopicLine(name, resourceTextSize(baseR.dimen.base_sp11), maxLines = 2)
                 Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
-                TopicLine(state.author, screenMatchedSp(baseR.dimen.base_sp10), maxLines = 2)
+                TopicLine(state.author, resourceTextSize(baseR.dimen.base_sp10), maxLines = 2)
                 Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
-                TopicLine(state.hot, screenMatchedSp(baseR.dimen.base_sp10), maxLines = 1)
+                TopicLine(state.hot, resourceTextSize(baseR.dimen.base_sp10), maxLines = 1)
             }
         }
         Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
@@ -261,20 +249,4 @@ private fun TopicLine(
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth(),
     )
-}
-
-/**
- * 把 XML 侧 screenMatch 生成的 sp 尺寸换算成 Compose 的 sp。
- *
- * 同一份 dimens 在不同屏宽下取值不同（values-swXXXdp 各有一份），写死 sp 会和旁边
- * 仍是 XML 的控件差一截。这里只做单位换算，不再乘任何倍率：
- * `MangaXTheme` 已经在 LocalDensity 里做过全局缩放。
- */
-@Composable
-private fun screenMatchedSp(
-    @DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
 }

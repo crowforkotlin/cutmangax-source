@@ -1,7 +1,6 @@
 package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -34,8 +33,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.crow.base.tools.extensions.WindowSizeClass
+import com.crow.mangax.ui.compose.DetailCoverAndMeta
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
+import com.crow.mangax.ui.compose.LocalEmbeddedDetail
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
@@ -64,7 +65,6 @@ fun ComicInfoScreen(
     metaState: BookMetaState,
     actionState: BookActionState,
     descState: BookDescState,
-    fontScale: Float,
     moreTabLabels: List<String>,
     moreTabSelected: Int,
     chapterTabLabels: List<String>,
@@ -93,7 +93,7 @@ fun ComicInfoScreen(
     onChapterGridToggle: () -> Unit = {},
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isWide = maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
+        val isWide = !LocalEmbeddedDetail.current && maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
         val handledScroll = remember { mutableStateOf(chapterScrollRevision) }
 
         fun scrollToChapters(pinned: BookPinnedStackState? = null) {
@@ -140,13 +140,12 @@ fun ComicInfoScreen(
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
                     ) {
-                        ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick)
+                        ComicCoverAndMeta(coverState, metaState, onCoverClick)
                         // 宽屏也是按钮紧跟封面、简介在后
-                        ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow, fontScale)
+                        ComicActionRow(actionState, onCollect, onDownload, onComment, onReadNow)
                         BookDescBlock(
                             state = descState,
                             onThemeClick = onThemeClick,
-                            fontScale = fontScale,
                             modifier = Modifier.padding(vertical = dimensionResource(baseR.dimen.base_dp5)),
                         )
                     }
@@ -232,13 +231,12 @@ fun ComicInfoScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = dimensionResource(baseR.dimen.base_dp10)),
                             ) {
-                                item { ComicCoverAndMeta(coverState, metaState, fontScale, onCoverClick) }
+                                item { ComicCoverAndMeta(coverState, metaState, onCoverClick) }
                                 item { BookButtonsSlot(pinnedState) }
                                 item {
                                     BookDescBlock(
                                         state = descState,
                                         onThemeClick = onThemeClick,
-                                        fontScale = fontScale,
                                         modifier =
                                             Modifier.padding(
                                                 horizontal = dimensionResource(baseR.dimen.base_dp10),
@@ -285,7 +283,6 @@ fun ComicInfoScreen(
                                         onDownload,
                                         onComment,
                                         onReadNow,
-                                        fontScale,
                                     )
                                 },
                                 tabs = {
@@ -320,24 +317,18 @@ fun ComicInfoScreen(
 private fun ComicCoverAndMeta(
     coverState: BookCoverState,
     metaState: BookMetaState,
-    fontScale: Float,
     onCoverClick: () -> Unit,
 ) {
-    Row(
+    DetailCoverAndMeta(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = dimensionResource(baseR.dimen.base_dp10),
-                    end = dimensionResource(baseR.dimen.base_dp10),
-                    top = dimensionResource(baseR.dimen.base_dp5),
-                ),
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp10)),
-        verticalAlignment = Alignment.Top,
-    ) {
-        BookCoverCard(state = coverState, onClick = onCoverClick, fontScale = fontScale)
-        BookMetaBlock(state = metaState)
-    }
+            Modifier.padding(
+                start = dimensionResource(baseR.dimen.base_dp10),
+                end = dimensionResource(baseR.dimen.base_dp10),
+                top = dimensionResource(baseR.dimen.base_dp5),
+            ),
+        cover = { modifier -> BookCoverCard(state = coverState, onClick = onCoverClick, modifier = modifier) },
+        meta = { BookMetaBlock(state = metaState) },
+    )
 }
 
 @Composable
@@ -347,7 +338,6 @@ private fun ComicActionRow(
     onDownload: () -> Unit,
     onComment: () -> Unit,
     onReadNow: () -> Unit,
-    fontScale: Float,
 ) {
     BookActionRow(
         state = actionState,
@@ -355,7 +345,6 @@ private fun ComicActionRow(
         onDownload = onDownload,
         onComment = onComment,
         onReadNow = onReadNow,
-        fontScale = fontScale,
         modifier =
             Modifier
                 .fillMaxWidth()

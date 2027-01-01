@@ -1,6 +1,5 @@
 package com.crow.module_main.ui.compose.history
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -113,20 +112,11 @@ fun HistoryCard(
                         }.aspectRatio(3f / 4f),
                 shape = RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
-                border =
-                    BorderStroke(
-                        width = dimensionResource(baseR.dimen.base_dp1),
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    ),
                 elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
             ) {
                 ComicCoverImage(
                     url = state.cover,
-                    // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             Column(

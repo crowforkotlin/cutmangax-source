@@ -67,6 +67,7 @@ data class AppPrefsBackup(
     val fontScaleDetail: Float = 1f,
     val fontFamilyId: String = "system",
     val gridColumns: Int = 0,
+    val posterCover: Boolean = true,
     val updatePrefix: Boolean = true,
     val hotAccurateDisplay: Boolean = false,
     val chineseConvert: Boolean = true,
@@ -86,6 +87,8 @@ data class AppPrefsBackup(
     val inAppUpdate: Boolean = true,
     /** v2 新增；旧版备份没有这一项，恢复时保持本机当前值。 */
     val comicChapterReverse: Boolean? = null,
+    /** 旧备份没有页面显示偏好时保留本机设置。 */
+    val workListMask: Int? = null,
 )
 
 @Serializable
@@ -126,6 +129,10 @@ data class ReaderPrefsBackup(
     val novelTextColor: Int = -1,
     val novelPaged: Boolean = false,
     val novelDualColumn: Boolean = true,
+    val novelDualHalfPage: Boolean = false,
+    val novelTimedSeconds: Int = 10,
+    val novelAutoScrollMode: Int = 1,
+    val novelAutoScrollCustomSpeed: Int = 28,
     val novelTapPage: Boolean = true,
     val novelReverseTap: Boolean = false,
     val novelTapZones: String? = null,

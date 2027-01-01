@@ -45,12 +45,12 @@ import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.DownloadKind
 import com.crow.mangax.tools.download.DownloadQueue
-import com.crow.mangax.tools.extensions.MangaXUiScale
 import com.crow.mangax.tools.extensions.fixEncodingIfNeeded
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.DetailKind
+import com.crow.mangax.ui.compose.ProvideDetailTextScale
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.mangax.ui.viewmodel.MangaXViewModel
@@ -204,10 +204,6 @@ fun ComicInfoRoute(
 
     // 配置读取只在进入页面时取一次：Fragment 版同样是进页面时生效
     val chineseConvert = remember { mChineseConvert }
-    val detailFontScale =
-        remember {
-            MangaXPreferencesConfig.mFontScaleDetail.coerceIn(MangaXUiScale.MIN, MangaXUiScale.MAX)
-        }
     val bookInfoJson =
         remember {
             kotlinx.serialization.json.Json {
@@ -1150,51 +1146,52 @@ fun ComicInfoRoute(
 
     MangaXTheme {
         ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
-            ComicInfoScreen(
-                title = title,
-                initialLoading = (comicInfoPage == null || awaitingLocation) && !isError,
-                isRefreshing = isRefreshing,
-                isError = isError,
-                errorText = errorText,
-                coverState = coverState,
-                metaState = metaState,
-                actionState = actionState,
-                descState = descState,
-                fontScale = detailFontScale,
-                moreTabLabels = moreTabLabels,
-                moreTabSelected = moreTabSelected,
-                chapterTabLabels = chapterTabLabels,
-                chapterTabSelected = chapterTabSelected,
-                chapters = displayChapters,
-                readChapter = readChapter,
-                cachedChapterIds = cachedChapterIds,
-                chapterScrollRevision = chapterScrollRevision,
-                listState = listState,
-                onBack = onBack,
-                onRefresh = { onRefresh() },
-                onRetry = { onRefresh() },
-                onCoverClick = { onCoverClick() },
-                onCollect = { onCollectClick() },
-                onDownload = { onDownloadClick() },
-                onComment = { onCommentClick() },
-                onReadNow = { onReadNowClick() },
-                onThemeClick = { themeName ->
-                    // 分类接口要的是 pathword，这里按名字在作品的主题表里查回来
-                    val theme =
-                        vm.mComicInfoPage
-                            ?.mComic
-                            ?.mTheme
-                            ?.firstOrNull { it.mName == themeName }
-                    onTagClick(themeName, theme?.mPathWord.orEmpty())
-                },
-                onMoreTabSelect = { onMoreTabSelected(it) },
-                onChapterTabSelect = { onChapterTabSelected(it) },
-                onChapterClick = { onChapterClick(it) },
-                chapterDescending = chapterDescending,
-                chapterGrid = displayState.grid,
-                onChapterSortToggle = { displayState.toggleSort() },
-                onChapterGridToggle = { displayState.toggleGrid() },
-            )
+            ProvideDetailTextScale {
+                ComicInfoScreen(
+                    title = title,
+                    initialLoading = (comicInfoPage == null || awaitingLocation) && !isError,
+                    isRefreshing = isRefreshing,
+                    isError = isError,
+                    errorText = errorText,
+                    coverState = coverState,
+                    metaState = metaState,
+                    actionState = actionState,
+                    descState = descState,
+                    moreTabLabels = moreTabLabels,
+                    moreTabSelected = moreTabSelected,
+                    chapterTabLabels = chapterTabLabels,
+                    chapterTabSelected = chapterTabSelected,
+                    chapters = displayChapters,
+                    readChapter = readChapter,
+                    cachedChapterIds = cachedChapterIds,
+                    chapterScrollRevision = chapterScrollRevision,
+                    listState = listState,
+                    onBack = onBack,
+                    onRefresh = { onRefresh() },
+                    onRetry = { onRefresh() },
+                    onCoverClick = { onCoverClick() },
+                    onCollect = { onCollectClick() },
+                    onDownload = { onDownloadClick() },
+                    onComment = { onCommentClick() },
+                    onReadNow = { onReadNowClick() },
+                    onThemeClick = { themeName ->
+                        // 分类接口要的是 pathword，这里按名字在作品的主题表里查回来
+                        val theme =
+                            vm.mComicInfoPage
+                                ?.mComic
+                                ?.mTheme
+                                ?.firstOrNull { it.mName == themeName }
+                        onTagClick(themeName, theme?.mPathWord.orEmpty())
+                    },
+                    onMoreTabSelect = { onMoreTabSelected(it) },
+                    onChapterTabSelect = { onChapterTabSelected(it) },
+                    onChapterClick = { onChapterClick(it) },
+                    chapterDescending = chapterDescending,
+                    chapterGrid = displayState.grid,
+                    onChapterSortToggle = { displayState.toggleSort() },
+                    onChapterGridToggle = { displayState.toggleGrid() },
+                )
+            }
         }
     }
 

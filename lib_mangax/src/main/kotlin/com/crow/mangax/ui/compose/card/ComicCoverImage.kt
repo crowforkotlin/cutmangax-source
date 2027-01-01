@@ -41,6 +41,7 @@ import com.crow.base.application.app
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.getOriginalCover
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.base.R as baseR
 
 /**
@@ -162,9 +163,8 @@ private fun CoverRequest(
 @Composable
 private fun CoverLoading(progress: MutableIntState? = null) {
     val percent = progress?.intValue ?: 0
-    val pixels = LocalContext.current.resources.getDimension(baseR.dimen.base_sp10)
     val density = LocalDensity.current
-    val fontSize = with(density) { pixels.toSp() }
+    val fontSize = resourceTextSize(baseR.dimen.base_sp10)
     val diameter = dimensionResource(baseR.dimen.base_dp36)
     val maxFontSize = with(density) { (diameter * 0.7f).toSp().value / 2f }
     Box(

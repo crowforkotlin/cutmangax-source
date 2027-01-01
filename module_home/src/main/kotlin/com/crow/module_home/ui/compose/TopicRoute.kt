@@ -1,7 +1,6 @@
 package com.crow.module_home.ui.compose
 
 import android.net.Uri
-import androidx.annotation.DimenRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +55,7 @@ import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
+import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.module_home.model.intent.TopicIntent
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.topic.TopicResult
@@ -365,11 +364,11 @@ private fun TopicItemPlaceholder(
                             .weight(1f)
                             .padding(start = dimensionResource(baseR.dimen.base_dp10)),
                 ) {
-                    TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp11), maxLines = 2, minLines = 2)
+                    TopicPlaceholderText(resourceTextSize(baseR.dimen.base_sp11), maxLines = 2, minLines = 2)
                     Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
-                    TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp10), maxLines = 2)
+                    TopicPlaceholderText(resourceTextSize(baseR.dimen.base_sp10), maxLines = 2)
                     Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
-                    TopicPlaceholderText(topicMatchedSp(baseR.dimen.base_sp10), maxLines = 1)
+                    TopicPlaceholderText(resourceTextSize(baseR.dimen.base_sp10), maxLines = 1)
                 }
             }
             Spacer(Modifier.height(dimensionResource(baseR.dimen.base_dp10)))
@@ -407,13 +406,4 @@ private fun TopicPlaceholderText(
         color = Color.Transparent,
         modifier = modifier.fillMaxWidth(),
     )
-}
-
-@Composable
-private fun topicMatchedSp(
-    @DimenRes id: Int,
-): TextUnit {
-    val px = LocalContext.current.resources.getDimension(id)
-    val density = LocalDensity.current
-    return with(density) { px.toSp() }
 }

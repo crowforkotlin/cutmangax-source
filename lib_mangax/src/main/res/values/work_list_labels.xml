@@ -1,0 +1,6 @@
+<resources>
+    <string name="mangax_author">作者</string>
+    <string name="mangax_categories">题材</string>
+    <string name="mangax_read_to">读到</string>
+    <string name="mangax_latest_chapter">最新章</string>
+</resources>

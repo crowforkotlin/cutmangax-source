@@ -38,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringArrayResource
@@ -57,6 +58,7 @@ import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.reader.chrome.ReaderGroupTitle
 import com.crow.module_book.reader.chrome.ReaderHint
 import com.crow.module_book.reader.chrome.ReaderSectionTitle
+import com.crow.module_book.reader.chrome.ReaderSettingsScrollBoundary
 import com.crow.module_book.reader.chrome.ReaderSliderRow
 import com.crow.module_book.reader.chrome.ReaderSwitchRow
 import com.crow.module_book.reader.chrome.ReaderVolumeKeyRows
@@ -102,6 +104,7 @@ fun NovelSettingsSheet(
     pageLines: Int,
     paged: Boolean,
     dualColumn: Boolean,
+    dualHalfPage: Boolean,
     backgroundCustom: Int,
     textColor: Int,
     onDismiss: () -> Unit,
@@ -124,6 +127,7 @@ fun NovelSettingsSheet(
     onPageLinesChange: (Int) -> Unit,
     onPagedChange: (Boolean) -> Unit,
     onDualColumnChange: (Boolean) -> Unit,
+    onDualHalfPageChange: (Boolean) -> Unit,
     onBackgroundCustomChange: (Int) -> Unit,
     onTextColorChange: (Int) -> Unit,
 ) {
@@ -137,14 +141,15 @@ fun NovelSettingsSheet(
 
     MangaXBottomSheet(
         onDismiss = onDismiss,
-        size = BottomSheetSize.Content,
+        size = BottomSheetSize.Fixed,
         transparentScrim = true,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .nestedScroll(ReaderSettingsScrollBoundary)
+                    .verticalScroll(rememberScrollState(), overscrollEffect = null)
                     .padding(
                         start = dimensionResource(baseR.dimen.base_dp15),
                         end = dimensionResource(baseR.dimen.base_dp15),
@@ -417,6 +422,14 @@ fun NovelSettingsSheet(
                     checked = dualColumn,
                     onCheckedChange = onDualColumnChange,
                 )
+                if (dualColumn) {
+                    ReaderSwitchRow(
+                        title = stringResource(R.string.book_novel_dual_half_page),
+                        hint = stringResource(R.string.book_novel_dual_half_page_hint),
+                        checked = dualHalfPage,
+                        onCheckedChange = onDualHalfPageChange,
+                    )
+                }
             }
 
             // 翻页距离只对滚动模式有意义：逐页模式一页就是一屏，没有"移动多远"这回事

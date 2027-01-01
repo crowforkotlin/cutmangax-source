@@ -15,13 +15,37 @@ class NovelPageCache(
         val layoutKey: String,
     )
 
-    private val entries = LinkedHashMap<CacheKey, List<NovelPage>>(16, 0.75f, true)
+    private class Entry(
+        val pages: List<NovelPage>,
+        var groupedColumns: Int = 1,
+        var halfStep: Boolean = false,
+        var grouped: List<NovelPage> = pages,
+    )
+
+    private val entries = LinkedHashMap<CacheKey, Entry>(16, 0.75f, true)
 
     fun get(
         chapterIndex: Int,
         contentKey: String,
         layoutKey: String,
-    ): List<NovelPage>? = entries[CacheKey(chapterIndex, contentKey, layoutKey)]
+    ): List<NovelPage>? = entries[CacheKey(chapterIndex, contentKey, layoutKey)]?.pages
+
+    /** 每个几何缓存只保留最近使用的分栏结果，随原条目一起逐出。 */
+    fun grouped(
+        chapterIndex: Int,
+        contentKey: String,
+        layoutKey: String,
+        columns: Int,
+        halfStep: Boolean,
+    ): List<NovelPage> {
+        val entry = entries[CacheKey(chapterIndex, contentKey, layoutKey)] ?: return emptyList()
+        if (entry.groupedColumns != columns || entry.halfStep != halfStep) {
+            entry.grouped = NovelPaginationCore.groupPages(entry.pages, columns, halfStep)
+            entry.groupedColumns = columns
+            entry.halfStep = halfStep
+        }
+        return entry.grouped
+    }
 
     fun put(
         chapterIndex: Int,
@@ -29,7 +53,7 @@ class NovelPageCache(
         layoutKey: String,
         pages: List<NovelPage>,
     ): List<NovelPage> {
-        entries[CacheKey(chapterIndex, contentKey, layoutKey)] = pages
+        entries[CacheKey(chapterIndex, contentKey, layoutKey)] = Entry(pages)
         val limit = maxEntries.coerceAtLeast(1)
         while (entries.size > limit) {
             val iterator = entries.keys.iterator()

@@ -8,18 +8,24 @@ import org.junit.Test
 class HomeBannerPolicyTest {
     @Test
     fun homeBannerFitsAvailableWidthAndHeight() {
-        val phone = homeBannerSize(360f, 800f, 2f, false)
+        val phone = homeBannerSize(360f, 800f, 2f)
         assertEquals(360f, phone.first, 0.01f)
         assertEquals(180f, phone.second, 0.01f)
-        val landscape = homeBannerSize(500f, 300f, 2f, false)
-        assertEquals(240f, landscape.first, 0.01f)
-        assertEquals(120f, landscape.second, 0.01f)
-        val tiny = homeBannerSize(80f, 50f, 2f, false)
+        val landscape = homeBannerSize(500f, 300f, 2f)
+        assertEquals(264f, landscape.first, 0.01f)
+        assertEquals(132f, landscape.second, 0.01f)
+        val tiny = homeBannerSize(80f, 50f, 2f)
         assertEquals(80f, tiny.first, 0.01f)
         assertEquals(40f, tiny.second, 0.01f)
-        val wide = homeBannerSize(1200f, 800f, 2f, true)
-        assertEquals(520f, wide.first, 0.01f)
-        assertEquals(260f, wide.second, 0.01f)
+        val short = homeBannerSize(500f, 180f, 2f)
+        assertEquals(192f, short.first, 0.01f)
+        assertEquals(96f, short.second, 0.01f)
+        val large = homeBannerSize(1600f, 1200f, 2f)
+        assertEquals(720f, large.first, 0.01f)
+        assertEquals(360f, large.second, 0.01f)
+        val zero = homeBannerSize(500f, 0f, 2f)
+        assertEquals(0f, zero.first, 0.01f)
+        assertEquals(0f, zero.second, 0.01f)
     }
 
     @Test
@@ -38,14 +44,5 @@ class HomeBannerPolicyTest {
         assertFalse(shouldAutoScrollBanner(activeAndVisible = true, interacting = true, count = 2))
         assertFalse(shouldAutoScrollBanner(activeAndVisible = true, interacting = false, count = 1))
         assertFalse(shouldAutoScrollBanner(activeAndVisible = true, interacting = false, count = 0))
-    }
-
-    @Test
-    fun virtualPagesWrapInBothDirections() {
-        val start = Int.MAX_VALUE shr 1
-        assertEquals(0, pageMapper(start, 3, start))
-        assertEquals(2, pageMapper(start, 3, start - 1))
-        assertEquals(0, pageMapper(start, 3, start + 3))
-        assertEquals(2, pageMapper(start, 3, start + 5))
     }
 }

@@ -245,9 +245,23 @@ object NovelPaginationCore {
                 while (end < blocks.size && blocks[end].top < bottom - TOLERANCE) end++
                 if (end == first) null else NovelColumn(blocks.subList(first, end), top, bottom - top)
             }
-        return columns.chunked(columnCount).map { group ->
-            val firstColumn = group.first()
-            NovelPage(group, locationAt(firstColumn.top, firstColumn.blocks))
+        val singles = columns.map { column -> NovelPage(listOf(column), locationAt(column.top, column.blocks)) }
+        return groupPages(singles, columnCount, false)
+    }
+
+    /** 按已分页的单栏组合屏幕，不重新测量正文或复制段落。 */
+    internal fun groupPages(
+        singles: List<NovelPage>,
+        columnCount: Int,
+        halfStep: Boolean,
+    ): List<NovelPage> {
+        if (columnCount <= 1 || singles.size <= 1) return singles
+        val count = if (halfStep) singles.size - 1 else (singles.size + 1) / 2
+        return List(count) { index ->
+            val first = if (halfStep) index else index * 2
+            val page = singles[first]
+            val next = singles.getOrNull(first + 1)
+            if (next == null) page else NovelPage(listOf(page.columns.single(), next.columns.single()), page.start)
         }
     }
 

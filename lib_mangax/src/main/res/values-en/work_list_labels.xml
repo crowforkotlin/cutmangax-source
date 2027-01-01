@@ -1,0 +1,6 @@
+<resources>
+    <string name="mangax_author">Author</string>
+    <string name="mangax_categories">Genres</string>
+    <string name="mangax_read_to">Read to</string>
+    <string name="mangax_latest_chapter">Latest chapter</string>
+</resources>

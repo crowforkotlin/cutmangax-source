@@ -48,7 +48,7 @@ internal val detailActionCornerRadius = 10.dp
 private const val DETAIL_GRID_TARGET_CELL_DP = 120f
 
 /**
- * 漫画详情页的排序与视图切换操作区。
+ * 作品列表的视图与排序操作区。
  *
  * 两枚按钮都保持 48dp 命中区，图标线宽与配色统一取自主题；读屏文案由中英文资源按当前状态切换。
  */
@@ -79,15 +79,15 @@ public fun DetailDisplayActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        SortDirectionButton(
-            descending = descending,
-            description = sortDescription,
-            onClick = onToggleSort,
-        )
         DisplayModeButton(
             grid = grid,
             description = gridDescription,
             onClick = onToggleGrid,
+        )
+        SortDirectionButton(
+            descending = descending,
+            description = sortDescription,
+            onClick = onToggleSort,
         )
     }
 }
@@ -96,7 +96,7 @@ public fun DetailDisplayActions(
  * 列表/网格切换图标按钮，沿用排序按钮的 48dp 命中区、圆角与主题色。
  */
 @Composable
-private fun DisplayModeButton(
+public fun DisplayModeButton(
     grid: Boolean,
     description: String,
     onClick: () -> Unit,

@@ -44,8 +44,6 @@ data class BookDescState(
 fun BookDescBlock(
     state: BookDescState,
     modifier: Modifier = Modifier,
-    /** 详情页字号倍率，见 BookCoverCard 的同名参数 */
-    fontScale: Float = 1f,
     /** 点标签：传标签显示名，由调用方决定跳分类页还是不做处理 */
     onThemeClick: ((String) -> Unit)? = null,
 ) {
@@ -62,7 +60,6 @@ fun BookDescBlock(
                 state.themes.forEach { theme ->
                     ThemeChip(
                         text = theme,
-                        fontScale = fontScale,
                         onClick = onThemeClick?.let { click -> { click(theme) } },
                     )
                 }
@@ -96,7 +93,6 @@ fun BookDescBlock(
 @Composable
 private fun ThemeChip(
     text: String,
-    fontScale: Float,
     onClick: (() -> Unit)? = null,
 ) {
     // 配色：透明底 + 1dp outline 描边 + onSurfaceVariant 文字，

@@ -7,15 +7,28 @@ import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 /**
  * 首页内容保留策略。
  *
- * 轮播只展示业务类型 1/2，专题非空或推荐中至少一条具有可导航标识，
+ * 轮播展示有效图片，专题非空或推荐中至少一条具有可导航标识，
  * 任意一项满足即视为有内容；由 ViewModel 校验与 Route 展示共用同一判断，避免两处口径不一致。
  */
 object HomeContentPolicy {
-    /** 过滤掉不参与首页展示的轮播类型 */
-    fun filterBanners(banners: List<Banner>): List<Banner> = banners.filter { it.mType <= 2 }
+    /** 同图优先保留可导航项，保留首次出现的位置。 */
+    fun filterBanners(banners: List<Banner>): List<Banner> {
+        val images = linkedMapOf<String, Banner>()
+        for (banner in banners) {
+            if (!isDisplayableBanner(banner)) continue
+            val image = banner.mImgUrl?.trim() ?: continue
+            val previous = images[image]
+            if (previous == null || (!canOpenBanner(previous) && canOpenBanner(banner))) images[image] = banner
+        }
+        return images.values.toList()
+    }
 
-    /** 是否存在过滤后仍可展示的轮播 */
-    fun hasBanners(banners: List<Banner>): Boolean = banners.any { it.mType <= 2 }
+    private fun isDisplayableBanner(banner: Banner): Boolean = banner.mType in 0..2 && !banner.mImgUrl.isNullOrBlank()
+
+    fun canOpenBanner(banner: Banner): Boolean = !banner.mComic?.mPathWord.isNullOrBlank()
+
+    /** 判断与实际展示采用相同的有效性条件。 */
+    fun hasBanners(banners: List<Banner>): Boolean = banners.any(::isDisplayableBanner)
 
     /** 过滤后的轮播、专题、含有效漫画的推荐任意一项有内容就保留首页内容 */
     fun hasContent(

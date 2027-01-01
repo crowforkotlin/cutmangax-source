@@ -1,21 +1,17 @@
 package com.crow.module_discover.ui.compose
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,31 +30,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
+import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
+import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
+import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
+import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
+import com.crow.mangax.ui.compose.card.rememberWorkGridCells
+import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
@@ -67,8 +63,6 @@ import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
 import com.crow.module_discover.ui.viewmodel.resolveBrowsePath
 import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
 import org.koin.compose.viewmodel.koinViewModel
-import androidx.compose.ui.res.stringResource as uiString
-import com.crow.base.R as UiR
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
@@ -187,6 +181,7 @@ fun CategoryRoute(
         }
 
         SortRow(
+            view = WorkView.Category,
             byHot = sortByHot,
             ascending = ascending,
             onToggleField = { sortByHot = it },
@@ -198,12 +193,13 @@ fun CategoryRoute(
             CategoryGrid(
                 items = items,
                 gridState = gridState,
-                toCard = { item ->
+                toCard = { item, grid ->
                     ComicCardUiState(
                         name = item.mName.orEmpty(),
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
+                        author = workListNames(grid, item.mAuthor) { it.mName },
                     )
                 },
                 onItemClick = { index, card ->
@@ -219,12 +215,14 @@ fun CategoryRoute(
             CategoryGrid(
                 items = items,
                 gridState = gridState,
-                toCard = { item ->
+                toCard = { item, grid ->
                     ComicCardUiState(
                         name = item.mName.orEmpty(),
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
+                        author = workListNames(grid, item.mAuthor) { it.mName },
+                        categories = workListNames(grid, item.mTheme) { it.mName },
                     )
                 },
                 onItemClick = { index, card ->
@@ -244,47 +242,49 @@ fun CategoryRoute(
 private fun <T : Any> CategoryGrid(
     items: LazyPagingItems<T>?,
     gridState: LazyGridState,
-    toCard: (T) -> ComicCardUiState,
+    toCard: (T, Boolean) -> ComicCardUiState,
     onItemClick: (Int, ComicCardUiState?) -> Unit,
     keyOf: (T) -> Any,
 ) {
+    val grid = WorkView.Category.grid
     if (items == null) {
-        LoadingSkeletonGrid()
+        LoadingSkeletonGrid(grid = grid)
         return
     }
     val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
     LazyVerticalGrid(
-        columns = MangaXGrid.resolveCells(LocalConfiguration.current),
+        columns = rememberWorkGridCells(grid),
         state = if (skeleton) rememberLazyGridState() else gridState,
         userScrollEnabled = !skeleton,
         modifier = Modifier.fillMaxSize(),
         contentPadding =
             PaddingValues(
-                horizontal = dimensionResource(baseR.dimen.base_dp1),
+                horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp,
                 vertical = dimensionResource(baseR.dimen.base_dp5),
             ),
-        verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+        verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+        horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
     ) {
         items(
             count = items.itemCount,
             key = items.itemKey { item -> keyOf(item) },
         ) { index ->
             val raw = items[index]
-            val card = raw?.let(toCard)
+            val card = raw?.let { toCard(it, grid) }
             if (card != null) {
                 ComicListCard(
                     state = card,
                     onClick = { onItemClick(index, card) },
                     modifier = Modifier.fillMaxWidth(),
+                    grid = grid,
                 )
             } else {
-                CategoryPlaceholder(items)
+                CategoryPlaceholder(items, grid = grid)
             }
         }
         // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免重复整行占位
         if (skeleton) {
-            loadingSkeletonItems()
+            loadingSkeletonItems(grid)
         } else if (items.itemCount == 0) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 BrowseGridStatus(
@@ -305,41 +305,12 @@ private fun <T : Any> CategoryGrid(
 private fun CategoryPlaceholder(
     items: LazyPagingItems<*>,
     modifier: Modifier = Modifier,
+    grid: Boolean = true,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 5.dp, vertical = 7.5.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(dimensionResource(baseR.dimen.base_dp10)))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-            )
-            CategoryPlaceholderText(
-                fontSize = discoverDimensionSp(baseR.dimen.base_sp11),
-                maxLines = 2,
-                minLines = 2,
-                modifier = Modifier.padding(dimensionResource(baseR.dimen.base_dp2_5)),
-            )
-            CategoryPlaceholderText(
-                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
-                maxLines = 1,
-                modifier = Modifier.padding(bottom = dimensionResource(baseR.dimen.base_dp2_5)),
-            )
-            CategoryPlaceholderText(
-                fontSize = discoverDimensionSp(baseR.dimen.base_sp10),
-                maxLines = 2,
-            )
-        }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (grid) WorkGridPlaceholder() else WorkListCardPlaceholder()
         if (items.loadState.prepend is LoadState.Error) {
-            BrowsePageRetry(onRetry = { items.retry() })
+            BrowsePageRetry { items.retry() }
         } else {
             CircularProgressIndicator(
                 modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
@@ -347,24 +318,4 @@ private fun CategoryPlaceholder(
             )
         }
     }
-}
-
-@Composable
-private fun CategoryPlaceholderText(
-    fontSize: TextUnit,
-    maxLines: Int,
-    modifier: Modifier = Modifier,
-    minLines: Int = 1,
-) {
-    Text(
-        text = uiString(UiR.string.base_ui_placeholder),
-        fontSize = fontSize,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        maxLines = maxLines,
-        minLines = minLines,
-        overflow = TextOverflow.Ellipsis,
-        color = Color.Transparent,
-        modifier = modifier.fillMaxWidth(),
-    )
 }

@@ -88,7 +88,7 @@ internal val LocalSettingsLocate = staticCompositionLocalOf<SettingsLocateTarget
 /** 只有标题命中的控件根节点才申请滚动与高亮，避免所有行监听或嵌套重复定位 */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Modifier.settingsLocateEffect(title: String): Modifier {
+internal fun Modifier.settingsLocateEffect(title: String): Modifier {
     val target = LocalSettingsLocate.current
     return if (target != null && target.title == title) {
         val requester = remember { BringIntoViewRequester() }

@@ -3,6 +3,7 @@ package com.crow.module_book.ui.compose
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,9 +14,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Search
@@ -47,6 +48,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.BrowseMessage
+import com.crow.mangax.ui.compose.WorkView
+import com.crow.mangax.ui.compose.WorkViewButton
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
@@ -166,7 +169,7 @@ fun DownloadManagerScreen(
                 }
             },
             actions = {
-                // 队列不参与搜索和排序；漫画/小说共享一个排序下拉入口
+                // 队列不参与搜索；搜索框与分栏状态分别保留。
                 if (tab != 2) {
                     if (searchActive) {
                         // 清词只清空关键词，不退出搜索
@@ -186,7 +189,6 @@ fun DownloadManagerScreen(
                             )
                         }
                     }
-                    DownloadSortMenu(sortOrder = sortOrder, onSortChange = onSortChange)
                 }
                 // 队列有未完成任务时在顶栏提供明确的多选入口，选择模式内不再重复显示。
                 if (tab == 2 && queueCount > 0 && !queueSelectionActive) {
@@ -250,6 +252,16 @@ fun DownloadManagerScreen(
             )
         }
 
+        // 排序与显示方式放在分栏下，给窄屏搜索框和标题留出宽度。
+        if (tab != 2) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
+            ) {
+                WorkViewButton(WorkView.Downloads)
+                DownloadSortMenu(sortOrder = sortOrder, onSortChange = onSortChange)
+            }
+        }
         header()
 
         Box(
@@ -293,7 +305,7 @@ private fun DownloadSortMenu(
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(
-                Icons.Filled.List,
+                Icons.AutoMirrored.Filled.Sort,
                 contentDescription = stringResource(R.string.book_download_sort),
             )
         }

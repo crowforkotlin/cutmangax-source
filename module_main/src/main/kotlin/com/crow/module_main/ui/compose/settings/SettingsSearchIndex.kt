@@ -84,8 +84,28 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     item(interfaceTab, "base_ui_simplify", UiR.string.base_ui_simplify, UiR.string.base_ui_display),
                     item(interfaceTab, "base_ui_original", UiR.string.base_ui_original, UiR.string.base_ui_display),
                     item(interfaceTab, "base_ui_exact", UiR.string.base_ui_exact, UiR.string.base_ui_display),
-                    item(interfaceTab, "base_ui_columns", UiR.string.base_ui_columns, UiR.string.base_ui_display),
+                    item(
+                        interfaceTab,
+                        "settings_cover_style",
+                        MainR.string.settings_cover_style,
+                        UiR.string.base_ui_display,
+                        aliasesRes = listOf(MainR.string.settings_cover_poster, MainR.string.settings_cover_classic),
+                    ),
+                    item(
+                        interfaceTab,
+                        "base_ui_columns",
+                        MainR.string.settings_grid_columns,
+                        UiR.string.base_ui_display,
+                        aliasesRes = listOf(UiR.string.base_ui_columns),
+                    ),
                     item(interfaceTab, "base_ui_font", UiR.string.base_ui_font),
+                    item(
+                        interfaceTab,
+                        "settings_interface_font_size",
+                        MainR.string.settings_interface_font_size,
+                        UiR.string.base_ui_font,
+                        aliasesRes = listOf(UiR.string.base_ui_font_size),
+                    ),
                     item(
                         interfaceTab,
                         "base_ui_detail_size",
@@ -270,6 +290,14 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     ),
                     item(
                         novelTab,
+                        "book_novel_dual_half_page",
+                        bookR.string.book_novel_dual_half_page,
+                        bookR.string.book_reader_group_read,
+                        aliasesRes = listOf(bookR.string.book_novel_dual_half_page_hint),
+                        dependencyKey = "base_ui_dual",
+                    ),
+                    item(
+                        novelTab,
                         "base_ui_lines",
                         UiR.string.base_ui_lines,
                         bookR.string.book_reader_group_read,
@@ -410,6 +438,7 @@ private fun isSettingsItemVisible(item: SettingsSearchItem): Boolean =
             ReaderSetting.mReaderArea != ComicCategories.CLOSE &&
                 ReaderSetting.mReaderScrollMode == ComicCategories.SCROLL_CUSTOM
 
+        "book_novel_dual_half_page" -> ReaderSetting.mNovelPaged && ReaderSetting.mNovelDualColumn
         "base_ui_dual" -> ReaderSetting.mNovelPaged
         "base_ui_lines" -> !ReaderSetting.mNovelPaged
         else -> true
