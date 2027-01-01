@@ -106,3 +106,9 @@ internal fun shouldShowNotice(
     localVersion: Long,
     remoteVersion: Long,
 ): Boolean = remoteVersion > localVersion
+
+// 手动重看仅对本机已读的正版本跳过强制倒计时；未读、非正版本仍需等待。
+fun shouldSkipNoticeForce(
+    localVersion: Long,
+    remoteVersion: Long,
+): Boolean = remoteVersion > 0L && localVersion >= remoteVersion

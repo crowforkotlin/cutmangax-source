@@ -43,6 +43,7 @@ import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.view.initContent
 import com.crow.module_main.ui.view.initFailureView
 import com.crow.module_main.ui.view.initRetryView
+import com.crow.module_main.ui.view.shouldSkipNoticeForce
 import com.crow.module_main.ui.view.showNoticeDialog
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CancellationException
@@ -58,6 +59,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 class MainActivity : BaseMviActivity<ViewBinding>() {
     private var mBackDispatcher: OnBackPressedCallback? = null
     private var mNoticeBinding: MainNoticeLayoutBinding? = null
+    private var mNoticeDialog: AlertDialog? = null
 
     /** 当前弹窗确实展示过的公告版本；为 null 时关闭弹窗不写入已读。 */
     private var mPendingNoticeVersion: Long? = null
@@ -166,7 +168,15 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
         if (now - mLastNoticePullAt < 60_000L) return
         mLastNoticePullAt = now
         lifecycleScope.launch {
-            val notice = runCatching { mVm.getNoticeOnce() }.getOrNull() ?: return@launch
+            val notice =
+                try {
+                    mVm.getNoticeOnce()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } ?: return@launch
+            if (!isActive || isFinishing || isDestroyed) return@launch
             // 前台已经拿到公告全文，直接交给弹窗展示，不再发起第二次请求。
             showAutomaticNotice(notice)
         }
@@ -175,6 +185,11 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
     override fun onDestroy() {
         super.onDestroy()
         cancelNoticeRequest()
+        val dialog = mNoticeDialog
+        mNoticeDialog = null
+        mNoticeBinding = null
+        mPendingNoticeVersion = null
+        dialog?.dismiss()
         mBackDispatcher?.remove()
         mBackDispatcher = null
     }
@@ -266,14 +281,14 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
 
     /** 自动路径收到公告全文后直接展示；已有弹窗时复用当前窗口，不叠加第二个窗口。 */
     private fun showAutomaticNotice(notice: Notice) {
-        if (!isNoticeNew(notice.version)) return
+        if (isFinishing || isDestroyed || !isNoticeNew(notice.version)) return
         cancelNoticeRequest()
         displayNotice(ensureNoticeDialog(), notice, cached = false)
     }
 
     /** 手动入口允许重新查看已读公告；已有弹窗时直接忽略，避免重复窗口。 */
     private fun openNoticeDialogManually() {
-        if (mNoticeBinding != null) return
+        if (isFinishing || isDestroyed || mNoticeBinding != null) return
         val binding = ensureNoticeDialog()
         loadNoticeManually(binding)
     }
@@ -282,8 +297,7 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
     private fun ensureNoticeDialog(): MainNoticeLayoutBinding {
         mNoticeBinding?.let { return it }
         mPendingNoticeVersion = null
-        var pair: Pair<MainNoticeLayoutBinding, AlertDialog>? = null
-        val created =
+        val (binding, dialog) =
             showNoticeDialog(
                 layoutInflater,
                 false,
@@ -298,17 +312,18 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
                     }
                     mPendingNoticeVersion = null
                     mNoticeBinding = null
-                    pair?.second?.dismiss()
+                    mNoticeDialog?.dismiss()
+                    mNoticeDialog = null
                 },
                 retry = {
-                    pair?.first?.let { binding ->
-                        binding.initRetryView { loadNoticeManually(binding) }
+                    mNoticeBinding?.let { currentBinding ->
+                        currentBinding.initRetryView { loadNoticeManually(currentBinding) }
                     }
                 },
             )
-        pair = created
-        mNoticeBinding = created.first
-        return created.first
+        mNoticeBinding = binding
+        mNoticeDialog = dialog
+        return binding
     }
 
     /** 手动入口统一走仓库的展示接口，每次只发起一个请求，失败且无已有内容时才显示错误页。 */
@@ -326,13 +341,23 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
                         null
                     }
                 // 请求被取消、弹窗已关闭或被自动公告接管时，迟到结果不得再改动界面。
-                if (!isActive || mNoticeBinding !== binding) return@launch
+                if (!isActive || isFinishing || isDestroyed || mNoticeBinding !== binding) return@launch
                 if (display == null) {
                     // 已有内容时失败只忽略，不能用错误页覆盖已经展示的公告。
                     if (mPendingNoticeVersion == null) binding.initFailureView()
                     return@launch
                 }
-                displayNotice(binding, display.notice, cached = display.cached)
+                val skipForce =
+                    shouldSkipNoticeForce(
+                        localVersion = MangaXPreferencesConfig.mNoticeVersion,
+                        remoteVersion = display.notice.version,
+                    )
+                displayNotice(
+                    binding = binding,
+                    notice = display.notice,
+                    cached = display.cached,
+                    skipForce = skipForce,
+                )
             }
     }
 
@@ -341,9 +366,10 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
         binding: MainNoticeLayoutBinding,
         notice: Notice,
         cached: Boolean,
+        skipForce: Boolean = false,
     ) {
-        if (mNoticeBinding !== binding) return
-        lifecycleScope.initContent(binding, notice, cached = cached)
+        if (isFinishing || isDestroyed || mNoticeBinding !== binding) return
+        lifecycleScope.initContent(binding, notice, skipForce = skipForce, cached = cached)
         mPendingNoticeVersion = notice.version
     }
 

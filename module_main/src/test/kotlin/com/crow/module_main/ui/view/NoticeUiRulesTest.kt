@@ -130,6 +130,24 @@ class NoticeUiRulesTest {
         assertEquals(4L, monotonicNoticeVersion(localVersion = 4, remoteVersion = 4))
     }
 
+    @Test
+    fun manualReplaySkipsForceOnlyForReadPositiveVersion() {
+        assertTrue(shouldSkipNoticeForce(localVersion = 2, remoteVersion = 2))
+        assertTrue(shouldSkipNoticeForce(localVersion = 3, remoteVersion = 2))
+        assertTrue(shouldSkipNoticeForce(localVersion = Long.MAX_VALUE, remoteVersion = 1))
+        assertFalse(shouldSkipNoticeForce(localVersion = 1, remoteVersion = 2))
+        assertFalse(shouldSkipNoticeForce(localVersion = 0, remoteVersion = 1))
+        assertFalse(shouldSkipNoticeForce(localVersion = 0, remoteVersion = 2))
+        assertFalse(shouldSkipNoticeForce(localVersion = -1, remoteVersion = 2))
+        assertFalse(shouldSkipNoticeForce(localVersion = 0, remoteVersion = 0))
+        assertFalse(shouldSkipNoticeForce(localVersion = 1, remoteVersion = 0))
+        assertFalse(shouldSkipNoticeForce(localVersion = 1, remoteVersion = -1))
+        assertFalse(shouldSkipNoticeForce(localVersion = -1, remoteVersion = -1))
+        assertFalse(
+            shouldSkipNoticeForce(localVersion = Long.MIN_VALUE, remoteVersion = Long.MIN_VALUE),
+        )
+    }
+
     private fun sampleNotice() =
         Notice(
             version = 2L,

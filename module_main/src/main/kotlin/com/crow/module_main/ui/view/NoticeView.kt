@@ -3,10 +3,13 @@ package com.crow.module_main.ui.view
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.LayoutInflater
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleCoroutineScope
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.crow.base.tools.extensions.newMaterialDialog
@@ -59,39 +62,58 @@ fun Context.showNoticeDialog(
     response: Notice,
     dismissCallback: () -> Unit,
 ) {
-    lifecycleScope.launch {
-        var noticeDialog: AlertDialog? = null
-        val version: Long = MangaXPreferencesConfig.mNoticeVersion
-        val remoteVersion: Long = response.version
-        if (!shouldShowNotice(localVersion = version, remoteVersion = remoteVersion)) {
-            // 二次校验命中已读版本时不会创建弹框，需释放旧入口预先占用的显示标记。
-            dismissCallback()
-            return@launch
-        }
-        val binding = layoutInflater.getNoticeBinding()
-        val controller = binding.requireNoticeController()
-        controller.configure(
-            onDismiss = {
-                // 取两者最大值再写：本地已读可能比远端更高（远端回退过版本号），
-                // 直接写 remoteVersion 会把它改小，导致同一条公告下次启动又弹。
-                MangaXPreferencesConfig.saveNoticeVersion(
-                    monotonicNoticeVersion(
-                        localVersion = MangaXPreferencesConfig.mNoticeVersion,
-                        remoteVersion = remoteVersion,
-                    ),
-                )
-                noticeDialog?.dismiss()
-                dismissCallback()
-            },
-            onRetry = {},
-        )
-        lifecycleScope.initContent(binding = binding, resp = response)
-        noticeDialog =
-            newMaterialDialog { dialog ->
-                dialog.setCancelable(false)
-                dialog.setView(binding.root)
-            }
+    val host = findComponentActivity()
+    val version: Long = MangaXPreferencesConfig.mNoticeVersion
+    val remoteVersion: Long = response.version
+    if (host == null || host.isFinishing || host.isDestroyed ||
+        !shouldShowNotice(localVersion = version, remoteVersion = remoteVersion)
+    ) {
+        // 宿主不可用或版本已读时无需创建弹框，释放旧入口预先占用的显示标记。
+        dismissCallback()
+        return
     }
+    val binding = layoutInflater.getNoticeBinding()
+    val controller = binding.requireNoticeController()
+    var noticeDialog: AlertDialog? = null
+    controller.configure(
+        onDismiss = {
+            // 取两者最大值再写：本地已读可能比远端更高（远端回退过版本号），
+            // 直接写 remoteVersion 会把它改小，导致同一条公告下次启动又弹。
+            MangaXPreferencesConfig.saveNoticeVersion(
+                monotonicNoticeVersion(
+                    localVersion = MangaXPreferencesConfig.mNoticeVersion,
+                    remoteVersion = remoteVersion,
+                ),
+            )
+            noticeDialog?.dismiss()
+        },
+        onRetry = {},
+    )
+    lifecycleScope.initContent(binding = binding, resp = response)
+    val dialog =
+        try {
+            newMaterialDialog { materialDialog ->
+                materialDialog.setCancelable(false)
+                materialDialog.setView(binding.root)
+            }
+        } catch (_: WindowManager.BadTokenException) {
+            // 宿主窗口令牌失效时无法展示，释放占用标记后安全结束本次流程。
+            dismissCallback()
+            return
+        }
+    noticeDialog = dialog
+    val observer =
+        LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                // 宿主销毁时只关闭真实弹框，由窗口回调统一完成清理。
+                dialog.dismiss()
+            }
+        }
+    dialog.setOnDismissListener {
+        host.lifecycle.removeObserver(observer)
+        dismissCallback()
+    }
+    host.lifecycle.addObserver(observer)
 }
 
 fun LifecycleCoroutineScope.initContent(
@@ -127,11 +149,12 @@ class NoticeDialog(
     }
 
     init {
-        val canShow = !isShowing && shouldShowNotice(MangaXPreferencesConfig.mNoticeVersion, mResponse.version)
-        if (canShow) {
-            isShowing = true
-            mContext.showNoticeDialog(mLayoutInflater, mLifecycleScope, mResponse) {
-                isShowing = false
+        mLifecycleScope.launch {
+            if (!isShowing) {
+                isShowing = true
+                mContext.showNoticeDialog(mLayoutInflater, mLifecycleScope, mResponse) {
+                    isShowing = false
+                }
             }
         }
     }

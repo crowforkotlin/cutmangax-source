@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -125,6 +126,12 @@ internal class NoticeUiController {
 internal fun NoticeComposeContent(controller: NoticeUiController) {
     MangaXTheme {
         val state = controller.state
+        val dismissIfCurrent: () -> Unit = {
+            if (controller.state === state) controller.dismiss()
+        }
+        val retryIfCurrent: () -> Unit = {
+            if (controller.state === state) controller.clickRetry()
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.extraLarge,
@@ -135,7 +142,7 @@ internal fun NoticeComposeContent(controller: NoticeUiController) {
                 is NoticeUiState.Loading -> {
                     NoticePanelScaffold(
                         closeVisible = state.closeAllowed,
-                        onClose = controller::dismiss,
+                        onClose = dismissIfCurrent,
                     ) {
                         NoticeLoadingBody()
                     }
@@ -143,18 +150,20 @@ internal fun NoticeComposeContent(controller: NoticeUiController) {
                 is NoticeUiState.Failure -> {
                     NoticePanelScaffold(
                         closeVisible = state.closeAllowed,
-                        onClose = controller::dismiss,
+                        onClose = dismissIfCurrent,
                     ) {
-                        NoticeFailureBody(onRetry = controller::clickRetry)
+                        NoticeFailureBody(onRetry = retryIfCurrent)
                     }
                 }
                 is NoticeUiState.Content -> {
-                    NoticeContentPanel(
-                        notice = state.notice,
-                        skipForce = state.skipForce,
-                        cached = state.cached,
-                        onDismiss = controller::dismiss,
-                    )
+                    key(state.notice.version) {
+                        NoticeContentPanel(
+                            notice = state.notice,
+                            skipForce = state.skipForce,
+                            cached = state.cached,
+                            onDismiss = dismissIfCurrent,
+                        )
+                    }
                 }
             }
         }
