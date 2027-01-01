@@ -1,8 +1,6 @@
 package com.crow.module_discover.model.intent
 
 import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
-import com.crow.module_discover.model.resp.DiscoverComicTagResp
-import com.crow.module_discover.model.resp.DiscoverNovelTagResp
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -13,17 +11,7 @@ import com.crow.module_discover.model.resp.DiscoverNovelTagResp
  * @formatter:on
  **************************/
 open class DiscoverIntent private constructor() : BaseMviIntent() {
-    data class GetComicTag(
-        val showDialog: Boolean = false,
-        val type: Int = 0,
-        val comicTagResp: DiscoverComicTagResp? = null,
-    ) : DiscoverIntent()
-
     class GetComicHome : DiscoverIntent()
-
-    data class GetNovelTag(
-        val novelTagResp: DiscoverNovelTagResp? = null,
-    ) : DiscoverIntent()
 
     class GetNovelHome : DiscoverIntent()
 

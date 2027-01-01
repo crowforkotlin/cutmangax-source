@@ -488,6 +488,7 @@ fun AppRoot() {
 
                                 AppRoute.DISCOVER ->
                                     BrowseRoute(
+                                        active = selectedTopTab == AppRoute.DISCOVER && !hasSecondary,
                                         onComicInfo = { name, pathword ->
                                             secondaryNavController.navigateDetail(pathword = pathword, name = name, isNovel = false)
                                         },

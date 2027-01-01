@@ -28,7 +28,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +53,7 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.browseGridFooter
@@ -64,6 +64,8 @@ import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
+import com.crow.module_discover.ui.viewmodel.resolveBrowsePath
+import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -96,24 +98,21 @@ fun CategoryRoute(
     var sortByHot by rememberSaveable { mutableStateOf(initialOrdering.contains("popular")) }
     var ascending by rememberSaveable { mutableStateOf(!initialOrdering.startsWith("-")) }
     // 地区：与浏览页同款的一行 chips；轻小说接口没有地区参数，所以只在漫画分类页出现
-    var regionIndex by rememberSaveable { mutableIntStateOf(0) }
+    var region by rememberSaveable { mutableStateOf("") }
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
 
     // 分类页是独立目的地、VM 也是独立实例：浏览页那份 tags 不在这里，
     // 没拉过就先拉一次，否则地区候选只有「全部」
-    LaunchedEffect(vm) {
-        if (vm.mComicTagResp == null) vm.input(DiscoverIntent.GetComicTag())
+    LaunchedEffect(vm, isNovel) {
+        if (!isNovel) vm.loadComicTags()
     }
 
-    // 地区候选与浏览页同源（comic/tags 的 top 列表），最多取 25 个
-    val rawRegions =
-        remember(vm.mComicTagResp) {
-            vm.mComicTagResp
-                ?.top
-                .orEmpty()
-                .take(25)
-        }
+    // 地区候选与浏览页同源，重排时按路径恢复选中项。
+    val tag = vm.mComicTagResp
+    val allRegions = remember(tag) { tag?.top.orEmpty().map { it.mPathWord.orEmpty() } }
+    val rawRegions = remember(tag, region) { visibleBrowseTags(tag?.top.orEmpty(), region) { it.mPathWord.orEmpty() } }
     val regionPaths = remember(rawRegions) { rawRegions.map { it.mPathWord.orEmpty() } }
+    val regionIndex = if (region.isEmpty()) 0 else regionPaths.indexOf(region) + 1
     var regions by remember(rawRegions) { mutableStateOf(rawRegions.map { it.mName }) }
     LaunchedEffect(rawRegions, MangaXPreferencesConfig.mChineseConvert) {
         regions =
@@ -124,18 +123,12 @@ fun CategoryRoute(
             }
     }
 
-    fun ordering(): String {
-        val field = if (sortByHot) "popular" else "datetime_updated"
-        return if (ascending) field else "-$field"
-    }
-
-    fun regionPath(): String = regionPaths.getOrNull(regionIndex - 1).orEmpty()
-
-    // 筛选条件未变且对应分页流已建立时跳过重建：从条目详情返回会重新组合本页，
-    // 无条件重建会刷新列表并回到顶部；流尚未建立时仍需补发请求
-    LaunchedEffect(theme, sortByHot, ascending, isNovel, regionIndex) {
-        val region = if (isNovel) "" else regionPath()
-        val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering() + "|" + region
+    // 标签未到时使用已保存的地区，确认失效后才恢复全部。
+    LaunchedEffect(theme, sortByHot, ascending, isNovel, region, tag) {
+        val selectedRegion = if (isNovel) "" else resolveBrowsePath(region, allRegions.takeIf { tag != null })
+        if (!isNovel) region = selectedRegion
+        val ordering = orderParam(hot = sortByHot, ascending = ascending)
+        val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering + "|" + selectedRegion
         val hasPager =
             if (isNovel) {
                 vm.mCategoryNovelFlowPager != null
@@ -145,9 +138,9 @@ fun CategoryRoute(
         if (vm.mCategoryKey == key && hasPager) return@LaunchedEffect
         val hadPreviousKey = vm.mCategoryKey != null
         if (isNovel) {
-            vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering()))
+            vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering))
         } else {
-            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering(), region = region))
+            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering, region = selectedRegion))
         }
         // 页内切地区或排序才回顶；从详情返回首次建立或 key 未变时保留原位置
         if (hadPreviousKey) gridState.scrollToItem(0)
@@ -180,13 +173,17 @@ fun CategoryRoute(
 
         // 地区行：与漫画 tab 同款（轻小说接口没有地区参数，只在漫画分类页显示）
         if (!isNovel) {
-            FilterRow(
-                titleRes = R.string.discover_location,
-                allLabel = stringResource(mangaR.string.mangax_all),
-                options = regions,
-                selectedIndex = regionIndex,
-                onSelect = { regionIndex = it },
-            )
+            if (vm.comicTagsFailed) {
+                BrowseInlineError(message = stringResource(R.string.discover_tag_failed), onRetry = { vm.loadComicTags(retry = true) })
+            } else {
+                FilterRow(
+                    titleRes = R.string.discover_location,
+                    allLabel = stringResource(mangaR.string.mangax_all),
+                    options = regions,
+                    selectedIndex = regionIndex,
+                    onSelect = { region = regionPaths.getOrNull(it - 1).orEmpty() },
+                )
+            }
         }
 
         SortRow(

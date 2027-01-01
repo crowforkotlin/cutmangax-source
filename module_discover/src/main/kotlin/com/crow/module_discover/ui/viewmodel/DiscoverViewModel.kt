@@ -6,19 +6,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import com.crow.base.application.AppMessage
-import com.crow.base.application.networkHint
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.PagingCacheScope
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.module_discover.model.intent.DiscoverIntent
-import com.crow.module_discover.model.resp.DiscoverComicTagResp
-import com.crow.module_discover.model.resp.DiscoverNovelTagResp
 import com.crow.module_discover.model.resp.comic_home.DiscoverComicHomeResult
 import com.crow.module_discover.model.resp.novel_home.DiscoverNovelHomeResult
 import com.crow.module_discover.network.DiscoverRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 class DiscoverViewModel(
     val repository: DiscoverRepository,
@@ -31,14 +27,27 @@ class DiscoverViewModel(
     var mDiscoverNovelHomeFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? by mutableStateOf(null)
         private set
 
-    // 漫画标签数据
-    var mComicTagResp: DiscoverComicTagResp? by mutableStateOf(null)
+    private val comicTags =
+        TagLoader(viewModelScope) {
+            val result = repository.getComicTag().first()
+            check(result.mCode == 200)
+            result.mResults.takeIf { it.theme.orEmpty().isNotEmpty() || it.top.orEmpty().isNotEmpty() }
+        }
+    private val novelTags =
+        TagLoader(viewModelScope) {
+            val result = repository.getNovelTag().first()
+            check(result.mCode == 200)
+            result.mResults.takeIf { it.mTheme.isNotEmpty() }
+        }
 
-    // 轻小说标签数据
-    var mNovelTagResp: DiscoverNovelTagResp? by mutableStateOf(null)
+    val mComicTagResp get() = comicTags.state.value
+    val mNovelTagResp get() = novelTags.state.value
+    val comicTagsFailed get() = comicTags.state.status == TagStatus.Failed
+    val novelTagsFailed get() = novelTags.state.status == TagStatus.Failed
 
-    /** 类别接口失败时的提示文案（空表示没出错） */
-    var mNovelTagError: String? by mutableStateOf(null)
+    fun loadComicTags(retry: Boolean = false) = comicTags.load(retry)
+
+    fun loadNovelTags(retry: Boolean = false) = novelTags.load(retry)
 
     private val comicHomeCache = PagingCacheScope(viewModelScope)
     private val novelHomeCache = PagingCacheScope(viewModelScope)
@@ -48,43 +57,16 @@ class DiscoverViewModel(
     private var comicQuery = DiscoverQuery("-datetime_updated", "")
     private var novelQuery = DiscoverQuery("-datetime_updated", "")
 
-    fun setComicOrder(order: String) {
-        comicQuery = comicQuery.copy(order = order)
+    internal fun syncComicQuery(query: DiscoverQuery) {
+        if (comicQuery == query && mDiscoverComicHomeFlowPager != null) return
+        comicQuery = query
+        input(DiscoverIntent.GetComicHome())
     }
 
-    fun setNovelOrder(order: String) {
-        novelQuery = novelQuery.copy(order = order)
-    }
-
-    fun setTheme(theme: String) {
-        comicQuery = comicQuery.copy(theme = theme)
-    }
-
-    fun setNovelTheme(theme: String) {
-        novelQuery = novelQuery.copy(theme = theme)
-    }
-
-    fun setRegion(region: String) {
-        comicQuery = comicQuery.copy(region = region)
-    }
-
-    private fun getComicTag(intent: DiscoverIntent.GetComicTag) {
-        flowResult(intent, repository.getComicTag()) { value ->
-            mComicTagResp = value.mResults
-            intent.copy(comicTagResp = value.mResults, type = intent.type)
-        }
-    }
-
-    private fun getNovelTag(intent: DiscoverIntent.GetNovelTag) {
-        // 手动发请求而不是走 flowResult：这条接口的失败原因（曾经是缺请求头导致 SSL 失败）
-        // 需要能落到界面提示上，而 flowResult 的异常分支不便于在这里定制文案
-        viewModelScope.launch {
-            runCatching { repository.getNovelTag().first() }
-                .onSuccess { value ->
-                    mNovelTagError = null
-                    mNovelTagResp = value.mResults
-                }.onFailure { error -> mNovelTagError = error.networkHint() ?: AppMessage.LOAD_FAILED() }
-        }
+    internal fun syncNovelQuery(query: DiscoverQuery) {
+        if (novelQuery == query && mDiscoverNovelHomeFlowPager != null) return
+        novelQuery = query
+        input(DiscoverIntent.GetNovelHome())
     }
 
     private fun getComicHome() {
@@ -125,9 +107,7 @@ class DiscoverViewModel(
 
     override fun dispatcher(intent: DiscoverIntent) {
         when (intent) {
-            is DiscoverIntent.GetComicTag -> getComicTag(intent)
             is DiscoverIntent.GetComicHome -> getComicHome()
-            is DiscoverIntent.GetNovelTag -> getNovelTag(intent)
             is DiscoverIntent.GetNovelHome -> getNovelHome()
             is DiscoverIntent.GetCategoryComic -> getCategoryComic(intent)
             is DiscoverIntent.GetCategoryNovel -> getCategoryNovel(intent)

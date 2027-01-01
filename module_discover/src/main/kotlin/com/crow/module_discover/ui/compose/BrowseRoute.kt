@@ -64,6 +64,7 @@ import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
@@ -76,7 +77,10 @@ import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
+import com.crow.module_discover.ui.viewmodel.DiscoverQuery
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
+import com.crow.module_discover.ui.viewmodel.resolveBrowseQuery
+import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -102,6 +106,7 @@ import com.crow.mangax.R as mangaR
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowseRoute(
+    active: Boolean,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
     onOpenSearch: () -> Unit,
@@ -123,12 +128,15 @@ fun BrowseRoute(
             tab = index
         }
     }
-    // 分类标签与首屏数据：VM 里已经有了就不重复请求（从详情返回时不要重拉）
-    LaunchedEffect(vm) {
-        if (vm.mComicTagResp == null) vm.input(DiscoverIntent.GetComicTag())
-        if (vm.mNovelTagResp == null) vm.input(DiscoverIntent.GetNovelTag())
-        if (vm.mDiscoverComicHomeFlowPager == null) vm.input(DiscoverIntent.GetComicHome())
-        if (vm.mDiscoverNovelHomeFlowPager == null) vm.input(DiscoverIntent.GetNovelHome())
+    // 仅加载当前页标签，分页由当前筛选条件建立。
+    LaunchedEffect(vm, active, tab) {
+        if (active) {
+            when (tab) {
+                0 -> vm.loadComicTags()
+                1 -> vm.loadNovelTags()
+                else -> Unit
+            }
+        }
     }
 
     // 横滑挂到根 Column：标签与筛选区起滑也先由本页识别；
@@ -199,9 +207,9 @@ fun BrowseRoute(
         ) { index ->
             if (index == 0) {
                 // 仅当前可见标签拿到请求号，隐藏标签传 null 不挂载回顶监听
-                ComicPane(vm, onComicInfo, retopRequest.takeIf { tab == 0 })
+                ComicPane(vm, onComicInfo, retopRequest.takeIf { tab == 0 }, active && tab == 0)
             } else if (index == 1) {
-                NovelPane(vm, onNovelInfo, retopRequest.takeIf { tab == 1 })
+                NovelPane(vm, onNovelInfo, retopRequest.takeIf { tab == 1 }, active && tab == 1)
             } else if (animePane != null) {
                 animePane(retopRequest.takeIf { tab == 2 })
             }
@@ -215,11 +223,16 @@ private fun ComicPane(
     vm: DiscoverViewModel,
     onComicInfo: (name: String, pathword: String) -> Unit,
     retopRequest: Int?,
+    active: Boolean,
 ) {
     val tag = vm.mComicTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
-    val rawThemes = remember(tag) { tag?.theme.orEmpty().take(25) }
-    val rawRegions = remember(tag) { tag?.top.orEmpty().take(25) }
+    var themePath by rememberSaveable { mutableStateOf("") }
+    var regionPath by rememberSaveable { mutableStateOf("") }
+    val allThemePaths = remember(tag) { tag?.theme.orEmpty().map { it.mPathWord.orEmpty() } }
+    val allRegionPaths = remember(tag) { tag?.top.orEmpty().map { it.mPathWord.orEmpty() } }
+    val rawThemes = remember(tag, themePath) { visibleBrowseTags(tag?.theme.orEmpty(), themePath) { it.mPathWord.orEmpty() } }
+    val rawRegions = remember(tag, regionPath) { visibleBrowseTags(tag?.top.orEmpty(), regionPath) { it.mPathWord.orEmpty() } }
     val themePaths = remember(rawThemes) { rawThemes.map { it.mPathWord.orEmpty() } }
     val regionPaths = remember(rawRegions) { rawRegions.map { it.mPathWord.orEmpty() } }
     // 繁体转简体是挂起调用：只能在协程里转换，然后把结果写回状态
@@ -232,8 +245,8 @@ private fun ComicPane(
         regions = if (convert) rawRegions.map { MangaXChineseConverter.convert(it.mName) } else rawRegions.map { it.mName }
     }
 
-    var themeIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = 全部
-    var regionIndex by rememberSaveable { mutableIntStateOf(0) }
+    val themeIndex = if (themePath.isEmpty()) 0 else themePaths.indexOf(themePath) + 1
+    val regionIndex = if (regionPath.isEmpty()) 0 else regionPaths.indexOf(regionPath) + 1
     var sortByHot by rememberSaveable { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(false) }
     // 网格滚动位置随返回栈保存：从详情返回不再回到顶部
@@ -243,54 +256,67 @@ private fun ComicPane(
         RetopOnRequest(retopRequest, gridState)
     }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(active, tag, themePath, regionPath, sortByHot, ascending) {
+        val query =
+            resolveBrowseQuery(
+                active,
+                DiscoverQuery(orderParam(hot = sortByHot, ascending = ascending), themePath, regionPath),
+                allThemePaths.takeIf { tag != null },
+                allRegionPaths.takeIf { tag != null },
+            ) ?: return@LaunchedEffect
+        themePath = query.theme
+        regionPath = query.region
+        vm.syncComicQuery(query)
+    }
 
-    fun apply() {
-        vm.setTheme(themePaths.getOrNull(themeIndex - 1).orEmpty())
-        vm.setRegion(regionPaths.getOrNull(regionIndex - 1).orEmpty())
-        vm.setComicOrder(orderParam(hot = sortByHot, ascending = ascending))
-        vm.input(DiscoverIntent.GetComicHome())
-        // 换筛选或排序后回到顶部，避免停留在旧列表的中间位置
+    fun resetScroll() {
         scope.launch { gridState.scrollToItem(0) }
     }
 
     val pager = vm.mDiscoverComicHomeFlowPager
     val items = pager?.collectAsLazyPagingItems()
     PaneGrid(
+        active = active,
         items = items,
         gridState = gridState,
-        onRetryTags = { if (vm.mComicTagResp == null) vm.input(DiscoverIntent.GetComicTag()) },
+        onRetryTags = { if (vm.mComicTagResp == null) vm.loadComicTags(retry = true) },
         onRefresh = { vm.input(DiscoverIntent.GetComicHome()) },
         filters = {
-            FilterRow(
-                titleRes = R.string.discover_tag,
-                allLabel = stringResource(mangaR.string.mangax_all),
-                options = themes,
-                selectedIndex = themeIndex,
-                onSelect = {
-                    themeIndex = it
-                    apply()
-                },
-            )
-            FilterRow(
-                titleRes = R.string.discover_location,
-                allLabel = stringResource(mangaR.string.mangax_all),
-                options = regions,
-                selectedIndex = regionIndex,
-                onSelect = {
-                    regionIndex = it
-                    apply()
-                },
-            )
+            if (vm.comicTagsFailed) {
+                BrowseInlineError(message = stringResource(R.string.discover_tag_failed), onRetry = { vm.loadComicTags(retry = true) })
+            }
+            if (!vm.comicTagsFailed) {
+                FilterRow(
+                    titleRes = R.string.discover_tag,
+                    allLabel = stringResource(mangaR.string.mangax_all),
+                    options = themes,
+                    selectedIndex = themeIndex,
+                    onSelect = {
+                        themePath = themePaths.getOrNull(it - 1).orEmpty()
+                        resetScroll()
+                    },
+                )
+                FilterRow(
+                    titleRes = R.string.discover_location,
+                    allLabel = stringResource(mangaR.string.mangax_all),
+                    options = regions,
+                    selectedIndex = regionIndex,
+                    onSelect = {
+                        regionPath = regionPaths.getOrNull(it - 1).orEmpty()
+                        resetScroll()
+                    },
+                )
+            }
             SortRow(
                 byHot = sortByHot,
                 ascending = ascending,
                 onToggleField = {
                     sortByHot = it
-                    apply()
+                    resetScroll()
                 },
                 onToggleDirection = {
                     ascending = it
-                    apply()
+                    resetScroll()
                 },
             )
         },
@@ -317,17 +343,20 @@ private fun NovelPane(
     vm: DiscoverViewModel,
     onNovelInfo: (name: String, pathword: String) -> Unit,
     retopRequest: Int?,
+    active: Boolean,
 ) {
     val tag = vm.mNovelTagResp
     val convert = MangaXPreferencesConfig.mChineseConvert
-    val rawThemes = remember(tag) { tag?.mTheme.orEmpty().take(25) }
+    var themePath by rememberSaveable { mutableStateOf("") }
+    val allThemePaths = remember(tag) { tag?.mTheme.orEmpty().map { it.pathWord.orEmpty() } }
+    val rawThemes = remember(tag, themePath) { visibleBrowseTags(tag?.mTheme.orEmpty(), themePath) { it.pathWord.orEmpty() } }
     val themePaths = remember(rawThemes) { rawThemes.map { it.pathWord.orEmpty() } }
     var themes by remember(rawThemes) { mutableStateOf(rawThemes.map { it.name }) }
     LaunchedEffect(rawThemes, convert) {
         themes = if (convert) rawThemes.map { MangaXChineseConverter.convert(it.name) } else rawThemes.map { it.name }
     }
 
-    var themeIndex by rememberSaveable { mutableIntStateOf(0) }
+    val themeIndex = if (themePath.isEmpty()) 0 else themePaths.indexOf(themePath) + 1
     var sortByHot by rememberSaveable { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
@@ -336,52 +365,56 @@ private fun NovelPane(
         RetopOnRequest(retopRequest, gridState)
     }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(active, tag, themePath, sortByHot, ascending) {
+        val query =
+            resolveBrowseQuery(
+                active,
+                DiscoverQuery(orderParam(hot = sortByHot, ascending = ascending), themePath),
+                allThemePaths.takeIf { tag != null },
+            ) ?: return@LaunchedEffect
+        themePath = query.theme
+        vm.syncNovelQuery(query)
+    }
 
-    fun apply() {
-        vm.setNovelTheme(themePaths.getOrNull(themeIndex - 1).orEmpty())
-        vm.setNovelOrder(orderParam(hot = sortByHot, ascending = ascending))
-        vm.input(DiscoverIntent.GetNovelHome())
-        // 换筛选或排序后回到顶部，避免停留在旧列表的中间位置
+    fun resetScroll() {
         scope.launch { gridState.scrollToItem(0) }
     }
 
     val pager = vm.mDiscoverNovelHomeFlowPager
     val items = pager?.collectAsLazyPagingItems()
     PaneGrid(
+        active = active,
         items = items,
         gridState = gridState,
-        onRetryTags = { if (vm.mNovelTagResp == null) vm.input(DiscoverIntent.GetNovelTag()) },
+        onRetryTags = { if (vm.mNovelTagResp == null) vm.loadNovelTags(retry = true) },
         onRefresh = { vm.input(DiscoverIntent.GetNovelHome()) },
         filters = {
             // 类别接口失败时给一句可读提示；成功时不占版面
-            vm.mNovelTagError?.let {
-                Text(
-                    text = stringResource(R.string.discover_tag_failed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp10)),
+            if (vm.novelTagsFailed) {
+                BrowseInlineError(message = stringResource(R.string.discover_tag_failed), onRetry = { vm.loadNovelTags(retry = true) })
+            }
+            if (!vm.novelTagsFailed) {
+                FilterRow(
+                    titleRes = R.string.discover_tag,
+                    allLabel = stringResource(mangaR.string.mangax_all),
+                    options = themes,
+                    selectedIndex = themeIndex,
+                    onSelect = {
+                        themePath = themePaths.getOrNull(it - 1).orEmpty()
+                        resetScroll()
+                    },
                 )
             }
-            FilterRow(
-                titleRes = R.string.discover_tag,
-                allLabel = stringResource(mangaR.string.mangax_all),
-                options = themes,
-                selectedIndex = themeIndex,
-                onSelect = {
-                    themeIndex = it
-                    apply()
-                },
-            )
             SortRow(
                 byHot = sortByHot,
                 ascending = ascending,
                 onToggleField = {
                     sortByHot = it
-                    apply()
+                    resetScroll()
                 },
                 onToggleDirection = {
                     ascending = it
-                    apply()
+                    resetScroll()
                 },
             )
         },
@@ -411,6 +444,7 @@ private fun NovelPane(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun <T : Any> PaneGrid(
+    active: Boolean,
     items: LazyPagingItems<T>?,
     gridState: LazyGridState,
     onRetryTags: () -> Unit,
@@ -490,7 +524,7 @@ private fun <T : Any> PaneGrid(
                 count = items.itemCount,
                 key = items.itemKey { item -> keyOf(item) },
             ) { index ->
-                val item = items[index]
+                val item = if (active) items[index] else items.peek(index)
                 if (item != null) {
                     itemContent(item)
                 } else {

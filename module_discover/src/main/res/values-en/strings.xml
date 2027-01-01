@@ -17,7 +17,7 @@
     </string>
     <string name="discover_browse">Browse</string>
     <string name="discover_recommend">Recommended comics</string>
-    <string name="discover_tag_failed">Could not load categories. Pull down to retry.</string>
+    <string name="discover_tag_failed">Could not load categories.</string>
     <string name="category_sort_update">Last updated</string>
     <string name="category_sort_hot">Popularity</string>
     <string name="category_sort_direction">Toggle sort direction</string>
