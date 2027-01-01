@@ -88,9 +88,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -491,6 +489,7 @@ fun BookshelfRoute(
         comicContent = {
             BookshelfList(
                 isComic = true,
+                active = active && tabIndex == 0,
                 items = comicItems,
                 gridState = comicGridState,
                 localReadNames = vm.mLocalReadNames,
@@ -517,6 +516,7 @@ fun BookshelfRoute(
         novelContent = {
             BookshelfList(
                 isComic = false,
+                active = active && tabIndex == 1,
                 items = novelItems,
                 gridState = novelGridState,
                 localReadNames = vm.mLocalReadNames,
@@ -674,13 +674,6 @@ private data class AnnotationEditor(
     val selectionSession: Any?,
 )
 
-/** 已下载筛选状态：matchedKeys 保留上一批结果供扫描期间复用，hasResult 标记当前筛选是否已有本轮结果。 */
-private data class DownloadedFilterState(
-    val matchedKeys: Set<String> = emptySet(),
-    val hasResult: Boolean = false,
-    val scanning: Boolean = false,
-)
-
 /**
  * 仅在首次订阅或新出现当前候选内同类型已完成任务时发出重扫信号。
  * 复用上一份不可变队列快照比较任务字段，不在主线程复制完成项集合；
@@ -719,6 +712,7 @@ private fun completedQueueChanges(
 @Composable
 private fun BookshelfList(
     isComic: Boolean,
+    active: Boolean,
     items: LazyPagingItems<MangaAdapterBean>?,
     gridState: LazyGridState,
     localReadNames: Map<String, String>,
@@ -761,65 +755,62 @@ private fun BookshelfList(
 
     val context = LocalContext.current
     var userRefreshing by remember { mutableStateOf(false) }
-    val downloadedActive = filter == BookshelfFilter.DOWNLOADED && isLoggedIn
-    var downloadedState by remember(items, sortKey, filter, isLoggedIn, readingAccount, isComic) {
+    val downloadedActive = shouldScanDownloads(active, isLoggedIn, filter)
+    var downloadedState by remember(items, sortKey, isLoggedIn, readingAccount, isComic) {
         mutableStateOf(DownloadedFilterState())
     }
+    var scanRetry by remember(items, readingAccount, isComic) { mutableIntStateOf(0) }
     if (downloadedActive) {
         val lifecycleOwner = LocalLifecycleOwner.current
-        LaunchedEffect(items, sortKey, isComic, readingAccount, isLoggedIn, lifecycleOwner) {
+        LaunchedEffect(items, sortKey, isComic, readingAccount, isLoggedIn, lifecycleOwner, scanRetry) {
             val kind = if (isComic) DownloadKind.COMIC else DownloadKind.NOVEL
             val candidatesFlow =
                 snapshotFlow {
                     bookshelfDownloadCandidates(items.itemSnapshotList.items, isComic)
-                }.distinctUntilChanged()
+                }
             val refreshRescans =
                 snapshotFlow { userRefreshing }
                     .drop(1)
                     .filter { !it }
                     .map { Unit }
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                candidatesFlow.collectLatest { candidates ->
-                    merge(
-                        completedQueueChanges(kind, candidates),
-                        refreshRescans,
-                    ).collectLatest {
-                        if (candidates.isEmpty()) {
-                            downloadedState =
-                                DownloadedFilterState(
-                                    matchedKeys = emptySet(),
-                                    hasResult = true,
-                                    scanning = false,
-                                )
-                            return@collectLatest
-                        }
-                        downloadedState = downloadedState.copy(scanning = true)
-                        val matchedKeys =
-                            try {
-                                if (isComic) {
-                                    ComicDownloadStore.downloadedBookKeys(context, candidates)
-                                } else {
-                                    NovelDownloadStore.downloadedBookKeys(context, candidates)
-                                }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                emptySet()
-                            }
+                collectDownloadScans(
+                    candidatesFlow,
+                    triggers = { candidates -> merge(completedQueueChanges(kind, candidates), refreshRescans) },
+                ) { candidates ->
+                    if (candidates.isEmpty()) {
                         downloadedState =
                             DownloadedFilterState(
-                                matchedKeys = matchedKeys,
+                                matchedKeys = emptySet(),
                                 hasResult = true,
                                 scanning = false,
                             )
+                        return@collectDownloadScans
                     }
+                    downloadedState = downloadedState.start()
+                    val matchedKeys =
+                        try {
+                            if (isComic) {
+                                ComicDownloadStore.downloadedBookKeys(context, candidates)
+                            } else {
+                                NovelDownloadStore.downloadedBookKeys(context, candidates)
+                            }
+                        } catch (cancelled: CancellationException) {
+                            downloadedState = downloadedState.cancel()
+                            throw cancelled
+                        } catch (_: Exception) {
+                            downloadedState = downloadedState.fail()
+                            return@collectDownloadScans
+                        }
+                    downloadedState =
+                        downloadedState.complete(matchedKeys)
                 }
             }
         }
     }
     val downloadPending =
         filter == BookshelfFilter.DOWNLOADED &&
-            (!downloadedState.hasResult || downloadedState.scanning)
+            downloadedState.pending
 
     // 筛选只按已加载快照重算；全部模式仍沿用原 Paging 索引访问与占位
     val candidates: List<MangaAdapterBean> =
@@ -921,7 +912,7 @@ private fun BookshelfList(
                             bookshelfItemKey(item)
                         },
                 ) { index ->
-                    val item = items[index]
+                    val item = if (active) items[index] else items.peek(index)
                     if (item != null) {
                         BookshelfGridItem(
                             item = item,
@@ -962,6 +953,8 @@ private fun BookshelfList(
                         filteredItemCount = filteredItems.size,
                         showFilterState = showFilterState,
                         downloadPending = downloadPending,
+                        downloadFailed = downloadedState.failed && filter == BookshelfFilter.DOWNLOADED,
+                        onDownloadRetry = { scanRetry++ },
                     )
                 }
             }
@@ -1195,6 +1188,8 @@ private fun BookshelfFilterFooter(
     filteredItemCount: Int,
     showFilterState: Boolean,
     downloadPending: Boolean,
+    downloadFailed: Boolean,
+    onDownloadRetry: () -> Unit,
 ) {
     if (!showFilterState) return
     val snapshot = items.itemSnapshotList
@@ -1230,6 +1225,10 @@ private fun BookshelfFilterFooter(
         if (snapshot.items.isEmpty() && refresh is LoadState.Loading) {
             BookshelfFilterLoading()
         } else {
+            if (downloadFailed) {
+                com.crow.mangax.ui.compose
+                    .BrowseInlineError(onRetry = onDownloadRetry)
+            }
             if (placeholdersBefore > 0) {
                 BookshelfPagingAction(
                     state = prepend,
@@ -1239,7 +1238,7 @@ private fun BookshelfFilterFooter(
                     onRetry = { items.retry() },
                 )
             }
-            if (filteredItemCount == 0 && append is LoadState.NotLoading) {
+            if (!downloadFailed && filteredItemCount == 0 && append is LoadState.NotLoading) {
                 if (downloadPending) {
                     BookshelfFilterLoading()
                 } else {
