@@ -175,62 +175,33 @@ fun Topic(
     if (visibleTopics.isEmpty()) return
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isWide = maxWidth >= WindowSizeClass.WIDTH_MEDIUM.dp
-        if (isWide) {
-            val topicRows = remember(visibleTopics) { visibleTopics.chunked(2) }
-            // 宽屏改为紧凑双列，避免 4 张 550×180 横幅铺满全宽纵向撑太高
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = dimen10, end = dimen10, bottom = dimen10),
-                verticalArrangement = Arrangement.spacedBy(dimen10),
-            ) {
-                topicRows.forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(dimen10),
-                    ) {
-                        rowItems.forEach { topic ->
-                            TopicBannerCard(
-                                model = getImageUrlByProxy(topic.mImageUrl),
-                                _name = topic.mTitle,
-                                text = topic.mDatetimeCreated,
-                                onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(Modifier.weight(1f))
-                        }
+        val columns = if (isWide) 2 else 1
+        val rows = remember(visibleTopics, columns) { visibleTopics.chunked(columns) }
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = dimen10, end = dimen10, bottom = dimen10),
+            verticalArrangement = Arrangement.spacedBy(if (isWide) dimen10 else dimensionResource(baseR.dimen.base_dp15)),
+        ) {
+            rows.forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(dimen10),
+                ) {
+                    rowItems.forEach { topic ->
+                        TopicBannerCard(
+                            model = getImageUrlByProxy(topic.mImageUrl),
+                            _name = topic.mTitle,
+                            text = topic.mDatetimeCreated,
+                            onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (isWide && rowItems.size == 1) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
-            }
-        } else {
-            val lastIndex = visibleTopics.lastIndex
-            visibleTopics.forEachIndexed { index, topic ->
-                TopicBannerCard(
-                    model = getImageUrlByProxy(topic.mImageUrl),
-                    _name = topic.mTitle,
-                    text = topic.mDatetimeCreated,
-                    onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
-                    modifier =
-                        when (index) {
-                            0 -> Modifier.fillMaxWidth().padding(start = dimen10, end = dimen10)
-                            lastIndex ->
-                                Modifier.fillMaxWidth().padding(
-                                    top = dimensionResource(baseR.dimen.base_dp15),
-                                    bottom = dimen10,
-                                    start = dimen10,
-                                    end = dimen10,
-                                )
-                            else ->
-                                Modifier.fillMaxWidth().padding(
-                                    top = dimensionResource(baseR.dimen.base_dp15),
-                                    start = dimen10,
-                                    end = dimen10,
-                                )
-                        },
-                )
             }
         }
     }
