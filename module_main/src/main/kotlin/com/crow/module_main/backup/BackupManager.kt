@@ -846,6 +846,7 @@ object BackupManager {
                 firstPageAlone = mDisplayFirstPageAlone,
                 readerTheme = mReaderTheme,
                 volumeKeyPage = mVolumeKeyPage,
+                reverseVolumeKeyPage = mReverseVolumeKeyPage,
                 keepScreenOn = mKeepScreenOn,
                 infoPosition = mInfoPosition,
                 infoShowPage = mInfoShowPage,
@@ -872,6 +873,7 @@ object BackupManager {
                 novelReverseTap = mNovelTapZones.reversed,
                 novelTapZones = mNovelTapZones.pattern,
                 novelVolumeKeyPage = mNovelVolumeKeyPage,
+                novelReverseVolumeKeyPage = mNovelReverseVolumeKeyPage,
             )
         }
 
@@ -892,6 +894,7 @@ object BackupManager {
             saveDisplayFirstPageAlone(prefs.firstPageAlone)
             saveReaderTheme(prefs.readerTheme)
             saveVolumeKeyPage(prefs.volumeKeyPage)
+            saveReverseVolumeKeyPage(prefs.reverseVolumeKeyPage)
             saveKeepScreenOn(prefs.keepScreenOn)
             saveInfoPosition(prefs.infoPosition)
             saveInfoShowPage(prefs.infoShowPage)
@@ -918,6 +921,7 @@ object BackupManager {
             // 旧备份没有点击分区，不能把本机已经调整过的操作重置为默认。
             NovelTapZones.restore(prefs.novelTapZones, prefs.novelReverseTap)?.let { saveNovelTapZones(it) }
             saveNovelVolumeKeyPage(prefs.novelVolumeKeyPage)
+            saveNovelReverseVolumeKeyPage(prefs.novelReverseVolumeKeyPage)
         }
 }
 

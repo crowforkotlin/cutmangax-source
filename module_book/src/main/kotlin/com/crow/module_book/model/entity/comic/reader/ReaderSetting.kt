@@ -69,6 +69,7 @@ object ReaderSetting {
     private const val READER_AREA_RATIO = "B-AREA-RATIO"
     private const val READER_FIRST_PAGE_ALONE = "B-FIRST-PAGE-ALONE"
     private const val READER_THEME = "B-READER-THEME"
+    private const val READER_REVERSE_VOLUME_KEY_PAGE = "B-REVERSE-VOLUME-KEY-PAGE"
     private const val READER_VOLUME_KEY_PAGE = "B-VOLUME-KEY-PAGE"
     private const val READER_KEEP_SCREEN_ON = "B-KEEP-SCREEN-ON"
     private const val READER_INFO_POSITION = "B-INFO-POSITION"
@@ -91,6 +92,7 @@ object ReaderSetting {
     private const val NOVEL_TAP_ZONES = "B-NOVEL-TAP-ZONES"
     private const val NOVEL_REVERSE_TAP = "B-NOVEL-REVERSE-TAP"
     private const val NOVEL_TAP_PAGE = "B-NOVEL-TAP-PAGE"
+    private const val NOVEL_REVERSE_VOLUME_KEY_PAGE = "B-NOVEL-REVERSE-VOLUME-KEY"
     private const val NOVEL_VOLUME_KEY_PAGE = "B-NOVEL-VOLUME-KEY"
     private const val NOVEL_PAGE_LINES = "B-NOVEL-PAGE-LINES"
     private const val NOVEL_PAGED = "B-NOVEL-PAGED"
@@ -224,24 +226,21 @@ object ReaderSetting {
         mDisplayFirstPageAlone = value
     }
 
-    /**
-     * 阅读器内部的深浅主题。
-     *
-     * 与全站主题分开：漫画页用白底还是黑底是阅读偏好，不该被"设置里切了深色"绑架，
-     * 也不该反过来影响别的页面。实现上只改本 Activity 的 localNightMode，
-     * 不碰全局 AppCompatDelegate。
-
-     * 音量键翻页。
-     *
-     * 打开后音量上键翻上一页、音量下键翻下一页，并且不再改变系统音量。
-     * 默认开：阅读时音量键翻页比调音量更常用。
-     */
+    /** 主开关与反转方向独立保存，关闭翻页时仍保留方向选择。 */
     var mVolumeKeyPage: Boolean = true
         private set
 
     fun saveVolumeKeyPage(value: Boolean) {
         baseMMKV.putBoolean(READER_VOLUME_KEY_PAGE, value)
         mVolumeKeyPage = value
+    }
+
+    var mReverseVolumeKeyPage: Boolean = false
+        private set
+
+    fun saveReverseVolumeKeyPage(value: Boolean) {
+        baseMMKV.putBoolean(READER_REVERSE_VOLUME_KEY_PAGE, value)
+        mReverseVolumeKeyPage = value
     }
 
     /** 阅读时保持屏幕常亮；默认开，长章节不会读到一半被系统熄屏。 */
@@ -533,6 +532,14 @@ object ReaderSetting {
         mNovelVolumeKeyPage = value
     }
 
+    var mNovelReverseVolumeKeyPage: Boolean = false
+        private set
+
+    fun saveNovelReverseVolumeKeyPage(value: Boolean) {
+        baseMMKV.putBoolean(NOVEL_REVERSE_VOLUME_KEY_PAGE, value)
+        mNovelReverseVolumeKeyPage = value
+    }
+
     var mNovelTheme: Int = THEME_FOLLOW
         private set
 
@@ -559,6 +566,7 @@ object ReaderSetting {
         baseMMKV.removeValueForKey(READER_MODE)
         baseMMKV.removeValueForKey(READER_FIRST_PAGE_ALONE)
         baseMMKV.removeValueForKey(READER_PREFETCH_COUNT)
+        baseMMKV.removeValueForKey(READER_REVERSE_VOLUME_KEY_PAGE)
         baseMMKV.removeValueForKey(READER_VOLUME_KEY_PAGE)
         // 与小说页共用屏幕常亮键，属于本页展示项，重置后两页都会回到默认常亮
         baseMMKV.removeValueForKey(READER_KEEP_SCREEN_ON)
@@ -589,6 +597,7 @@ object ReaderSetting {
         baseMMKV.removeValueForKey(NOVEL_PAGED)
         baseMMKV.removeValueForKey(NOVEL_DUAL_COLUMN)
         baseMMKV.removeValueForKey(NOVEL_TAP_PAGE)
+        baseMMKV.removeValueForKey(NOVEL_REVERSE_VOLUME_KEY_PAGE)
         baseMMKV.removeValueForKey(NOVEL_VOLUME_KEY_PAGE)
         // 与漫画页共用屏幕常亮键，属于本页展示项，重置后两页都会回到默认常亮
         baseMMKV.removeValueForKey(READER_KEEP_SCREEN_ON)
@@ -623,6 +632,7 @@ object ReaderSetting {
                 .coerceIn(MIN_AREA_RATIO, MAX_AREA_RATIO)
         mDisplayFirstPageAlone = baseMMKV.getBoolean(READER_FIRST_PAGE_ALONE, false)
         mReaderTheme = baseMMKV.getInt(READER_THEME, THEME_FOLLOW)
+        mReverseVolumeKeyPage = baseMMKV.getBoolean(READER_REVERSE_VOLUME_KEY_PAGE, false)
         mVolumeKeyPage = baseMMKV.getBoolean(READER_VOLUME_KEY_PAGE, true)
         mKeepScreenOn = baseMMKV.getBoolean(READER_KEEP_SCREEN_ON, true)
         mComicBreakReminderMinutes =
@@ -671,6 +681,7 @@ object ReaderSetting {
                 reversed = baseMMKV.getBoolean(NOVEL_REVERSE_TAP, false),
             ) ?: NovelTapZones()
         mNovelTapPage = baseMMKV.getBoolean(NOVEL_TAP_PAGE, true)
+        mNovelReverseVolumeKeyPage = baseMMKV.getBoolean(NOVEL_REVERSE_VOLUME_KEY_PAGE, false)
         mNovelVolumeKeyPage = baseMMKV.getBoolean(NOVEL_VOLUME_KEY_PAGE, true)
         mNovelBackgroundCustom = baseMMKV.getInt(NOVEL_BG_CUSTOM, 0xFFF7F1E3.toInt())
         mNovelTextColor = baseMMKV.getInt(NOVEL_TEXT_COLOR, -1)

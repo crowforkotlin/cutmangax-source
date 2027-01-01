@@ -100,7 +100,7 @@
     <string name="book_reader_first_page_alone_hint">Display the first page alone, then show pages in pairs to align two-page spreads.</string>
     <string name="book_reader_page_animation">Page turn animation</string>
     <string name="book_reader_volume_key_page">Turn pages with volume buttons</string>
-    <string name="book_reader_volume_key_page_hint">Volume up goes back and volume down goes forward. The buttons no longer adjust volume.</string>
+    <string name="book_reader_volume_key_page_hint">Use volume buttons to turn pages without adjusting system volume.</string>
     <string name="book_reader_keep_screen_on">Keep screen on while reading</string>
     <string name="book_reader_keep_screen_on_hint">Prevent the screen from timing out while reading. The normal timeout resumes after you leave the reader.</string>
     <string name="book_reader_info_bar">Info bar</string>
@@ -161,8 +161,8 @@
     <string name="book_novel_page_distance_screen">Full screen</string>
     <string name="book_novel_page_distance_lines">%1$d lines</string>
     <string name="book_novel_tap_page_hint">Tap the center to toggle the toolbar. Tap above, below, left or right to turn pages. Adjust the distance below.</string>
-    <string name="book_novel_volume_key">Turn pages with volume buttons</string>
-    <string name="book_novel_volume_key_hint">Volume up goes back and volume down goes forward without changing the volume.</string>
+
+
     <string name="book_novel_background">Reading background</string>
     <string name="book_novel_background_hint">Text color automatically adjusts to the page background.</string>
     <string name="book_novel_theme">Reading theme</string>
@@ -215,4 +215,6 @@
     <string name="book_download_comic_summary">Chapters downloaded: %1$d · %2$s</string>
     <string name="book_download_novel_summary">Volumes downloaded: %1$d · %2$s</string>
     <string name="book_download_active_banner">Active: %1$d · Failed: %2$d</string>
+    <string name="book_reader_reverse_volume_key_page">Reverse volume buttons</string>
+    <string name="book_reader_reverse_volume_key_page_hint">Volume up goes forward and volume down goes back.</string>
 </resources>

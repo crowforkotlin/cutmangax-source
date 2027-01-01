@@ -57,6 +57,7 @@ fun ComicSettingsScreen(
     var firstPageAlone by remember { mutableStateOf(ReaderSetting.mDisplayFirstPageAlone) }
     var prefetchCount by remember { mutableIntStateOf(ReaderSetting.mReaderPrefetchCount) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mVolumeKeyPage) }
+    var reverseVolumeKeyPage by remember { mutableStateOf(ReaderSetting.mReverseVolumeKeyPage) }
     var keepScreenOn by remember { mutableStateOf(ReaderSetting.mKeepScreenOn) }
     var breakReminder by remember { mutableIntStateOf(ReaderSetting.mComicBreakReminderMinutes) }
 
@@ -134,13 +135,16 @@ fun ComicSettingsScreen(
 
         // ---- 点击与翻页 ----
         SettingSectionTitle(stringResource(bookR.string.book_reader_group_click))
-        SettingSwitchRow(
-            title = stringResource(bookR.string.book_reader_volume_key_page),
-            description = stringResource(bookR.string.book_reader_volume_key_page_hint),
-            checked = volumeKeyPage,
-            onCheckedChange = {
+        VolumeKeyPageRows(
+            enabled = volumeKeyPage,
+            reversed = reverseVolumeKeyPage,
+            onEnabledChange = {
                 volumeKeyPage = it
                 ReaderSetting.saveVolumeKeyPage(it)
+            },
+            onReversedChange = {
+                reverseVolumeKeyPage = it
+                ReaderSetting.saveReverseVolumeKeyPage(it)
             },
         )
         SettingSelectRow(
@@ -295,6 +299,7 @@ fun ComicSettingsScreen(
                 firstPageAlone = ReaderSetting.mDisplayFirstPageAlone
                 prefetchCount = ReaderSetting.mReaderPrefetchCount
                 volumeKeyPage = ReaderSetting.mVolumeKeyPage
+                reverseVolumeKeyPage = ReaderSetting.mReverseVolumeKeyPage
                 keepScreenOn = ReaderSetting.mKeepScreenOn
                 breakReminder = ReaderSetting.mComicBreakReminderMinutes
                 area = ReaderSetting.mReaderArea
@@ -395,6 +400,7 @@ fun NovelSettingsScreen(
     var dualColumn by remember { mutableStateOf(ReaderSetting.mNovelDualColumn) }
     var tapPage by remember { mutableStateOf(ReaderSetting.mNovelTapPage) }
     var volumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelVolumeKeyPage) }
+    var reverseVolumeKeyPage by remember { mutableStateOf(ReaderSetting.mNovelReverseVolumeKeyPage) }
     var keepScreenOn by remember { mutableStateOf(ReaderSetting.mKeepScreenOn) }
     var breakReminder by remember { mutableIntStateOf(ReaderSetting.mNovelBreakReminderMinutes) }
     var pageLines by remember { mutableIntStateOf(ReaderSetting.mNovelPageLines) }
@@ -457,12 +463,16 @@ fun NovelSettingsScreen(
                 ReaderSetting.saveNovelTapPage(it)
             },
         )
-        SettingSwitchRow(
-            title = uiString(UiR.string.base_ui_volume_turn),
-            checked = volumeKeyPage,
-            onCheckedChange = {
+        VolumeKeyPageRows(
+            enabled = volumeKeyPage,
+            reversed = reverseVolumeKeyPage,
+            onEnabledChange = {
                 volumeKeyPage = it
                 ReaderSetting.saveNovelVolumeKeyPage(it)
+            },
+            onReversedChange = {
+                reverseVolumeKeyPage = it
+                ReaderSetting.saveNovelReverseVolumeKeyPage(it)
             },
         )
         SettingSectionTitle(stringResource(MainR.string.settings_group_reading_assist))
@@ -578,6 +588,7 @@ fun NovelSettingsScreen(
                 dualColumn = ReaderSetting.mNovelDualColumn
                 tapPage = ReaderSetting.mNovelTapPage
                 volumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
+                reverseVolumeKeyPage = ReaderSetting.mNovelReverseVolumeKeyPage
                 keepScreenOn = ReaderSetting.mKeepScreenOn
                 breakReminder = ReaderSetting.mNovelBreakReminderMinutes
                 pageLines = ReaderSetting.mNovelPageLines
@@ -637,5 +648,28 @@ private fun InfoContentChip(
                 fontWeight = FontWeight.Bold,
             )
         },
+    )
+}
+
+/** 音量键翻页关闭时保留方向选择，重新启用后继续使用。 */
+@Composable
+private fun VolumeKeyPageRows(
+    enabled: Boolean,
+    reversed: Boolean,
+    onEnabledChange: (Boolean) -> Unit,
+    onReversedChange: (Boolean) -> Unit,
+) {
+    SettingSwitchRow(
+        title = stringResource(bookR.string.book_reader_volume_key_page),
+        description = stringResource(bookR.string.book_reader_volume_key_page_hint),
+        checked = enabled,
+        onCheckedChange = onEnabledChange,
+    )
+    SettingSwitchRow(
+        title = stringResource(bookR.string.book_reader_reverse_volume_key_page),
+        description = stringResource(bookR.string.book_reader_reverse_volume_key_page_hint),
+        checked = reversed,
+        enabled = enabled,
+        onCheckedChange = onReversedChange,
     )
 }

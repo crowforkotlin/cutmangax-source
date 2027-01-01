@@ -131,6 +131,9 @@ data class ReaderPrefsBackup(
     val novelTapZones: String? = null,
     val novelVolumeKeyPage: Boolean = true,
     val novelAutoFormat: Boolean = false,
+    /** 旧备份缺少音量键方向时保持默认正向。 */
+    val reverseVolumeKeyPage: Boolean = false,
+    val novelReverseVolumeKeyPage: Boolean = false,
 )
 
 /** 旧记录缺失时间时保留为 0，不能把导入时间当成阅读时间。 */
@@ -363,6 +366,8 @@ private class BoundedBackupInputStream(
 
 private const val MAX_JSON_DEPTH = 512
 
+private val volumeDirectionKeys = setOf("reverseVolumeKeyPage", "novelReverseVolumeKeyPage")
+
 private val backupDataKeys =
     setOf(
         "appPrefs",
@@ -417,7 +422,7 @@ private class BackupEnvelopeScanner(
                 else -> {
                     if (key in backupDataKeys) {
                         if (!seenDataKeys.add(key)) invalid()
-                        val value = skipValueSummary(0)
+                        val value = skipValueSummary(0, readerPrefs = key == "readerPrefs")
                         when (key) {
                             "appPrefs" -> {
                                 if (value.kind == ScannedValueKind.OBJECT && value.nonEmpty) {
@@ -468,12 +473,15 @@ private class BackupEnvelopeScanner(
         skipValueSummary(depth)
     }
 
-    private fun skipValueSummary(depth: Int): ScannedValue {
+    private fun skipValueSummary(
+        depth: Int,
+        readerPrefs: Boolean = false,
+    ): ScannedValue {
         if (depth > MAX_JSON_DEPTH) invalid()
         skipWhitespace()
         if (index >= raw.length) invalid()
         return when (raw[index]) {
-            '{' -> ScannedValue(ScannedValueKind.OBJECT, skipObject(depth))
+            '{' -> ScannedValue(ScannedValueKind.OBJECT, skipObject(depth, readerPrefs))
             '[' -> ScannedValue(ScannedValueKind.ARRAY, skipArray(depth))
             '"' -> {
                 skipString()
@@ -499,15 +507,30 @@ private class BackupEnvelopeScanner(
         }
     }
 
-    private fun skipObject(depth: Int): Boolean {
+    private fun skipObject(
+        depth: Int,
+        readerPrefs: Boolean,
+    ): Boolean {
         index++
         skipWhitespace()
         if (consume('}')) return false
+        val seenVolumeDirections = if (readerPrefs) HashSet<String>() else null
         while (true) {
             skipWhitespace()
-            skipString()
+            val key =
+                if (readerPrefs) {
+                    readVolumeDirectionKey()
+                } else {
+                    skipString()
+                    null
+                }
             skipWhitespace()
             if (!consume(':')) invalid()
+            if (key != null) {
+                if (seenVolumeDirections?.add(key) != true) invalid()
+                skipWhitespace()
+                if (peek() != 't' && peek() != 'f') invalid()
+            }
             skipValue(depth + 1)
             skipWhitespace()
             when {
@@ -519,6 +542,21 @@ private class BackupEnvelopeScanner(
                 else -> invalid()
             }
         }
+    }
+
+    // 仅解析可能是音量方向字段的键，转义字符最多占六个字符。
+    private fun readVolumeDirectionKey(): String? {
+        val start = index
+        skipString()
+        val end = index
+        val maxLength = "novelReverseVolumeKeyPage".length * 6 + 2
+        if (end - start > maxLength) return null
+        for (key in volumeDirectionKeys) {
+            if (end - start == key.length + 2 && raw.regionMatches(start + 1, key, 0, key.length)) return key
+        }
+        if ((start + 1 until end - 1).none { raw[it] == '\\' }) return null
+        index = start
+        return readString().takeIf { it in volumeDirectionKeys }
     }
 
     private fun skipArray(depth: Int): Boolean {

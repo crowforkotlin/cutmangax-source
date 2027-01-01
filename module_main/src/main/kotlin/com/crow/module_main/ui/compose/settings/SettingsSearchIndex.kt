@@ -141,6 +141,13 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     ),
                     item(
                         comicTab,
+                        "book_reader_reverse_volume_key_page",
+                        bookR.string.book_reader_reverse_volume_key_page,
+                        bookR.string.book_reader_group_click,
+                        aliasesRes = listOf(MainR.string.settings_search_volume_reverse_keywords),
+                    ),
+                    item(
+                        comicTab,
                         "book_reader_area_mode",
                         bookR.string.book_reader_area_mode,
                         bookR.string.book_reader_group_click,
@@ -270,7 +277,20 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     ),
                     item(novelTab, "book_reader_group_click", bookR.string.book_reader_group_click),
                     item(novelTab, "base_ui_tap_turn", UiR.string.base_ui_tap_turn, bookR.string.book_reader_group_click),
-                    item(novelTab, "base_ui_volume_turn", UiR.string.base_ui_volume_turn, bookR.string.book_reader_group_click),
+                    item(
+                        novelTab,
+                        "base_ui_volume_turn",
+                        bookR.string.book_reader_volume_key_page,
+                        bookR.string.book_reader_group_click,
+                        aliasesRes = listOf(UiR.string.base_ui_volume_turn),
+                    ),
+                    item(
+                        novelTab,
+                        "book_reader_reverse_volume_key_page",
+                        bookR.string.book_reader_reverse_volume_key_page,
+                        bookR.string.book_reader_group_click,
+                        aliasesRes = listOf(MainR.string.settings_search_volume_reverse_keywords),
+                    ),
                     item(novelTab, "settings_group_reading_assist", MainR.string.settings_group_reading_assist),
                     item(
                         novelTab,

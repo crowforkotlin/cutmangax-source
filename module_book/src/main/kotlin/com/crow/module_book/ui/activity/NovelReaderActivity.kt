@@ -78,6 +78,7 @@ import com.crow.module_book.reader.novel.resolveNovelReturnSourceAfterRender
 import com.crow.module_book.reader.novel.saveNovelBookmarks
 import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.reader.novel.updateNovelReturnSource
+import com.crow.module_book.reader.volumePageDirection
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.helper.ReadingBreakBanner
 import com.crow.module_book.ui.helper.ReadingJournal
@@ -203,6 +204,7 @@ class NovelReaderActivity : BaseActivityImpl() {
     private var mTapPage by mutableStateOf(ReaderSetting.mNovelTapPage)
     private var mTapZones by mutableStateOf(ReaderSetting.mNovelTapZones)
     private var mVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelVolumeKeyPage)
+    private var mReverseVolumeKeyPage by mutableStateOf(ReaderSetting.mNovelReverseVolumeKeyPage)
     private var mKeepScreenOn by mutableStateOf(ReaderSetting.mKeepScreenOn)
     private var mPageLines by mutableIntStateOf(ReaderSetting.mNovelPageLines)
     private var mPaged by mutableStateOf(ReaderSetting.mNovelPaged)
@@ -270,6 +272,8 @@ class NovelReaderActivity : BaseActivityImpl() {
 
     override fun onResume() {
         super.onResume()
+        mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
+        mReverseVolumeKeyPage = ReaderSetting.mNovelReverseVolumeKeyPage
         mAutoFormat = ReaderSetting.mNovelAutoFormat
         syncReaderKeepScreenOn()
         prefetchForeground = true
@@ -313,6 +317,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         mTapPage = ReaderSetting.mNovelTapPage
         mTapZones = ReaderSetting.mNovelTapZones
         mVolumeKeyPage = ReaderSetting.mNovelVolumeKeyPage
+        mReverseVolumeKeyPage = ReaderSetting.mNovelReverseVolumeKeyPage
         mKeepScreenOn = ReaderSetting.mKeepScreenOn
         mPageLines = ReaderSetting.mNovelPageLines
         mPaged = ReaderSetting.mNovelPaged
@@ -606,6 +611,7 @@ class NovelReaderActivity : BaseActivityImpl() {
                                 mTapZones = value
                             },
                             volumeKeyPage = mVolumeKeyPage,
+                            reverseVolumeKeyPage = mReverseVolumeKeyPage,
                             keepScreenOn = mKeepScreenOn,
                             pageLines = mPageLines,
                             paged = mPaged,
@@ -667,6 +673,10 @@ class NovelReaderActivity : BaseActivityImpl() {
                             onVolumeKeyPageChange = { value ->
                                 ReaderSetting.saveNovelVolumeKeyPage(value)
                                 mVolumeKeyPage = value
+                            },
+                            onReverseVolumeKeyPageChange = { value ->
+                                ReaderSetting.saveNovelReverseVolumeKeyPage(value)
+                                mReverseVolumeKeyPage = value
                             },
                             onKeepScreenOnChange = { value ->
                                 ReaderSetting.saveKeepScreenOn(value)
@@ -823,8 +833,7 @@ class NovelReaderActivity : BaseActivityImpl() {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 readingSession.onUserInteraction()
                 stopAutoScroll()
-                // 上键往回翻、下键往后翻，与系统音量键的方向一致
-                val direction = if (code == KeyEvent.KEYCODE_VOLUME_UP) -1 else 1
+                val direction = volumePageDirection(code == KeyEvent.KEYCODE_VOLUME_UP, mReverseVolumeKeyPage)
                 if (mPaged) {
                     // 直接调用：翻页动画必须跑在组合作用域里，那里才有 MonotonicFrameClock
                     mPagedKeyHandler?.invoke(direction)

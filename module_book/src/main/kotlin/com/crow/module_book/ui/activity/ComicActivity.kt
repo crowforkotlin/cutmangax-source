@@ -97,6 +97,7 @@ import com.crow.module_book.reader.mode.perComicReaderModeKey
 import com.crow.module_book.reader.mode.readPerComicReaderMode
 import com.crow.module_book.reader.mode.resolveReaderMode
 import com.crow.module_book.reader.mode.savePerComicReaderMode
+import com.crow.module_book.reader.volumePageDirection
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.helper.ReadingBreakBanner
 import com.crow.module_book.ui.helper.ReadingJournal
@@ -340,6 +341,10 @@ class ComicActivity : BaseActivityImpl() {
                                 ReaderSetting.saveVolumeKeyPage(value)
                                 mChrome.updateVolumeKeyPage(value)
                             },
+                            onReverseVolumeKeyPageChange = { value ->
+                                ReaderSetting.saveReverseVolumeKeyPage(value)
+                                mChrome.updateReverseVolumeKeyPage(value)
+                            },
                             onKeepScreenOnChange = { value ->
                                 ReaderSetting.saveKeepScreenOn(value)
                                 mChrome.updateKeepScreenOn(value)
@@ -540,7 +545,9 @@ class ComicActivity : BaseActivityImpl() {
         ) {
             if (event.action == KeyEvent.ACTION_DOWN) {
                 readingSession.onUserInteraction()
-                mCanvasActions.turnPage?.invoke(code == KeyEvent.KEYCODE_VOLUME_DOWN)
+                mCanvasActions.turnPage?.invoke(
+                    volumePageDirection(code == KeyEvent.KEYCODE_VOLUME_UP, ReaderSetting.mReverseVolumeKeyPage) > 0,
+                )
             }
             return true
         }
@@ -570,6 +577,8 @@ class ComicActivity : BaseActivityImpl() {
     override fun onResume() {
         super.onResume()
         resumeComicImagePrefetches(this)
+        mChrome.updateVolumeKeyPage(ReaderSetting.mVolumeKeyPage)
+        mChrome.updateReverseVolumeKeyPage(ReaderSetting.mReverseVolumeKeyPage)
         syncReaderKeepScreenOn()
     }
 
@@ -607,6 +616,7 @@ class ComicActivity : BaseActivityImpl() {
         mChrome.updateScrollMode(ReaderSetting.mReaderScrollMode)
         mChrome.updateScrollValue(ReaderSetting.mReaderScrollValue)
         mChrome.updateVolumeKeyPage(ReaderSetting.mVolumeKeyPage)
+        mChrome.updateReverseVolumeKeyPage(ReaderSetting.mReverseVolumeKeyPage)
         mChrome.updateKeepScreenOn(ReaderSetting.mKeepScreenOn)
         mChrome.updateInfoPosition(ReaderSetting.mInfoPosition)
         mChrome.updateInfoContent(

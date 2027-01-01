@@ -78,6 +78,7 @@ fun ReaderSettingsSheet(
     scrollMode: Int,
     scrollValue: Int,
     volumeKeyPage: Boolean,
+    reverseVolumeKeyPage: Boolean,
     keepScreenOn: Boolean,
     infoPosition: Int,
     infoShowPage: Boolean,
@@ -97,6 +98,7 @@ fun ReaderSettingsSheet(
     onScrollModeChange: (Int) -> Unit,
     onScrollValueChange: (Int) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
+    onReverseVolumeKeyPageChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onInfoPositionChange: (Int) -> Unit,
     onInfoContentChange: (Boolean, Boolean, Boolean, Boolean) -> Unit,
@@ -166,11 +168,11 @@ fun ReaderSettingsSheet(
                 onValueChange = { onPrefetchChange(it.toInt()) },
             )
 
-            ReaderSwitchRow(
-                title = stringResource(R.string.book_reader_volume_key_page),
-                hint = stringResource(R.string.book_reader_volume_key_page_hint),
-                checked = volumeKeyPage,
-                onCheckedChange = onVolumeKeyPageChange,
+            ReaderVolumeKeyRows(
+                volumeKeyPage = volumeKeyPage,
+                reverseVolumeKeyPage = reverseVolumeKeyPage,
+                onVolumeKeyPageChange = onVolumeKeyPageChange,
+                onReverseVolumeKeyPageChange = onReverseVolumeKeyPageChange,
             )
 
             ReaderSwitchRow(
@@ -537,6 +539,29 @@ private fun ReaderDirectionRow(
     }
 }
 
+/** 主开关关闭时保留反转选择，启用后继续使用原选择。 */
+@Composable
+internal fun ReaderVolumeKeyRows(
+    volumeKeyPage: Boolean,
+    reverseVolumeKeyPage: Boolean,
+    onVolumeKeyPageChange: (Boolean) -> Unit,
+    onReverseVolumeKeyPageChange: (Boolean) -> Unit,
+) {
+    ReaderSwitchRow(
+        title = stringResource(R.string.book_reader_volume_key_page),
+        hint = stringResource(R.string.book_reader_volume_key_page_hint),
+        checked = volumeKeyPage,
+        onCheckedChange = onVolumeKeyPageChange,
+    )
+    ReaderSwitchRow(
+        title = stringResource(R.string.book_reader_reverse_volume_key_page),
+        hint = stringResource(R.string.book_reader_reverse_volume_key_page_hint),
+        checked = reverseVolumeKeyPage,
+        enabled = volumeKeyPage,
+        onCheckedChange = onReverseVolumeKeyPageChange,
+    )
+}
+
 /** 带说明文字与开关的一行。 */
 @Composable
 internal fun ReaderSwitchRow(
@@ -544,6 +569,7 @@ internal fun ReaderSwitchRow(
     hint: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -552,23 +578,24 @@ internal fun ReaderSwitchRow(
                 .fillMaxWidth()
                 .padding(top = dimensionResource(baseR.dimen.base_dp10))
                 .heightIn(min = 48.dp)
-                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+                .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.38f),
             )
             Text(
                 text = hint,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
             )
         }
         Switch(
             checked = checked,
             onCheckedChange = null,
+            enabled = enabled,
         )
     }
 }

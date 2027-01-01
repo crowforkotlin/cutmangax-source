@@ -45,6 +45,9 @@ class ReaderChromeController {
     var volumeKeyPage by mutableStateOf(false)
         private set
 
+    var reverseVolumeKeyPage by mutableStateOf(false)
+        private set
+
     /** 阅读时保持亮屏（设置页展示用；窗口标志在 Activity 里切换）。 */
     var keepScreenOn by mutableStateOf(true)
         private set
@@ -214,6 +217,10 @@ class ReaderChromeController {
 
     fun updateVolumeKeyPage(value: Boolean) {
         volumeKeyPage = value
+    }
+
+    fun updateReverseVolumeKeyPage(value: Boolean) {
+        reverseVolumeKeyPage = value
     }
 
     fun updateKeepScreenOn(value: Boolean) {

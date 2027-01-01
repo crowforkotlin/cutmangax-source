@@ -59,6 +59,7 @@ import com.crow.module_book.reader.chrome.ReaderHint
 import com.crow.module_book.reader.chrome.ReaderSectionTitle
 import com.crow.module_book.reader.chrome.ReaderSliderRow
 import com.crow.module_book.reader.chrome.ReaderSwitchRow
+import com.crow.module_book.reader.chrome.ReaderVolumeKeyRows
 import com.crow.module_book.ui.compose.BottomSheetSize
 import com.crow.module_book.ui.compose.MangaXBottomSheet
 import androidx.compose.ui.res.stringResource as uiString
@@ -96,6 +97,7 @@ fun NovelSettingsSheet(
     tapZones: NovelTapZones,
     onTapZonesChange: (NovelTapZones) -> Unit,
     volumeKeyPage: Boolean,
+    reverseVolumeKeyPage: Boolean,
     keepScreenOn: Boolean,
     pageLines: Int,
     paged: Boolean,
@@ -117,6 +119,7 @@ fun NovelSettingsSheet(
     onBackgroundDimChange: (Int) -> Unit,
     onTapPageChange: (Boolean) -> Unit,
     onVolumeKeyPageChange: (Boolean) -> Unit,
+    onReverseVolumeKeyPageChange: (Boolean) -> Unit,
     onKeepScreenOnChange: (Boolean) -> Unit,
     onPageLinesChange: (Int) -> Unit,
     onPagedChange: (Boolean) -> Unit,
@@ -433,11 +436,11 @@ fun NovelSettingsSheet(
                 )
             }
 
-            ReaderSwitchRow(
-                title = stringResource(R.string.book_novel_volume_key),
-                hint = stringResource(R.string.book_novel_volume_key_hint),
-                checked = volumeKeyPage,
-                onCheckedChange = onVolumeKeyPageChange,
+            ReaderVolumeKeyRows(
+                volumeKeyPage = volumeKeyPage,
+                reverseVolumeKeyPage = reverseVolumeKeyPage,
+                onVolumeKeyPageChange = onVolumeKeyPageChange,
+                onReverseVolumeKeyPageChange = onReverseVolumeKeyPageChange,
             )
 
             ReaderSwitchRow(

@@ -101,7 +101,7 @@
 	<string name="book_reader_first_page_alone_hint">第一页单独占一面，第二页起再两页并排；跨页彩页的作品需要打开</string>
 	<string name="book_reader_page_animation">翻页动画</string>
 	<string name="book_reader_volume_key_page">音量键翻页</string>
-	<string name="book_reader_volume_key_page_hint">音量上键翻上一页、下键翻下一页，且不再改变系统音量</string>
+	<string name="book_reader_volume_key_page_hint">阅读时用音量键翻页，不调节系统音量</string>
 	<string name="book_reader_keep_screen_on">阅读时保持亮屏</string>
 	<string name="book_reader_keep_screen_on_hint">阅读期间不按系统超时熄屏，退出阅读后恢复</string>
 	<string name="book_reader_info_bar">信息栏</string>
@@ -162,8 +162,8 @@
 	<string name="book_novel_page_distance_screen">整屏</string>
 	<string name="book_novel_page_distance_lines">%1$d 行</string>
 	<string name="book_novel_tap_page_hint">点中间切换工具栏；点其余位置按方向翻页（上下左右），翻页距离见下方设置</string>
-	<string name="book_novel_volume_key">音量键翻页</string>
-	<string name="book_novel_volume_key_hint">音量上键往回翻、音量下键往后翻，且不再改变系统音量</string>
+
+
 	<string name="book_novel_background">阅读背景</string>
 	<string name="book_novel_background_hint">阅读器的底色；文字颜色按底色自动取深或浅</string>
 	<string name="book_novel_theme">阅读主题</string>
@@ -217,4 +217,6 @@
 	<string name="book_download_comic_summary">已下 %1$d 话 · %2$s</string>
 	<string name="book_download_novel_summary">已下 %1$d 卷 · %2$s</string>
 	<string name="book_download_active_banner">进行中 %1$d · 失败 %2$d</string>
+    <string name="book_reader_reverse_volume_key_page">反转音量键翻页</string>
+    <string name="book_reader_reverse_volume_key_page_hint">开启后，音量上键翻下一页，音量下键翻上一页</string>
 </resources>
