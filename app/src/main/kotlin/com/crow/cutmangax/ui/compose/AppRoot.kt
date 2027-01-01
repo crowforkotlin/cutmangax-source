@@ -100,7 +100,6 @@ import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.compose.SuccessFeedbackHost
 import com.crow.base.ui.viewmodel.BaseViewModelStore
 import com.crow.base.ui.viewmodel.doOnError
-import com.crow.base.ui.viewmodel.doOnLoading
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -1064,7 +1063,10 @@ private fun NavHostController.navigateImagePreview(
     imageUrl: String,
     name: String,
 ) {
-    navigate("${AppRoute.IMAGE_PREVIEW}/${Uri.encode(imageUrl)}/${Uri.encode(name)}")
+    // 路径参数不能为空，否则导航无法匹配。
+    val encodedUrl = Uri.encode(imageUrl.ifBlank { " " })
+    val encodedName = Uri.encode(name.ifBlank { " " })
+    navigate("${AppRoute.IMAGE_PREVIEW}/$encodedUrl/$encodedName")
 }
 
 /**
@@ -1112,6 +1114,17 @@ private fun ImagePreviewHost(
     name: String,
     onBack: () -> Unit,
 ) {
+    androidx.compose.runtime.key(imageUrl, name) {
+        ImagePreviewContent(imageUrl, name, onBack)
+    }
+}
+
+@Composable
+private fun ImagePreviewContent(
+    imageUrl: String,
+    name: String,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val resources = LocalResources.current
@@ -1119,32 +1132,46 @@ private fun ImagePreviewHost(
     val scope = rememberCoroutineScope()
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isSaving by remember { mutableStateOf(false) }
+    var pendingPermission by remember { mutableStateOf<Bitmap?>(null) }
 
     // 「原图」开关与代理改写在进页面时取一次，与 Fragment 版 lazy 语义一致
     val finalUrl =
         remember(imageUrl) {
+            if (imageUrl.isBlank()) return@remember ""
             val url =
                 if (MangaXPreferencesConfig.mCoverOriginal) {
                     getOriginalCover(imageUrl)
                 } else {
                     imageUrl
                 }
-            getImageUrlByProxy(url)
+            val parsed = Uri.parse(url)
+            if (parsed.host.isNullOrBlank() ||
+                !(parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("https", ignoreCase = true))
+            ) {
+                return@remember ""
+            }
+            try {
+                getImageUrlByProxy(url)
+            } catch (_: IllegalArgumentException) {
+                ""
+            }
         }
 
-    fun saveCover() {
+    fun saveCover(current: Bitmap) {
+        if (isSaving || bitmap !== current) return
+        isSaving = true
         scope.launch {
-            val current = bitmap ?: return@launch
-            imageVm.saveBitmapToDCIM(context, current, name).collect { state ->
-                state.second
-                    .doOnLoading { isSaving = true }
-                    .doOnSuccess {
-                        isSaving = false
-                        toast(resources.getString(UiR.string.base_ui_saved, state.first), false)
-                    }.doOnError { _, _ ->
-                        isSaving = false
-                        toast(resources.getString(mainR.string.main_save_failure))
-                    }
+            try {
+                imageVm.saveBitmapToDCIM(context, current, name).collect { state ->
+                    state.second
+                        .doOnSuccess {
+                            toast(resources.getString(UiR.string.base_ui_saved, state.first), false)
+                        }.doOnError { _, _ ->
+                            toast(resources.getString(mainR.string.main_save_failure))
+                        }
+                }
+            } finally {
+                isSaving = false
             }
         }
     }
@@ -1152,9 +1179,11 @@ private fun ImagePreviewHost(
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions(),
         ) { permissions ->
-            if (permissions.all { it.value }) {
-                saveCover()
-            } else {
+            val current = pendingPermission
+            pendingPermission = null
+            if (current != null && permissions.isNotEmpty() && permissions.values.all { it }) {
+                saveCover(current)
+            } else if (current != null) {
                 toast(resources.getString(mainR.string.main_permission_tips))
                 // 勾了"不再询问"之后系统不会再弹框，只能引导去应用详情页手动开
                 if (activity?.shouldShowRequestPermissionRationale(Manifest.permission.WRITE_EXTERNAL_STORAGE) == false ||
@@ -1184,12 +1213,15 @@ private fun ImagePreviewHost(
         ImageScreen(
             url = finalUrl,
             isSaving = isSaving,
+            canSave = name.isNotBlank() && pendingPermission == null,
             onBack = onBack,
             onSave = {
-                if (finalUrl.isNotEmpty() && name.isNotEmpty()) {
+                val current = bitmap
+                if (current != null && finalUrl.isNotBlank() && name.isNotBlank() && !isSaving && pendingPermission == null) {
                     if (android.os.Build.VERSION.SDK_INT >= 29) {
-                        saveCover()
+                        saveCover(current)
                     } else {
+                        pendingPermission = current
                         permissionLauncher.launch(
                             arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE),
                         )

@@ -1,10 +1,21 @@
 package com.crow.module_main.ui.compose.image
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -18,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,12 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -41,147 +59,273 @@ import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.module_main.R
 import com.crow.mangax.R as mangaR
 
-/**
- * 图片预览页。
- *
- * 底色固定黑色，不取主题色：这是"看图"页，浅色模式下取 surface 会让图片加载前后
- * 各闪一次白底。正文与按钮颜色因此也写死浅色，不跟随主题。
- *
- * @param url 已由宿主完成代理改写与"原图"判断的最终地址，这里不再二次处理
- * @param onImageLoaded 解码完成回调：页面自己不需要位图，但"保存到本地"要写文件，
- *   由宿主把它收好
- */
+private class PreviewLoad {
+    @Volatile
+    var active = true
+    var progress by mutableIntStateOf(0)
+    var failed by mutableStateOf(false)
+    var imageSize by mutableStateOf(IntSize.Zero)
+    var factory: MangaXProgressFactory? = null
+
+    fun stopProgress() {
+        factory?.removeProgressListener()?.remove()
+        factory = null
+    }
+}
+
+/** 图片请求按地址和重试次数隔离，过期回调不能更新当前预览。 */
 @Composable
 fun ImageScreen(
     url: String,
     isSaving: Boolean,
+    canSave: Boolean,
     onBack: () -> Unit,
     onSave: () -> Unit,
-    onImageLoaded: (android.graphics.Bitmap) -> Unit,
+    onImageLoaded: (Bitmap?) -> Unit,
 ) {
-    var loading by remember(url) { mutableStateOf(true) }
-    var progress by remember(url) { mutableIntStateOf(0) }
-    var failed by remember(url) { mutableStateOf(false) }
-
-    // 进度监听按 url 注册在全局工厂里，离开页面必须摘掉，
-    // 否则回调会继续往一个已经销毁的 State 里写值。
-    DisposableEffect(url) {
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    val load = remember(url, attempt) { PreviewLoad() }
+    val context = LocalContext.current
+    val request =
+        remember(context, url, attempt) {
+            if (url.isBlank()) {
+                null
+            } else {
+                ImageRequest
+                    .Builder(context)
+                    .data(url)
+                    // 保存需要可读取的位图。
+                    .allowHardware(false)
+                    .build()
+            }
+        }
+    DisposableEffect(load) {
         val factory =
-            if (url.isNotEmpty()) {
+            if (request != null) {
                 MangaXProgressFactory.createProgressListener(url) { _, _, percentage, _, _ ->
-                    progress = percentage
+                    if (load.active) load.progress = percentage
                 }
             } else {
                 null
             }
-        onDispose { factory?.removeProgressListener()?.remove() }
+        load.factory = factory
+        onDispose {
+            load.active = false
+            load.stopProgress()
+        }
     }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-    ) {
-        AsyncImage(
-            model =
-                ImageRequest
-                    .Builder(LocalContext.current)
-                    .data(url)
-                    // 保存到本地要把解码结果当 Bitmap 取出来，硬件位图取不出来，必须关掉
-                    .allowHardware(false)
-                    .build(),
-            imageLoader = app.imageLoader,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-            onLoading = {
-                loading = true
-                failed = false
-            },
-            onSuccess = { state ->
-                loading = false
-                failed = false
-                // 保存到本地要的是 Bitmap；AsyncImage 只给 Image，转一次
-                onImageLoaded(state.result.image.toBitmap())
-            },
-            onError = {
-                loading = false
-                failed = true
-            },
-        )
-
-        if (loading) {
-            Box(Modifier.align(Alignment.Center)) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(36.dp),
-                    strokeWidth = 3.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                // 百分比叠在圆环中心，与旧布局一致：外面再套一层居中的 Box，
-                // 两个组件才会共用同一个圆心。
-                Text(
-                    text = MangaXProgressFactory.formateProgress(progress),
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (request != null) {
+            key(url, attempt) {
+                ZoomablePreview(load) {
+                    AsyncImage(
+                        model = request,
+                        imageLoader = app.imageLoader,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                        onSuccess = { state ->
+                            if (load.active) {
+                                load.stopProgress()
+                                val bitmap = runCatching { state.result.image.toBitmap() }.getOrNull()
+                                if (bitmap == null) {
+                                    load.failed = true
+                                    onImageLoaded(null)
+                                } else {
+                                    load.imageSize = IntSize(bitmap.width, bitmap.height)
+                                    onImageLoaded(bitmap)
+                                }
+                            }
+                        },
+                        onError = {
+                            if (load.active) {
+                                load.stopProgress()
+                                load.failed = true
+                                onImageLoaded(null)
+                            }
+                        },
+                    )
+                }
             }
         }
 
-        if (failed) {
-            Text(
-                text = stringResource(mangaR.string.mangax_loading_error),
+        if (url.isBlank() || load.failed) {
+            Column(
+                modifier =
+                    Modifier
+                        .align(
+                            Alignment.Center,
+                        ).padding(horizontal = 16.dp, vertical = 72.dp)
+                        .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    stringResource(if (url.isBlank()) R.string.main_preview_empty else mangaR.string.mangax_loading_error),
+                    color = Color.White,
+                )
+                if (url.isNotBlank()) {
+                    Button(
+                        onClick = {
+                            onImageLoaded(null)
+                            attempt++
+                        },
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                    ) {
+                        Text(stringResource(mangaR.string.mangax_retry))
+                    }
+                }
+            }
+        } else if (load.imageSize == IntSize.Zero) {
+            PreviewProgress(load, Modifier.align(Alignment.Center))
+        }
+
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
+            IconButton(
+                onClick = onBack,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .background(MaterialTheme.colorScheme.surface, androidx.compose.foundation.shape.CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, androidx.compose.foundation.shape.CircleShape),
+                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(com.crow.base.R.string.base_action_back),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Button(
+                onClick = onSave,
+                enabled = canSave && !isSaving && !load.failed && load.imageSize != IntSize.Zero,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Text(stringResource(R.string.main_save_local))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewProgress(
+    load: PreviewLoad,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        val progress = load.progress.coerceIn(0, 100)
+        if (progress > 0) {
+            CircularProgressIndicator(
+                progress = { progress / 100f },
+                modifier = Modifier.size(48.dp),
                 color = Color.White,
-                fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.Center),
+                strokeWidth = 3.dp,
+            )
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(48.dp),
+                color = Color.White,
+                strokeWidth = 3.dp,
             )
         }
-
-        IconButton(
-            onClick = onBack,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
-            modifier =
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp),
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription =
-                    androidx.compose.ui.res
-                        .stringResource(com.crow.base.R.string.base_action_back),
+        if (progress > 0) {
+            Text(
+                text = MangaXProgressFactory.formateProgress(progress),
+                color = Color.White,
             )
         }
+    }
+}
 
-        Button(
-            onClick = onSave,
-            enabled = !isSaving,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = Color(0xBF4D4D4D),
-                    contentColor = Color.White,
-                ),
-            modifier =
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 60.dp),
-        ) {
-            // 保存是磁盘写入，秒级以内，但大图仍可能卡一下；
-            // 旧实现用下拉刷新头部当进度条，这里用按钮自身表示。
-            if (isSaving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = Color.White,
-                )
+@Composable
+private fun ZoomablePreview(
+    load: PreviewLoad,
+    content: @Composable () -> Unit,
+) {
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var transform by remember(viewport, load.imageSize) { mutableStateOf(PreviewTransform()) }
+    val bounds =
+        remember(viewport, load.imageSize) {
+            PreviewBounds(
+                viewport.width.toFloat(),
+                viewport.height.toFloat(),
+                load.imageSize.width.toFloat(),
+                load.imageSize.height.toFloat(),
+            )
+        }
+    val zoomLabel = stringResource(R.string.main_preview_zoom)
+    val resetLabel = stringResource(R.string.main_preview_reset_zoom)
+    val imageLabel = stringResource(R.string.main_preview_image)
+
+    fun toggleZoom(
+        x: Float,
+        y: Float,
+    ) {
+        transform =
+            if (transform.scale > 1f) {
+                PreviewTransform()
             } else {
-                Text(
-                    text = stringResource(R.string.main_save_local),
-                    fontWeight = FontWeight.Bold,
-                )
+                bounds.transform(transform, 2.5f, 0f, 0f, x, y)
             }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { viewport = it }
+            .semantics {
+                if (load.imageSize != IntSize.Zero) {
+                    contentDescription = imageLabel
+                    customActions =
+                        listOf(
+                            CustomAccessibilityAction(if (transform.scale > 1f) resetLabel else zoomLabel) {
+                                toggleZoom(bounds.width / 2f, bounds.height / 2f)
+                                true
+                            },
+                        )
+                }
+            }.pointerInput(bounds, load.imageSize) {
+                if (load.imageSize == IntSize.Zero) return@pointerInput
+                detectTapGestures(onDoubleTap = { tap ->
+                    toggleZoom(tap.x, tap.y)
+                })
+            }.pointerInput(bounds, load.imageSize) {
+                if (load.imageSize == IntSize.Zero) return@pointerInput
+                detectTransformGestures { centroid, pan, zoom, _ ->
+                    if (zoom != 1f || transform.scale > 1f) {
+                        transform = bounds.transform(transform, zoom, pan.x, pan.y, centroid.x, centroid.y)
+                    }
+                }
+            },
+    ) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = transform.scale
+                scaleY = transform.scale
+                translationX = transform.x
+                translationY = transform.y
+            },
+        ) {
+            content()
         }
     }
 }

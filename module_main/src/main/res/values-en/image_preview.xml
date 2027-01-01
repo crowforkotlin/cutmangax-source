@@ -1,0 +1,6 @@
+<resources>
+    <string name="main_preview_image">Image preview</string>
+    <string name="main_preview_empty">Image address is empty</string>
+    <string name="main_preview_zoom">Zoom in</string>
+    <string name="main_preview_reset_zoom">Reset zoom</string>
+</resources>
