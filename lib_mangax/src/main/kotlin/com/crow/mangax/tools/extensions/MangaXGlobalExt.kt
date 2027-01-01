@@ -52,7 +52,7 @@ import com.google.android.material.divider.MaterialDivider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.koin.core.parameter.parametersOf
 import org.koin.core.qualifier.named
 import org.koin.java.KoinJavaComponent.getKoin
@@ -221,10 +221,19 @@ fun getImageUrlByProxy(url: String): String =
     if ((MangaXPreferencesConfig.mApiSecret?.length ?: 0) >= 20 && MangaXPreferencesConfig.mApiImageProxyEnable &&
         url.isNotEmpty()
     ) {
-        with(url.toHttpUrl()) { "$scheme://${MangaXStrings.URL.WUYA_API_IMAGE}/${host}$encodedPath" }
+        imageUrlForProxy(url, MangaXStrings.URL.WUYA_API_IMAGE)
     } else {
         url
     }
+
+/** 异常封面无法经代理请求，返回空地址让现有占位处理。 */
+internal fun imageUrlForProxy(
+    url: String,
+    proxyHost: String,
+): String {
+    val parsed = url.toHttpUrlOrNull() ?: return ""
+    return with(parsed) { "$scheme://$proxyHost/${host}$encodedPath" }
+}
 
 private val ORIGINAL_COVER_REGEX = Regex("""\.(jpg|jpeg|png|gif|webp|jfif)(\.\d+x\d+\..+)""", RegexOption.IGNORE_CASE)
 

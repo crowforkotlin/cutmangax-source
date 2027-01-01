@@ -1144,17 +1144,13 @@ private fun ImagePreviewContent(
                 } else {
                     imageUrl
                 }
-            val parsed = Uri.parse(url)
+            val parsed = url.toUri()
             if (parsed.host.isNullOrBlank() ||
                 !(parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("https", ignoreCase = true))
             ) {
                 return@remember ""
             }
-            try {
-                getImageUrlByProxy(url)
-            } catch (_: IllegalArgumentException) {
-                ""
-            }
+            getImageUrlByProxy(url)
         }
 
     fun saveCover(current: Bitmap) {
