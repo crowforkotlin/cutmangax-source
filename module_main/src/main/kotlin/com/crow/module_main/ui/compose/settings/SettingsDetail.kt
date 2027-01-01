@@ -9,6 +9,7 @@ import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.base.R as UiR
 import com.crow.mangax.R as mangaR
+import com.crow.module_main.R as MainR
 
 /**
  * 设置页的一级条目，同时也是宽屏双栏时右栏的渲染目标。
@@ -18,13 +19,13 @@ import com.crow.mangax.R as mangaR
 enum class SettingsTab(
     @androidx.annotation.StringRes val titleRes: Int,
 ) {
-    INTERFACE(UiR.string.base_ui_interface),
+    INTERFACE(MainR.string.settings_menu_interface),
     THEME(UiR.string.base_ui_theme),
     COMIC(UiR.string.base_ui_comic),
     NOVEL(UiR.string.base_ui_novel),
-    SITE(UiR.string.base_ui_sites),
-    PROXY(UiR.string.base_ui_proxy),
-    STORAGE(UiR.string.base_ui_cache),
+    SITE(MainR.string.settings_menu_site),
+    PROXY(MainR.string.settings_menu_proxy),
+    STORAGE(MainR.string.settings_menu_cache),
     BACKUP(UiR.string.base_ui_backup),
     UPDATE(UiR.string.base_action_software_update),
 }

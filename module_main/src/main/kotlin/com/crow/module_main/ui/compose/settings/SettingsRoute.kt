@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -152,6 +153,8 @@ private fun SettingsRouteContent(
     // 搜索词与一次性定位请求都由 Route 持有：单栏返回后保留搜索词，
     // 双栏切换标签不会丢失，普通进入详情时也不会重放旧请求。
     val searchQuery = rememberSaveable { mutableStateOf("") }
+    val menuListState = rememberLazyListState()
+    val searchListState = rememberLazyListState()
     val pageScrollStates = remember { mutableMapOf<SettingsTab, ScrollState>() }
     var locateSequence by remember { mutableStateOf(0L) }
     var locateRequest by remember { mutableStateOf<SettingsLocateRequest?>(null) }
@@ -311,6 +314,8 @@ private fun SettingsRouteContent(
                     onOpenMine = onOpenMine,
                     showMine = showMine,
                     searchQuery = searchQuery,
+                    menuListState = menuListState,
+                    searchListState = searchListState,
                     onTabSelected = { selected ->
                         subTabName = selected.name
                         locateRequest = null

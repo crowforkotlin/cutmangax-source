@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_menu_appearance">外观</string>
+    <string name="settings_menu_data">数据管理</string>
+    <string name="settings_menu_interface">界面与字体</string>
+    <string name="settings_menu_site">站点与节点</string>
+    <string name="settings_menu_proxy">代理与线路</string>
+    <string name="settings_menu_cache">缓存管理</string>
+    <string name="settings_menu_network">网络</string>
+    <string name="settings_menu_storage_keyword">存储</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="settings_menu_appearance">Appearance</string>
+    <string name="settings_menu_data">Data management</string>
+    <string name="settings_menu_interface">Interface and fonts</string>
+    <string name="settings_menu_site">Sites and servers</string>
+    <string name="settings_menu_proxy">Proxy and connections</string>
+    <string name="settings_menu_cache">Cache management</string>
+    <string name="settings_menu_network">Network</string>
+    <string name="settings_menu_storage_keyword">Storage</string>
+</resources>

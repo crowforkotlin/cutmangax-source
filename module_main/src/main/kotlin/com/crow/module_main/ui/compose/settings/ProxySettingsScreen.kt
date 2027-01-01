@@ -52,7 +52,7 @@ fun ProxySettingsScreen(
             uiString(UiR.string.base_ui_domestic) to "0",
             uiString(UiR.string.base_ui_overseas) to "1",
         )
-    SettingPageScaffold(title = uiString(UiR.string.base_ui_proxy_title), onBack = onBack, embedded = embedded) {
+    SettingPageScaffold(title = uiString(SettingsTab.PROXY.titleRes), onBack = onBack, embedded = embedded) {
         SettingSectionTitle(uiString(UiR.string.base_ui_route))
         options.forEach { (label, key) ->
             val selected = if (key == "dynamic") dynamicRoute else !dynamicRoute && route == key

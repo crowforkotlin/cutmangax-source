@@ -94,7 +94,7 @@ fun StorageSettingsScreen(
     val periodIndex =
         ImageCacheCleanup.PERIOD_DAYS_OPTIONS.indexOf(periodDays).coerceAtLeast(0)
 
-    SettingPageScaffold(title = uiString(UiR.string.base_ui_storage), onBack = onBack, embedded = embedded) {
+    SettingPageScaffold(title = uiString(SettingsTab.STORAGE.titleRes), onBack = onBack, embedded = embedded) {
         SettingSectionTitle(uiString(UiR.string.base_ui_cache))
         SettingRow(
             title = uiString(ClearTarget.COMIC.mTitle),
@@ -156,7 +156,7 @@ fun StorageSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 24.dp, vertical = 4.dp),
         )
     }
 

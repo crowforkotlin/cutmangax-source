@@ -12,12 +12,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -110,6 +111,8 @@ fun SettingsRootScreen(
     detailContent: @Composable (SettingsTab) -> Unit = {},
     /** Route 持有搜索词，单栏返回后仍保留输入内容 */
     searchQuery: MutableState<String>? = null,
+    menuListState: LazyListState,
+    searchListState: LazyListState,
     /** 双栏左栏普通切换标签时清除旧定位请求 */
     onTabSelected: (SettingsTab) -> Unit = {},
     /** 点击具体搜索结果：切换目标页并发出一次性定位请求 */
@@ -142,6 +145,8 @@ fun SettingsRootScreen(
             paneWidth = paneWidth,
             sections = sections,
             searchQuery = queryState,
+            menuListState = menuListState,
+            searchListState = searchListState,
             selectedTab = selectedTab,
             onSelectTab = onTabSelected,
             onBack = onBack,
@@ -152,41 +157,46 @@ fun SettingsRootScreen(
         SettingsSinglePaneLayout(
             sections = sections,
             searchQuery = queryState,
+            menuListState = menuListState,
+            searchListState = searchListState,
             onBack = onBack,
             onOpenSearchResult = onOpenSearchResult,
         )
     }
 }
 
-/**
- * 一级菜单的一条。
- *
- * [mTab] 非空表示这是"设置子页"：宽屏时选中它、右栏渲染；
- * 为空表示动作或独立页面（关于），
- * 两种布局下都走原来的 [mOnClick]。
- */
 private data class SettingsMenuEntry(
+    val id: SettingsMenuItem,
     val mTitle: String,
-    val mTab: SettingsTab?,
-    /** 标题左侧图标；为空则该行不占图标位，缩进与原来一致 */
-    val mIcon: ImageVector?,
+    val mIcon: ImageVector,
     val mOnClick: () -> Unit,
-    /** 仅参与本地搜索匹配的补充关键词，不直接展示 */
-    val mKeywords: List<String> = emptyList(),
-)
+    val mKeywords: List<String>,
+) {
+    val mTab get() = id.tab
+}
 
-/** 一级菜单的一个分类 */
 private data class SettingsMenuSection(
+    val key: Int,
     val mTitle: String,
     val mEntries: List<SettingsMenuEntry>,
+    val mKeywords: List<String>,
 )
 
-/**
- * 一级菜单数据。
- *
- * 窄屏列表与宽屏左栏共用这一份：两套布局各写一遍条目顺序，
- * 早晚会出现"横屏少了某一项"。
- */
+private fun settingsMenuIcon(item: SettingsMenuItem): ImageVector =
+    when (item) {
+        SettingsMenuItem.MINE -> Icons.Filled.AccountCircle
+        SettingsMenuItem.INTERFACE -> Icons.Filled.Tune
+        SettingsMenuItem.THEME -> Icons.Filled.Palette
+        SettingsMenuItem.COMIC -> Icons.AutoMirrored.Filled.MenuBook
+        SettingsMenuItem.NOVEL -> Icons.Filled.AutoStories
+        SettingsMenuItem.SITE -> Icons.Filled.Dns
+        SettingsMenuItem.PROXY -> Icons.AutoMirrored.Filled.AltRoute
+        SettingsMenuItem.STORAGE -> Icons.Filled.Storage
+        SettingsMenuItem.BACKUP -> Icons.Filled.CloudSync
+        SettingsMenuItem.UPDATE -> Icons.Filled.Update
+        SettingsMenuItem.ABOUT -> Icons.Filled.Info
+    }
+
 @Composable
 private fun buildSettingsMenu(
     onOpenInterface: () -> Unit,
@@ -199,124 +209,45 @@ private fun buildSettingsMenu(
     onOpenBackup: () -> Unit,
     onOpenUpdate: () -> Unit,
     onOpenAbout: () -> Unit,
-    /** 账号页（我的）：侧滑栏移除后，登出等操作只能从这里进 */
     onOpenMine: () -> Unit,
-    /** 是否已登录：未登录时不显示账号入口，点头像会先去登录页 */
-    showMine: Boolean = false,
-): List<SettingsMenuSection> =
-    listOfNotNull(
-        // 账号放在最前：登出、个人信息都在这页，侧滑栏没了之后这是唯一入口
-        if (showMine) {
+    showMine: Boolean,
+): List<SettingsMenuSection> {
+    val actions =
+        mapOf(
+            SettingsMenuItem.MINE to onOpenMine,
+            SettingsMenuItem.INTERFACE to onOpenInterface,
+            SettingsMenuItem.THEME to onOpenTheme,
+            SettingsMenuItem.COMIC to onOpenComicSettings,
+            SettingsMenuItem.NOVEL to onOpenNovelSettings,
+            SettingsMenuItem.SITE to onOpenSite,
+            SettingsMenuItem.PROXY to onOpenProxy,
+            SettingsMenuItem.STORAGE to onOpenStorage,
+            SettingsMenuItem.BACKUP to onOpenBackup,
+            SettingsMenuItem.UPDATE to onOpenUpdate,
+            SettingsMenuItem.ABOUT to onOpenAbout,
+        )
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(actions, showMine, context, configuration) {
+        settingsMenuGroups(showMine).map { group ->
             SettingsMenuSection(
-                mTitle = uiString(UiR.string.base_ui_account),
+                key = group.titleRes,
+                mTitle = context.getString(group.titleRes),
+                mKeywords = group.aliases.map(context::getString),
                 mEntries =
-                    listOf(
-                        SettingsMenuEntry(uiString(UiR.string.base_ui_mine), null, Icons.Filled.AccountCircle, onOpenMine),
-                    ),
+                    group.entries.map { item ->
+                        SettingsMenuEntry(
+                            id = item,
+                            mTitle = context.getString(item.titleRes),
+                            mIcon = settingsMenuIcon(item),
+                            mOnClick = actions.getValue(item),
+                            mKeywords = item.keywords.map(context::getString),
+                        )
+                    },
             )
-        } else {
-            null
-        },
-        SettingsMenuSection(
-            mTitle = uiString(UiR.string.base_ui_app_ui),
-            mEntries =
-                listOf(
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_interface),
-                        SettingsTab.INTERFACE,
-                        Icons.Filled.Tune,
-                        onOpenInterface,
-                        mKeywords =
-                            listOf(
-                                uiString(UiR.string.base_ui_font_size),
-                                uiString(UiR.string.base_ui_font),
-                            ),
-                    ),
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_theme),
-                        SettingsTab.THEME,
-                        Icons.Filled.Palette,
-                        onOpenTheme,
-                        mKeywords =
-                            listOf(
-                                uiString(UiR.string.base_ui_dark_mode),
-                                uiString(UiR.string.base_ui_custom_color),
-                            ),
-                    ),
-                ),
-        ),
-        SettingsMenuSection(
-            mTitle = uiString(UiR.string.base_ui_reading),
-            mEntries =
-                listOf(
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_comic),
-                        SettingsTab.COMIC,
-                        Icons.AutoMirrored.Filled.MenuBook,
-                        onOpenComicSettings,
-                        mKeywords = listOf(uiString(MainR.string.settings_search_keywords_comic)),
-                    ),
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_novel),
-                        SettingsTab.NOVEL,
-                        Icons.Filled.AutoStories,
-                        onOpenNovelSettings,
-                        mKeywords = listOf(uiString(MainR.string.settings_search_keywords_novel)),
-                    ),
-                ),
-        ),
-        SettingsMenuSection(
-            mTitle = uiString(UiR.string.base_ui_network),
-            mEntries =
-                listOf(
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_sites), SettingsTab.SITE, Icons.Filled.Dns, onOpenSite),
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_proxy),
-                        SettingsTab.PROXY,
-                        Icons.AutoMirrored.Filled.AltRoute,
-                        onOpenProxy,
-                    ),
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_cache),
-                        SettingsTab.STORAGE,
-                        Icons.Filled.Storage,
-                        onOpenStorage,
-                        mKeywords = listOf(uiString(UiR.string.base_ui_image_cache)),
-                    ),
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_ui_backup),
-                        SettingsTab.BACKUP,
-                        Icons.Filled.CloudSync,
-                        onOpenBackup,
-                        mKeywords =
-                            listOf(
-                                uiString(UiR.string.base_ui_export),
-                                uiString(UiR.string.base_ui_restore),
-                            ),
-                    ),
-                ),
-        ),
-        SettingsMenuSection(
-            mTitle = uiString(UiR.string.base_ui_app),
-            mEntries =
-                listOf(
-                    // 检查更新与版本历史合成一页：一个问"有没有新版"，一个看"这版改了什么"，
-                    // 拆成两个同级条目只会让人分不清该点哪个
-                    SettingsMenuEntry(
-                        uiString(UiR.string.base_action_software_update),
-                        SettingsTab.UPDATE,
-                        Icons.Filled.Update,
-                        onOpenUpdate,
-                        mKeywords =
-                            listOf(
-                                uiString(UiR.string.base_action_check_update),
-                                uiString(UiR.string.base_action_auto_update),
-                            ),
-                    ),
-                    SettingsMenuEntry(uiString(UiR.string.base_ui_about), null, Icons.Filled.Info, onOpenAbout),
-                ),
-        ),
-    )
+        }
+    }
+}
 
 /** 窄屏：单栏列表，点击进二级页（与改造前的行为一致） */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -324,6 +255,8 @@ private fun buildSettingsMenu(
 private fun SettingsSinglePaneLayout(
     sections: List<SettingsMenuSection>,
     searchQuery: MutableState<String>,
+    menuListState: LazyListState,
+    searchListState: LazyListState,
     onBack: () -> Unit,
     onOpenSearchResult: (SettingsTab, String) -> Unit,
 ) {
@@ -363,6 +296,8 @@ private fun SettingsSinglePaneLayout(
         SettingsMenuList(
             sections = sections,
             searchQuery = searchQuery,
+            menuListState = menuListState,
+            searchListState = searchListState,
             onOpenSearchResult = onOpenSearchResult,
             modifier =
                 Modifier
@@ -384,6 +319,8 @@ private fun SettingsTwoPaneLayout(
     paneWidth: Dp,
     sections: List<SettingsMenuSection>,
     searchQuery: MutableState<String>,
+    menuListState: LazyListState,
+    searchListState: LazyListState,
     selectedTab: SettingsTab,
     onSelectTab: (SettingsTab) -> Unit,
     onBack: () -> Unit,
@@ -439,6 +376,8 @@ private fun SettingsTwoPaneLayout(
             SettingsMenuList(
                 sections = sections,
                 searchQuery = searchQuery,
+                menuListState = menuListState,
+                searchListState = searchListState,
                 selectedTab = selectedTab,
                 onSelectTab = onSelectTab,
                 onOpenSearchResult = onOpenSearchResult,
@@ -485,7 +424,7 @@ private fun SettingsTwoPaneLayout(
 /**
  * 单栏与双栏左栏共用的菜单列表。
  *
- * 搜索框放在滚动容器内部，随列表一起滚动；查询只在列表内读取，
+ * 搜索框保持挂载以保留输入焦点；查询只在菜单内部读取，
  * 过滤只改变可见条目，不修改双栏右侧选中项，也不改写点击回调。
  */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -493,6 +432,8 @@ private fun SettingsTwoPaneLayout(
 private fun SettingsMenuList(
     sections: List<SettingsMenuSection>,
     searchQuery: MutableState<String>,
+    menuListState: LazyListState,
+    searchListState: LazyListState,
     modifier: Modifier = Modifier,
     selectedTab: SettingsTab? = null,
     onSelectTab: ((SettingsTab) -> Unit)? = null,
@@ -525,59 +466,84 @@ private fun SettingsMenuList(
         }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    Column(
-        modifier =
-            modifier
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-    ) {
+
+    fun dismissKeyboard() {
+        focusManager.clearFocus()
+        keyboardController?.hide()
+    }
+
+    Column(modifier = modifier) {
         SettingsSearchField(
             query = query,
-            onQueryChange = { searchQuery.value = it },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            onQueryChange = { value ->
+                if (searchQuery.value != value) {
+                    searchQuery.value = value
+                    if (value.isNotBlank()) searchListState.requestScrollToItem(0)
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         )
-        if (controlResults.isNotEmpty()) {
-            SettingSectionTitle(uiString(MainR.string.settings_search_controls_title))
-            controlResults.forEach { result ->
-                SettingRow(
-                    title = result.title,
-                    description = result.description,
-                    showArrow = false,
-                    onClick = {
-                        // 点击结果后收起输入法，避免详情页被键盘遮挡
-                        focusManager.clearFocus()
-                        keyboardController?.hide()
-                        onOpenSearchResult(result.tab, result.itemKey)
-                    },
-                )
+        LazyColumn(
+            state = if (tokens.isEmpty()) menuListState else searchListState,
+            modifier = Modifier.weight(1f),
+            contentPadding =
+                androidx.compose.foundation.layout
+                    .PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
+        ) {
+            if (controlResults.isNotEmpty()) {
+                item(key = "control-title") {
+                    SettingSectionTitle(uiString(MainR.string.settings_search_controls_title), horizontalPadding = 16.dp)
+                }
+                items(
+                    items = controlResults,
+                    key = { "control:${it.tab}:${it.itemKey}" },
+                ) { result ->
+                    SettingNavRow(
+                        title = result.title,
+                        description = result.description,
+                        selected = null,
+                        onClick = {
+                            dismissKeyboard()
+                            onOpenSearchResult(result.tab, result.itemKey)
+                        },
+                        showArrow = true,
+                    )
+                }
             }
-        }
-        if (tokens.isNotEmpty() && filteredSections.isEmpty() && controlResults.isEmpty()) {
-            SettingsSearchEmptyHint(query = query)
-        } else {
-            filteredSections.forEach { section ->
-                SettingSectionTitle(section.mTitle)
-                section.mEntries.forEach { entry ->
-                    val tab = entry.mTab
-                    if (tab != null && selectedTab != null && onSelectTab != null) {
-                        SettingNavRow(
-                            title = entry.mTitle,
-                            icon = entry.mIcon,
-                            selected = tab == selectedTab,
-                            description = section.mTitle.takeIf { tokens.isNotEmpty() },
-                            onClick = { onSelectTab(tab) },
-                        )
-                    } else {
-                        SettingRow(
-                            title = entry.mTitle,
-                            description = section.mTitle.takeIf { tokens.isNotEmpty() },
-                            showArrow = false,
-                            icon = entry.mIcon,
-                            onClick = entry.mOnClick,
-                        )
+            if (tokens.isNotEmpty() && filteredSections.isEmpty() && controlResults.isEmpty()) {
+                item(key = "empty") { SettingsSearchEmptyHint(query = query) }
+            }
+            items(
+                items = filteredSections,
+                key = { "group:${it.key}" },
+            ) { section ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingSectionTitle(section.mTitle, horizontalPadding = 16.dp)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                            section.mEntries.forEach { entry ->
+                                val tab = entry.mTab
+                                val selectable = tab != null && selectedTab != null && onSelectTab != null
+                                SettingNavRow(
+                                    title = entry.mTitle,
+                                    icon = entry.mIcon,
+                                    selected = if (selectable) tab == selectedTab else null,
+                                    showArrow = !selectable,
+                                    onClick = {
+                                        dismissKeyboard()
+                                        if (tab != null && selectedTab != null && onSelectTab != null) {
+                                            onSelectTab(tab)
+                                        } else {
+                                            entry.mOnClick()
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -600,7 +566,7 @@ private fun filterSettingsSections(
                         tokens = tokens,
                         category = section.mTitle,
                         title = entry.mTitle,
-                        keywords = entry.mKeywords,
+                        keywords = entry.mKeywords + section.mKeywords,
                     )
                 if (!matched) return@filter false
                 val tab = entry.mTab
@@ -610,7 +576,7 @@ private fun filterSettingsSections(
                         tokens = tokens,
                         category = section.mTitle,
                         title = entry.mTitle,
-                        keywords = emptyList(),
+                        keywords = section.mKeywords,
                     )
                 } else {
                     true

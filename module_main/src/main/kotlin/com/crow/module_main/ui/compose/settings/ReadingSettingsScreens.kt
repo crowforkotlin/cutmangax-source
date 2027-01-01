@@ -29,6 +29,7 @@ import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.module_book.R as bookR
+import com.crow.module_main.R as MainR
 
 /**
  * 漫画阅读设置。
@@ -95,6 +96,16 @@ fun ComicSettingsScreen(
                 MangaXPreferencesConfig.saveResolution(resolution)
             },
         )
+        SettingSliderRow(
+            title = stringResource(bookR.string.book_prefetch_count).trimStart('>', ' '),
+            valueText = prefetchCount.toString(),
+            value = prefetchCount.toFloat(),
+            range = 0f..10f,
+            onValueChange = {
+                prefetchCount = it.toInt()
+                ReaderSetting.saveReaderPrefetchCount(prefetchCount)
+            },
+        )
 
         // ---- 阅读 ----
         SettingSectionTitle(stringResource(bookR.string.book_reader_group_read))
@@ -120,16 +131,9 @@ fun ComicSettingsScreen(
                 },
             )
         }
-        SettingSliderRow(
-            title = stringResource(bookR.string.book_prefetch_count).trimStart('>', ' '),
-            valueText = prefetchCount.toString(),
-            value = prefetchCount.toFloat(),
-            range = 0f..10f,
-            onValueChange = {
-                prefetchCount = it.toInt()
-                ReaderSetting.saveReaderPrefetchCount(prefetchCount)
-            },
-        )
+
+        // ---- 点击与翻页 ----
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_click))
         SettingSwitchRow(
             title = stringResource(bookR.string.book_reader_volume_key_page),
             description = stringResource(bookR.string.book_reader_volume_key_page_hint),
@@ -139,25 +143,6 @@ fun ComicSettingsScreen(
                 ReaderSetting.saveVolumeKeyPage(it)
             },
         )
-        SettingSwitchRow(
-            title = stringResource(bookR.string.book_reader_keep_screen_on),
-            description = stringResource(bookR.string.book_reader_keep_screen_on_hint),
-            checked = keepScreenOn,
-            onCheckedChange = {
-                keepScreenOn = it
-                ReaderSetting.saveKeepScreenOn(it)
-            },
-        )
-        ReadingBreakReminderRow(
-            minutes = breakReminder,
-            onMinutesChange = { minutes ->
-                ReaderSetting.saveComicBreakReminderMinutes(minutes)
-                breakReminder = ReaderSetting.mComicBreakReminderMinutes
-            },
-        )
-
-        // ---- 点击与翻页 ----
-        SettingSectionTitle(stringResource(bookR.string.book_reader_group_click))
         SettingSelectRow(
             title = stringResource(bookR.string.book_reader_area_mode),
             value = stringResource(areas.getValue(area)),
@@ -215,6 +200,24 @@ fun ComicSettingsScreen(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
             )
         }
+
+        SettingSectionTitle(stringResource(MainR.string.settings_group_reading_assist))
+        SettingSwitchRow(
+            title = stringResource(bookR.string.book_reader_keep_screen_on),
+            description = stringResource(bookR.string.book_reader_keep_screen_on_hint),
+            checked = keepScreenOn,
+            onCheckedChange = {
+                keepScreenOn = it
+                ReaderSetting.saveKeepScreenOn(it)
+            },
+        )
+        ReadingBreakReminderRow(
+            minutes = breakReminder,
+            onMinutesChange = { minutes ->
+                ReaderSetting.saveComicBreakReminderMinutes(minutes)
+                breakReminder = ReaderSetting.mComicBreakReminderMinutes
+            },
+        )
 
         // ---- 显示 ----
         SettingSectionTitle(stringResource(bookR.string.book_reader_group_display))
@@ -412,7 +415,7 @@ fun NovelSettingsScreen(
     val effectiveFirstLineIndent = novelAutoFormat || firstLineIndent
 
     SettingPageScaffold(title = stringResource(bookR.string.book_novel_section), onBack = onBack, embedded = embedded) {
-        SettingSectionTitle(uiString(UiR.string.base_ui_turn))
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_read))
         SettingSelectRow(
             title = uiString(UiR.string.base_ui_mode),
             value = pageModes[if (paged) 1 else 0],
@@ -433,6 +436,19 @@ fun NovelSettingsScreen(
                 },
             )
         }
+        if (!paged) {
+            SettingSliderRow(
+                title = uiString(UiR.string.base_ui_lines),
+                valueText = if (pageLines == 0) uiString(UiR.string.base_ui_full) else uiString(UiR.string.base_ui_lines_count, pageLines),
+                value = pageLines.toFloat(),
+                range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
+                onValueChange = {
+                    pageLines = it.toInt()
+                    ReaderSetting.saveNovelPageLines(pageLines)
+                },
+            )
+        }
+        SettingSectionTitle(stringResource(bookR.string.book_reader_group_click))
         SettingSwitchRow(
             title = uiString(UiR.string.base_ui_tap_turn),
             checked = tapPage,
@@ -449,6 +465,7 @@ fun NovelSettingsScreen(
                 ReaderSetting.saveNovelVolumeKeyPage(it)
             },
         )
+        SettingSectionTitle(stringResource(MainR.string.settings_group_reading_assist))
         SettingSwitchRow(
             title = stringResource(bookR.string.book_reader_keep_screen_on),
             description = stringResource(bookR.string.book_reader_keep_screen_on_hint),
@@ -465,18 +482,6 @@ fun NovelSettingsScreen(
                 breakReminder = ReaderSetting.mNovelBreakReminderMinutes
             },
         )
-        if (!paged) {
-            SettingSliderRow(
-                title = uiString(UiR.string.base_ui_lines),
-                valueText = if (pageLines == 0) uiString(UiR.string.base_ui_full) else uiString(UiR.string.base_ui_lines_count, pageLines),
-                value = pageLines.toFloat(),
-                range = ReaderSetting.NOVEL_PAGE_LINES_MIN.toFloat()..ReaderSetting.NOVEL_PAGE_LINES_MAX.toFloat(),
-                onValueChange = {
-                    pageLines = it.toInt()
-                    ReaderSetting.saveNovelPageLines(pageLines)
-                },
-            )
-        }
 
         SettingSectionTitle(uiString(UiR.string.base_ui_layout))
         SettingSliderRow(

@@ -60,7 +60,7 @@ fun SiteSettingsScreen(
     /** 详情组候选：列表标签只显示主机名，值即主机名。 */
     val details = MangaXStrings.URL.CANDIDATE_COPY_DETAIL_HOSTS
 
-    SettingPageScaffold(title = uiString(UiR.string.base_ui_server_title), onBack = onBack, embedded = embedded) {
+    SettingPageScaffold(title = uiString(SettingsTab.SITE.titleRes), onBack = onBack, embedded = embedded) {
         SettingSectionTitle(uiString(UiR.string.base_ui_server_source))
 
         Row(

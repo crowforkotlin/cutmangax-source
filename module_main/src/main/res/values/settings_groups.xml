@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_start_shelf">启动与书架</string>
+    <string name="settings_group_reading_assist">阅读辅助</string>
+</resources>

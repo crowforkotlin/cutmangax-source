@@ -12,17 +12,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -56,9 +56,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.crow.module_book.reader.chrome.ReaderSliderThumb
 import kotlinx.coroutines.delay
@@ -116,18 +119,23 @@ private fun Modifier.settingsLocateEffect(title: String): Modifier {
  * 与 XML 版最大的区别：颜色全部来自 [MaterialTheme.colorScheme]，
  * 换主题色时自动跟随，不需要 recreate，也不需要预生成主题样式。
  * 这是迁移到 Compose 的核心收益。
- 分区标题：最高强调色 */
+ */
 @Composable
-fun SettingSectionTitle(text: String) {
+fun SettingSectionTitle(
+    text: String,
+    horizontalPadding: Dp = 24.dp,
+) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodyLarge,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .settingsLocateEffect(text)
-                .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 6.dp),
+                .semantics { heading() }
+                .padding(start = horizontalPadding, end = horizontalPadding, top = 20.dp, bottom = 6.dp),
     )
 }
 
@@ -148,108 +156,86 @@ fun SettingRow(
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 图标与文字之间留半个字宽：标题是 bodyLarge（16sp），半个字就是 8dp。
-        // 图标本身按 20dp 画，视觉上比标题的字身略小，不会压住文字
+        val colors = MaterialTheme.colorScheme
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.size(8.dp))
+            Icon(icon, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
-        // 标题与副标题共用一个 Column 并占满剩余宽度：副标题会换行，
-        // 直接塞在 Row 里会把行尾的值/箭头挤出去
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (description != null) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (value != null) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+        if (value == null) {
+            SettingLabels(title, description, colors.onSurface, colors.onSurfaceVariant, Modifier.weight(1f))
+        } else {
+            SettingValueLabels(title, description, value, Modifier.weight(1f))
         }
         if (showArrow) {
-            Spacer(Modifier.size(4.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
         }
     }
 }
 
-/**
- * 左栏可选中条目（宽屏双栏用）。
- *
- * 选中态用底色 + 圆角胶囊表达，而不是直接套 Material 的 NavigationDrawerItem：
- * 后者自带 12dp 横向内边距和固定高度，与本页 SettingRow 的 24dp/14dp 节奏对不上，
- * 左右两栏的行高会一眼看出错位。
- */
+/** 一级菜单和双栏导航共用的条目，只有双栏条目具有选中语义。 */
 @Composable
 fun SettingNavRow(
     title: String,
-    selected: Boolean,
-    /** 标题左侧的图标；为空时不占位，缩进与原来一致 */
+    selected: Boolean?,
     icon: ImageVector? = null,
     onClick: () -> Unit,
     description: String? = null,
+    showArrow: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
+    val foreground = if (selected == true) colors.onSecondaryContainer else colors.onSurface
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-                .clip(RoundedCornerShape(50))
-                .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (selected == true) colors.secondaryContainer else Color.Transparent)
+                .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
                 .clickable(onClick = onClick)
-                // 内边距取 12dp：加上外层的 12dp 正好与 SettingSectionTitle 的 24dp 对齐，
-                // 左栏的分类标题与条目文字才会落在同一条竖线上
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                tint = if (selected == true) foreground else colors.onSurfaceVariant,
                 modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.size(8.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
-                text = title,
+                title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                fontWeight = if (selected == true) FontWeight.SemiBold else FontWeight.Normal,
+                color = foreground,
             )
             if (description != null) {
                 Text(
-                    text = description,
+                    description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                    color = if (selected == true) foreground else colors.onSurfaceVariant,
                 )
             }
+        }
+        if (showArrow) {
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = foreground,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -263,46 +249,101 @@ fun SettingSwitchRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    // 禁用态沿用 Material 的降低不透明度方式，启用态颜色与原来完全一致
-    val titleColor =
-        if (enabled) {
-            MaterialTheme.colorScheme.onSurface
-        } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        }
-    val descriptionColor =
-        if (enabled) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-        }
+    val colors = MaterialTheme.colorScheme
+    val titleColor = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.38f)
+    val descriptionColor = if (enabled) colors.onSurfaceVariant else colors.onSurfaceVariant.copy(alpha = 0.38f)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ).heightIn(min = 48.dp)
                 .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = titleColor,
-            )
-            if (description != null) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = descriptionColor,
-                )
+        SettingLabels(title, description, titleColor, descriptionColor, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** 值与标题宽度不足时分行，保持值在阅读方向的末端。 */
+@Composable
+private fun SettingValueLabels(
+    title: String,
+    description: String?,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    SettingValueLayout(
+        modifier = modifier,
+        label = { SettingLabels(title, description, colors.onSurface, colors.onSurfaceVariant) },
+        value = { Text(value, style = MaterialTheme.typography.bodyMedium, color = colors.primary) },
+    )
+}
+
+/** 单次测量标题和值，空间不足时分行，按阅读方向放置。 */
+@Composable
+private fun SettingValueLayout(
+    modifier: Modifier,
+    stackedValue: Boolean = false,
+    label: @Composable () -> Unit,
+    value: @Composable () -> Unit,
+) {
+    Layout(
+        modifier = modifier,
+        content = {
+            Box { label() }
+            Box { value() }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val labelPlaceable = measurables[0].measure(loose)
+        val valuePlaceable = measurables[1].measure(loose)
+        val gap = 8.dp.roundToPx()
+        val combinedWidth = labelPlaceable.width + gap + valuePlaceable.width
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, combinedWidth)
+        val stacked = stackedValue || combinedWidth > width
+        val verticalGap = if (stacked) 4.dp.roundToPx() else 0
+        val contentHeight =
+            if (stacked) {
+                labelPlaceable.height + verticalGap + valuePlaceable.height
+            } else {
+                maxOf(labelPlaceable.height, valuePlaceable.height)
+            }
+        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(width, height) {
+            if (stacked) {
+                labelPlaceable.placeRelative(0, 0)
+                val valueX = if (stackedValue) 0 else width - valuePlaceable.width
+                valuePlaceable.placeRelative(valueX, labelPlaceable.height + verticalGap)
+            } else {
+                labelPlaceable.placeRelative(0, (height - labelPlaceable.height) / 2)
+                valuePlaceable.placeRelative(width - valuePlaceable.width, (height - valuePlaceable.height) / 2)
             }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-        )
+    }
+}
+
+@Composable
+private fun SettingLabels(
+    title: String,
+    description: String?,
+    titleColor: Color,
+    descriptionColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+        if (description != null) {
+            Text(description, style = MaterialTheme.typography.bodySmall, color = descriptionColor)
+        }
     }
 }
 
@@ -350,19 +391,19 @@ fun SettingSelectRow(
         } else {
             colors.primary.copy(alpha = 0.38f)
         }
-    Layout(
+    SettingValueLayout(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
                 .clickable(enabled = enabled) { expanded = true }
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 24.dp, vertical = 14.dp),
-        content = {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = titleColor,
-            )
+        stackedValue = stackedValue,
+        label = {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
+        },
+        value = {
             Box {
                 Text(
                     text = value,
@@ -381,33 +422,7 @@ fun SettingSelectRow(
                 )
             }
         },
-    ) { measurables, constraints ->
-        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
-        val titlePlaceable = measurables[0].measure(childConstraints)
-        val valuePlaceable = measurables[1].measure(childConstraints)
-        val gap = 8.dp.roundToPx()
-        val combinedWidth = titlePlaceable.width + gap + valuePlaceable.width
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, combinedWidth)
-        val stacked = stackedValue || combinedWidth > width
-        val verticalGap = if (stacked) 4.dp.roundToPx() else 0
-        val contentHeight =
-            if (stacked) {
-                titlePlaceable.height + verticalGap + valuePlaceable.height
-            } else {
-                maxOf(titlePlaceable.height, valuePlaceable.height)
-            }
-        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(width, height) {
-            if (stacked) {
-                titlePlaceable.placeRelative(0, 0)
-                val valueX = if (stackedValue) 0 else width - valuePlaceable.width
-                valuePlaceable.placeRelative(valueX, titlePlaceable.height + verticalGap)
-            } else {
-                titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
-                valuePlaceable.placeRelative(width - valuePlaceable.width, (height - valuePlaceable.height) / 2)
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -449,7 +464,6 @@ private fun BoxScope.SettingSelectMenu(
  * 数值放右侧而不是用 Slider 的浮标：设置页里连续几根滑块时浮标会互相遮挡，
  * 而且用户想确认当前值时不该再拖一次。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingSliderRow(
     title: String,
@@ -467,25 +481,7 @@ fun SettingSliderRow(
                 .settingsLocateEffect(title)
                 .padding(top = 8.dp, bottom = 4.dp),
     ) {
-        FlowRow(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
+        SettingValueLabels(title, null, valueText, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         // 左右与其它行同一内边距：滑块两端要和上面的标题、右侧数值对齐，
         // 不能顶到屏幕边缘
         Slider(
