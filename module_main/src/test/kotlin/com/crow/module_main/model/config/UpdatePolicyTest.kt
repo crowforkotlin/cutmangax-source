@@ -2,6 +2,8 @@ package com.crow.module_main.model.config
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -73,6 +75,74 @@ class UpdatePolicyTest {
         )
     }
 
+    @Test
+    fun `空地址列表没有可用更新节点`() {
+        assertTrue(validUpdateUrls(emptyList()).isEmpty())
+        assertNull(
+            prepareUpdateInfo(
+                currentVersionCode = 218,
+                update = UpdateInfo(force = true, latest = Release(versionCode = 299)),
+            ),
+        )
+    }
+
+    @Test
+    fun `全部地址无效时没有可用更新节点`() {
+        val urls =
+            listOf(
+                DownloadUrl(name = "空白", url = "   "),
+                DownloadUrl(name = "相对路径", url = "example.com/app.apk"),
+                DownloadUrl(name = "协议不支持", url = "ftp://example.com/app.apk"),
+                DownloadUrl(name = "带凭据", url = "http://user:pass@example.com/app.apk"),
+            )
+        assertTrue(validUpdateUrls(urls).isEmpty())
+        assertNull(
+            prepareUpdateInfo(
+                currentVersionCode = 218,
+                update = UpdateInfo(force = true, latest = Release(versionCode = 299, urls = urls)),
+            ),
+        )
+    }
+
+    @Test
+    fun `混合地址只保留合法节点并保持原有顺序和强制策略`() {
+        val urls =
+            listOf(
+                DownloadUrl(name = "空白", url = "  "),
+                DownloadUrl(name = "合法一", url = "  https://example.com/one.apk  ", online = true),
+                DownloadUrl(name = "非法", url = "javascript:alert(1)"),
+                DownloadUrl(name = "合法二", url = "http://example.com/two.apk", online = false),
+                DownloadUrl(name = "非法协议", url = "ftp://example.com/app.apk"),
+            )
+        val valid = validUpdateUrls(urls)
+        assertEquals(listOf("合法一", "合法二"), valid.map { it.name })
+        assertEquals(listOf("https://example.com/one.apk", "http://example.com/two.apk"), valid.map { it.url })
+        assertTrue(valid.first().online)
+        assertFalse(valid.last().online)
+
+        val prepared =
+            prepareUpdateInfo(
+                currentVersionCode = 218,
+                update = UpdateInfo(force = true, latest = Release(versionCode = 299, urls = urls)),
+            )
+        assertNotNull(prepared)
+        assertTrue(prepared?.force == true)
+        assertEquals(listOf("合法一", "合法二"), prepared?.latest?.urls?.map { it.name })
+
+        val forcedByVersion =
+            prepareUpdateInfo(
+                currentVersionCode = 218,
+                update =
+                    UpdateInfo(
+                        force = false,
+                        forceVersionCode = 219,
+                        latest = Release(versionCode = 299, urls = urls),
+                    ),
+            )
+        assertNotNull(forcedByVersion)
+        assertTrue(forcedByVersion?.force == true)
+    }
+
     @Test fun `应用内流程中途关闭开关时权限回调直接中止`() {
         assertEquals(UpdateAction.IN_APP_DISABLED, nextUpdateAction(false, false, null, inAppUpdate = false))
         assertEquals(
@@ -90,49 +160,68 @@ class UpdatePolicyTest {
     }
 
     @Test
-    fun `本机版本已到最新时不提示`() {
-        assertFalse(
-            shouldPromptUpdate(currentVersionCode = 218, latestVersionCode = 218, force = false, skippedVersionCode = 0),
-        )
-        assertFalse(
-            "高于远端版本也不该提示",
-            shouldPromptUpdate(currentVersionCode = 300, latestVersionCode = 218, force = false, skippedVersionCode = 0),
-        )
+    fun `本机版本不低于远端时任何强制配置都不提示`() {
+        assertFalse(shouldPromptUpdate(218, 218, false, 0))
+        assertFalse(shouldPromptUpdate(218, 218, true, 0))
+        assertFalse(shouldPromptUpdate(218, 218, false, 0, forceVersionCode = 999))
+        assertFalse(shouldPromptUpdate(300, 218, true, 0))
     }
 
     @Test
-    fun `新版本且未跳过时提示`() {
+    fun `新版本未被忽略或暂缓时提示`() {
+        assertTrue(shouldPromptUpdate(218, 299, false, 0))
+    }
+
+    @Test
+    fun `忽略与暂缓只抑制同版本且跨版本重新提示`() {
+        assertFalse(shouldPromptUpdate(218, 299, false, skippedVersionCode = 299))
+        assertFalse(shouldPromptUpdate(218, 299, false, skippedVersionCode = 0, deferredVersionCode = 299))
+        assertTrue(shouldPromptUpdate(218, 300, false, skippedVersionCode = 299, deferredVersionCode = 299))
+    }
+
+    @Test
+    fun `强制更新无视忽略与暂缓`() {
+        assertTrue(shouldPromptUpdate(218, 299, true, skippedVersionCode = 299, deferredVersionCode = 299))
         assertTrue(
-            shouldPromptUpdate(currentVersionCode = 218, latestVersionCode = 299, force = false, skippedVersionCode = 0),
+            shouldPromptUpdate(
+                218,
+                299,
+                force = false,
+                skippedVersionCode = 299,
+                forceVersionCode = 250,
+                deferredVersionCode = 299,
+            ),
         )
     }
 
     @Test
-    fun `跳过该版本后同一版本不再提示`() {
+    fun `forceVersionCode 仅在本机版本低于正数阈值时强制`() {
+        assertTrue(isForceUpdate(currentVersionCode = 218, force = false, forceVersionCode = 219))
+        assertFalse(isForceUpdate(currentVersionCode = 218, force = false, forceVersionCode = 218))
+        assertFalse(isForceUpdate(currentVersionCode = 218, force = false, forceVersionCode = 217))
+        assertFalse(isForceUpdate(currentVersionCode = 218, force = false, forceVersionCode = 0))
+        assertFalse(isForceUpdate(currentVersionCode = 218, force = false, forceVersionCode = -1))
+        assertTrue(isForceUpdate(currentVersionCode = 218, force = true, forceVersionCode = 0))
         assertFalse(
-            shouldPromptUpdate(currentVersionCode = 218, latestVersionCode = 299, force = false, skippedVersionCode = 299),
+            "阈值未达到时不覆盖忽略与暂缓",
+            shouldPromptUpdate(
+                218,
+                299,
+                force = false,
+                skippedVersionCode = 299,
+                forceVersionCode = 218,
+                deferredVersionCode = 299,
+            ),
         )
     }
 
     @Test
-    fun `跳过旧版本不影响新版本`() {
-        assertTrue(
-            "用户跳过 299 之后，远端发 300 必须重新提示",
-            shouldPromptUpdate(currentVersionCode = 218, latestVersionCode = 300, force = false, skippedVersionCode = 299),
-        )
-    }
-
-    @Test
-    fun `强制更新无视跳过记录`() {
-        assertTrue(
-            shouldPromptUpdate(currentVersionCode = 218, latestVersionCode = 299, force = true, skippedVersionCode = 299),
-        )
-    }
-
-    @Test
-    fun `强制更新也只在本机确实落后时触发`() {
-        assertFalse(
-            shouldPromptUpdate(currentVersionCode = 218, latestVersionCode = 218, force = true, skippedVersionCode = 0),
-        )
+    fun `进程内暂缓状态记录最后版本并可重置`() {
+        deferUpdatePrompt(299)
+        assertEquals(299, deferredUpdateVersion())
+        deferUpdatePrompt(300)
+        assertEquals(300, deferredUpdateVersion())
+        deferUpdatePrompt(0)
+        assertEquals(0, deferredUpdateVersion())
     }
 }

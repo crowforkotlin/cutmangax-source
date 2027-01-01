@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="main_update_ignore">忽略此版本</string>
+    <string name="main_update_url_unnamed">节点 %1$d</string>
+</resources>

@@ -7,30 +7,52 @@ import java.util.Locale
 /**
  * 决定是否要把更新弹窗推到用户面前。
  *
- * 三条规则，顺序不能反：
+ * 规则顺序不能反：
  * 1. 当前版本已不低于远端最新版本 → 没有可提示的内容。
- * 2. 强制更新 → 无条件提示，`force` 由发布方控制，用户不能跳过。
- * 3. 非强制且远端版本号正好是用户点过"暂不更新"的那个版本 → 不再打扰；
+ * 2. 强制更新 → 无条件提示，忽略与进程内暂缓都不能跳过。
+ * 3. 非强制且远端版本号等于用户显式忽略的版本或进程内暂缓的版本 → 不再打扰；
  *    远端把版本号调大（发新版）后比较自然失效，重新开始提示。
  *
- * 为什么用"跳过版本号"而不是布尔开关：布尔开关会让用户点一次"暂不更新"之后
- * 再也收不到任何升级提示，等于把更新通道关掉。
+ * 用版本号而不是布尔开关，避免用户操作一次后永久关闭后续版本的提示。
  *
  * @param currentVersionCode 本机 APK 的 versionCode
  * @param latestVersionCode 远端 `update.json` 的 `latest.version_code`
  * @param force 远端 `update.json` 的 `force`
- * @param skippedVersionCode 用户点过暂不更新的版本号，0 表示没跳过
+ * @param skippedVersionCode 用户显式忽略并持久化的版本号，0 表示没忽略
+ * @param forceVersionCode 远端要求强制更新的最低版本，非正数表示未启用
+ * @param deferredVersionCode 当前进程内暂缓提示的版本号，0 表示没有
  */
 fun shouldPromptUpdate(
     currentVersionCode: Long,
     latestVersionCode: Int,
     force: Boolean,
     skippedVersionCode: Int,
+    forceVersionCode: Int = 0,
+    deferredVersionCode: Int = deferredUpdateVersionCode,
 ): Boolean {
     if (currentVersionCode >= latestVersionCode) return false
-    if (force) return true
-    return latestVersionCode != skippedVersionCode
+    if (isForceUpdate(currentVersionCode, force, forceVersionCode)) return true
+    return latestVersionCode != skippedVersionCode && latestVersionCode != deferredVersionCode
 }
+
+/** 只有本机版本低于正的 forceVersionCode 或发布方直接声明 force 时才算强制。 */
+fun isForceUpdate(
+    currentVersionCode: Long,
+    force: Boolean,
+    forceVersionCode: Int,
+): Boolean = force || (forceVersionCode > 0 && currentVersionCode < forceVersionCode)
+
+/** 进程内暂缓提示的版本号；只存在内存中，进程退出后自然失效。 */
+@Volatile
+private var deferredUpdateVersionCode: Int = 0
+
+/** 记录当前进程内暂缓提示的版本号，0 可重置暂缓状态。 */
+fun deferUpdatePrompt(versionCode: Int) {
+    deferredUpdateVersionCode = versionCode
+}
+
+/** 读取当前进程内暂缓提示的版本号，供后台轮询过滤同一版本。 */
+fun deferredUpdateVersion(): Int = deferredUpdateVersionCode
 
 internal enum class UpdateAction {
     NOTIFICATIONS,
@@ -61,6 +83,38 @@ internal fun isValidUpdateUrl(url: String?): Boolean {
     } catch (_: URISyntaxException) {
         false
     }
+}
+
+/** 去除首尾空白后复用地址校验，供存在性判断与展示列表共用同一条件。 */
+private fun DownloadUrl.trimmedValidUrl(): String? {
+    val trimmed = url.trim()
+    return if (isValidUpdateUrl(trimmed)) trimmed else null
+}
+
+/** 仅判断是否存在合法节点，命中即短路，不创建列表。 */
+fun hasValidUpdateUrl(urls: List<DownloadUrl>): Boolean = urls.any { it.trimmedValidUrl() != null }
+
+/** 按原值去除首尾空白后复用地址校验，仅保留合法节点并保持原有顺序；地址未变时复用原节点。 */
+fun validUpdateUrls(urls: List<DownloadUrl>): List<DownloadUrl> =
+    urls.mapNotNull { node ->
+        val url = node.trimmedValidUrl() ?: return@mapNotNull null
+        if (url == node.url) node else node.copy(url = url)
+    }
+
+/**
+ * 展示前整理远端更新信息：没有合法节点时返回 null，避免创建无法继续的不可关闭弹窗；
+ * 有合法节点时保留强制判定，并只携带合法节点。
+ */
+internal fun prepareUpdateInfo(
+    currentVersionCode: Long,
+    update: UpdateInfo,
+): UpdateInfo? {
+    val urls = validUpdateUrls(update.latest.urls)
+    if (urls.isEmpty()) return null
+    return update.copy(
+        force = isForceUpdate(currentVersionCode, update.force, update.forceVersionCode),
+        latest = update.latest.copy(urls = urls),
+    )
 }
 
 /**

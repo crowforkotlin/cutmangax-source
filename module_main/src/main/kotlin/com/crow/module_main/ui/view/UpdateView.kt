@@ -8,10 +8,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.core.view.isInvisible
+import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
 import com.crow.base.application.app
+import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.base.tools.extensions.isLatestVersion
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toJson
@@ -25,7 +26,9 @@ import com.crow.module_main.databinding.MainUpdateUrlLayoutBinding
 import com.crow.module_main.model.config.UpdateAction
 import com.crow.module_main.model.config.UpdateInfo
 import com.crow.module_main.model.config.UpdateLaunch
+import com.crow.module_main.model.config.deferUpdatePrompt
 import com.crow.module_main.model.config.nextUpdateAction
+import com.crow.module_main.model.config.prepareUpdateInfo
 import com.crow.module_main.model.config.resolveUpdateLaunch
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
@@ -79,34 +82,41 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
             fragmentManager: FragmentManager,
             mResponse: UpdateInfo,
         ) {
-            if (isLatestVersion(latest = mResponse.latest.versionCode.toLong())) {
+            val currentVersionCode = getCurrentVersionCode()
+            if (isLatestVersion(current = currentVersionCode, latest = mResponse.latest.versionCode.toLong())) {
                 toast(app.getString(R.string.main_update_tips))
-            } else {
-                // 宿主已销毁或状态已保存时不提交事务，也不占用待显示标记，便于后续恢复重试。
-                if (fragmentManager.isDestroyed) {
-                    PendingDialogGuard.release(fragmentManager, "UpdateDialog")
-                    PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
-                    return
-                }
-                if (fragmentManager.isStateSaved) return
-                val updateShowing = fragmentManager.findFragmentByTag("UpdateDialog") != null
-                val goShowing = fragmentManager.findFragmentByTag("UpdateGoDialog") != null
-                if (updateShowing) PendingDialogGuard.release(fragmentManager, "UpdateDialog")
-                if (goShowing) PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
-                if (updateShowing || goShowing) return
-                if (!PendingDialogGuard.tryAcquireUpdate(fragmentManager)) return
-                try {
-                    UpdateDialog()
-                        .also {
-                            it.arguments = Bundle().apply { putString("Response", toJson(mResponse)) }
-                        }.show(fragmentManager, "UpdateDialog")
-                } catch (_: IllegalStateException) {
-                    // 提交失败时释放占位，避免后续更新检查被永久拦截。
-                    PendingDialogGuard.release(fragmentManager, "UpdateDialog")
-                } catch (error: RuntimeException) {
-                    PendingDialogGuard.release(fragmentManager, "UpdateDialog")
-                    throw error
-                }
+                return
+            }
+            val response = prepareUpdateInfo(currentVersionCode, mResponse)
+            if (response == null) {
+                toast(app.getString(R.string.main_update_cannot_start))
+                return
+            }
+            // 宿主已销毁或状态已保存时不提交事务，也不占用待显示标记，便于后续恢复重试。
+            if (fragmentManager.isDestroyed) {
+                PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+                return
+            }
+            if (fragmentManager.isStateSaved) return
+            val updateShowing = fragmentManager.findFragmentByTag("UpdateDialog") != null
+            val goShowing = fragmentManager.findFragmentByTag("UpdateGoDialog") != null
+            if (updateShowing) PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+            if (goShowing) PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
+            if (updateShowing || goShowing) return
+            if (!PendingDialogGuard.tryAcquireUpdate(fragmentManager)) return
+            try {
+                // 强制状态已规范化，合法节点随原 Bundle 带入弹窗与重建。
+                UpdateDialog()
+                    .also {
+                        it.arguments = Bundle().apply { putString("Response", toJson(response)) }
+                    }.show(fragmentManager, "UpdateDialog")
+            } catch (_: IllegalStateException) {
+                // 提交失败时释放占位，避免后续更新检查被永久拦截。
+                PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+            } catch (error: RuntimeException) {
+                PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                throw error
             }
         }
     }
@@ -132,15 +142,21 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
     override fun MaterialAlertDialogBuilder.initDialog() {
         initUpdateDialog(
             mResponse ?: return,
-            onDismissClick = {
-                // 记下用户跳过的版本：后台轮询据此不再重复弹同一个版本，
-                // 远端发更大的 versionCode 时比较失效，重新开始提示。
-                mResponse?.let { response ->
-                    if (!response.force) {
-                        MangaXPreferencesConfig.saveSkipUpdateVersion(response.latest.versionCode)
-                    }
+            onDeferClick = {
+                // 暂不更新、关闭只在本进程内暂缓同版本，重启或发新版后重新提示。
+                val response = mResponse
+                if (response != null && !response.force) {
+                    deferUpdatePrompt(response.latest.versionCode)
+                    dismiss()
                 }
-                dismiss()
+            },
+            onIgnoreClick = {
+                // 只有显式忽略才持久化版本号，自动轮询不再提示该版本，手动检查不受影响。
+                val response = mResponse
+                if (response != null && !response.force) {
+                    MangaXPreferencesConfig.saveSkipUpdateVersion(response.latest.versionCode)
+                    dismiss()
+                }
             },
             onGoUpdateClick = { screenHeight ->
                 val response = mResponse
@@ -169,28 +185,39 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
 
     private fun initUpdateDialog(
         response: UpdateInfo,
-        onDismissClick: () -> Unit,
+        onDeferClick: () -> Unit,
+        onIgnoreClick: () -> Unit,
         onGoUpdateClick: (height: Int) -> Unit,
     ) {
         mBinding.apply {
             val update = response.latest
             val dialogHeight = app.resources.displayMetrics.heightPixels / 3
-            mainUpdateTime.isVisible = true
             mainUpdateGo.isVisible = true
-            (mainUpdateScrollview.layoutParams as ConstraintLayout.LayoutParams).matchConstraintMaxHeight = dialogHeight
-            mainUpdateTitle.text = update.title
-            mainUpdateText.text = update.content
-            mainUpdateTime.text = app.getString(R.string.main_update_time, update.time)
+            val fallbackTitle = app.getString(R.string.main_check_update)
+            val versionName = update.versionName.trim()
+            mainUpdateTitle.text =
+                update.title.trim().ifEmpty {
+                    if (versionName.isEmpty()) fallbackTitle else "$fallbackTitle $versionName"
+                }
+            val timeText = update.time?.trim().orEmpty()
+            mainUpdateTime.isGone = timeText.isEmpty()
+            mainUpdateTime.text =
+                if (timeText.isEmpty()) "" else app.getString(R.string.main_update_time, timeText)
+            val contentText = update.content?.takeIf { it.isNotBlank() }.orEmpty()
+            mainUpdateText.isGone = contentText.isEmpty()
+            mainUpdateText.text = contentText
             if (!response.force) {
                 mainUpdateCancel.isVisible = true
-                mainUpdateCancel.setClickListener { onDismissClick() }
+                mainUpdateCancel.setClickListener { onDeferClick() }
+                mainUpdateIgnore.isVisible = true
+                mainUpdateIgnore.setClickListener { onIgnoreClick() }
                 close.isVisible = true
-                close.setClickListener { onDismissClick() }
+                close.setClickListener { onDeferClick() }
             } else {
-                // 强制更新没有"暂不更新"：两个关闭入口一起藏掉，
-                // 否则 close 可见但没人绑监听，点了没反应，看起来像界面坏了。
-                mainUpdateCancel.isInvisible = true
-                close.isInvisible = true
+                // 强制更新隐藏暂不更新、忽略与关闭入口，避免留下无响应控件。
+                mainUpdateCancel.isGone = true
+                mainUpdateIgnore.isGone = true
+                close.isGone = true
             }
             mainUpdateGo.setClickListener {
                 if (!goDialogRequested) {
@@ -286,7 +313,13 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         initUpdateGoDialog(
             response = mResponse ?: return,
             dialogHeight = mScreenHeight ?: return,
-            onDismiss = { if (!(mResponse ?: return@initUpdateGoDialog).force) dismiss() },
+            onDismiss = {
+                val response = mResponse
+                if (response != null && !response.force) {
+                    deferUpdatePrompt(response.latest.versionCode)
+                    dismiss()
+                }
+            },
             onClick = { position ->
                 if (pendingNode >= 0) return@initUpdateGoDialog
                 val node = mResponse?.latest?.urls?.getOrNull(position)
@@ -315,7 +348,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         onDismiss: () -> Unit,
     ) {
         mBinding.apply {
-            close.isInvisible = response.force
+            close.isGone = response.force
             (updateList.layoutParams as ConstraintLayout.LayoutParams).height = dialogHeight
             updateList.post { updateList.adapter = MainAppUpdateRv(response.latest.urls.toMutableList(), onClick) }
             if (!response.force) {

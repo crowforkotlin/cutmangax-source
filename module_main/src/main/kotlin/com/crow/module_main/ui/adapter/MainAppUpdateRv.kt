@@ -1,17 +1,12 @@
-@file:SuppressLint("SetTextI18n")
-
 package com.crow.module_main.ui.adapter
 
-import android.annotation.SuppressLint
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
-import com.crow.base.application.app
 import com.crow.base.tools.extensions.setClickListener
+import com.crow.module_main.R
 import com.crow.module_main.databinding.MainUpdateUrlRvBinding
 import com.crow.module_main.model.config.DownloadUrl
-import com.crow.mangax.R as mangaR
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -28,8 +23,6 @@ class MainAppUpdateRv(
     inner class ViewHolder(
         val rvBinding: MainUpdateUrlRvBinding,
     ) : RecyclerView.ViewHolder(rvBinding.root)
-
-    private val mPurple = ContextCompat.getColor(app, mangaR.color.mangax_purple_8f6af1)
 
     override fun onCreateViewHolder(
         parent: ViewGroup,
@@ -51,6 +44,13 @@ class MainAppUpdateRv(
         holder: ViewHolder,
         position: Int,
     ) {
-        holder.rvBinding.mainUpdateUrlContent.text = mUrl[position].name
+        val name = mUrl[position].name
+        // 渠道名空白时回退为带序号的占位文案，避免列表项显示为空。
+        holder.rvBinding.mainUpdateUrlContent.text =
+            if (name.isBlank()) {
+                holder.itemView.context.getString(R.string.main_update_url_unnamed, position + 1)
+            } else {
+                name
+            }
     }
 }

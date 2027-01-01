@@ -12,6 +12,7 @@ import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.module_main.model.config.Notice
+import com.crow.module_main.model.config.hasValidUpdateUrl
 import com.crow.module_main.model.config.shouldPromptUpdate
 import com.crow.module_main.network.AppRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -113,17 +114,18 @@ class MainService : LifecycleService() {
             // 设置页里的「检查更新」走另一条路径，不受这个开关影响。
             if (MangaXPreferencesConfig.mAutoCheckUpdate) {
                 repository.update().onFailure { failure = it }.onSuccess { update ->
-                    // 后台每分钟轮询一次：用户点过"暂不更新"就跳过该版本，
-                    // 否则同一个版本会每分钟弹一次，直到用户被逼着更新。
-                    // 用户主动在设置页点"检查更新"走的是另一条路径，不受这里的过滤影响。
+                    // 后台轮询只过滤同版本：显式忽略会持久化，暂缓只保留到进程退出。
+                    // 用户主动检查更新走另一条路径，不受忽略与暂缓状态影响。
+                    // 没有合法下载节点时静默跳过，避免重复弹出无法继续的提示。
                     val shouldPrompt =
                         shouldPromptUpdate(
                             currentVersionCode = getCurrentVersionCode(),
                             latestVersionCode = update.latest.versionCode,
                             force = update.force,
                             skippedVersionCode = MangaXPreferencesConfig.mSkipUpdateVersion,
+                            forceVersionCode = update.forceVersionCode,
                         )
-                    if (!shouldPrompt) return@onSuccess
+                    if (!shouldPrompt || !hasValidUpdateUrl(update.latest.urls)) return@onSuccess
                     FlowBus
                         .withUnSafety<Any>(GLOBAL_EVENT)
                         .postViewScope(BaseValue(MangaXStrings.UpdateDialog, update))
