@@ -39,6 +39,7 @@ import com.crow.mangax.R as mangaR
 @Composable
 fun HomeRoute(
     vm: HomeViewModel = koinViewModel(),
+    active: Boolean,
     avatar: Drawable?,
     onAvatarClick: () -> Unit,
     onNotice: () -> Unit,
@@ -115,6 +116,7 @@ fun HomeRoute(
     }
 
     HomeScreen(
+        active = active,
         state = state.copy(avatar = avatar, loggedIn = loggedIn, homeRefreshing = vm.mHomeRefreshing, recommendFailed = vm.mRecFailed),
         scrollState = scrollState,
         banners = vm.mBanners,

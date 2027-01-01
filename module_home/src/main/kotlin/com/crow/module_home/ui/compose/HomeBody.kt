@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -176,6 +175,7 @@ fun Topic(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isWide = maxWidth >= WindowSizeClass.WIDTH_MEDIUM.dp
         val columns = if (isWide) 2 else 1
+        val cardWidth = ((maxWidth - dimen10 * (columns + 1)) / columns.toFloat()).coerceAtLeast(0.dp)
         val rows = remember(visibleTopics, columns) { visibleTopics.chunked(columns) }
         Column(
             modifier =
@@ -191,6 +191,7 @@ fun Topic(
                 ) {
                     rowItems.forEach { topic ->
                         TopicBannerCard(
+                            cardWidth = cardWidth,
                             model = getImageUrlByProxy(topic.mImageUrl),
                             _name = topic.mTitle,
                             text = topic.mDatetimeCreated,
@@ -211,7 +212,7 @@ fun Topic(
 private const val TOPIC_BANNER_RATIO = 550f / 180f
 
 @Composable
-private fun rememberDisplayTitle(title: String): String {
+internal fun rememberDisplayTitle(title: String): String {
     val convert = MangaXPreferencesConfig.mChineseConvert
     var display by remember(title, convert) { mutableStateOf(title) }
     if (convert) {
@@ -226,6 +227,7 @@ private fun rememberDisplayTitle(title: String): String {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TopicBannerCard(
+    cardWidth: Dp,
     model: String,
     _name: String,
     text: String,
@@ -261,9 +263,7 @@ fun TopicBannerCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .aspectRatio(bannerRatio)
-                    // 专题卡在宽屏上按比例会非常高，限个高度让版面更紧凑
-                    .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.30f).dp)
+                    .height(topicBannerHeight(cardWidth.value, bannerRatio, LocalConfiguration.current.screenHeightDp * 0.30f).dp)
                     .clip(RoundedCornerShape(dimen10))
                     .border(
                         width = dimensionResource(baseR.dimen.base_dp1),

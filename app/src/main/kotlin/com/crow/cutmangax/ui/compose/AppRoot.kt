@@ -467,6 +467,7 @@ fun AppRoot() {
                                 AppRoute.HOME ->
                                     HomeRoute(
                                         vm = homeVm,
+                                        active = selectedTopTab == AppRoute.HOME && !hasSecondary,
                                         avatar = avatar,
                                         loggedIn = account != null,
                                         onAvatarClick = onAvatarClick,

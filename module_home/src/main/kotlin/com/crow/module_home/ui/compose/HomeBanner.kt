@@ -1,10 +1,12 @@
 package com.crow.module_home.ui.compose
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -27,6 +29,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,9 +44,9 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,17 +54,18 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
-import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
-import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.module_home.model.resp.homepage.Banner
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
 import kotlin.math.sign
 
@@ -69,16 +73,31 @@ import kotlin.math.sign
 fun Banner(
     duration: Long = 3000,
     _banners: State<List<Banner>>,
+    autoScroll: Boolean,
     onClick: (Banner) -> Unit,
     /** 第一张图加载完成后回报真实像素宽高，让宿主按图片比例定高 */
     onImageSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
-    val banners by remember { _banners }
-    val isBannerEmpty = banners.isEmpty()
-    val pageCount = if (isBannerEmpty) 1 else banners.size
+    val banners = _banners.value
+    if (banners.isEmpty()) return
+    if (banners.size == 1) {
+        SelectionContainer {
+            BannerItem(banner = banners.first(), bannerClick = onClick, onImageSize = onImageSize)
+        }
+        return
+    }
+    val pageCount = banners.size
     val pageStart = Int.MAX_VALUE shr 1
     val pageStateBanner = rememberPagerState(initialPage = pageStart) { Int.MAX_VALUE }
-    var pageIsDragging by remember { mutableStateOf(false) }
+    val firstImage = banners.first().mImgUrl
+    var previousFirstImage by rememberSaveable { mutableStateOf(firstImage) }
+    LaunchedEffect(pageStateBanner, firstImage) {
+        if (previousFirstImage != firstImage) {
+            previousFirstImage = firstImage
+            pageStateBanner.scrollToPage(pageStart)
+        }
+    }
+    val pressSource = remember { MutableInteractionSource() }
     Box(
         modifier =
             Modifier
@@ -94,13 +113,12 @@ fun Banner(
             val index = pageMapper(pageStart, pageCount, page)
             SelectionContainer {
                 BannerItem(
-                    index = index,
-                    pageCount = pageCount,
-                    pageStart = pageStart,
+                    page = page,
                     pagerState = pageStateBanner,
-                    banner = if (isBannerEmpty) null else banners[index],
+                    banner = banners[index],
                     bannerClick = onClick,
-                    onImageSize = onImageSize,
+                    pressSource = pressSource,
+                    onImageSize = if (index == 0) onImageSize else null,
                 )
             }
         }
@@ -119,54 +137,62 @@ fun Banner(
         )
     }
 
-    LaunchedEffect(key1 = Unit) {
-        pageStateBanner.scrollToPage(pageStateBanner.currentPage)
-        pageStateBanner.interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> pageIsDragging = true
-                is PressInteraction.Release -> pageIsDragging = false
-                is PressInteraction.Cancel -> pageIsDragging = false
-                is DragInteraction.Start -> pageIsDragging = true
-                is DragInteraction.Stop -> pageIsDragging = false
-                is DragInteraction.Cancel -> pageIsDragging = false
-            }
-        }
-    }
+    BannerAutoScroll(pageStateBanner, pressSource, duration, banners, autoScroll)
+}
 
-    if (pageIsDragging.not()) {
-        LaunchedEffect(key1 = pageIsDragging) {
-            try {
-                while (isActive) {
-                    delay(duration)
-                    val current = pageStateBanner.currentPage
-                    val nextPage = current + 1
-                    if (pageIsDragging.not()) {
-                        val toPage =
-                            nextPage.takeIf { nextPage < pageStateBanner.pageCount }
-                                ?: (current + pageStart + 1)
-                        if (toPage > current) {
-                            pageStateBanner.animateScrollToPage(toPage)
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BannerAutoScroll(
+    pageStateBanner: PagerState,
+    pressSource: MutableInteractionSource,
+    duration: Long,
+    banners: List<Banner>,
+    autoScroll: Boolean,
+) {
+    val interacting =
+        if (autoScroll) {
+            val pressed by pressSource.collectIsPressedAsState()
+            val dragged by pageStateBanner.interactionSource.collectIsDraggedAsState()
+            pressed || dragged
+        } else {
+            false
+        }
+    if (!shouldAutoScrollBanner(autoScroll, interacting, banners.size)) return
+    val pageStart = Int.MAX_VALUE shr 1
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, pageStateBanner, banners, duration) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (isActive) {
+                delay(duration.coerceAtLeast(1))
+                // 手势可以取消滚动子任务，外层继续等待下一次完整间隔。
+                coroutineScope {
+                    launch {
+                        val current = pageStateBanner.currentPage
+                        if (current < pageStateBanner.pageCount - 1) {
+                            pageStateBanner.animateScrollToPage(current + 1)
                         } else {
-                            pageStateBanner.scrollToPage(toPage)
+                            pageStateBanner.scrollToPage(pageStart + pageMapper(pageStart, banners.size, current + 1))
                         }
-                    }
+                    }.join()
                 }
-            } catch (e: CancellationException) {
-//                "HomeBanner ${e.message}".log(level = Log.ERROR)
             }
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+internal fun shouldAutoScrollBanner(
+    activeAndVisible: Boolean,
+    interacting: Boolean,
+    count: Int,
+): Boolean = activeAndVisible && !interacting && count > 1
+
 @Composable
 fun BannerItem(
-    banner: Banner?,
+    banner: Banner,
     bannerClick: (Banner) -> Unit,
-    index: Int,
-    pagerState: PagerState,
-    pageCount: Int,
-    pageStart: Int,
+    page: Int = 0,
+    pagerState: PagerState? = null,
+    pressSource: MutableInteractionSource? = null,
     onImageSize: ((width: Int, height: Int) -> Unit)? = null,
 ) {
     val colors =
@@ -179,35 +205,17 @@ fun BannerItem(
             Color.Transparent,
             MaterialTheme.colorScheme.surface,
         )
-    // 创建一个状态来保存转换后的文本
-    val convertedText = remember { mutableStateOf(banner?.mBrief ?: "") }
-
-    if (MangaXPreferencesConfig.mChineseConvert && banner != null) {
-        LaunchedEffect(banner.mBrief) {
-            convertedText.value = MangaXChineseConverter.convert(banner.mBrief)
-        }
-    }
+    val displayTitle = rememberDisplayTitle(banner.mBrief)
     Box(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .graphicsLayer {
-                    // Calculate the absolute offset for the current page from the
-                    // scroll position. We use the absolute value which allows us to mirror
-                    // any effects for both directions
+                    if (pagerState == null) return@graphicsLayer
                     val pageOffset =
-                        (
-                            (
-                                pageMapper(
-                                    pageStart,
-                                    pageCount,
-                                    pagerState.currentPage,
-                                ) - index
-                            ) + pagerState.currentPageOffsetFraction
-                        ).absoluteValue
+                        ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
 
-                    // We animate the alpha, between 50% and 100%
                     alpha =
                         lerp(
                             start = 0.5f,
@@ -223,24 +231,22 @@ fun BannerItem(
                         scaleX = scale
                         scaleY = scale
                     }
-                }.combinedClickable(
-                    onClick = { banner?.let { bannerClick(banner) } },
-                    onLongClick = null,
+                }.clickable(
+                    interactionSource = pressSource,
+                    indication = LocalIndication.current,
+                    onClick = { bannerClick(banner) },
                 ),
     ) {
+        val context = LocalContext.current
+        val imageUrl = banner.mImgUrl?.let { getImageUrlByProxy(it) }
         val request =
-            ImageRequest
-                .Builder(LocalContext.current)
-                .data(
-                    if (banner ==
-                        null
-                    ) {
-                        null
-                    } else {
-                        getImageUrlByProxy(banner.mImgUrl.orEmpty())
-                    },
-                ).allowHardware(false)
-                .build()
+            remember(context, imageUrl) {
+                ImageRequest
+                    .Builder(context)
+                    .data(imageUrl)
+                    .allowHardware(false)
+                    .build()
+            }
         AsyncImage(
             model = request,
             contentDescription = null,
@@ -261,25 +267,12 @@ fun BannerItem(
                     },
         )
         DrawOutlineText(
-            text = convertedText.value,
-            textMaxLine = 3,
+            text = displayTitle,
             modifier =
                 Modifier
                     .wrapContentSize()
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 18.dp, start = 16.dp, end = 16.dp),
-            outlineStokeTextStyle =
-                getOutlineStokeTextStyle()
-                    .copy(
-                        textAlign = TextAlign.Center,
-                        fontSize = 16.sp,
-                    ),
-            outlineFillTextStyle =
-                getOutlineFillTextStyle()
-                    .copy(
-                        textAlign = TextAlign.Center,
-                        fontSize = 16.sp,
-                    ),
         )
     }
 }
@@ -287,65 +280,29 @@ fun BannerItem(
 @Composable
 private fun DrawOutlineText(
     text: String,
-    textMaxLine: Int = Int.MAX_VALUE,
-    textMinLine: Int = 1,
-    textOverFlow: TextOverflow = TextOverflow.Ellipsis,
     modifier: Modifier,
-    outlineFillTextStyle: TextStyle = getOutlineFillTextStyle(),
-    outlineStokeTextStyle: TextStyle = getOutlineStokeTextStyle(),
 ) {
-    val textMeasureStoke = rememberTextMeasurer()
-    // 描边同样要自己带字体族：TextMeasurer 不读 LocalTextStyle
-    val stokeStyle =
-        if (outlineStokeTextStyle.fontFamily == null) {
-            outlineStokeTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-        } else {
-            outlineStokeTextStyle
-        }
-    // 填充那一遍是 Text 自己画的，显式 style 不吃 LocalTextStyle，也得补字体族：
-    // 只补描边的话，Banner 大标题的描边是新字体、填充还是系统字体，两层字形对不上
-    val fillStyle =
-        if (outlineFillTextStyle.fontFamily == null) {
-            outlineFillTextStyle.copy(fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
-        } else {
-            outlineFillTextStyle
-        }
+    var layout by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     Text(
         text = text,
-        maxLines = textMaxLine,
-        minLines = textMinLine,
-        overflow = textOverFlow,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout = it },
         modifier =
             modifier
                 .drawBehind {
-                    drawText(
-                        textMeasurer = textMeasureStoke,
-                        text = text,
-                        overflow = textOverFlow,
-                        style = stokeStyle,
-                    )
+                    // 描边复用填充文字的排版结果，保持换行与省略位置一致。
+                    layout?.let { drawText(it, color = Color.Black, drawStyle = Stroke(12f, join = StrokeJoin.Round)) }
                 },
-        style = fillStyle,
-    )
-}
-
-private fun getOutlineStokeTextStyle(): TextStyle =
-    TextStyle(
-        fontSize = 20.sp,
-        color = Color.Black,
-        drawStyle =
-            Stroke(
-                width = 12f,
-                miter = 5f,
-                join = StrokeJoin.Round,
+        style =
+            TextStyle(
+                color = Color.White,
+                fontSize = 16.sp,
+                textAlign = TextAlign.Center,
+                fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
             ),
     )
-
-private fun getOutlineFillTextStyle(): TextStyle =
-    TextStyle(
-        fontSize = 20.sp,
-        color = Color.White,
-    )
+}
 
 private infix fun Int.floorMod(other: Int): Int =
     when (other) {
@@ -353,7 +310,7 @@ private infix fun Int.floorMod(other: Int): Int =
         else -> this - floorDiv(other) * other
     }
 
-private fun pageMapper(
+internal fun pageMapper(
     startPage: Int,
     pageCount: Int,
     index: Int,
@@ -369,13 +326,8 @@ private fun BanneIndicator(
     pageStart: Int,
     modifier: Modifier = Modifier,
 ) {
-    val inactiveColor = Color.Gray.copy(alpha = 0.5F)
-    val activeColor =
-        if (MangaXThemeExt.isDarkMode()) {
-            Color.White
-        } else {
-            Color.Black
-        }
+    val activeColor = MaterialTheme.colorScheme.onSurface
+    val inactiveColor = activeColor.copy(alpha = 0.5f)
     val dotSpacingPx = (LocalDensity.current.run { dotSpacing.roundToPx() })
     val dotWidthPx = (LocalDensity.current.run { dotWidth.roundToPx() })
     Box(

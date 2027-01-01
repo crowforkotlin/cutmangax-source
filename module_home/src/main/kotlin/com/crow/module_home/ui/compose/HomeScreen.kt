@@ -30,13 +30,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,6 +81,7 @@ data class HomeUiState(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    active: Boolean,
     state: HomeUiState,
     scrollState: ScrollState,
     banners: MutableState<List<BannerModel>>,
@@ -112,36 +116,45 @@ fun HomeScreen(
                 onRefresh = onHomeRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                // 始终保留一个可滚动容器：内容还没到时也要能下拉重试
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(scrollState),
-                ) {
-                    if (state.contentVisible) {
-                        // 无有效轮播时跳过 BannerHost，避免占位留下大块空白
-                        if (HomeContentPolicy.hasBanners(banners.value)) {
-                            BannerHost(banners = banners, onClick = onBannerClick)
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val viewportHeight = maxHeight
+                    // 始终保留一个可滚动容器：内容还没到时也要能下拉重试
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState),
+                    ) {
+                        if (state.contentVisible) {
+                            // 无有效轮播时跳过 BannerHost，避免占位留下大块空白
+                            if (HomeContentPolicy.hasBanners(banners.value)) {
+                                BannerHost(
+                                    banners = banners,
+                                    onClick = onBannerClick,
+                                    active = active,
+                                    scrollState = scrollState,
+                                    viewportHeight = viewportHeight,
+                                )
+                            }
+                            Body(
+                                recommendFailed = state.recommendFailed,
+                                _recommend = recommend,
+                                _topics = topics,
+                                onClickRecommendRefresh = onRecommendRefresh,
+                                onClickRecommendRetry = onRecommendRetry,
+                                onClickOpenRecommend = onOpenRecommend,
+                                onClickRecomend = onRecommendClick,
+                                onClickTopic = onTopicClick,
+                            )
+                        } else if (state.errorVisible) {
+                            BrowseMessage(
+                                icon = Icons.Outlined.Warning,
+                                message = stringResource(mangaR.string.mangax_loading_error),
+                                onRetry = onRetry,
+                            )
+                        } else {
+                            LoadingHomeSkeleton()
                         }
-                        Body(
-                            recommendFailed = state.recommendFailed,
-                            _recommend = recommend,
-                            _topics = topics,
-                            onClickRecommendRefresh = onRecommendRefresh,
-                            onClickRecommendRetry = onRecommendRetry,
-                            onClickOpenRecommend = onOpenRecommend,
-                            onClickRecomend = onRecommendClick,
-                            onClickTopic = onTopicClick,
-                        )
-                    } else if (state.errorVisible) {
-                        BrowseMessage(
-                            icon = Icons.Outlined.Warning,
-                            message = stringResource(mangaR.string.mangax_loading_error),
-                            onRetry = onRetry,
-                        )
-                    } else {
-                        LoadingHomeSkeleton()
                     }
                 }
             }
@@ -237,6 +250,26 @@ private fun HomeTopBar(
 /** 轮播图默认比例：站内轮播原图约 900×435 */
 private const val DEFAULT_BANNER_RATIO = 900f / 435f
 
+internal fun topicBannerHeight(
+    width: Float,
+    ratio: Float,
+    limit: Float,
+): Float = if (ratio.isFinite() && ratio > 0f) minOf(width.coerceAtLeast(0f) / ratio, limit.coerceAtLeast(0f)) else 0f
+
+internal fun homeBannerSize(
+    width: Float,
+    viewport: Float,
+    ratio: Float,
+    wide: Boolean,
+): Pair<Float, Float> {
+    if (!ratio.isFinite() || ratio <= 0f) return 0f to 0f
+    val available = (width - if (wide) 20f else 0f).coerceAtLeast(0f)
+    // 短视口允许内容滚动，保留标题和指示器所需空间。
+    val limit = if (wide) minOf(maxOf(120f, viewport * 0.36f), 260f) else maxOf(120f, viewport * 0.34f)
+    val height = minOf(available / ratio, limit)
+    return minOf(available, height * ratio) to height
+}
+
 /**
  * 轮播：高度按实际图片比例算。
  *
@@ -248,54 +281,41 @@ private const val DEFAULT_BANNER_RATIO = 900f / 435f
 private fun BannerHost(
     banners: MutableState<List<BannerModel>>,
     onClick: (BannerModel) -> Unit,
+    active: Boolean,
+    scrollState: ScrollState,
+    viewportHeight: androidx.compose.ui.unit.Dp,
 ) {
-    var bannerRatio by remember { mutableStateOf(DEFAULT_BANNER_RATIO) }
+    val firstImage = banners.value.firstOrNull()?.mImgUrl
+    var bannerRatio by rememberSaveable(firstImage) { mutableStateOf(DEFAULT_BANNER_RATIO) }
+    var bannerHeight by remember { mutableStateOf(0) }
+    val visible by remember(scrollState) { derivedStateOf { bannerHeight > 0 && scrollState.value < bannerHeight } }
     // 宽屏下若直接铺满全宽，轮播图会被拉成整屏巨幅或上下裁边；
     // >= 600dp 时保持原始宽高比居中框选 + 圆角卡片，既不失真也给下方内容留出首屏空间
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isWide = maxWidth >= 600.dp
-        if (isWide) {
-            val cappedHeight = minOf(maxHeight * 0.36f, 260.dp)
-            val targetWidth = (cappedHeight * bannerRatio).coerceAtMost(maxWidth - 20.dp)
+        val (width, height) = homeBannerSize(maxWidth.value, viewportHeight.value, bannerRatio, isWide)
+        val framed = isWide || width < maxWidth.value
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isWide) 10.dp else 0.dp, vertical = if (isWide) 6.dp else 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .width(targetWidth)
-                            .height(cappedHeight)
-                            .clip(RoundedCornerShape(12.dp)),
-                ) {
-                    Banner(
-                        _banners = banners,
-                        onClick = onClick,
-                        onImageSize = { width, height ->
-                            if (height > 0) {
-                                bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
-                            }
-                        },
-                    )
-                }
-            }
-        } else {
-            val ratioHeight = maxWidth / bannerRatio
-            val cappedHeight = minOf(ratioHeight, maxHeight * 0.34f)
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(cappedHeight),
+                        .width(width.dp)
+                        .height(height.dp)
+                        .onSizeChanged { bannerHeight = it.height }
+                        .then(if (framed) Modifier.clip(RoundedCornerShape(12.dp)) else Modifier),
             ) {
                 Banner(
                     _banners = banners,
+                    autoScroll = active && visible,
                     onClick = onClick,
                     onImageSize = { width, height ->
-                        if (height > 0) {
+                        if (height > 0 && banners.value.firstOrNull()?.mImgUrl == firstImage) {
                             bannerRatio = (width.toFloat() / height).coerceIn(1.2f, 3.5f)
                         }
                     },
