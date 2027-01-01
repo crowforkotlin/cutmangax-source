@@ -88,12 +88,15 @@ class HomeViewModel(
 
     fun retryRecommendation() {
         if (!canRetryRecommendation(mRecLoading, mRecFailed)) return
+        mRecEmptyPages = 0
         mRecFailed = false
         input(HomeIntent.GetRecPageByRefresh())
     }
 
     /** 连续无新增的批次数 */
     private var mRecEmptyPages = 0
+
+    private val recommendationPages = RecommendationPages()
 
     /** 是否已切换到热门榜单真分页兜底 */
     private var mUsePopularFallback = false
@@ -165,11 +168,14 @@ class HomeViewModel(
                 value.mResults.mTopics
                     ?.mResult
                     .orEmpty()
-            mRecommend.value =
+            val incoming =
                 value.mResults.mRecComicsResult
                     ?.mResult
                     .orEmpty()
-            mRefreshStartIndex = mRecommend.value.size
+            recommendationPages.reset()
+            val firstPage = recommendationPages.page(incoming, 0)
+            mRecommend.value = firstPage.items
+            mRefreshStartIndex = firstPage.nextOffset
             mRecEmptyPages = 0
             mRecExhausted = false
             mRecFailed = false
@@ -213,14 +219,20 @@ class HomeViewModel(
         loadRecommendationPage(
             intent = intent,
             flow = repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex),
-            onComplete = { if (mUsePopularFallback) loadPopularFallback(intent) },
+            onComplete = {
+                if (mUsePopularFallback) {
+                    mRecEmptyPages = 0
+                    loadPopularFallback(intent)
+                } else if (mRecEmptyPages > 0) {
+                    getRecPageByRefresh(intent)
+                }
+            },
         ) { value ->
             val incoming = value.mResults.mResult
-            val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
-            val fresh = incoming.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
-            mRecommend.value = mRecommend.value + fresh
-            mRefreshStartIndex += incoming.size
-            if (fresh.isEmpty()) {
+            val page = recommendationPages.page(incoming, mRefreshStartIndex)
+            if (page.items.isNotEmpty()) mRecommend.value = mRecommend.value + page.items
+            mRefreshStartIndex = page.nextOffset
+            if (page.items.isEmpty()) {
                 mRecEmptyPages++
             } else {
                 mRecEmptyPages = 0
@@ -238,9 +250,11 @@ class HomeViewModel(
         loadRecommendationPage(
             intent = intent,
             flow = repository.getPopularComics(REC_PAGE_SIZE, mPopularOffset),
+            onComplete = {
+                if (!mRecExhausted && !mRecFailed && mRecEmptyPages > 0) loadPopularFallback(intent)
+            },
         ) { value ->
             val incoming = value.mResults.mResult
-            val existing = mRecommend.value.mapNotNull { it.mComic?.mPathWord }.toSet()
             val mapped =
                 incoming.map { comic ->
                     RecComicsResult(
@@ -254,12 +268,17 @@ class HomeViewModel(
                             ),
                     )
                 }
-            val fresh = mapped.filter { rec -> rec.mComic?.mPathWord?.let { it !in existing } == true }
-            mRecommend.value = mRecommend.value + fresh
-            mPopularOffset += incoming.size
+            val page = recommendationPages.page(mapped, mPopularOffset)
+            if (page.items.isNotEmpty()) mRecommend.value = mRecommend.value + page.items
+            mPopularOffset = page.nextOffset
+            mRecEmptyPages = if (page.items.isEmpty()) mRecEmptyPages + 1 else 0
             val total = value.mResults.total ?: 0
-            if (incoming.isEmpty() || (total > 0 && mPopularOffset >= total) || incoming.size < REC_PAGE_SIZE) {
+            val complete =
+                popularRecommendationsComplete(incoming.size, mPopularOffset, total, mRecEmptyPages, REC_PAGE_SIZE)
+            if (complete) {
                 mRecExhausted = true
+            } else if (shouldPausePopularRecommendations(complete, mRecEmptyPages)) {
+                mRecFailed = true
             }
             intent.copy(
                 recPageData =

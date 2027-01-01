@@ -50,19 +50,23 @@ class HomeContentPolicyTest {
     }
 
     @Test
-    fun recommendRequiresNonNullComic() {
+    fun recommendRequiresNavigableComic() {
         assertTrue(
             HomeContentPolicy.hasContent(
                 banners = emptyList(),
                 topics = emptyList(),
-                recommend = listOf(RecComicsResult(mComic = ComicResultXX())),
+                recommend = listOf(RecComicsResult(mComic = ComicResultXX(mPathWord = "comic"))),
             ),
         )
         assertFalse(
             HomeContentPolicy.hasContent(
                 banners = emptyList(),
                 topics = emptyList(),
-                recommend = listOf(RecComicsResult(mComic = null)),
+                recommend =
+                    listOf(
+                        RecComicsResult(mComic = null),
+                        RecComicsResult(mComic = ComicResultXX(mPathWord = "  ")),
+                    ),
             ),
         )
     }

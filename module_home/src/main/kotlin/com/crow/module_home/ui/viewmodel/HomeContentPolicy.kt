@@ -7,7 +7,7 @@ import com.crow.module_home.model.resp.homepage.results.RecComicsResult
 /**
  * 首页内容保留策略。
  *
- * 轮播只展示业务类型 1/2，专题非空或推荐中至少一条 mComic 非空（列表渲染会跳过空条目），
+ * 轮播只展示业务类型 1/2，专题非空或推荐中至少一条具有可导航标识，
  * 任意一项满足即视为有内容；由 ViewModel 校验与 Route 展示共用同一判断，避免两处口径不一致。
  */
 object HomeContentPolicy {
@@ -22,5 +22,5 @@ object HomeContentPolicy {
         banners: List<Banner>,
         topics: List<Topices>,
         recommend: List<RecComicsResult>,
-    ): Boolean = hasBanners(banners) || topics.isNotEmpty() || recommend.any { it.mComic != null }
+    ): Boolean = hasBanners(banners) || topics.isNotEmpty() || recommend.any { recommendationKey(it) != null }
 }
