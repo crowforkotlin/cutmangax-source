@@ -3,13 +3,9 @@ package com.crow.module_home.ui.compose
 import android.text.TextUtils
 import android.view.Gravity
 import android.widget.TextView
-import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,19 +25,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,11 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -62,10 +47,8 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -85,17 +68,16 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.WindowSizeClass
-import com.crow.base.tools.extensions.dpToPx
 import com.crow.base.tools.extensions.px2sp
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.card.ComicCoverImage
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
@@ -376,23 +358,6 @@ fun InfoCard(
     val name = rememberDisplayTitle(_name)
     val context = LocalContext.current
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
-    var progressVisibility by remember(model) { mutableStateOf(true) }
-    var progressPercentage by remember(model) { mutableIntStateOf(0) }
-    DisposableEffect(model) {
-        val listener =
-            MangaXProgressFactory.createProgressListener(model) { _, _, percentage, _, _ ->
-                progressPercentage = percentage
-            }
-        onDispose { listener.removeProgressListener().remove() }
-    }
-    val imageRequest =
-        remember(context, model) {
-            ImageRequest
-                .Builder(context)
-                .data(model)
-                .allowHardware(false)
-                .build()
-        }
     Column(modifier = modifier) {
         Box(
             modifier =
@@ -409,37 +374,16 @@ fun InfoCard(
                         onLongClick = null,
                     ),
         ) {
-            AsyncImage(
-                model = imageRequest,
-                imageLoader = app.imageLoader,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHighest),
-                // 内缩半个描边宽度，避免 1dp 边框压住封面边缘
+            ComicCoverImage(
+                url = model,
+                allowOriginal = false,
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                // 内缩半个描边宽度，避免 1dp 描边压住封面边缘
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .padding(dimensionResource(baseR.dimen.base_dp1) / 2f),
-                onSuccess = {
-                    progressVisibility = false
-                },
-                onError = {
-                    progressVisibility = false
-                },
-                onLoading = {
-                    progressVisibility = true
-                },
             )
-            if (progressVisibility) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                )
-                Text(
-                    text = MangaXProgressFactory.formateProgress(progressPercentage),
-                    modifier = Modifier.align(Alignment.Center),
-                    fontSize = dimen10.value.sp,
-                )
-            }
         }
         // 同上：原生 TextView 要自己带字体族，并且靠字体重组把新 Typeface 写进去
         val fontSelectedId by MangaXFontRepository.state.collectAsStateWithLifecycle()

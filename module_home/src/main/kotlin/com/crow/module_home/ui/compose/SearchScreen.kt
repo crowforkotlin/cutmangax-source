@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,17 +44,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
@@ -69,18 +64,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import com.crow.base.application.app
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.appComicCardWidth
 import com.crow.mangax.tools.extensions.appDp10
-import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
 import com.crow.mangax.ui.compose.BrowseMessage
+import com.crow.mangax.ui.compose.card.ComicCoverImage
 import com.crow.module_home.R
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
@@ -430,7 +419,7 @@ fun SearchListItem(
                 ),
             elevation = CardDefaults.cardElevation(defaultElevation = dimensionResource(baseR.dimen.base_dp1)),
         ) {
-            SearchCover(
+            ComicCoverImage(
                 url = state.cover,
                 modifier =
                     Modifier
@@ -486,73 +475,6 @@ private fun SearchCardText(
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(),
     )
-}
-
-/**
- * 封面。
- *
- * 加载中沿用旧的百分比提示：图片加载器的 OkHttp 上挂着按 URL 索引的进度监听，
- * 卡片回收时必须注销，否则 URL 会一直留在全局表里。
- */
-@Composable
-private fun SearchCover(
-    url: String,
-    modifier: Modifier = Modifier,
-) {
-    var loading by remember(url) { mutableStateOf(true) }
-    var progress by remember(url) { mutableIntStateOf(0) }
-    val cover =
-        remember(url) {
-            if (MangaXPreferencesConfig.mCoverOriginal) getOriginalCover(url) else url
-        }
-
-    DisposableEffect(cover) {
-        val factory =
-            if (cover.isNotEmpty()) {
-                MangaXProgressFactory.createProgressListener(cover) { _, _, percentage, _, _ ->
-                    progress = percentage
-                }
-            } else {
-                null
-            }
-        onDispose { factory?.removeProgressListener()?.remove() }
-    }
-
-    Box(modifier) {
-        AsyncImage(
-            model =
-                ImageRequest
-                    .Builder(LocalContext.current)
-                    .data(cover)
-                    .allowHardware(false)
-                    .build(),
-            imageLoader = app.imageLoader,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            placeholder = ColorPainter(MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = Modifier.fillMaxSize(),
-            onLoading = { loading = true },
-            onSuccess = { loading = false },
-            onError = { loading = false },
-        )
-        if (loading) {
-            CircularProgressIndicator(
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(dimensionResource(baseR.dimen.base_dp36)),
-                strokeWidth = dimensionResource(baseR.dimen.base_dp3),
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = MangaXProgressFactory.formateProgress(progress),
-                fontSize = dimensionSp(baseR.dimen.base_sp10),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
-    }
 }
 
 /**
