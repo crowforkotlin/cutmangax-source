@@ -8,7 +8,9 @@ import android.view.ViewGroup
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -17,22 +19,22 @@ import com.crow.base.tools.extensions.immersionFullScreen
 import com.crow.base.tools.extensions.immersionFullView
 import com.crow.base.tools.extensions.immersionPadding
 import com.crow.base.tools.extensions.immerureCutoutCompat
-import com.crow.base.tools.extensions.log
 import com.crow.base.tools.extensions.setClickListener
 import com.crow.base.tools.extensions.toTypeEntity
 import com.crow.base.tools.extensions.toast
 import com.crow.base.tools.extensions.updatePadding
 import com.crow.base.ui.activity.BaseMviActivity
-import com.crow.base.ui.viewmodel.doOnError
+import com.crow.base.ui.viewmodel.doOnErrorInline
 import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXStrings
 import com.crow.module_anime.databinding.AnimeActivityBinding
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.video.AnimeVideoResp
-import com.crow.module_anime.ui.helper.GestureHelper
+import com.crow.module_anime.ui.helper.PlaybackLifecycle
+import com.crow.module_anime.ui.helper.isPlaybackUrl
+import com.crow.module_anime.ui.helper.matchesPlaybackRequest
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
 import org.koin.androidx.viewmodel.ext.android.viewModel
-import kotlin.math.max
 import com.crow.mangax.R as mangaR
 
 class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
@@ -75,25 +77,17 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     private var mPos: Int = 0
 
     /**
-     * Activitiy GestureHelper （手势处理）
-     *
-     * 2023-10-15 14:47:15 周日 下午
-     */
-    private lateinit var mGestureHelper: GestureHelper
-
-    /**
      * WindowInset For immersure or systembar
      *
      * 2023-10-15 14:52:05 周日 下午
      */
     private val mWindowInsetsCompat: WindowInsetsControllerCompat by lazy { WindowInsetsControllerCompat(window, mBinding.root) }
 
-    /**
-     * 播放器实例
-     *
-     * 2023-10-15 13:08:24 周日 下午
-     */
-    private val mPlayer by lazy { ExoPlayer.Builder(this).build() }
+    private var mPlayer: ExoPlayer? = null
+    private val playback = PlaybackLifecycle()
+    private var pendingVideo: AnimeVideoResp? = null
+    private var pendingFailure = false
+    private var videoRequestId: Any? = null
 
     /**
      * AnimeViewModel
@@ -133,6 +127,7 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
 
         if (savedInstanceState != null) {
             mPosition = savedInstanceState.getLong("POSITION")
+            playback.restore(savedInstanceState.getBoolean("PLAY_WHEN_READY", true))
         }
 
         immersionFullView(window)
@@ -146,23 +141,64 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     }
 
     override fun onDestroy() {
+        playback.destroy()
+        pendingVideo = null
+        mPlayer?.let { player ->
+            mBinding.playerView.player = null
+            player.release()
+        }
+        mPlayer = null
         super.onDestroy()
-        mPlayer.stop()
-        mPlayer.release()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        val player = mPlayer
+        if (player != null) mPosition = player.contentPosition.coerceAtLeast(0L)
         outState.putLong("POSITION", mPosition)
+        outState.putBoolean(
+            "PLAY_WHEN_READY",
+            playback.playIntent(player?.playWhenReady, player?.playbackState == Player.STATE_ENDED),
+        )
     }
 
     var mPosition = 0L
 
-    override fun onPause() {
-        super.onPause()
-        mBinding.playerView.player?.apply {
-            mPosition = max(0L, contentPosition ?: 0L)
+    override fun onResume() {
+        super.onResume()
+        playback.foreground()
+        val video = pendingVideo
+        if (video != null) {
+            pendingVideo = null
+            loadVideo(video)
+        } else if (pendingFailure && playback.acceptsResult) {
+            showVideoFailure()
+        } else {
+            mPlayer?.let { player ->
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                if (playback.shouldPlay && player.playbackState != Player.STATE_ENDED) {
+                    player.play()
+                } else {
+                    player.pause()
+                }
+            }
         }
+    }
+
+    override fun onPause() {
+        val player = mPlayer
+        if (player != null) mPosition = player.contentPosition.coerceAtLeast(0L)
+        playback.background(player?.playWhenReady, player?.playbackState == Player.STATE_ENDED)
+        player?.pause()
+        super.onPause()
+    }
+
+    override fun onStop() {
+        // 真正离开前台后才停止加载，短暂失焦时保留缓冲与画面。
+        mPlayer?.let { player ->
+            if (player.playbackState != Player.STATE_ENDED) player.stop()
+        }
+        super.onStop()
     }
 
     /**
@@ -182,24 +218,17 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
             mBinding.playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
         }
 
-        // 初始化Playerview
-        mBinding.playerView.player = mPlayer
-
         // 全屏
         immersionFullScreen(mWindowInsetsCompat)
 
         // 沉浸式边距
         immersionPadding(mBinding.root) { view, insets, _ ->
-//            mBinding.topbar.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = insets.top }
             mBinding.playerView.updatePadding(top = insets.top, bottom = insets.bottom)
             view.updateLayoutParams<ViewGroup.MarginLayoutParams> {
                 leftMargin = insets.left
                 rightMargin = insets.right
             }
         }
-
-        // 沉浸式状态栏和工具栏
-        // immersionBarStyle()
     }
 
     /**
@@ -216,18 +245,10 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
 
         // PlayerView可见性监听
         mBinding.playerView.setControllerVisibilityListener(
-            PlayerView.ControllerVisibilityListener { value ->
+            PlayerView.ControllerVisibilityListener {
                 mBinding.back.isVisible = mBinding.playerView.isControllerFullyVisible
-            /*if (mBinding.playerView.isControllerFullyVisible) {
-                transitionBar(false)
-            } else {
-                transitionBar(true)
-            }*/
             },
         )
-
-        // 初始化GestureHelper
-//        mGestureHelper =  GestureHelper(this, this)
 
         // 设置全屏的按钮
         mBinding.playerView.setControllerOnFullScreenModeChangedListener { isProtranit ->
@@ -239,15 +260,6 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
             }
 
             requestedOrientation = if (isProtranit) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-
-/*            when(resources.configuration.orientation) {
-
-                // 横屏 -> 竖屏
-                Configuration.ORIENTATION_LANDSCAPE -> resources.configuration.orientation = Configuration.ORIENTATION_PORTRAIT
-
-                // 竖屏 -> 横屏
-                Configuration.ORIENTATION_PORTRAIT -> resources.configuration.orientation = Configuration.ORIENTATION_LANDSCAPE
-            }*/
         }
     }
 
@@ -259,7 +271,9 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
     override fun initData(savedInstanceState: Bundle?) {
         if (mChapterUUIDS.isEmpty()) return
 
-        mVM.input(AnimeIntent.AnimeVideoIntent(mPathword, mChapterUUIDS[mPos]))
+        val requestId = Any()
+        videoRequestId = requestId
+        mVM.input(AnimeIntent.AnimeVideoIntent(mPathword, mChapterUUIDS[mPos], requestId = requestId))
     }
 
     /**
@@ -272,24 +286,71 @@ class AnimeActivity : BaseMviActivity<AnimeActivityBinding>() {
         mVM.onOutput { intent ->
             when (intent) {
                 is AnimeIntent.AnimeVideoIntent -> {
+                    if (!matchesPlaybackRequest(videoRequestId, intent.requestId) ||
+                        intent.pathword != mPathword || intent.chapterUUID != mChapterUUIDS.getOrNull(mPos)
+                    ) {
+                        return@onOutput
+                    }
                     intent.mViewState
+                        .doOnErrorInline { _, _ -> showVideoFailure() }
                         .doOnSuccess {
-                            loadVideo(intent.video ?: return@doOnSuccess)
+                            val video = intent.video
+                            if (video == null) showVideoFailure() else loadVideo(video)
                         }
                 }
             }
         }
     }
 
-    /**
-     * 加载视频
-     *
-     * 2023-10-15 14:49:33 周日 下午
-     */
+    private fun showVideoFailure() {
+        if (!playback.acceptsResult || pendingVideo != null || isFinishing || isDestroyed) return
+        pendingFailure = true
+        if (playback.isForeground) {
+            toast(getString(mangaR.string.mangax_loading_error))
+            finish()
+        }
+    }
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun loadVideo(video: AnimeVideoResp) {
-        mPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(video.mChapter.mVideo)))
-        mPlayer.seekTo(mPosition)
-        mPlayer.prepare()
-        mPlayer.play()
+        if (isFinishing || isDestroyed || !playback.acceptsResult || pendingVideo != null) return
+        if (!isPlaybackUrl(video.mChapter.mVideo)) {
+            showVideoFailure()
+            return
+        }
+        if (!playback.isForeground) {
+            // 后台到达的地址暂存，直到前台才创建媒体源。
+            pendingVideo = video
+            return
+        }
+        if (!playback.bind()) return
+        pendingFailure = false
+        try {
+            val player =
+                ExoPlayer
+                    .Builder(this)
+                    .setAudioAttributes(AudioAttributes.DEFAULT, true)
+                    .setHandleAudioBecomingNoisy(true)
+                    .build()
+            mPlayer = player
+            mBinding.playerView.player = player
+            player.addListener(
+                object : Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        if (!isFinishing && !isDestroyed && playback.isForeground) {
+                            toast(getString(mangaR.string.mangax_loading_error))
+                            finish()
+                        }
+                    }
+                },
+            )
+            player.setMediaItem(MediaItem.fromUri(Uri.parse(video.mChapter.mVideo)))
+            player.seekTo(mPosition)
+            player.prepare()
+            if (playback.shouldPlay) player.play() else player.pause()
+        } catch (_: Exception) {
+            toast(getString(mangaR.string.mangax_loading_error))
+            finish()
+        }
     }
 }

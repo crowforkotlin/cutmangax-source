@@ -46,6 +46,7 @@ open class AnimeIntent : BaseMviIntent() {
         val pathword: String,
         val chapterUUID: String,
         val video: AnimeVideoResp? = null,
+        val requestId: Any? = null,
     ) : AnimeIntent()
 
     data class AnimeSearchIntent(
