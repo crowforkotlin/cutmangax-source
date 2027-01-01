@@ -27,13 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,18 +54,15 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseGridStatus
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.module_home.model.intent.TopicIntent
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.topic.TopicResult
 import com.crow.module_home.ui.viewmodel.TopicViewModel
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
@@ -99,25 +91,6 @@ const val ARG_TOPIC = "topic"
  * 序列化成 JSON 再整体编码，比拆成四五个路径段更不容易在改字段时漏改。
  */
 fun build(topic: Topices): String = "$BASE/${Uri.encode(toJson(topic))}"
-
-/** 刷新兜底时长：回包一直不来时也要把头部收回去，否则下拉指示器会一直转。 */
-private const val REFRESH_TIMEOUT_MS = 6000L
-
-/**
- * 首屏转圈的兜底时长：专题接口经常比正文慢，不能让页面一直转。
- */
-private const val FIRST_LOAD_TIMEOUT_MS = 3_000L
-
-/**
- * 列表宿主回填给 Route 的刷新入口。
- *
- * 分页源只有 Composable 能收集（`collectAsLazyPagingItems`），
- * 但下拉刷新的触发点要留在 Route。用普通字段而不是 Compose 状态：
- * 这个值不参与绘制，写它不该引起重组。
- */
-private class TopicPagerHost {
-    var refresh: (() -> Unit)? = null
-}
 
 /**
  * 专题页目的地。
@@ -156,124 +129,85 @@ fun TopicRoute(
         return
     }
 
-    // 标题与日期来自参数，第一帧就该有；等接口回来再补会先闪一下空标题。
-    // 首屏进刷新态；但如果 VM 里已经有分页数据（从详情页返回、VM 还活着），就不再转圈，
-    // 否则看起来像整页被重建了一次
-    val sameTopicLoaded = vm.mTopicPathWord == topic.mPathWord && vm.mTopicFlowPage != null
-    var state by remember(topic) {
-        mutableStateOf(
-            TopicUiState(
-                title = "${topic.mJournal} ${topic.mPeriod}".trim(),
-                subtitle = topic.mDatetimeCreated,
-                brief = if (sameTopicLoaded) vm.mTopicBrief else "",
-                isBriefVisible = sameTopicLoaded && vm.mTopicBriefLoaded,
-                isRefreshing = !sameTopicLoaded,
-            ),
+    // 先直接读取可观察的简介以订阅其变化，再按当前专题路径筛选，避免本地重复保存一份简介
+    val currentBrief = vm.mTopicBrief
+    val brief = if (vm.mTopicPathWord == topic.mPathWord) currentBrief.orEmpty() else ""
+    val state =
+        TopicUiState(
+            title = "${topic.mJournal} ${topic.mPeriod}".trim(),
+            subtitle = topic.mDatetimeCreated,
+            brief = brief,
+            isBriefVisible = brief.isNotEmpty(),
         )
-    }
 
     // 列表滚动位置提到宿主层、并随返回栈保存：从详情返回时不再回到顶部
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
-    val host = remember { TopicPagerHost() }
-
-    // 兜底计时器；不存下来就没法在回包到达时取消，指示器会一直转到超时
-    var refreshTimeout by remember { mutableStateOf<Job?>(null) }
-
-    /** 收尾：取消兜底计时器（isRefreshing 由调用点置 false） */
-    fun finishRefresh() {
-        refreshTimeout?.cancel()
-        refreshTimeout = null
-    }
-
-    /**
-     * 下拉刷新：点亮头部并让分页源重拉第一页，不清空已展示的内容。
-     *
-     * 成功 / 失败 / 超时三条路径都要把 isRefreshing 置回 false，回包可能永远不来，
-     * 所以除了输出观察者还要挂一个兜底计时器。
-     */
+    // 分页列表内已完成去重与刷新，这里只负责专题身份校验、无分页源时的初始化与简介刷新
     fun refresh() {
-        state = state.copy(isRefreshing = true, isError = false)
-        refreshTimeout?.cancel()
-        refreshTimeout =
-            scope.launch {
-                delay(REFRESH_TIMEOUT_MS)
-                state = state.copy(isRefreshing = false)
-            }
-        host.refresh?.invoke()
-        vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
+        if (vm.mTopicPathWord != topic.mPathWord) return
+        if (vm.mTopicFlowPage == null) {
+            vm.input(TopicIntent.GetTopic(topic.mPathWord)) { }
+        }
+        if (!vm.isTopicInfoLoading(topic.mPathWord)) {
+            vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
+        }
     }
 
     // 观察 ViewModel 输出：等价于 Fragment 里的 mVm.output，协程随组合树起落。
     // 必须放在下面的首屏请求之前，否则首屏那次请求的回包没人接。
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, topic) {
         vm.output { intent ->
-            when (intent) {
-                is TopicIntent.GetTopic ->
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            finishRefresh()
-                            state = state.copy(isRefreshing = false, isError = true)
-                        }.doOnSuccess {
-                            finishRefresh()
-                            state = state.copy(isRefreshing = false, isError = false)
-                        }
-
-                is TopicIntent.GetTopicInfo ->
-                    intent.mViewState.doOnSuccess {
-                        val brief =
-                            intent.result
-                                ?.let { element ->
-                                    runCatching { element.jsonObject["brief"]?.jsonPrimitive?.contentOrNull }.getOrNull()
-                                }.orEmpty()
-                        if (brief.isNotEmpty() && !vm.mTopicBriefLoaded) {
-                            scope.launch {
-                                // 回包可能是上一个专题的：切走后不能覆盖当前专题的简介缓存
-                                if (vm.mTopicPathWord == intent.pathword) {
-                                    // 简介可能是繁体：开了简繁转换就转一次（转换是 suspend 的，只能放协程里）。
-                                    // 只转一次：列表每次刷新都会回到这里，重复转换会白跑 native
-                                    val text =
-                                        if (MangaXPreferencesConfig.mChineseConvert) {
-                                            MangaXChineseConverter.convert(brief)
-                                        } else {
-                                            brief
-                                        }
-                                    vm.mTopicBrief = text
-                                    vm.mTopicBriefLoaded = true
-                                    state = state.copy(brief = text, isBriefVisible = true)
+            if (intent !is TopicIntent.GetTopicInfo || intent.pathword != topic.mPathWord ||
+                !vm.isCurrentInfo(intent.pathword, intent.requestId)
+            ) {
+                return@output
+            }
+            intent.mViewState
+                .doOnSuccess {
+                    val brief = intent.brief
+                    if (brief != null && vm.mTopicPathWord == intent.pathword) {
+                        scope.launch {
+                            val text =
+                                if (MangaXPreferencesConfig.mChineseConvert) {
+                                    MangaXChineseConverter.convert(brief)
+                                } else {
+                                    brief
                                 }
+                            // 转换期间可能已切换专题或发起了同路径新请求，只允许当前请求写入
+                            if (vm.mTopicPathWord == intent.pathword &&
+                                vm.isCurrentInfo(intent.pathword, intent.requestId)
+                            ) {
+                                vm.mTopicBrief = text
                             }
                         }
                     }
-            }
+                }.doOnError { _, _ ->
+                    if (vm.mTopicPathWord == intent.pathword &&
+                        vm.isCurrentInfo(intent.pathword, intent.requestId)
+                    ) {
+                        toast(context.getString(mangaR.string.mangax_loading_error))
+                    }
+                }
         }
     }
 
-    // 首屏转圈的兜底：专题接口卡住时不能让页面一直转。只有真的在刷新时才需要
-    LaunchedEffect(vm, topic) {
-        if (!state.isRefreshing) return@LaunchedEffect
-        delay(FIRST_LOAD_TIMEOUT_MS)
-        state = state.copy(isRefreshing = false)
-    }
-
-    // 首屏：同一专题从详情返回时直接恢复 VM 缓存的简介与流；进入新专题才重置并重新请求
+    // 首屏：同一专题从详情返回时直接恢复 VM 缓存的分页流；简介未成功取得时只补拉简介。
+    // 进入新专题才重置并重新请求，同时清掉旧分页源，避免新专题首帧误用旧专题的数据。
     LaunchedEffect(vm, topic) {
         val sameTopicLoaded = vm.mTopicPathWord == topic.mPathWord && vm.mTopicFlowPage != null
         if (sameTopicLoaded) {
-            state =
-                state.copy(
-                    brief = vm.mTopicBrief,
-                    isBriefVisible = vm.mTopicBriefLoaded,
-                    isRefreshing = false,
-                    isError = false,
-                )
+            if (vm.mTopicBrief == null && !vm.isTopicInfoLoading(topic.mPathWord)) {
+                vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
+            }
             return@LaunchedEffect
         }
-        vm.mTopicBrief = ""
-        vm.mTopicBriefLoaded = false
+        vm.mTopicBrief = null
+        vm.mTopicFlowPage = null
         vm.mTopicPathWord = topic.mPathWord
-        state = state.copy(brief = "", isBriefVisible = false, isRefreshing = true, isError = false)
-        vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
+        if (!vm.isTopicInfoLoading(topic.mPathWord)) {
+            vm.input(TopicIntent.GetTopicInfo(topic.mPathWord))
+        }
         // GetTopic 只实现带 lambda 的 dispatcher 重载：不带 lambda 会直接抛
         // 「Please use an overloaded function with a lambda」。分页流由列表宿主的
         // collectAsLazyPagingItems 收集，这里的 lambda 只需空实现。
@@ -283,14 +217,11 @@ fun TopicRoute(
     TopicScreen(
         state = state,
         onBack = onBack,
-        onRetry = { refresh() },
         list = {
             TopicList(
-                pager = vm.mTopicFlowPage,
-                isRefreshing = state.isRefreshing,
+                pager = vm.mTopicFlowPage.takeIf { vm.mTopicPathWord == topic.mPathWord },
                 onRefresh = { refresh() },
                 onItemClick = { name, pathword -> onComicInfo(name, pathword) },
-                host = host,
                 listState = listState,
             )
         },
@@ -308,86 +239,92 @@ fun TopicRoute(
 @Composable
 private fun TopicList(
     pager: Flow<PagingData<TopicResult>>?,
-    isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onItemClick: (name: String, pathword: String) -> Unit,
-    host: TopicPagerHost,
     listState: LazyListState,
 ) {
-    // 分页源要等第一次 GetTopic 回包才有，没有之前先占位
+    // 分页源由首次 GetTopic 创建，尚未创建前先占位
     if (pager == null) {
-        Box(modifier = Modifier.fillMaxSize())
+        BrowseGridStatus(refresh = null, onRetry = onRefresh)
         return
     }
     val lazyItems = pager.collectAsLazyPagingItems()
 
-    // 刷新入口回填给 Route；SideEffect 保证在每次成功组合后写入，
-    // 这样点重试时拿到的一定是当前这一份分页源
-    SideEffect {
-        host.refresh = { lazyItems.refresh() }
-    }
-
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
-        ) {
-            items(
-                count = lazyItems.itemCount,
-                key =
-                    lazyItems.itemKey { item ->
-                        "topic-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
-                    },
-            ) { index ->
-                val item = lazyItems[index]
-                if (item != null) {
-                    TopicListItem(
-                        state =
-                            TopicCardUiState(
-                                name = item.mName,
-                                author = item.mAuthor.joinToString { it.mName },
-                                hot = formatHotValue(item.mPopular),
-                                cover = item.mCover,
-                            ),
-                        // 缺书名或路径词时接口必然拿不到内容，不过去（与 Fragment 版同一条判断）
-                        onClick = {
-                            if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
-                                onItemClick(item.mName, item.mPathWord)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    TopicItemPlaceholder(lazyItems)
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (lazyItems.itemCount > 0 && lazyItems.loadState.refresh is LoadState.Error) {
+            BrowseInlineError(onRetry = { lazyItems.retry() })
+        }
+        PullToRefreshBox(
+            isRefreshing = lazyItems.loadState.refresh is LoadState.Loading && lazyItems.itemCount > 0,
+            // 刷新中重复下拉直接忽略，避免并发刷新分页源与简介
+            onRefresh = {
+                if (lazyItems.loadState.refresh !is LoadState.Loading) {
+                    lazyItems.refresh()
+                    onRefresh()
                 }
-            }
-            // 分页页脚：加载中 / 失败重试
-            val append = lazyItems.loadState.append
-            if (append is LoadState.Loading || append is LoadState.Error) {
-                item {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        when (append) {
-                            is LoadState.Loading ->
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
-                                )
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp1)),
+                verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
+            ) {
+                items(
+                    count = lazyItems.itemCount,
+                    key =
+                        lazyItems.itemKey { item ->
+                            "topic-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
+                        },
+                ) { index ->
+                    val item = lazyItems[index]
+                    if (item != null) {
+                        TopicListItem(
+                            state =
+                                TopicCardUiState(
+                                    name = item.mName,
+                                    author = item.mAuthor.joinToString { it.mName },
+                                    hot = formatHotValue(item.mPopular),
+                                    cover = item.mCover,
+                                ),
+                            // 缺书名或路径词时接口必然拿不到内容，不过去（与 Fragment 版同一条判断）
+                            onClick = {
+                                if (item.mName.isNotEmpty() && item.mPathWord.isNotEmpty()) {
+                                    onItemClick(item.mName, item.mPathWord)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        TopicItemPlaceholder(lazyItems)
+                    }
+                }
+                if (lazyItems.itemCount == 0) {
+                    item {
+                        BrowseGridStatus(refresh = lazyItems.loadState.refresh, onRetry = { lazyItems.retry() })
+                    }
+                }
+                // 分页页脚：加载中 / 失败重试
+                val append = lazyItems.loadState.append
+                if (append is LoadState.Loading || append is LoadState.Error) {
+                    item {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = dimensionResource(baseR.dimen.base_dp15)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when (append) {
+                                is LoadState.Loading ->
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(dimensionResource(baseR.dimen.base_dp24)),
+                                    )
 
-                            is LoadState.Error ->
-                                BrowsePageRetry { lazyItems.retry() }
-
-                            else -> Unit
+                                is LoadState.Error ->
+                                    BrowsePageRetry { lazyItems.retry() }
+                            }
                         }
                     }
                 }

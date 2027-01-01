@@ -16,6 +16,7 @@ open class AnimeIntent : BaseMviIntent() {
     data class ChapterListIntent(
         val pathword: String,
         val chapters: AnimeChapterResp? = null,
+        val requestId: Any? = null,
     ) : AnimeIntent()
 
     data class DiscoverPageIntent(
@@ -25,6 +26,7 @@ open class AnimeIntent : BaseMviIntent() {
     data class PageInfoIntent(
         val pathword: String,
         val info: AnimeInfoResp? = null,
+        val requestId: Any? = null,
     ) : AnimeIntent()
 
     data class RegIntent(

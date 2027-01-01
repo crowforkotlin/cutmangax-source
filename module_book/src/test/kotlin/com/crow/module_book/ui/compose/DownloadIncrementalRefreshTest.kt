@@ -125,6 +125,17 @@ class DownloadIncrementalRefreshTest {
         assertTrue(pending.isEmpty())
     }
 
+    @Test fun readFailureIsDistinctFromConfirmedDeletion() {
+        val failure = readDownloadTarget<String> { throw java.io.IOException("read failed") }
+        val deleted = readDownloadTarget<String?> { null }
+        assertTrue(failure.isFailure)
+        assertTrue(deleted.isSuccess)
+        assertNull(deleted.getOrThrow())
+        val cancelled = kotlinx.coroutines.CancellationException("cancelled")
+        val caught = runCatching { readDownloadTarget<String> { throw cancelled } }.exceptionOrNull()
+        assertEquals(cancelled, caught)
+    }
+
     @Test fun comicMergeUpdatesRemovesAndKeepsOrderAndTotal() {
         val existing =
             listOf(
@@ -193,5 +204,153 @@ class DownloadIncrementalRefreshTest {
             }
         assertEquals(listOf("a", "b", "c", "d"), rows.map { it.key })
         assertEquals(100L, total)
+    }
+
+    @Test fun categoryFullScanFailureKeepsOtherCategoryEmptyState() {
+        val initial = DownloadScanState()
+        assertFalse(initial.comicEmptyAllowed)
+        assertFalse(initial.novelEmptyAllowed)
+        val partial = initial.afterFullScan(comicSuccess = false, novelSuccess = true)
+        assertFalse(partial.comicLoaded)
+        assertTrue(partial.comicFailed)
+        assertFalse(partial.comicEmptyAllowed)
+        assertTrue(partial.novelLoaded)
+        assertFalse(partial.novelFailed)
+        assertTrue(partial.novelEmptyAllowed)
+    }
+
+    @Test fun fullScanFailureKeepsLoadedAndSuccessClearsOnlyCategoryError() {
+        val loaded = DownloadScanState().afterFullScan(comicSuccess = true, novelSuccess = true)
+        val failed = loaded.afterFullScan(comicSuccess = false, novelSuccess = true)
+        assertTrue(failed.comicLoaded)
+        assertTrue(failed.comicFailed)
+        assertFalse(failed.comicEmptyAllowed)
+        assertTrue(failed.novelEmptyAllowed)
+        val recovered = failed.afterFullScan(comicSuccess = true, novelSuccess = false)
+        assertTrue(recovered.comicLoaded)
+        assertFalse(recovered.comicFailed)
+        assertTrue(recovered.comicEmptyAllowed)
+        assertTrue(recovered.novelLoaded)
+        assertTrue(recovered.novelFailed)
+        assertFalse(recovered.novelEmptyAllowed)
+        val allRecovered = recovered.afterFullScan(comicSuccess = true, novelSuccess = true)
+        assertFalse(allRecovered.comicFailed)
+        assertFalse(allRecovered.novelFailed)
+    }
+
+    @Test fun incrementalFailureIsPerCategoryAndSuccessCannotClearError() {
+        val loaded = DownloadScanState().afterFullScan(comicSuccess = true, novelSuccess = true)
+        val comicError = loaded.afterIncremental(comicFailure = true, novelFailure = false)
+        assertTrue(comicError.comicFailed)
+        assertFalse(comicError.novelFailed)
+        assertTrue(comicError.novelEmptyAllowed)
+        val otherWorkSuccess = comicError.afterIncremental(comicFailure = false, novelFailure = false)
+        assertTrue(otherWorkSuccess.comicFailed)
+        assertFalse(otherWorkSuccess.comicEmptyAllowed)
+        val bothErrors = otherWorkSuccess.afterIncremental(comicFailure = false, novelFailure = true)
+        assertTrue(bothErrors.comicFailed)
+        assertTrue(bothErrors.novelFailed)
+        assertFalse(bothErrors.novelEmptyAllowed)
+        val comicCleared = bothErrors.afterFullScan(comicSuccess = true, novelSuccess = false)
+        assertFalse(comicCleared.comicFailed)
+        assertTrue(comicCleared.novelFailed)
+    }
+
+    @Test fun incrementalReadTracksCategoryFailureAndMergesSameBatch() {
+        val existing =
+            listOf(
+                comicRow("a", "A", 10L),
+                comicRow("b", "B", 20L),
+                comicRow("c", "C", 30L),
+            )
+        val updatedC = ComicDownloadStore.BookSummary("c", "C2", "pc", null, 2, 35L)
+        val updates =
+            readIncrementalUpdates(
+                targets =
+                    setOf(
+                        DownloadRefreshTarget(DownloadKind.COMIC, "a"),
+                        DownloadRefreshTarget(DownloadKind.COMIC, "b"),
+                        DownloadRefreshTarget(DownloadKind.COMIC, "c"),
+                        DownloadRefreshTarget(DownloadKind.NOVEL, "n"),
+                    ),
+                readComic = { key ->
+                    when (key) {
+                        "a" -> null
+                        "b" -> throw java.io.IOException("read failed")
+                        else -> updatedC
+                    }
+                },
+                readNovel = { throw java.io.IOException("novel failed") },
+            )
+        assertTrue(updates.comicFailed)
+        assertTrue(updates.novelFailed)
+        assertTrue(updates.novel.isEmpty())
+        assertTrue(updates.comic.containsKey("a"))
+        assertNull(updates.comic["a"])
+        assertFalse(updates.comic.containsKey("b"))
+        assertTrue(updates.comic["c"] === updatedC)
+        val (rows, total) =
+            mergeComicRows(existing, updates.comic) { book ->
+                comicRow(book.bookUuid, book.name.orEmpty(), book.totalBytes)
+            }
+        assertEquals(listOf("b", "c"), rows.map { it.key })
+        assertEquals("C2", rows.last().title)
+        assertEquals(55L, total)
+    }
+
+    @Test fun incrementalReadFailureOnlyMarksAffectedCategory() {
+        val comicSummary = ComicDownloadStore.BookSummary("book-a", "A", "pa", null, 1, 10L)
+        val updates =
+            readIncrementalUpdates(
+                targets =
+                    setOf(
+                        DownloadRefreshTarget(DownloadKind.COMIC, "book-a"),
+                        DownloadRefreshTarget(DownloadKind.NOVEL, "book-b"),
+                    ),
+                readComic = { comicSummary },
+                readNovel = { throw java.io.IOException("read failed") },
+            )
+        assertFalse(updates.comicFailed)
+        assertTrue(updates.novelFailed)
+        assertTrue(updates.comic["book-a"] === comicSummary)
+        assertTrue(updates.novel.isEmpty())
+        val state =
+            DownloadScanState()
+                .afterFullScan(comicSuccess = true, novelSuccess = true)
+                .afterIncremental(updates.comicFailed, updates.novelFailed)
+        assertFalse(state.comicFailed)
+        assertTrue(state.novelFailed)
+        assertTrue(state.comicEmptyAllowed)
+        assertFalse(state.novelEmptyAllowed)
+    }
+
+    @Test fun cancelledIncrementalReadStopsBatchWithoutRecordingFailure() {
+        val cancelled = kotlinx.coroutines.CancellationException("cancelled")
+        val caught =
+            runCatching {
+                readIncrementalUpdates(
+                    targets = setOf(DownloadRefreshTarget(DownloadKind.COMIC, "book-a")),
+                    readComic = { throw cancelled },
+                    readNovel = { null },
+                )
+            }.exceptionOrNull()
+        assertEquals(cancelled, caught)
+    }
+
+    @Test fun cancelClearsPendingFullAndTargets() {
+        val pending = DownloadRefreshPending()
+        val target = DownloadRefreshTarget(DownloadKind.NOVEL, "novel-a")
+        pending.add(listOf(target))
+        pending.requestFull()
+        pending.add(listOf(DownloadRefreshTarget(DownloadKind.COMIC, "comic-a")))
+        pending.clear()
+        assertTrue(pending.isEmpty())
+        assertFalse(pending.hasFull())
+        assertNull(pending.drain())
+        pending.add(listOf(target))
+        assertEquals(
+            DownloadRefreshBatch(full = false, targets = setOf(target)),
+            pending.drain(),
+        )
     }
 }

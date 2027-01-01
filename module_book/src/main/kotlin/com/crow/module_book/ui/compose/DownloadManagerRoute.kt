@@ -85,6 +85,7 @@ import com.crow.mangax.tools.download.DownloadWait
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.download.formatDownloadBytes
 import com.crow.mangax.tools.extensions.MangaXGrid
+import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.animation.TabSlideContent
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
@@ -157,12 +158,16 @@ fun DownloadManagerRoute(
     val novelGrid = rememberLazyGridState()
     val novelSearchGrid = rememberLazyGridState()
     val queueScroll = rememberLazyListState()
-    var scanVersion by remember { mutableStateOf(0) }
+    var scanState by remember { mutableStateOf(DownloadScanState()) }
     var novelVersion by remember { mutableStateOf(0) }
     var comicCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var novelCache by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     var comicTotalBytes by remember { mutableStateOf(0L) }
     var novelTotalBytes by remember { mutableStateOf(0L) }
+    // 每次重组只读取一次扫描状态快照，分类空态与错误提示都从同一快照派生。
+    val scan = scanState
+    val comicEmptyAllowed = scan.comicEmptyAllowed
+    val novelEmptyAllowed = scan.novelEmptyAllowed
 
     // 过滤排序只读内存快照；队列进度变化不会改变这些 key，避免无谓重排。
     val activeQuery = if (searching) query else ""
@@ -366,7 +371,10 @@ fun DownloadManagerRoute(
         )
 
     fun comicRows(appContext: Context): Pair<List<DownloadRow>, Long> {
-        val list = ComicDownloadStore.listBookSummaries(appContext).map { book -> comicRow(appContext, book) }
+        val list =
+            ComicDownloadStore
+                .listBookSummaries(appContext, strictSummary = true)
+                .map { book -> comicRow(appContext, book) }
         return list to list.sumOf { it.totalBytes }
     }
 
@@ -391,28 +399,22 @@ fun DownloadManagerRoute(
         )
 
     fun novelRows(appContext: Context): Pair<List<DownloadRow>, Long> {
-        val list = NovelDownloadStore.listBookSummaries(appContext).map { book -> novelRow(appContext, book) }
+        val list =
+            NovelDownloadStore
+                .listBookSummaries(appContext, strictSummary = true)
+                .map { book -> novelRow(appContext, book) }
         return list to list.sumOf { it.totalBytes }
     }
 
     fun readUpdates(
         appContext: Context,
         targets: Set<DownloadRefreshTarget>,
-    ): DownloadIncrementalUpdates {
-        val comic = LinkedHashMap<String, ComicDownloadStore.BookSummary?>()
-        val novel = LinkedHashMap<String, NovelDownloadStore.BookSummary?>()
-        for (target in targets) {
-            if (target.bookKey.isBlank()) continue
-            if (target.kind == DownloadKind.COMIC) {
-                val summary = runCatching { ComicDownloadStore.readBookSummary(appContext, target.bookKey) }.getOrNull()
-                comic[summary?.bookUuid ?: target.bookKey] = summary
-            } else if (target.kind == DownloadKind.NOVEL) {
-                val summary = runCatching { NovelDownloadStore.readBookSummary(appContext, target.bookKey) }.getOrNull()
-                novel[summary?.mPathword ?: target.bookKey] = summary
-            }
-        }
-        return DownloadIncrementalUpdates(comic, novel)
-    }
+    ): DownloadIncrementalUpdates =
+        readIncrementalUpdates(
+            targets = targets,
+            readComic = { key -> ComicDownloadStore.readBookSummary(appContext, key) },
+            readNovel = { key -> NovelDownloadStore.readBookSummary(appContext, key) },
+        )
 
     fun ensureRefreshWorker() {
         if (refreshJob?.isActive == true) return
@@ -425,26 +427,27 @@ fun DownloadManagerRoute(
                     if (!pendingRefresh.hasFull()) delay(REFRESH_BATCH_DELAY_MS)
                     val batch = pendingRefresh.drain() ?: break
                     if (batch.full) {
-                        val scan =
+                        val (comic, novel) =
                             withContext(Dispatchers.IO) {
-                                val comic = comicRows(appContext)
-                                val novel = novelRows(appContext)
-                                DownloadFullScan(
-                                    comic = comic.first,
-                                    comicTotalBytes = comic.second,
-                                    novel = novel.first,
-                                    novelTotalBytes = novel.second,
-                                )
+                                readDownloadTarget { comicRows(appContext) } to
+                                    readDownloadTarget { novelRows(appContext) }
                             }
-                        comicCache = scan.comic
-                        comicTotalBytes = scan.comicTotalBytes
-                        val novelChanged = scan.novel != novelCache
-                        novelTotalBytes = scan.novelTotalBytes
-                        if (novelChanged) {
-                            novelCache = scan.novel
-                            novelVersion++
+                        comic.onSuccess { result ->
+                            comicCache = result.first
+                            comicTotalBytes = result.second
                         }
-                        scanVersion++
+                        novel.onSuccess { result ->
+                            novelTotalBytes = result.second
+                            if (result.first != novelCache) {
+                                novelCache = result.first
+                                novelVersion++
+                            }
+                        }
+                        scanState =
+                            scanState.afterFullScan(
+                                comicSuccess = comic.isSuccess,
+                                novelSuccess = novel.isSuccess,
+                            )
                     } else {
                         val updates =
                             withContext(Dispatchers.IO) {
@@ -470,6 +473,11 @@ fun DownloadManagerRoute(
                                 novelVersion++
                             }
                         }
+                        scanState =
+                            scanState.afterIncremental(
+                                comicFailure = updates.comicFailed,
+                                novelFailure = updates.novelFailed,
+                            )
                     }
                 }
             }
@@ -673,6 +681,13 @@ fun DownloadManagerRoute(
         }
     }
 
+    val showScanError =
+        when (tabIndex) {
+            0 -> scan.comicFailed
+            1 -> scan.novelFailed
+            else -> false
+        }
+
     MangaXTheme {
         pendingDelete?.let { row ->
             AlertDialog(
@@ -723,19 +738,19 @@ fun DownloadManagerRoute(
             tab = tabIndex,
             isEmpty =
                 when (tabIndex) {
-                    0 -> scanVersion > 0 && comicVisible.isEmpty()
-                    1 -> scanVersion > 0 && novelVisible.isEmpty()
+                    0 -> comicEmptyAllowed && comicVisible.isEmpty()
+                    1 -> novelEmptyAllowed && novelVisible.isEmpty()
                     else -> queueMap.isEmpty()
                 },
             noMatches =
                 when (tabIndex) {
                     0 ->
-                        scanVersion > 0 &&
+                        comicEmptyAllowed &&
                             activeQuery.isNotBlank() &&
                             comicCache.isNotEmpty() &&
                             comicVisible.isEmpty()
                     1 ->
-                        scanVersion > 0 &&
+                        novelEmptyAllowed &&
                             activeQuery.isNotBlank() &&
                             novelCache.isNotEmpty() &&
                             novelVisible.isEmpty()
@@ -767,6 +782,12 @@ fun DownloadManagerRoute(
             },
             onSettings = { preferences = true },
             header = {
+                if (showScanError) {
+                    BrowseInlineError(
+                        onRetry = ::refresh,
+                        message = stringResource(R.string.download_refresh_failed),
+                    )
+                }
                 if (tabIndex == 2) {
                     if (selectionMode) {
                         DownloadSelectionHeader(
@@ -1618,17 +1639,83 @@ internal fun mergeNovelRows(
     return rows to rows.sumOf { it.totalBytes }
 }
 
-private data class DownloadIncrementalUpdates(
+/** 读取异常与确认无下载内容分别保留，取消时结束整批读取。 */
+internal fun <T> readDownloadTarget(read: () -> T): Result<T> =
+    try {
+        Result.success(read())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
+    }
+
+internal data class DownloadIncrementalUpdates(
     val comic: Map<String, ComicDownloadStore.BookSummary?>,
     val novel: Map<String, NovelDownloadStore.BookSummary?>,
+    val comicFailed: Boolean,
+    val novelFailed: Boolean,
 )
 
-private data class DownloadFullScan(
-    val comic: List<DownloadRow>,
-    val comicTotalBytes: Long,
-    val novel: List<DownloadRow>,
-    val novelTotalBytes: Long,
-)
+/** 按目标分别读取漫画与小说；单本失败只标记所属分类，成功返回 null 表示确认删除。 */
+internal fun readIncrementalUpdates(
+    targets: Set<DownloadRefreshTarget>,
+    readComic: (String) -> ComicDownloadStore.BookSummary?,
+    readNovel: (String) -> NovelDownloadStore.BookSummary?,
+): DownloadIncrementalUpdates {
+    val comic = LinkedHashMap<String, ComicDownloadStore.BookSummary?>()
+    val novel = LinkedHashMap<String, NovelDownloadStore.BookSummary?>()
+    var comicFailed = false
+    var novelFailed = false
+    for (target in targets) {
+        if (target.bookKey.isBlank()) continue
+        if (target.kind == DownloadKind.COMIC) {
+            readDownloadTarget { readComic(target.bookKey) }
+                .onSuccess { summary -> comic[summary?.bookUuid ?: target.bookKey] = summary }
+                .onFailure { comicFailed = true }
+        } else if (target.kind == DownloadKind.NOVEL) {
+            readDownloadTarget { readNovel(target.bookKey) }
+                .onSuccess { summary -> novel[summary?.mPathword ?: target.bookKey] = summary }
+                .onFailure { novelFailed = true }
+        }
+    }
+    return DownloadIncrementalUpdates(comic, novel, comicFailed, novelFailed)
+}
+
+/**
+ * 漫画与小说各自的扫描状态：加载成功与读取异常分开记录。
+ *
+ * 读取异常只影响对应分类的错误提示，成功加载后才允许该分类展示空态；
+ * 增量成功不清除未解决的错误，只有全扫成功才清除对应分类的异常。
+ */
+internal data class DownloadScanState(
+    val comicLoaded: Boolean = false,
+    val comicFailed: Boolean = false,
+    val novelLoaded: Boolean = false,
+    val novelFailed: Boolean = false,
+) {
+    val comicEmptyAllowed: Boolean get() = comicLoaded && !comicFailed
+    val novelEmptyAllowed: Boolean get() = novelLoaded && !novelFailed
+
+    fun afterFullScan(
+        comicSuccess: Boolean,
+        novelSuccess: Boolean,
+    ): DownloadScanState =
+        copy(
+            comicLoaded = comicLoaded || comicSuccess,
+            comicFailed = !comicSuccess,
+            novelLoaded = novelLoaded || novelSuccess,
+            novelFailed = !novelSuccess,
+        )
+
+    fun afterIncremental(
+        comicFailure: Boolean,
+        novelFailure: Boolean,
+    ): DownloadScanState =
+        copy(
+            comicFailed = comicFailed || comicFailure,
+            novelFailed = novelFailed || novelFailure,
+        )
+}
 
 internal data class DownloadQueueSummary(
     val active: Int,

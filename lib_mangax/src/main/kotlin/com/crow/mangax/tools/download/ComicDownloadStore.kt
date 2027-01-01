@@ -364,8 +364,12 @@ object ComicDownloadStore {
         bookUuid: String,
     ): String? = readCover(bookDir(context, bookUuid))
 
-    private fun readCover(book: File): String? {
-        val info = readJson(File(book, INFO)) ?: return null
+    private fun readCover(
+        book: File,
+        strictSummary: Boolean = false,
+    ): String? {
+        val file = File(book, INFO)
+        val info = (if (strictSummary) readSummaryManifest(file) else readJson(file)) ?: return null
         val comic = info["comic"] as? JsonObject
         return (comic?.string("cover") ?: info.string("cover"))?.takeIf { it.isNotBlank() }
     }
@@ -546,32 +550,51 @@ object ComicDownloadStore {
         val totalBytes: Long = 0L,
     )
 
-    private fun bookSummary(book: File): BookSummary? {
+    private fun bookSummary(
+        book: File,
+        strictSummary: Boolean,
+    ): BookSummary? {
         if (!book.isDirectory) return null
-        val completeChapters =
-            book.listFiles().orEmpty().filter {
-                it.isDirectory && completePages(it).isNotEmpty()
+        val entries =
+            book.listFiles() ?: if (strictSummary) {
+                throw IOException("无法读取下载目录")
+            } else {
+                return null
             }
-        val firstChapter = completeChapters.firstOrNull() ?: return null
-        val manifest = readJson(File(firstChapter, MANIFEST)) ?: return null
+        var firstManifest: JsonObject? = null
+        var chapterCount = 0
+        for (chapter in entries) {
+            if (!chapter.isDirectory) continue
+            val manifestFile = File(chapter, MANIFEST)
+            val manifest = (if (strictSummary) readSummaryManifest(manifestFile) else readJson(manifestFile)) ?: continue
+            if (completePages(chapter, manifest).isEmpty()) continue
+            if (firstManifest == null) firstManifest = manifest
+            chapterCount++
+        }
+        val manifest = firstManifest ?: return null
         return BookSummary(
             bookUuid = book.name,
             name = manifest.string("book_name"),
             pathWord = manifest.string("path_word"),
-            cover = readCover(book),
-            chapterCount = completeChapters.size,
+            cover = readCover(book, strictSummary),
+            chapterCount = chapterCount,
             totalBytes = DownloadStorage.directoryBytes(book),
         )
     }
 
     /** 下载卡片只需要一份完整章节的元信息，不必反复扫描每章图片。 */
-    fun listBookSummaries(context: Context): List<BookSummary> =
-        root(context)
-            .listFiles()
-            .orEmpty()
-            .filter { it.isDirectory }
-            .sortedBy { it.name }
-            .mapNotNull { book -> bookSummary(book) }
+    fun listBookSummaries(
+        context: Context,
+        strictSummary: Boolean = false,
+    ): List<BookSummary> = listBookSummaries(root(context), strictSummary)
+
+    internal fun listBookSummaries(
+        root: File,
+        strictSummary: Boolean = false,
+    ): List<BookSummary> =
+        DownloadStoreScan.listBookSummaries(root, strictSummary, sortByName = true) { book, strict ->
+            bookSummary(book, strict)
+        }
 
     /**
      * 读取单本已下载漫画摘要。
@@ -589,11 +612,9 @@ object ComicDownloadStore {
         bookUuid: String,
     ): BookSummary? {
         if (!DownloadStoreScan.isSafeKey(bookUuid)) return null
-        return runCatching {
-            val book = File(root, sanitise(bookUuid))
-            if (book.canonicalFile != root.canonicalFile.resolve(book.name)) return null
-            bookSummary(book)
-        }.getOrNull()
+        val book = File(root, sanitise(bookUuid))
+        if (book.canonicalFile != root.canonicalFile.resolve(book.name)) return null
+        return bookSummary(book, true)
     }
 
     fun listBooks(context: Context): List<String> {
@@ -670,3 +691,17 @@ object ComicDownloadStore {
             .joinToString("")
     }
 }
+
+/** 摘要读取失败需要保留旧条目，格式损坏和不存在仍视为不完整。 */
+internal fun readSummaryManifest(file: File): JsonObject? {
+    val text = readSummaryText(file) ?: return null
+    return runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
+}
+
+internal fun readSummaryText(file: File): String? =
+    try {
+        file.readText(Charsets.UTF_8)
+    } catch (missing: java.io.FileNotFoundException) {
+        val parent = file.parentFile
+        if (!file.exists() && parent != null && parent.isDirectory && parent.canRead()) null else throw missing
+    }

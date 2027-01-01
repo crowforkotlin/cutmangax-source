@@ -43,7 +43,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,7 +56,6 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.extensions.getOriginalCover
 import com.crow.mangax.tools.language.MangaXChineseConverter
-import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.base.R as baseR
 
@@ -76,9 +74,6 @@ data class TopicUiState(
     val subtitle: String = "",
     val brief: String = "",
     val isBriefVisible: Boolean = false,
-    val isRefreshing: Boolean = false,
-    /** 一条数据都没有且请求失败：盖一层可点重试的提示 */
-    val isError: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -86,7 +81,6 @@ data class TopicUiState(
 fun TopicScreen(
     state: TopicUiState,
     onBack: () -> Unit,
-    onRetry: () -> Unit,
     list: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -128,7 +122,6 @@ fun TopicScreen(
                 if (state.isBriefVisible) BriefHeader(brief = state.brief)
                 // 列表占掉简介之外剩下的高度：Column 里不写 weight 的话，
                 // AndroidView 会按父容器的整高测量，把简介挤出屏幕
-                if (state.isError) BrowseInlineError(onRetry = onRetry)
                 Box(modifier = Modifier.weight(1f)) { list() }
             }
         }

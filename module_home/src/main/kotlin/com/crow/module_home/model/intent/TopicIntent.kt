@@ -2,7 +2,6 @@ package com.crow.module_home.model.intent
 
 import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
 import com.crow.module_home.model.resp.topic.TopicResp
-import kotlinx.serialization.json.JsonElement
 
 sealed class TopicIntent : BaseMviIntent() {
     data class GetTopic(
@@ -13,12 +12,12 @@ sealed class TopicIntent : BaseMviIntent() {
     /**
      * 专题详情。
      *
-     * 服务端 `results` 是字段不固定的对象（页面只取 `brief`），用 [JsonElement] 承接；
-     * 换成 `Map<String, Any>` 会让 kotlinx.serialization 找不到 `Any` 的序列化器，
-     * 进入专题页时直接抛 IllegalArgumentException。
+     * [brief] 是校验后的简介文本：空字符串是有效结果，用于清空旧简介；
+     * null 表示本次未取得有效简介，不能覆盖已有内容。
      */
     data class GetTopicInfo(
         val pathword: String = "",
-        val result: JsonElement? = null,
+        val brief: String? = null,
+        val requestId: Any? = null,
     ) : TopicIntent()
 }

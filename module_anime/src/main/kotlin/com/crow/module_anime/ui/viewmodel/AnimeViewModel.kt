@@ -51,20 +51,39 @@ class AnimeViewModel(
     private val infoRequest = LatestRequest<List<String>>(viewModelScope)
     private val chapterRequest = LatestRequest<List<String>>(viewModelScope)
     private var selectedContext: List<String>? = null
+    private var infoId: Any? = null
+    private var chapterId: Any? = null
+
+    fun isCurrentInfo(
+        path: String,
+        id: Any?,
+    ): Boolean = id != null && id === infoId && selectedContext == requestContext(path)
+
+    fun isCurrentChapters(
+        path: String,
+        id: Any?,
+    ): Boolean = id != null && id === chapterId && selectedContext == requestContext(path)
+
+    private fun requestContext(path: String): List<String> = listOf(path, currentHotHost, MangaXPreferencesConfig.mHotToken)
+
+    fun hasInfoFor(path: String): Boolean = selectedContext == requestContext(path) && mInfoPathword == path
 
     private fun readRequest(
         request: LatestRequest<List<String>>,
         path: String,
         block: suspend () -> Unit,
     ) {
-        val context = listOf(path, currentHotHost, MangaXPreferencesConfig.mHotToken.hashCode().toString())
+        val context = requestContext(path)
         if (selectedContext != context) {
             infoRequest.cancel()
             chapterRequest.cancel()
+            infoId = null
+            chapterId = null
             selectedContext = context
             mInfoPage = null
             mInfoPathword = null
             mChaptersCache = emptyList()
+            chaptersLoaded = false
             mAnimeThemePaths = emptyMap()
         }
         request.launch(context) { block() }
@@ -268,25 +287,32 @@ class AnimeViewModel(
 
     private fun onChapterListIntent(intent: AnimeIntent.ChapterListIntent) {
         readRequest(chapterRequest, intent.pathword) {
-            loadChapterList(intent)
+            val id = Any()
+            chapterId = id
+            loadChapterList(intent.copy(requestId = id))
         }
     }
 
     private suspend fun loadChapterList(intent: AnimeIntent.ChapterListIntent) {
         collectRequest(intent, { repository.getAnimeChapterList(intent.pathword) }) { resp ->
+            requireEnvelopeOk(resp, AppMessage.ANIME_BROWSE())
             mChaptersCache = resp.mResults.mList
+            chaptersLoaded = true
             intent.copy(chapters = resp.mResults)
         }
     }
 
     private fun onPageInfoIntent(intent: AnimeIntent.PageInfoIntent) {
         readRequest(infoRequest, intent.pathword) {
-            loadPageInfo(intent)
+            val id = Any()
+            infoId = id
+            loadPageInfo(intent.copy(requestId = id))
         }
     }
 
     private suspend fun loadPageInfo(intent: AnimeIntent.PageInfoIntent) {
         collectRequest(intent, { repository.getAnimeInfoPage(intent.pathword) }) { resp ->
+            requireEnvelopeOk(resp, AppMessage.ANIME_BROWSE())
             intent.copy(
                 info =
                     resp.mResults.also {
@@ -453,6 +479,9 @@ class AnimeViewModel(
 
     /** 章节列表缓存，配合 [mInfoPage] 一起复用 */
     var mChaptersCache: List<AnimeChapterResult> = emptyList()
+
+    var chaptersLoaded: Boolean = false
+        private set
     var mAnimeThemePaths: Map<String, String> = emptyMap()
 
     var mCategories by mutableStateOf<List<AnimeCategory>>(emptyList())

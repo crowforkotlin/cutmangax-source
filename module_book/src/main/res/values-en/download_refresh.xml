@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_refresh_failed">Could not read downloads. Please try again.</string>
+</resources>

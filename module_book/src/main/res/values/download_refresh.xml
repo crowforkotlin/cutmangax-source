@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_refresh_failed">读取下载列表失败，请重试</string>
+</resources>

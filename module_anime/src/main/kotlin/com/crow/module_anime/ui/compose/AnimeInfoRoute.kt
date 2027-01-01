@@ -87,7 +87,7 @@ fun AnimeInfoRoute(
     val scope = rememberCoroutineScope()
 
     // 标题先用导航参数顶上，详情回来后再换成接口里的名字（可能与列表页的简称不同）
-    var state by remember(pathword) { mutableStateOf(AnimeInfoUiState(name = name)) }
+    var state by remember(pathword, vm.currentHotHost, MangaXPreferencesConfig.mHotToken) { mutableStateOf(AnimeInfoUiState(name = name)) }
 
     /**
      * 未改写的封面地址。
@@ -95,7 +95,7 @@ fun AnimeInfoRoute(
      * 跳到图片页时由那边统一做代理改写与"原图"判断；如果这里先改写一次，
      * 图片页会再改写一次，代理地址就被拼了两次。
      */
-    var rawCover by remember { mutableStateOf<String?>(null) }
+    var rawCover by remember(pathword, vm.currentHotHost, MangaXPreferencesConfig.mHotToken) { mutableStateOf<String?>(null) }
 
     /**
      * 显示详情内容。
@@ -122,6 +122,8 @@ fun AnimeInfoRoute(
 
         if (!MangaXPreferencesConfig.mChineseConvert) return
 
+        val token = MangaXPreferencesConfig.mHotToken
+        val host = vm.currentHotHost
         scope.launch {
             // 标签是一个一个转换的（每次转换都会走一遍 native），用循环而不是 map：
             // 挂起函数放进集合变换里容易读错，这里显式写清楚。
@@ -129,24 +131,30 @@ fun AnimeInfoRoute(
             for (theme in anim.mTheme) {
                 convertedThemes.add(MangaXChineseConverter.convert(theme.mName))
             }
+            val convertedName = MangaXChineseConverter.convert(anim.mName)
+            val convertedBrief = MangaXChineseConverter.convert(anim.mBrief.removeWhiteSpace())
+            val convertedChapter = MangaXChineseConverter.convert(context.getString(R.string.anime_new_chapter, anim.mLastChapter.mName))
+            if (!vm.hasInfoFor(pathword) || vm.mInfoPage !== info || token != MangaXPreferencesConfig.mHotToken ||
+                host != vm.currentHotHost
+            ) {
+                return@launch
+            }
             state =
                 state.copy(
-                    name = MangaXChineseConverter.convert(anim.mName),
-                    brief = MangaXChineseConverter.convert(anim.mBrief.removeWhiteSpace()),
-                    newChapter =
-                        MangaXChineseConverter.convert(
-                            context.getString(R.string.anime_new_chapter, anim.mLastChapter.mName),
-                        ),
+                    name = convertedName,
+                    brief = convertedBrief,
+                    newChapter = convertedChapter,
                     themes = convertedThemes,
                 )
         }
     }
 
-    /** 下拉刷新：详情与章节各发一次，详情回包后会自己链发章节请求 */
+    /** 详情成功后链发章节请求，避免重复刷新章节。 */
     fun refresh() {
+        // 详情或章节请求尚未结束时忽略连续下拉，防止重复请求并保留旧内容
+        if (state.isRefreshing || state.isLoadingInfo) return
         state = state.copy(isRefreshing = true, isError = false)
         vm.input(AnimeIntent.PageInfoIntent(pathword))
-        vm.input(AnimeIntent.ChapterListIntent(pathword))
     }
 
     /** 点封面看大图；没有封面时提示，与旧实现一致 */
@@ -184,29 +192,44 @@ fun AnimeInfoRoute(
 
     // 观察 ViewModel 输出：等价于 Fragment 里的 mVM.output，协程随组合树起落。
     // 必须放在下面的首屏请求之前，否则首屏那次请求的回包没人接。
-    LaunchedEffect(vm) {
+    LaunchedEffect(vm, pathword, vm.currentHotHost, MangaXPreferencesConfig.mHotToken) {
         vm.output { intent ->
             when (intent) {
                 is AnimeIntent.PageInfoIntent -> {
+                    if (intent.pathword != pathword || !vm.isCurrentInfo(pathword, intent.requestId)) return@output
                     intent.mViewState
                         .doOnError { _, _ ->
-                            state = state.copy(isRefreshing = false, isLoadingInfo = false)
+                            state = state.copy(isRefreshing = false, isLoadingInfo = false, isError = true)
                             toast(context.getString(mangaR.string.mangax_loading_error))
                         }.doOnSuccess {
-                            val info = intent.info ?: return@doOnSuccess
+                            val info = intent.info
+                            // 成功回包缺少详情时按失败处理，避免刷新态无法结束
+                            if (info == null) {
+                                state = state.copy(isRefreshing = false, isLoadingInfo = false, isError = true)
+                                toast(context.getString(mangaR.string.mangax_loading_error))
+                                return@doOnSuccess
+                            }
                             loadInfoPage(info)
                             // 详情拿到后再请求章节：章节接口要的 pathword 与详情一致，
                             // 分开请求可以让详情先显示出来，不必等章节。
+                            // 章节回包前保持刷新态，覆盖首次加载到章节回复间的防重入
+                            state = state.copy(isRefreshing = true, isError = false)
                             vm.input(AnimeIntent.ChapterListIntent(intent.pathword))
                         }
                 }
 
                 is AnimeIntent.ChapterListIntent -> {
+                    if (intent.pathword != pathword || !vm.isCurrentChapters(pathword, intent.requestId)) return@output
                     intent.mViewState
                         .doOnError { _, _ ->
                             state = state.copy(isRefreshing = false, isError = true)
                         }.doOnSuccess {
-                            val chapters = intent.chapters ?: return@doOnSuccess
+                            val chapters = intent.chapters
+                            // 成功回包缺少章节时按失败处理，保留旧剧集并允许重试
+                            if (chapters == null) {
+                                state = state.copy(isRefreshing = false, isError = true)
+                                return@doOnSuccess
+                            }
                             state =
                                 state.copy(
                                     chapters = chapters.mList,
@@ -224,18 +247,21 @@ fun AnimeInfoRoute(
     // 首屏：路径词变了才重拉，回到本页时不会平白多一次请求。
     // VM 里已经缓存了同一条番剧的详情与章节：从分类页返回时直接用缓存铺满页面，
     // 不再重发请求，否则会先闪一下加载态、再重建整页内容
-    LaunchedEffect(pathword) {
+    LaunchedEffect(pathword, vm.currentHotHost, MangaXPreferencesConfig.mHotToken) {
         val cachedInfo = vm.mInfoPage
-        if (vm.mInfoPathword == pathword && cachedInfo != null) {
+        if (vm.hasInfoFor(pathword) && cachedInfo != null) {
             loadInfoPage(cachedInfo)
+            if (!vm.chaptersLoaded) vm.input(AnimeIntent.ChapterListIntent(pathword))
             state =
                 state.copy(
                     chapters = vm.mChaptersCache,
                     isLoadingInfo = false,
-                    isRefreshing = false,
+                    isRefreshing = !vm.chaptersLoaded,
                     isError = false,
                 )
         } else {
+            // 首屏请求期间显式保持加载态，避免下拉刷新重入
+            state = state.copy(isLoadingInfo = true, isRefreshing = false, isError = false)
             vm.input(AnimeIntent.PageInfoIntent(pathword))
         }
     }
