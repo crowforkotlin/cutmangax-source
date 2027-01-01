@@ -21,6 +21,7 @@ import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.ui.viewmodel.HomeViewModel
+import com.crow.module_home.ui.viewmodel.canLoadRecommendation
 import org.koin.compose.viewmodel.koinViewModel
 import com.crow.mangax.R as mangaR
 
@@ -117,6 +118,7 @@ fun HomeRoute(
 
     HomeScreen(
         active = active,
+        recommendCanLoad = canLoadRecommendation(vm.mRecLoading, vm.mRecExhausted, vm.mRecFailed),
         state = state.copy(avatar = avatar, loggedIn = loggedIn, homeRefreshing = vm.mHomeRefreshing, recommendFailed = vm.mRecFailed),
         scrollState = scrollState,
         banners = vm.mBanners,

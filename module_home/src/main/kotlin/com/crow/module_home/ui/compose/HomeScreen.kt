@@ -82,6 +82,7 @@ data class HomeUiState(
 @Composable
 fun HomeScreen(
     active: Boolean,
+    recommendCanLoad: Boolean,
     state: HomeUiState,
     scrollState: ScrollState,
     banners: MutableState<List<BannerModel>>,
@@ -137,6 +138,7 @@ fun HomeScreen(
                                 )
                             }
                             Body(
+                                recommendActive = active && !state.homeRefreshing && recommendCanLoad,
                                 recommendFailed = state.recommendFailed,
                                 _recommend = recommend,
                                 _topics = topics,

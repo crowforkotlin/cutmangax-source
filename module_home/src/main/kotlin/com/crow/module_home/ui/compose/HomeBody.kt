@@ -81,13 +81,14 @@ import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.crow.module_home.ui.viewmodel.recommendationLoadSignal
 import com.crow.base.R as baseR
 import com.crow.mangax.R as mangaR
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Body(
+    recommendActive: Boolean,
     recommendFailed: Boolean,
     _recommend: MutableState<List<RecComicsResult>>,
     _topics: MutableState<List<Topices>>,
@@ -102,7 +103,7 @@ fun Body(
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
     Column {
         HomeSectionTitle(text = stringResource(R.string.home_recommend_comic))
-        Recommend(_recommend, dimen10, dimen5, onClickRecomend, onClickRecommendRefresh)
+        Recommend(_recommend, dimen10, dimen5, onClickRecomend, onClickRecommendRefresh, recommendActive)
         if (recommendFailed) BrowseInlineError(onRetry = onClickRecommendRetry)
         // 与详情页「阅读」同款：填充主色容器 + Material3 默认圆角，颜色随主题变化
         Button(
@@ -124,24 +125,29 @@ fun Recommend(
     dimen5: Dp,
     onClick: (name: String, pathword: String) -> Unit,
     onLoadMore: () -> Unit,
+    active: Boolean,
 ) {
     val recommend by remember(_recommend) { derivedStateOf { _recommend.value.take(HOME_REC_LIMIT) } }
     val listState = rememberLazyListState()
     // 用 snapshotFlow 真正监听横向滚动末项索引，避免 LaunchedEffect 只在首帧跑一次
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, active) {
+        if (!active) return@LaunchedEffect
         snapshotFlow {
             val total = _recommend.value.size
             val lastVisible =
                 listState.layoutInfo.visibleItemsInfo
                     .lastOrNull()
                     ?.index ?: -1
-            lastVisible to total
-        }.distinctUntilChanged()
-            .collect { (lastVisible, total) ->
-                if (lastVisible >= 0 && total > 0 && total < HOME_REC_LIMIT && lastVisible >= total - 2) {
-                    onLoadMore()
-                }
+            if (total < HOME_REC_LIMIT) {
+                recommendationLoadSignal(total, lastVisible, active, distance = 2)
+            } else {
+                -1
             }
+        }.collect { signal ->
+            if (signal >= 0) {
+                onLoadMore()
+            }
+        }
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val cardWidth = (maxWidth / 9).coerceIn(120.dp, 190.dp)

@@ -27,9 +27,12 @@ import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 import com.crow.module_home.network.HomeRepository
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
@@ -87,6 +90,7 @@ class HomeViewModel(
         private set
 
     fun retryRecommendation() {
+        if (mHomeRefreshing) return
         if (!canRetryRecommendation(mRecLoading, mRecFailed)) return
         mRecEmptyPages = 0
         mRecFailed = false
@@ -97,6 +101,8 @@ class HomeViewModel(
     private var mRecEmptyPages = 0
 
     private val recommendationPages = RecommendationPages()
+
+    private val recommendationOwnership = RecommendationOwnership()
 
     /** 是否已切换到热门榜单真分页兜底 */
     private var mUsePopularFallback = false
@@ -138,8 +144,7 @@ class HomeViewModel(
         mHomeRefreshing = true
         flowResult(
             intent,
-            repository
-                .getHomePage()
+            flow { emitAll(repository.getHomePage()) }
                 .onEach { value ->
                     // 先校验业务码再校验内容；原始轮播交给策略按 mType 判定，避免重复过滤
                     if (value.mCode != HttpURLConnection.HTTP_OK) {
@@ -162,6 +167,9 @@ class HomeViewModel(
                     mHomeRefreshing = false
                 },
         ) { value ->
+            // 先撤销旧分页的写入权，避免取消期间的结束回调影响新首页。
+            recommendationOwnership.invalidate()
+            mRecLoading = false
             // 成功时整体替换，合法空栏目也清空，避免混入旧数据
             mBanners.value = HomeContentPolicy.filterBanners(value.mResults.mBanners)
             mTopics.value =
@@ -187,28 +195,35 @@ class HomeViewModel(
 
     private fun <T> loadRecommendationPage(
         intent: HomeIntent.GetRecPageByRefresh,
-        flow: Flow<MangaXResultResp<T>>,
+        source: () -> Flow<MangaXResultResp<T>>,
         onComplete: () -> Unit = {},
         map: (MangaXResultResp<T>) -> HomeIntent,
     ) {
         if (!canLoadRecommendation(mRecLoading, mRecExhausted, mRecFailed)) return
         mRecLoading = true
-        viewModelScope.launch {
-            try {
-                flowResult(flow, intent) { value ->
-                    check(value.mCode == HttpURLConnection.HTTP_OK)
-                    map(value)
+        val token = recommendationOwnership.begin()
+        val job =
+            viewModelScope.launch(start = CoroutineStart.LAZY) {
+                var succeeded = false
+                try {
+                    // 在当前协程内收集，取消后基类不会继续发布旧请求状态。
+                    val single =
+                        flow { emit(source().first()) }.onEach { value ->
+                            if (!recommendationOwnership.owns(token)) throw CancellationException("请求已替换")
+                            check(value.mCode == HttpURLConnection.HTTP_OK)
+                        }
+                    collectRequest(intent, { single }) { value ->
+                        if (!recommendationOwnership.owns(token)) throw CancellationException("请求已替换")
+                        map(value).also { succeeded = true }
+                    }
+                    if (!succeeded) recommendationOwnership.ifOwned(token) { mRecFailed = true }
+                } finally {
+                    recommendationOwnership.finish(token) { mRecLoading = false }
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                mRecFailed = true
-                return@launch
-            } finally {
-                mRecLoading = false
+                if (succeeded) recommendationOwnership.ifOwned(token, onComplete)
             }
-            onComplete()
-        }
+        recommendationOwnership.attach(token, job)
+        job.start()
     }
 
     private fun getRecPageByRefresh(intent: HomeIntent.GetRecPageByRefresh) {
@@ -218,7 +233,7 @@ class HomeViewModel(
         }
         loadRecommendationPage(
             intent = intent,
-            flow = repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex),
+            source = { repository.getRecPageByRefresh(REC_PAGE_SIZE, mRefreshStartIndex) },
             onComplete = {
                 if (mUsePopularFallback) {
                     mRecEmptyPages = 0
@@ -249,7 +264,7 @@ class HomeViewModel(
     private fun loadPopularFallback(intent: HomeIntent.GetRecPageByRefresh) {
         loadRecommendationPage(
             intent = intent,
-            flow = repository.getPopularComics(REC_PAGE_SIZE, mPopularOffset),
+            source = { repository.getPopularComics(REC_PAGE_SIZE, mPopularOffset) },
             onComplete = {
                 if (!mRecExhausted && !mRecFailed && mRecEmptyPages > 0) loadPopularFallback(intent)
             },
@@ -371,7 +386,7 @@ class HomeViewModel(
     override fun dispatcher(intent: HomeIntent) {
         when (intent) {
             is HomeIntent.GetHomePage -> getHomePage(intent)
-            is HomeIntent.GetRecPageByRefresh -> getRecPageByRefresh(intent)
+            is HomeIntent.GetRecPageByRefresh -> if (!mHomeRefreshing) getRecPageByRefresh(intent)
             is HomeIntent.SearchComic -> onSearchComic(intent)
             is HomeIntent.SearchNovel -> onSearchNovel(intent)
         }

@@ -49,7 +49,7 @@ import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.ui.viewmodel.HomeViewModel
 import com.crow.module_home.ui.viewmodel.canLoadRecommendation
-import kotlinx.coroutines.flow.distinctUntilChanged
+import com.crow.module_home.ui.viewmodel.recommendationLoadSignal
 import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
 
@@ -70,31 +70,23 @@ fun RecommendRoute(
     val recommend = vm.mRecommend
     val gridState = rememberLazyGridState()
 
-    // 进页面先保证有一批内容（本页可能是首次打开，列表还是空的）
-    LaunchedEffect(Unit) {
-        if (recommend.value.isEmpty() && canLoadRecommendation(vm.mRecLoading, vm.mRecExhausted, vm.mRecFailed)) {
-            vm.input(HomeIntent.GetRecPageByRefresh())
-        }
-    }
-
     // 触底预取：用 snapshotFlow 持续监听最后可见条目索引与列表总长，
     // 避免 LaunchedEffect(gridState) 只在首帧触发一次导致下滑不再加载
-    LaunchedEffect(gridState) {
+    LaunchedEffect(gridState, vm) {
         snapshotFlow {
             val total = recommend.value.size
             val lastVisible =
                 gridState.layoutInfo.visibleItemsInfo
                     .lastOrNull()
                     ?.index ?: -1
-            (lastVisible to total) to Triple(vm.mRecLoading, vm.mRecExhausted, vm.mRecFailed)
-        }.distinctUntilChanged()
-            .collect { (position, flags) ->
-                val (lastVisible, total) = position
-                val (loading, exhausted, failed) = flags
-                if (canLoadRecommendation(loading, exhausted, failed) && total > 0 && lastVisible >= total - 6) {
-                    vm.input(HomeIntent.GetRecPageByRefresh())
-                }
+            val canLoad =
+                !vm.mHomeRefreshing && canLoadRecommendation(vm.mRecLoading, vm.mRecExhausted, vm.mRecFailed)
+            recommendationLoadSignal(total, lastVisible, canLoad)
+        }.collect { signal ->
+            if (signal >= 0) {
+                vm.input(HomeIntent.GetRecPageByRefresh())
             }
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
