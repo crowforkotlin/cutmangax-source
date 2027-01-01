@@ -67,7 +67,6 @@ import com.crow.module_book.model.resp.comic_page.Content
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
 import java.lang.ref.WeakReference
 import kotlin.math.min
@@ -517,29 +516,18 @@ private fun rememberComicImageState(
         mutableStateOf(ComicImageProgressUiState())
     }
 
-    val progressKey =
-        remember(resolvedKey) {
-            if (resolvedKey.startsWith("http://") || resolvedKey.startsWith("https://")) {
-                try {
-                    resolvedKey.toHttpUrl().toString()
-                } catch (_: IllegalArgumentException) {
-                    resolvedKey
-                }
-            } else {
-                null
-            }
-        }
-
     val isLoading = state is ComicImageLoadState.Loading
     // 仅加载中的远程页保留监听器；离开组合或进入终态立即释放，且只移除本页句柄。
-    DisposableEffect(progressKey, retryTick, sliceLongImage, isLoading) {
+    DisposableEffect(resolvedKey, retryTick, sliceLongImage, isLoading) {
         val factory =
-            if (!isLoading || progressKey == null) {
+            if (!isLoading ||
+                !(resolvedKey.startsWith("http://", ignoreCase = true) || resolvedKey.startsWith("https://", ignoreCase = true))
+            ) {
                 null
             } else {
                 // 每次实际注册监听器都新建策略，旧回调随 onDispose 移除，避免跨请求串用进度状态。
                 val progressPolicy = ComicImageProgressPolicy()
-                MangaXProgressFactory.createProgressListener(progressKey) { _, _, percentage, bytesRead, totalBytes ->
+                MangaXProgressFactory.createProgressListener(resolvedKey) { _, _, percentage, bytesRead, totalBytes ->
                     val update = progressPolicy.onProgress(percentage, bytesRead, totalBytes)
                     if (update != null) {
                         progress =
@@ -559,7 +547,7 @@ private fun rememberComicImageState(
                 }
             }
         onDispose {
-            factory?.removeProgressListener()?.remove()
+            factory?.remove()
         }
     }
 

@@ -196,15 +196,15 @@ val networkModule =
                                     ).build()
                             if (url.encodedPath.endsWith(".apk")) {
                                 val urlString = request.url.toString()
-                                val progressFactory = MangaXProgressFactory.getProgressFactory(urlString)
+                                val progressListener = MangaXProgressFactory.takeProgressListener(urlString)
                                 val response = chain.proceed(imageRequest)
-                                if (progressFactory == null) {
+                                if (progressListener == null) {
                                     response
                                 } else {
                                     response
                                         .newBuilder()
                                         .body(
-                                            MangaXProgressResponseBody(urlString, progressFactory.mRequestProgressListener, response.body),
+                                            MangaXProgressResponseBody(urlString, progressListener, response.body),
                                         ).build()
                                 }
                             } else {
@@ -214,14 +214,14 @@ val networkModule =
                         else -> {
                             // 图片或者其他
                             val urlString = request.url.toString()
-                            val progressFactory = MangaXProgressFactory.getProgressFactory(urlString)
+                            val progressListener = MangaXProgressFactory.takeProgressListener(urlString)
                             val response = chain.proceed(request)
-                            if (progressFactory == null) {
+                            if (progressListener == null) {
                                 response
                             } else {
                                 response
                                     .newBuilder()
-                                    .body(MangaXProgressResponseBody(urlString, progressFactory.mRequestProgressListener, response.body))
+                                    .body(MangaXProgressResponseBody(urlString, progressListener, response.body))
                                     .build()
                             }
                         }

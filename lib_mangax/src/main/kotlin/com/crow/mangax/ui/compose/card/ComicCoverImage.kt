@@ -103,7 +103,7 @@ private fun CoverRequest(
             } else {
                 null
             }
-        onDispose { listener?.removeProgressListener()?.remove() }
+        onDispose { listener?.remove() }
     }
 
     val descriptionModifier =

@@ -68,7 +68,7 @@ private class PreviewLoad {
     var factory: MangaXProgressFactory? = null
 
     fun stopProgress() {
-        factory?.removeProgressListener()?.remove()
+        factory?.remove()
         factory = null
     }
 }

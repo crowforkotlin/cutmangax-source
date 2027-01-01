@@ -57,7 +57,6 @@ import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.database.entity.MangaXChapterEntity
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mChineseConvert
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.mangax.tools.language.MangaXChineseConverter
@@ -580,7 +579,6 @@ class ComicActivity : BaseActivityImpl() {
     }
 
     override fun onDestroy() {
-        MangaXProgressFactory.clear()
         mTipViewVisibilityJob?.cancel()
         mTipViewVisibilityJob = null
         mTitleConvertJob?.cancel()

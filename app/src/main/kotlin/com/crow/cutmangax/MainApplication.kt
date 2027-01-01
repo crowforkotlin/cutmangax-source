@@ -7,14 +7,10 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import androidx.appcompat.app.AppCompatDelegate
-import coil3.EventListener
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
-import coil3.request.ErrorResult
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.request.transitionFactory
 import coil3.transition.CrossfadeTransition
@@ -32,7 +28,6 @@ import com.crow.mangax.font.MangaXFontCatalog
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.tools.ImageCacheCleanup
 import com.crow.mangax.tools.ImageMemoryBudget
 import com.crow.mangax.tools.extensions.MangaXThemeExt
@@ -222,31 +217,7 @@ class MainApplication :
             }.memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .transitionFactory(CrossfadeTransition.Factory(200, true))
-            .eventListener(
-                object : EventListener() {
-                    override fun onSuccess(
-                        request: ImageRequest,
-                        result: SuccessResult,
-                    ) {
-                        super.onSuccess(request, result)
-                        MangaXProgressFactory.getProgressFactory(request.data.toString())?.apply {
-                            removeProgressListener()
-                            remove()
-                        }
-                    }
-
-                    override fun onError(
-                        request: ImageRequest,
-                        result: ErrorResult,
-                    ) {
-                        super.onError(request, result)
-                        MangaXProgressFactory.getProgressFactory(request.data.toString())?.apply {
-                            removeProgressListener()
-                            remove()
-                        }
-                    }
-                },
-            ).build()
+            .build()
 
     override fun onTerminate() {
         super.onTerminate()
