@@ -443,13 +443,6 @@ object MangaXPreferencesConfig {
     @Volatile var mCopyToken: String = ""
         private set
 
-    @Synchronized
-    fun saveCopyToken(value: String) {
-        if (value.isEmpty() || value != mCopyToken) SecretStore.save(APP_COPY_TOKEN, value)
-        mCopyToken = value
-        _mCopyHeader = _mCopyHeader.toMutableMap().also { applyAuthorizationHeader(it, value) }
-    }
-
     /** CopyName */
     @Volatile var mCopyName: String = ""
         private set
@@ -466,10 +459,15 @@ object MangaXPreferencesConfig {
 
     fun copyNameRevision(): String = baseMMKV.getString("A-COPY-NAME-REVISION", "").orEmpty()
 
-    fun saveCopyName(value: String) {
+    /** 账号与令牌必须一起更新，避免后台请求把旧账号绑定到新令牌。 */
+    fun saveCopyAccount(
+        name: String,
+        token: String,
+    ) {
         val changed =
             synchronized(this) {
-                val changed = mCopyName != value
+                val changed = mCopyName != name
+                if (token.isEmpty() || token != mCopyToken) SecretStore.save(APP_COPY_TOKEN, token)
                 if (changed) {
                     // 退出后重新登录同名账号也必须撤销旧绑定。
                     baseMMKV.putString(
@@ -479,16 +477,24 @@ object MangaXPreferencesConfig {
                             .toString(),
                     )
                 }
-                baseMMKV.putString(APP_COPY_NAME, value)
-                mCopyName = value
+                baseMMKV.putString(APP_COPY_NAME, name)
+                mCopyToken = token
+                mCopyName = name
+                _mCopyHeader = _mCopyHeader.toMutableMap().also { applyAuthorizationHeader(it, token) }
                 changed
             }
+        // 监听者和下载队列可能访问其他锁，必须在账号锁外调用。
         if (changed) {
             copyNameListeners.forEach { listener -> runCatching { listener() } }
         }
         com.crow.mangax.tools.download.DownloadQueue
-            .switchAccount(value)
+            .switchAccount(name)
     }
+
+    /** 仅为当前已登录账号取得不可变请求头快照。 */
+    @Synchronized
+    fun copyHeaderForAccount(account: String): Map<String, String>? =
+        accountHeaderSnapshot(account, mCopyName, mCopyToken.isNotBlank(), _mCopyHeader)
 
     /** HotToken */
     @Volatile var mHotToken: String = ""
@@ -637,6 +643,7 @@ object MangaXPreferencesConfig {
     var mDeveloperModeEnable: Boolean = false
         private set
 
+    @Synchronized
     fun saveDeveloperMode(value: Boolean) {
         baseMMKV.putBoolean(APP_DEVELOPER_MODE, value)
         mDeveloperModeEnable = value
@@ -677,3 +684,13 @@ object MangaXPreferencesConfig {
         }
     }
 }
+
+internal fun accountHeaderSnapshot(
+    expected: String,
+    current: String,
+    authenticated: Boolean,
+    headers: Map<String, String>,
+): Map<String, String>? =
+    headers.takeIf {
+        expected.isNotBlank() && expected == current && authenticated && !it["authorization"].isNullOrBlank()
+    }

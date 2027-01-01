@@ -55,7 +55,8 @@ class BookRepository(
     fun syncComicReadProgress(
         pathword: String,
         uuid: String,
-    ) = service.syncComicReadProgress(pathword, uuid)
+        headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ) = service.syncComicReadProgress(pathword, uuid, headers = headers)
 
     fun getComicBrowserHistory(pathword: String) = service.getComicBrowserHistory(pathword)
 
@@ -74,7 +75,8 @@ class BookRepository(
     fun getNovelCatelogueByVolume(
         pathword: String,
         volumeId: String,
-    ) = service.getNovelCatelogueByVolume(pathword, volumeId)
+        headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
+    ) = service.getNovelCatelogueByVolume(pathword, volumeId, headers)
 
     fun getNovelBrowserHistory(pathword: String) = service.getNovelBrowserHistory(pathword)
 

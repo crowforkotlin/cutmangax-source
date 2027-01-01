@@ -44,8 +44,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
                 // Keystore 暂不可用时事务回滚，下次启动重试。
             }
             val account = toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
-            MangaXPreferencesConfig.saveCopyToken(account?.mToken.orEmpty())
-            MangaXPreferencesConfig.saveCopyName(account?.mUsername.orEmpty())
+            MangaXPreferencesConfig.saveCopyAccount(name = account?.mUsername.orEmpty(), token = account?.mToken.orEmpty())
             _mAccount.value = account
         }
     }
@@ -66,8 +65,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
                     appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName)?.forSession()
                 }.getOrNull()
             val account = fromDb ?: toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
-            MangaXPreferencesConfig.saveCopyToken(account?.mToken ?: "")
-            MangaXPreferencesConfig.saveCopyName(account?.mUsername ?: "")
+            MangaXPreferencesConfig.saveCopyAccount(name = account?.mUsername ?: "", token = account?.mToken ?: "")
             withContext(Dispatchers.Main) { _mAccount.value = account }
         }
     }
@@ -80,8 +78,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
     }
 
     fun updateAccount(account: MangaXMineAccountEntity) {
-        MangaXPreferencesConfig.saveCopyToken(account.mToken)
-        MangaXPreferencesConfig.saveCopyName(account.mUsername)
+        MangaXPreferencesConfig.saveCopyAccount(name = account.mUsername, token = account.mToken)
         _mAccount.value = account
     }
 
@@ -89,8 +86,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
         viewModelScope.launch(Dispatchers.IO) {
             DataStoreAgent.DATA_USER.asyncRemove()
             withContext(Dispatchers.Main) {
-                MangaXPreferencesConfig.saveCopyToken("")
-                MangaXPreferencesConfig.saveCopyName("")
+                MangaXPreferencesConfig.saveCopyAccount(name = "", token = "")
                 _mAccount.value = null
             }
         }
@@ -99,8 +95,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
     suspend fun clearAccountCacheData() {
         DataStoreAgent.DATA_USER.asyncRemove()
         withContext(Dispatchers.Main) {
-            MangaXPreferencesConfig.saveCopyToken("")
-            MangaXPreferencesConfig.saveCopyName("")
+            MangaXPreferencesConfig.saveCopyAccount(name = "", token = "")
             _mAccount.value = null
         }
     }

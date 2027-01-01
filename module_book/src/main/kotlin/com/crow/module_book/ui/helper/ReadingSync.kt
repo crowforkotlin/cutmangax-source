@@ -1,6 +1,7 @@
 package com.crow.module_book.ui.helper
 
 import com.crow.base.tools.extensions.baseMMKV
+import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.module_book.network.BookRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -8,7 +9,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -108,34 +108,35 @@ object ReadingSync {
             scope.launch(start = CoroutineStart.LAZY) {
                 val owner = coroutineContext[Job]
                 try {
-                    for (wait in listOf(0L, 2_000L, 8_000L)) {
-                        delay(wait)
-                        val code =
+                    val outcome =
+                        runReadingSyncAttempts {
                             permits.withPermit {
-                                if (Prefs.mCopyName != account || Prefs.mCopyToken.isBlank()) return@launch
+                                // 账号与请求头在同一锁内取快照，避免切换账号时混用身份。
+                                val headers = Prefs.copyHeaderForAccount(account) ?: return@withPermit ReadingSyncOutcome.KEEP
                                 try {
                                     withTimeoutOrNull(15_000L) {
-                                        if (novel) {
-                                            repo.getNovelCatelogueByVolume(path, id).firstOrNull()?.mCode
-                                        } else {
-                                            repo.syncComicReadProgress(path, id).firstOrNull()?.mCode
-                                        }
-                                    }
+                                        val response: MangaXResultResp<*>? =
+                                            if (novel) {
+                                                repo.getNovelCatelogueByVolume(path, id, headers).firstOrNull()
+                                            } else {
+                                                repo.syncComicReadProgress(path, id, headers).firstOrNull()
+                                            }
+                                        readingSyncOutcome(response?.mCode, httpError = false, message = response?.mMessage.orEmpty())
+                                    } ?: ReadingSyncOutcome.RETRY
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: retrofit2.HttpException) {
-                                    e.code()
+                                    readingSyncOutcome(e.code(), httpError = true)
                                 } catch (_: Exception) {
-                                    null
+                                    ReadingSyncOutcome.RETRY
                                 }
                             }
-                        if (code != null && code !in 500..599 && code != 429 && code != 408) {
-                            synchronized(this@ReadingSync) {
-                                if (running[key] === owner && baseMMKV.getString(key, null) == id) {
-                                    baseMMKV.removeValueForKey(key)
-                                }
+                        }
+                    if (outcome == ReadingSyncOutcome.SUCCESS || outcome == ReadingSyncOutcome.DISCARD) {
+                        synchronized(this@ReadingSync) {
+                            if (ownsReadingSync(running[key], owner, baseMMKV.getString(key, null), id)) {
+                                baseMMKV.removeValueForKey(key)
                             }
-                            return@launch
                         }
                     }
                 } finally {
