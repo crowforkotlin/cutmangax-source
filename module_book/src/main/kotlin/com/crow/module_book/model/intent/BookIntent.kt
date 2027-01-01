@@ -48,12 +48,14 @@ open class BookIntent : BaseMviIntent() {
     data class GetNovelInfoPage(
         val pathword: String = "",
         val novelInfo: NovelInfoResp? = null,
+        val locationScope: String = "",
     ) : BookIntent()
 
     data class GetNovelChapter(
         val pathword: String = "",
         val novelChapter: NovelChapterResp? = null,
         val invalidResp: String? = null,
+        val locationScope: String = "",
     ) : BookIntent()
 
     data class GetNovelBrowserHistory(

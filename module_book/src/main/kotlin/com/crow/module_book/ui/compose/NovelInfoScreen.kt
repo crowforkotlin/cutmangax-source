@@ -130,7 +130,10 @@ fun NovelInfoScreen(
                             onChapterTabSelect = onChapterTabSelect,
                             descending = descending,
                             grid = grid,
-                            onToggleSort = { displayState.toggleSort() },
+                            onToggleSort = {
+                                displayState.toggleSort()
+                                if (displayVolumes.isNotEmpty()) listState.requestScrollToItem(0)
+                            },
                             onToggleGrid = {
                                 // 切换前先按首个可见章节定位，列数变化后仍停在原处
                                 listState.requestDetailGridAnchor(grid, displayVolumes.size, density, hasError = isError)
@@ -246,7 +249,15 @@ fun NovelInfoScreen(
                                         onChapterTabSelect = onChapterTabSelect,
                                         descending = descending,
                                         grid = grid,
-                                        onToggleSort = { displayState.toggleSort() },
+                                        onToggleSort = {
+                                            displayState.toggleSort()
+                                            if (displayVolumes.isNotEmpty()) {
+                                                listState.requestScrollToItem(
+                                                    detailChapterHeaderCount(true, isError),
+                                                    -pinnedState.buttonsHeightPx - pinnedState.tabsHeightPx,
+                                                )
+                                            }
+                                        },
                                         onToggleGrid = {
                                             // 窄屏列表含头部条目，需交给吸附状态一并换算位置
                                             listState.requestDetailGridAnchor(

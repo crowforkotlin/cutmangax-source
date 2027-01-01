@@ -102,8 +102,20 @@ fun NovelInfoRoute(
     var readChapter by rememberSaveable(pathword) { mutableStateOf<String?>(null) }
     var readVolumeId by rememberSaveable(pathword) { mutableStateOf<String?>(null) }
     // 从详情页返回/tab 切换都会重建本页：选中项必须可保存，否则总跳回第一卷
-    var chapterTabSelected by rememberSaveable(pathword) { mutableStateOf(0) }
+    var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
+    val locationAccount = MangaXPreferencesConfig.mCopyName
+    val locationOwner =
+        remember(pathword, locationAccount, accountRevision) {
+            "$pathword\u0000$locationAccount\u0000$accountRevision"
+        }
+    val currentLocationOwner by androidx.compose.runtime.rememberUpdatedState(locationOwner)
+    var savedLocationOwner by rememberSaveable { mutableStateOf(locationOwner) }
+    var catalogReady by remember { mutableStateOf(false) }
     var cachedVolumeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // 异步缓存读取与延时失败回调需要校验所属位置和请求版本，避免过期写入落到新页面
+    val asyncRequestVersion = remember { intArrayOf(0) }
+    // 卷缓存扫描单独递增版本，避免并发旧查询覆盖较新的结果
+    val cachedVolumeRefreshVersion = remember { intArrayOf(0) }
 
     // 非 Compose 状态：普通 remember 字段
     val listState =
@@ -127,6 +139,34 @@ fun NovelInfoRoute(
                 encodeDefaults = true
             }
         }
+
+    fun isLocationCurrent(owner: String): Boolean =
+        owner == currentLocationOwner &&
+            locationAccount == MangaXPreferencesConfig.mCopyName &&
+            accountRevision == MangaXPreferencesConfig.copyNameRevision()
+
+    // 统一校验异步任务仍属于当前页面位置与最新请求版本
+    fun isTaskCurrent(
+        owner: String,
+        version: Int,
+        latest: IntArray,
+    ): Boolean = isLocationCurrent(owner) && version == latest[0]
+
+    fun refreshCachedVolumeIds() {
+        val appContext = context.applicationContext
+        val requestOwner = locationOwner
+        cachedVolumeRefreshVersion[0] += 1
+        val requestVersion = cachedVolumeRefreshVersion[0]
+        scope.launch {
+            val volumeIds =
+                withContext(Dispatchers.IO) {
+                    NovelDownloadStore.cachedVolumeIds(appContext, pathword, includeReadCache = true)
+                }
+            if (isTaskCurrent(requestOwner, requestVersion, cachedVolumeRefreshVersion)) {
+                cachedVolumeIds = volumeIds
+            }
+        }
+    }
 
     // ---- 渲染函数（Fragment 版私有方法等价；先声明后使用）----
 
@@ -170,8 +210,11 @@ fun NovelInfoRoute(
                 else -> ". . ."
             }
         if (chineseConvert) {
+            val requestOwner = locationOwner
+            val requestVersion = asyncRequestVersion[0]
             // 简繁转换时 chapter/status/title/desc/themes 必须同批转换，拆开写会出现部分文案未转
             scope.launch {
+                if (!isTaskCurrent(requestOwner, requestVersion, asyncRequestVersion)) return@launch
                 metaState =
                     metaState.copy(
                         author = context.getString(R.string.book_author, novelInfo.mAuthor.joinToString { it.mName }),
@@ -214,12 +257,20 @@ fun NovelInfoRoute(
         isOfflineAssembled: Boolean = false,
     ) {
         if (chapterResp == null) {
-            processChapterFailureResult(invalidResp)
+            if (volumes.isNotEmpty()) {
+                // 已有旧卷时保留当前目录与滚动位置，只提示本次刷新失败
+                isRefreshing = false
+                toast(invalidResp ?: context.getString(mangaR.string.mangax_unknow_error))
+            } else {
+                processChapterFailureResult(invalidResp)
+            }
             return
         }
         isRefreshing = false
         isError = false
         volumes = chapterResp.mList
+        catalogReady = true
+        if (volumes.isEmpty()) listState.requestScrollToItem(0)
         chapterTabSelected = directory.selectedIndex(chapterTabSelected)
         // 离线组装的卷目录不录入；真实目录只保存当前作品的末页标题副本
         if (!isOfflineAssembled) {
@@ -232,6 +283,8 @@ fun NovelInfoRoute(
                 name = { volume -> volume.name.takeIf { volume.bookPathWord == pathword } },
             )
         }
+        // 首次有效目录（含空目录）与每次成功刷新只在这里触发一次缓存卷扫描
+        refreshCachedVolumeIds()
     }
 
     /**
@@ -243,6 +296,8 @@ fun NovelInfoRoute(
         silentOnEmpty: Boolean = false,
         forceReload: Boolean = false,
     ): Boolean {
+        val requestOwner = locationOwner
+        val requestVersion = asyncRequestVersion[0]
         val appContext = context.applicationContext
         val (cachedInfo, cachedChapters) =
             withContext(Dispatchers.IO) {
@@ -288,6 +343,9 @@ fun NovelInfoRoute(
                 resolvedInfo to mappedChapters
             }
 
+        if (!isTaskCurrent(requestOwner, requestVersion, asyncRequestVersion)) {
+            throw kotlinx.coroutines.CancellationException("Location changed")
+        }
         if (cachedInfo == null) {
             isRefreshing = false
             if (!silentOnEmpty) {
@@ -348,6 +406,7 @@ fun NovelInfoRoute(
         // 离线入口同样允许下拉刷新尝试联网同步最新详情与卷目录；无网时自动回到本地缓存
         isError = false
         isRefreshing = true
+        asyncRequestVersion[0] += 1
         if (shelfKey() != null) {
             if (shelfUndo.needsSync) {
                 syncShelf()
@@ -355,7 +414,7 @@ fun NovelInfoRoute(
                 vm.input(BookIntent.GetNovelBrowserHistory(pathword, shelfRevision = shelfUndo.historyRevision))
             }
         }
-        vm.input(BookIntent.GetNovelInfoPage(pathword))
+        vm.input(BookIntent.GetNovelInfoPage(pathword, locationScope = locationOwner))
     }
 
     fun onCoverClick() {
@@ -469,26 +528,18 @@ fun NovelInfoRoute(
 
     // ---- 副作用 ----
 
-    fun refreshCachedVolumeIds() {
-        val appContext = context.applicationContext
-        scope.launch {
-            cachedVolumeIds =
-                withContext(Dispatchers.IO) {
-                    NovelDownloadStore.cachedVolumeIds(appContext, pathword, includeReadCache = true)
-                }
-        }
-    }
-
-    LaunchedEffect(pathword, volumes) {
-        refreshCachedVolumeIds()
-    }
-
     // 返回详情页时刷新本机已缓存卷集合（下载页/阅读器可能新增或删除缓存）
     val activity = context as? AppCompatActivity
-    DisposableEffect(activity) {
+    DisposableEffect(activity, locationOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) refreshCachedVolumeIds()
+                // 跳过注册时的首次同步回调与切号/切作品后的旧位置，避免与目录刷新重复读盘
+                if (event == Lifecycle.Event.ON_RESUME &&
+                    catalogReady &&
+                    locationOwner == savedLocationOwner
+                ) {
+                    refreshCachedVolumeIds()
+                }
             }
         activity?.lifecycle?.addObserver(observer)
         onDispose { activity?.lifecycle?.removeObserver(observer) }
@@ -500,22 +551,29 @@ fun NovelInfoRoute(
     }
 
     // ---- 意图输出分发（对应 initObserver 的 onOutput）----
-    LaunchedEffect(vm, shelfUndo) {
+    LaunchedEffect(vm, shelfUndo, locationOwner) {
         vm.output { intent ->
             when (intent) {
-                is BookIntent.GetNovelInfoPage ->
+                is BookIntent.GetNovelInfoPage -> {
+                    if (intent.pathword != pathword || !isLocationCurrent(intent.locationScope)) return@output
+                    if (intent.novelInfo != null && intent.novelInfo !== vm.mNovelInfoPage) return@output
                     intent.mViewState
                         .doOnError { _, message ->
+                            if (!isLocationCurrent(intent.locationScope)) return@doOnError
                             val reason = DetailFailure.display(message)
                             if (volumes.isNotEmpty()) {
                                 isRefreshing = false
                                 toast(reason)
                             } else {
+                                val requestOwner = intent.locationScope
+                                val requestVersion = asyncRequestVersion[0]
                                 scope.launch {
+                                    if (!isTaskCurrent(requestOwner, requestVersion, asyncRequestVersion)) {
+                                        return@launch
+                                    }
                                     val restored = loadCachedInfo(silentOnEmpty = true)
                                     isRefreshing = false
                                     if (restored) {
-                                        refreshCachedVolumeIds()
                                         toast(context.getString(UiR.string.base_ui_fallback, reason))
                                     } else {
                                         processChapterErrorResult(reason)
@@ -523,34 +581,29 @@ fun NovelInfoRoute(
                                 }
                             }
                         }.doOnSuccess {
+                            if (!isLocationCurrent(intent.locationScope)) return@doOnSuccess
+                            asyncRequestVersion[0] += 1
                             novelInfoPage = intent.novelInfo
                             showNovelInfoPage(persistToDisk = true)
                             // 详情成功后链发章节请求（原 doOnBookPageIntent 语义）
-                            vm.input(BookIntent.GetNovelChapter(intent.pathword))
+                            vm.input(BookIntent.GetNovelChapter(intent.pathword, locationScope = locationOwner))
                         }
-
-                is BookIntent.GetNovelChapter ->
+                }
+                is BookIntent.GetNovelChapter -> {
+                    if (intent.pathword != pathword || !isLocationCurrent(intent.locationScope)) return@output
+                    if (intent.novelChapter != null && intent.novelChapter !== vm.mNovelChapterResp) return@output
                     intent.mViewState
                         .doOnError { _, _ ->
+                            if (!isLocationCurrent(intent.locationScope)) return@doOnError
                             // Fragment 版：finishRefreshAnimation 先跑；刷新中先盖一次错误层，
                             // 收起动画结束后（300ms）再无条件置一次，保证刷新收起后错误层可见
                             val wasRefreshing = isRefreshing
                             isRefreshing = false
                             val reason = intent.invalidResp
+                            val requestOwner = intent.locationScope
+                            val requestVersion = asyncRequestVersion[0]
                             scope.launch {
-                                if (offlineOnly) {
-                                    val loaded = loadCachedInfo(silentOnEmpty = true, forceReload = true)
-                                    refreshCachedVolumeIds()
-                                    if (loaded || volumes.isNotEmpty()) {
-                                        if (wasRefreshing) toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
-                                    } else {
-                                        processChapterErrorResult(reason)
-                                    }
-                                    return@launch
-                                }
-                                // 断网时若本地已有缓存卷，自动切回离线卷列表，不让错误层遮住可读书目
-                                if (volumes.isEmpty() && loadCachedInfo(silentOnEmpty = true)) {
-                                    refreshCachedVolumeIds()
+                                if (!isTaskCurrent(requestOwner, requestVersion, asyncRequestVersion)) {
                                     return@launch
                                 }
                                 if (volumes.isNotEmpty()) {
@@ -559,16 +612,30 @@ fun NovelInfoRoute(
                                     }
                                     return@launch
                                 }
+                                if (offlineOnly) {
+                                    val loaded = loadCachedInfo(silentOnEmpty = true, forceReload = true)
+                                    if (loaded || volumes.isNotEmpty()) {
+                                        if (wasRefreshing) toast(reason ?: context.getString(mangaR.string.mangax_loading_error))
+                                    } else {
+                                        processChapterErrorResult(reason)
+                                    }
+                                    return@launch
+                                }
+                                // 断网时若本地已有缓存卷，自动切回离线卷列表，不让错误层遮住可读书目
+                                if (loadCachedInfo(silentOnEmpty = true)) return@launch
                                 if (wasRefreshing) processChapterErrorResult(reason)
                                 kotlinx.coroutines.delay(300L)
+                                if (!isTaskCurrent(requestOwner, requestVersion, asyncRequestVersion)) {
+                                    return@launch
+                                }
                                 if (volumes.isEmpty()) processChapterErrorResult(reason)
                             }
                         }.doOnSuccess {
+                            if (!isLocationCurrent(intent.locationScope)) return@doOnSuccess
                             isRefreshing = false
                             showChapterPage(intent.novelChapter, intent.invalidResp)
-                            refreshCachedVolumeIds()
                         }
-
+                }
                 is BookIntent.AddNovelToBookshelf ->
                     intent.mViewState
                         .doOnError { _, _ ->
@@ -656,23 +723,46 @@ fun NovelInfoRoute(
     LaunchedEffect(shelfUndo) {
         actionState = actionState.copy(isCollected = false)
     }
-    LaunchedEffect(pathword) {
+    LaunchedEffect(locationOwner) {
+        if (savedLocationOwner != locationOwner) {
+            savedLocationOwner = locationOwner
+            chapterTabSelected = 0
+            listState.requestScrollToItem(0)
+            volumes = emptyList()
+            novelInfoPage = null
+            catalogReady = false
+            cachedVolumeIds = emptySet()
+            isRefreshing = false
+            isError = false
+            errorText = ""
+            title = name
+            coverState = BookCoverState()
+            metaState = BookMetaState()
+            actionState = BookActionState()
+            descState = BookDescState()
+            readChapter = null
+            readVolumeId = null
+        }
+        asyncRequestVersion[0] += 1
+        cachedVolumeRefreshVersion[0] += 1
         if (offlineOnly) {
-            if (!loadCachedInfo(silentOnEmpty = true)) {
+            val loaded = loadCachedInfo(silentOnEmpty = true)
+            if (!loaded) {
                 processChapterErrorResult(context.getString(R.string.book_download_detail_unavailable))
             }
             return@LaunchedEffect
         }
-        if (vm.mNovelInfoPage == null) {
+        val cachedInfo = vm.cachedNovelInfo(pathword)
+        if (cachedInfo == null) {
             // 详情成功后会加载目录，首次进入不再并发发出第二次目录请求。
             isRefreshing = true
-            vm.input(BookIntent.GetNovelInfoPage(pathword))
+            vm.input(BookIntent.GetNovelInfoPage(pathword, locationScope = locationOwner))
             return@LaunchedEffect
         }
         // 从下载页返回时本页会重建：详情与卷列表在 ViewModel 里还有缓存，
         // 直接用缓存重绘，不再发请求（否则会闪一次加载，卷列表也回到初始态）
         // showNovelInfoPage() 读的是本页的 novelInfoPage 状态，所以先把缓存赋回去再重绘
-        vm.mNovelInfoPage?.let {
+        cachedInfo.let {
             novelInfoPage = it
             showNovelInfoPage()
         }
@@ -680,7 +770,7 @@ fun NovelInfoRoute(
         if (cachedChapter != null) {
             showChapterPage(cachedChapter, null)
         } else {
-            vm.input(BookIntent.GetNovelChapter(pathword))
+            vm.input(BookIntent.GetNovelChapter(pathword, locationScope = locationOwner))
         }
     }
 
@@ -693,7 +783,7 @@ fun NovelInfoRoute(
         ShelfUndoContent(shelfUndo, { shelfKey() }, actionState.isCollected, { submitShelf(it) }) {
             NovelInfoScreen(
                 title = title,
-                initialLoading = novelInfoPage == null && !isError,
+                initialLoading = (novelInfoPage == null || !catalogReady) && !isError,
                 isRefreshing = isRefreshing,
                 isError = isError,
                 errorText = errorText,

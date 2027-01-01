@@ -30,6 +30,7 @@ import com.crow.module_book.model.resp.NovelChapterResp
 import com.crow.module_book.model.resp.NovelInfoResp
 import com.crow.module_book.model.resp.comic_browser.Browse
 import com.crow.module_book.model.resp.comic_comment_total.ComicTotalCommentResult
+import com.crow.module_book.model.resp.comic_info.Group
 import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.helper.ReadingSync
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +106,11 @@ class BookViewModel(
         chapterTarget = Triple(path, group, index)
         activeChapterPage = null
         return cached
+    }
+
+    fun cachedNovelInfo(path: String): NovelInfoResp? {
+        selectNovel(path)
+        return mNovelInfoPage
     }
 
     fun cachedComicInfo(path: String): ComicInfoResp? {
@@ -428,29 +434,7 @@ class BookViewModel(
         }
     }
 
-    /**
-     * Picks an existing chapter group for the comic.
-     *
-     * The chapter endpoint answers `code:0` with an empty list when the group name
-     * does not exist, and `code:200` with the chapters when it does. A comic that
-     * only publishes under a named group (`单行本`, a scanlation group, …) therefore
-     * looks like "no chapters" while the detail page reports its latest chapter.
-     * The requested group wins when it exists; otherwise the group carrying the most
-     * chapters is used, so the list is never empty for a comic that has any.
-     */
-    private fun resolveChapterGroup(requested: String): String {
-        val groups = mComicInfoPage?.mGroups ?: return requested
-        if (groups.isEmpty()) return requested
-        if (requested.isNotEmpty() && groups.containsKey(requested)) {
-            val count = groups[requested]?.mCount ?: 0
-            if (count > 0) return requested
-        }
-        val best =
-            groups.entries
-                .filter { (it.value.mCount ?: 0) > 0 }
-                .maxByOrNull { it.value.mCount ?: 0 }
-        return best?.key ?: requested
-    }
+    private fun resolveChapterGroup(requested: String): String = resolveComicChapterGroup(mComicInfoPage?.mGroups.orEmpty(), requested)
 
     fun defaultChapterGroup(): String = resolveChapterGroup("default")
 
@@ -527,3 +511,29 @@ private fun attemptChapterParse(
         trace("$label failed: ${failure.javaClass.simpleName}: ${failure.message?.take(220)}")
         null
     }
+
+/** 无章节的分组无法提供目录，优先保留有效键以避免路径别名冲突。 */
+internal fun resolveComicChapterGroup(
+    groups: Map<String, Group>,
+    requested: String,
+): String {
+    val hasRequest = requested.isNotBlank()
+    var pathMatch: String? = null
+    var best: String? = null
+    var bestCount = 0
+    for ((key, group) in groups) {
+        val count = group.mCount
+        if (count <= 0) continue
+        // 与 UI 分组键保持一致：空白 map key 回退到路径，再回退到默认分组。
+        val groupKey = key.ifBlank { group.mPathWord }.ifBlank { "default" }
+        if (hasRequest && groupKey == requested) return requested
+        if (hasRequest && key.isNotBlank() && group.mPathWord == requested && pathMatch == null) {
+            pathMatch = key
+        }
+        if (count > bestCount) {
+            best = groupKey
+            bestCount = count
+        }
+    }
+    return pathMatch ?: best ?: requested
+}

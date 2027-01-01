@@ -21,8 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -40,7 +41,6 @@ import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.crow.base.R as baseR
 
@@ -72,6 +72,7 @@ fun ComicInfoScreen(
     chapters: List<ComicChapterResult>,
     readChapter: String?,
     cachedChapterIds: Set<String> = emptySet(),
+    chapterScrollRevision: Int = 0,
     listState: LazyListState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -93,9 +94,20 @@ fun ComicInfoScreen(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWide = maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
+        val handledScroll = remember { mutableStateOf(chapterScrollRevision) }
+
+        fun scrollToChapters(pinned: BookPinnedStackState? = null) {
+            if (pinned == null) {
+                listState.requestScrollToItem(0)
+            } else {
+                listState.requestScrollToItem(
+                    detailChapterHeaderCount(true, isError),
+                    -pinned.buttonsHeightPx - pinned.tabsHeightPx,
+                )
+            }
+        }
         val density = LocalDensity.current
         val viewport = remember(listState) { DetailViewportLayout() }
-        val scope = rememberCoroutineScope()
 
         // 显示方向与布局由路由层统一持有，这里只在切换前按当前布局校正滚动锚点
         fun onGridToggle(pinned: BookPinnedStackState?) {
@@ -106,7 +118,7 @@ fun ComicInfoScreen(
             onChapterSortToggle()
             if (isWide && chapters.isNotEmpty()) {
                 // 宽屏右栏没有封面头，排序后回到当前分段开头，避免停留在旧下标的内容中间
-                scope.launch { listState.scrollToItem(0) }
+                scrollToChapters()
             }
         }
 
@@ -157,6 +169,12 @@ fun ComicInfoScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                LaunchedEffect(chapterScrollRevision) {
+                                    if (handledScroll.value != chapterScrollRevision) {
+                                        scrollToChapters()
+                                        handledScroll.value = chapterScrollRevision
+                                    }
+                                }
                                 val chapterColumns = detailColumnCount(maxWidth, chapterGrid)
                                 PreserveDetailViewport(viewport, listState, false, chapterColumns, chapterGrid, isError, chapters.size)
                                 ComicChapterBox(
@@ -193,6 +211,12 @@ fun ComicInfoScreen(
                     ) {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val chapterColumns = detailColumnCount(maxWidth, chapterGrid)
+                            LaunchedEffect(chapterScrollRevision) {
+                                if (handledScroll.value != chapterScrollRevision) {
+                                    scrollToChapters(pinnedState)
+                                    handledScroll.value = chapterScrollRevision
+                                }
+                            }
                             PreserveDetailViewport(
                                 viewport,
                                 listState,
@@ -274,7 +298,12 @@ fun ComicInfoScreen(
                                         chapterGrid = chapterGrid,
                                         onMoreTabSelect = onMoreTabSelect,
                                         onChapterTabSelect = onChapterTabSelect,
-                                        onChapterSortToggle = onSortToggle,
+                                        onChapterSortToggle = {
+                                            onChapterSortToggle()
+                                            if (chapters.isNotEmpty()) {
+                                                scrollToChapters(pinnedState)
+                                            }
+                                        },
                                         onChapterGridToggle = { onGridToggle(pinnedState) },
                                     )
                                 },
