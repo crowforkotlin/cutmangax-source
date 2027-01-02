@@ -245,8 +245,9 @@ fun BookshelfRoute(
     val pages = vm.pages?.takeIf { isLoggedIn && it.account == readingAccount && it.order == order }
     val connection by DownloadNetwork.activeConnection.collectAsState()
     val activeConnection = if (active) connection else null
-    val comicItems = collectBookshelf(pages?.comic, activeConnection)
-    val novelItems = collectBookshelf(pages?.novel, activeConnection)
+    val comicItems = collectBookshelf(pages?.comic, activeConnection.takeIf { tabIndex == 0 })
+    val novelItems = collectBookshelf(pages?.novel, activeConnection.takeIf { tabIndex == 1 })
+    val currentPager = if (tabIndex == 0) pages?.comic else pages?.novel
     val currentItems = if (tabIndex == 0) comicItems else novelItems
     val comicState = comicItems.shelfState()
     val novelState = novelItems.shelfState()
@@ -342,6 +343,28 @@ fun BookshelfRoute(
             return false
         }
         return true
+    }
+
+    fun startPullRefresh(): Boolean {
+        if (!active || currentPager == null || !canPullRefresh()) return false
+        currentPager.startUserRefresh(DownloadNetwork.activeConnection.value)
+        return true
+    }
+
+    val refreshState = currentItems?.loadState?.source?.refresh
+    LaunchedEffect(currentItems, refreshState, currentState, active, managingGroups, undoOffer) {
+        if (!active || managingGroups || undoOffer != null || currentItems == null) return@LaunchedEffect
+        if (currentState != BookshelfLoadState.CONTENT || refreshState !is LoadState.Error) return@LaunchedEffect
+        if (currentPager?.takeRefreshFailure() != true) return@LaunchedEffect
+        val result =
+            snackbar.showSnackbar(
+                context.getString(R.string.bookshelf_refresh_failed),
+                context.getString(R.string.bookshelf_filter_retry),
+                duration = SnackbarDuration.Short,
+            )
+        if (result == SnackbarResult.ActionPerformed && currentItems.loadState.source.refresh == refreshState && startPullRefresh()) {
+            currentItems.retry()
+        }
     }
 
     val canRemoveFromGroup =
@@ -487,7 +510,7 @@ fun BookshelfRoute(
                 isLoggedIn = isLoggedIn,
                 showInitialLoading = comicState == BookshelfLoadState.LOADING,
                 showFilterState = isLoggedIn && comicState == BookshelfLoadState.CONTENT,
-                onPullRefreshCheck = ::canPullRefresh,
+                onPullRefreshCheck = ::startPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -514,7 +537,7 @@ fun BookshelfRoute(
                 isLoggedIn = isLoggedIn,
                 showInitialLoading = novelState == BookshelfLoadState.LOADING,
                 showFilterState = isLoggedIn && novelState == BookshelfLoadState.CONTENT,
-                onPullRefreshCheck = ::canPullRefresh,
+                onPullRefreshCheck = ::startPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -653,6 +676,12 @@ private data class AnnotationEditor(
     val selectionSession: Any?,
 )
 
+private data class BookshelfFilterKey(
+    val filter: BookshelfFilter,
+    val group: BookshelfGroupSelection,
+    val tag: String?,
+)
+
 /**
  * 仅在首次订阅或新出现当前候选内同类型已完成任务时发出重扫信号。
  * 复用上一份不可变队列快照比较任务字段，不在主线程复制完成项集合；
@@ -728,7 +757,7 @@ private fun BookshelfList(
     val filtered = filter != BookshelfFilter.ALL || groupSelection != BookshelfGroupSelection.All || tag != null
 
     val context = LocalContext.current
-    var userRefreshing by remember { mutableStateOf(false) }
+    var userRefreshing by remember(items) { mutableStateOf(false) }
     val downloadedActive = shouldScanDownloads(active, isLoggedIn, filter)
     var downloadedState by remember(items, sortKey, isLoggedIn, readingAccount, isComic) {
         mutableStateOf(DownloadedFilterState())
@@ -824,7 +853,8 @@ private fun BookshelfList(
             filterBookshelfAnnotationTag(grouped, annotations, tag)
         }
     val visibleSubset = filteredItems.takeIf { filtered }
-    val filterAnchor = remember(gridState, items) { BookshelfFilterAnchor(visibleSubset) }
+    val filterKey = if (filtered) BookshelfFilterKey(filter, groupSelection, tag) else null
+    val filterAnchor = remember(gridState, items) { BookshelfFilterAnchor(visibleSubset, filterKey) }
     SideEffect {
         val snapshot = items.itemSnapshotList
         val position =
@@ -833,6 +863,8 @@ private fun BookshelfList(
                 placeholdersBefore = snapshot.placeholdersBefore,
                 loaded = snapshot.items,
                 filtered = visibleSubset,
+                filterKey = filterKey,
+                filterPending = downloadPending,
             )
         if (position != null) gridState.requestScrollToItem(position, gridState.firstVisibleItemScrollOffset)
     }
@@ -855,7 +887,7 @@ private fun BookshelfList(
 
     // 只有"用户下拉"才显示顶部指示器：下拉时调用 items.refresh() 保留现有列表（无白屏闪烁），
     // 等待 loadState.refresh 真正经历 Loading 并完成后再收起，同时保证最短显示时长让用户看到反馈。
-    LaunchedEffect(userRefreshing) {
+    LaunchedEffect(items, userRefreshing) {
         if (!userRefreshing) return@LaunchedEffect
         val startMs = SystemClock.elapsedRealtime()
         withTimeoutOrNull(1200L) {
@@ -873,7 +905,7 @@ private fun BookshelfList(
     PullToRefreshBox(
         isRefreshing = userRefreshing,
         onRefresh = {
-            if (!onPullRefreshCheck()) return@PullToRefreshBox
+            if (!active || userRefreshing || items.loadState.refresh is LoadState.Loading || !onPullRefreshCheck()) return@PullToRefreshBox
             userRefreshing = true
             items.refresh()
         },

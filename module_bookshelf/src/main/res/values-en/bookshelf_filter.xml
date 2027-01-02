@@ -12,6 +12,7 @@
     <string name="bookshelf_filter_load_previous">Load previous</string>
     <string name="bookshelf_filter_loading">Loading…</string>
     <string name="bookshelf_filter_load_failed">Failed to load</string>
+    <string name="bookshelf_refresh_failed">Refresh failed. Showing your previous bookshelf.</string>
     <string name="bookshelf_filter_retry">Retry</string>
     <string name="bookshelf_filter_no_match">No books match this filter</string>
     <string name="bookshelf_filter_no_match_loaded">No matches among loaded books</string>

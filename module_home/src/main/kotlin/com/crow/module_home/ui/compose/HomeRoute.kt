@@ -4,6 +4,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +18,7 @@ import com.crow.base.ui.view.event.click.BaseIEventIntervalExt
 import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Topices
@@ -62,6 +64,7 @@ fun HomeRoute(
         mutableStateOf(
             HomeUiState(
                 contentVisible = vm.hasHomeContent,
+                errorVisible = vm.mHomeInitialFailed,
             ),
         )
     }
@@ -79,7 +82,7 @@ fun HomeRoute(
                             if (vm.hasHomeContent) {
                                 state = state.copy(contentVisible = true, errorVisible = false)
                                 toast(context.getString(mangaR.string.mangax_loading_error))
-                            } else {
+                            } else if (!vm.mHomeRefreshing) {
                                 state = state.copy(contentVisible = false, errorVisible = true)
                             }
                         }
@@ -103,10 +106,16 @@ fun HomeRoute(
     LaunchedEffect(vm) {
         if (vm.hasHomeContent) {
             state = state.copy(contentVisible = true, errorVisible = false)
-        } else if (!vm.mHomeRefreshing) {
+        } else if (!vm.mHomeRefreshing && !vm.mHomeInitialFailed) {
             // 只有真正无数据才加载，缺少单个栏目不触发重拉
             vm.input(HomeIntent.GetHomePage())
         }
+    }
+
+    val connection by DownloadNetwork.activeConnection.collectAsState()
+    // 请求期间恢复的连接也要在失败后重新判定，切页本身不会触发重试。
+    LaunchedEffect(vm, active, connection, vm.hasHomeContent, vm.mHomeRefreshing, vm.mHomeInitialFailed) {
+        vm.retryHomeOnConnection(active, connection)
     }
 
     // 下拉刷新首页；用加载态防重入，避免全局事件节流误挡或提前收起指示器

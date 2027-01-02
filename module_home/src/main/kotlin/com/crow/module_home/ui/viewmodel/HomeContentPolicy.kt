@@ -30,10 +30,22 @@ object HomeContentPolicy {
     /** 判断与实际展示采用相同的有效性条件。 */
     fun hasBanners(banners: List<Banner>): Boolean = banners.any(::isDisplayableBanner)
 
+    private fun topicKey(topic: Topices): String? = topic.mPathWord.trim().takeIf { it.isNotEmpty() }
+
+    /** 专题需要有效路径才能打开，同一路径保留首次出现的条目与顺序。 */
+    fun filterTopics(topics: List<Topices>): List<Topices> {
+        val seen = HashSet<String>()
+        return topics.mapNotNull { topic ->
+            val key = topicKey(topic) ?: return@mapNotNull null
+            if (!seen.add(key)) return@mapNotNull null
+            if (topic.mPathWord == key) topic else topic.copy(mPathWord = key)
+        }
+    }
+
     /** 过滤后的轮播、专题、含有效漫画的推荐任意一项有内容就保留首页内容 */
     fun hasContent(
         banners: List<Banner>,
         topics: List<Topices>,
         recommend: List<RecComicsResult>,
-    ): Boolean = hasBanners(banners) || topics.isNotEmpty() || recommend.any { recommendationKey(it) != null }
+    ): Boolean = hasBanners(banners) || topics.any { topicKey(it) != null } || recommend.any { recommendationKey(it) != null }
 }

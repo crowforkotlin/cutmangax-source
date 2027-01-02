@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.net.HttpURLConnection
 
 class BookshelfViewModel(
@@ -195,14 +196,34 @@ internal class BookshelfPager(
     val flow: Flow<PagingData<MangaAdapterBean>>,
     private var lastConnection: Long = DownloadNetwork.activeConnection.value ?: 0L,
 ) {
+    private var userRefresh = false
+    private var feedbackPending = false
+
+    fun startUserRefresh(connection: Long?) {
+        if (connection != null) lastConnection = maxOf(lastConnection, connection)
+        userRefresh = true
+        feedbackPending = true
+    }
+
+    fun takeRefreshFailure(): Boolean {
+        if (!feedbackPending) return false
+        feedbackPending = false
+        return true
+    }
+
     fun shouldRetry(
         connection: Long?,
         refresh: LoadState,
         hasItems: Boolean,
     ): Boolean {
+        if (refresh is LoadState.NotLoading) {
+            userRefresh = false
+            feedbackPending = false
+        }
         if (connection == null || connection <= lastConnection || refresh is LoadState.Loading) return false
         lastConnection = connection
-        return !hasItems && refresh is LoadState.Error
+        // 有缓存时只补用户主动刷新遇到的网络错误，避免切网重复请求业务失败的书架。
+        return refresh is LoadState.Error && (!hasItems || (userRefresh && refresh.error is IOException))
     }
 }
 

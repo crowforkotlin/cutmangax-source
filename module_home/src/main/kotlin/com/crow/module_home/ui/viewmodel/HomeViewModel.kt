@@ -17,6 +17,7 @@ import com.crow.base.tools.paging.PagingCacheScope
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
+import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Banner
 import com.crow.module_home.model.resp.homepage.ComicDatas
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.launch
 import java.net.HttpURLConnection
 
@@ -81,6 +83,31 @@ class HomeViewModel(
     /** 首页是否正在加载：由 ViewModel 统一收口，仅 onCompletion 复位，观察者缺席时也不会一直转圈 */
     var mHomeRefreshing by mutableStateOf(false)
         private set
+
+    /** 无缓存的首屏失败需要保留，供可见页面在新连接恢复时重试。 */
+    var mHomeInitialFailed by mutableStateOf(false)
+        private set
+
+    private var lastHomeAttemptConnection: Long? = null
+
+    fun retryHomeOnConnection(
+        active: Boolean,
+        connection: Long?,
+    ) {
+        if (connection != DownloadNetwork.activeConnection.value) return
+        if (
+            shouldRetryHomeOnConnection(
+                active,
+                hasHomeContent,
+                mHomeRefreshing,
+                mHomeInitialFailed,
+                connection,
+                lastHomeAttemptConnection,
+            )
+        ) {
+            input(HomeIntent.GetHomePage())
+        }
+    }
 
     /** 推荐池是否到底：连续两批没有新增就置位，之后不再请求 */
     var mRecExhausted by mutableStateOf(false)
@@ -142,6 +169,8 @@ class HomeViewModel(
         // 刷新中直接忽略重复请求，避免并发覆盖内容和分页游标
         if (mHomeRefreshing) return
         mHomeRefreshing = true
+        mHomeInitialFailed = false
+        lastHomeAttemptConnection = DownloadNetwork.activeConnection.value
         flowResult(
             intent,
             flow { emitAll(repository.getHomePage()) }
@@ -162,7 +191,12 @@ class HomeViewModel(
                     if (!HomeContentPolicy.hasContent(banners, topics, recommend)) {
                         throw IllegalStateException(value.errorText())
                     }
-                }.onCompletion {
+                }.onEmpty {
+                    throw IllegalStateException(AppMessage.EMPTY_RESPONSE())
+                }.onCompletion { cause ->
+                    if (cause != null && cause !is CancellationException && !hasHomeContent) {
+                        mHomeInitialFailed = true
+                    }
                     // 无论成功、失败还是取消都收回指示器，不依赖外部观察者
                     mHomeRefreshing = false
                 },
@@ -173,9 +207,11 @@ class HomeViewModel(
             // 成功时整体替换，合法空栏目也清空，避免混入旧数据
             mBanners.value = HomeContentPolicy.filterBanners(value.mResults.mBanners)
             mTopics.value =
-                value.mResults.mTopics
-                    ?.mResult
-                    .orEmpty()
+                HomeContentPolicy.filterTopics(
+                    value.mResults.mTopics
+                        ?.mResult
+                        .orEmpty(),
+                )
             val incoming =
                 value.mResults.mRecComicsResult
                     ?.mResult

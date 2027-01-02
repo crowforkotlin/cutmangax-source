@@ -9,6 +9,49 @@ import org.junit.Test
 
 class BookshelfFilterTest {
     @Test
+    fun switchingFiltersKeepsTheVisibleBookOrItsNextMatch() {
+        val loaded = (100 until 110).toList()
+        val reading = listOf(101, 103, 105, 107, 109)
+        val grouped = listOf(100, 103, 106, 109)
+        val tagged = listOf(100, 104, 108)
+        val anchor = BookshelfFilterAnchor(reading, "reading")
+
+        // 同一本书同时命中时保留它，未命中时选择原顺序中的下一项。
+        assertEquals(1, anchor.update(1, 100, loaded, grouped, "group"))
+        assertEquals(1, anchor.update(1, 100, loaded, tagged, "tag"))
+        assertEquals(108, anchor.update(2, 100, loaded, null, null))
+        assertEquals(4, anchor.update(109, 100, loaded, reading, "reading"))
+    }
+
+    @Test
+    fun emptyFilterKeepsTheOriginalWindowAcrossOtherFiltersAndClear() {
+        val loaded = (100 until 110).toList()
+        val anchor = BookshelfFilterAnchor<Int>(null)
+        assertEquals(1, anchor.update(105, 100, loaded, listOf(101, 105, 108), "reading"))
+        assertNull(anchor.update(1, 100, loaded, emptyList(), "group"))
+        assertEquals(1, anchor.update(0, 100, loaded, listOf(102, 106, 109), "tag"))
+        assertNull(anchor.update(1, 100, loaded, emptyList(), "group"))
+        assertEquals(106, anchor.update(0, 100, loaded, null, null))
+    }
+
+    @Test
+    fun firstDownloadScanResolvesTheOriginalAnchorOnlyOnce() {
+        val loaded = (100 until 110).toList()
+        val anchor = BookshelfFilterAnchor<Int>(null)
+        assertNull(anchor.update(105, 100, loaded, emptyList(), "downloaded", filterPending = true))
+        assertNull(anchor.update(0, 100, loaded, emptyList(), "downloaded", filterPending = true))
+        assertEquals(2, anchor.update(0, 100, loaded, listOf(100, 104, 107), "downloaded"))
+        assertNull(anchor.update(0, 100, loaded, listOf(100, 103, 104, 107), "downloaded"))
+    }
+
+    @Test
+    fun contentRefreshWithUnchangedFilterDoesNotMoveTheGrid() {
+        val anchor = BookshelfFilterAnchor(listOf(101, 105), "reading")
+        assertNull(anchor.update(1, 100, (100 until 110).toList(), listOf(101, 105, 108), "reading"))
+        assertNull(anchor.update(1, 100, (100 until 110).toList(), listOf(105, 108), "reading"))
+    }
+
+    @Test
     fun deepFilteringMapsTheVisibleBookToAndFromTheLoadedWindow() {
         val loaded = (10000 until 10020).toList()
         val matches = listOf(10001, 10005, 10008, 10018)

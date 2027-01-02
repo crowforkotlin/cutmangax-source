@@ -68,9 +68,24 @@ class HomeContentPolicyTest {
         assertTrue(
             HomeContentPolicy.hasContent(
                 banners = emptyList(),
-                topics = listOf(Topices()),
+                topics = listOf(Topices(mPathWord = "topic")),
                 recommend = emptyList(),
             ),
+        )
+    }
+
+    @Test
+    fun topicsRequireNavigablePathsAndKeepFirstOccurrence() {
+        val first = Topices(mTitle = "首次", mPathWord = "  topic-a  ")
+        val second = Topices(mTitle = "第二项", mPathWord = "topic-b")
+        val invalid = listOf(Topices(), Topices(mTitle = "无路径", mPathWord = "  "))
+        assertFalse(HomeContentPolicy.hasContent(emptyList(), invalid, emptyList()))
+        assertEquals(emptyList<Topices>(), HomeContentPolicy.filterTopics(invalid))
+        val topics = invalid + first + second + first.copy(mTitle = "重复", mPathWord = "topic-a")
+        assertTrue(HomeContentPolicy.hasContent(emptyList(), topics, emptyList()))
+        assertEquals(
+            listOf(first.copy(mPathWord = "topic-a"), second),
+            HomeContentPolicy.filterTopics(topics),
         )
     }
 

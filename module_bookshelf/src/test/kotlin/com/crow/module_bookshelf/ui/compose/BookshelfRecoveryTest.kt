@@ -5,12 +5,14 @@ import androidx.paging.PagingDataEvent
 import androidx.paging.PagingDataPresenter
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
+import com.crow.module_bookshelf.ui.viewmodel.BookshelfPager
 import com.crow.module_bookshelf.ui.viewmodel.createBookshelfPager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -106,6 +108,62 @@ class BookshelfRecoveryTest {
                 }
             }
         }
+
+    @Test
+    fun failedPullRefreshKeepsCachedBooksAndRetriesOnceOnReconnect() =
+        runBlocking {
+            withTimeout(5_000L) {
+                val cache = Job(coroutineContext[Job])
+                val requests = AtomicInteger()
+                val cached = MangaAdapterBean(mName = "cached")
+                val fresh = MangaAdapterBean(mName = "fresh")
+                val pager =
+                    createBookshelfPager(CoroutineScope(coroutineContext + cache), "shelf", 0) { _, _ ->
+                        when (requests.incrementAndGet()) {
+                            1 -> OffsetPage(listOf(cached), 1)
+                            2 -> throw IOException("offline")
+                            else -> OffsetPage(listOf(fresh), 1)
+                        }
+                    }
+                val screen = ShelfPresenter()
+                val subscription = launch { pager.flow.collectLatest { screen.collectFrom(it) } }
+                try {
+                    screen.awaitState(BookshelfLoadState.CONTENT)
+                    pager.startUserRefresh(null)
+                    screen.refresh()
+                    val failed = screen.loadStateFlow.filterNotNull().first { it.refresh is LoadState.Error }
+                    assertEquals(listOf(cached), screen.snapshot().items)
+                    assertFalse(pager.shouldRetry(null, failed.refresh, true))
+                    assertTrue(pager.takeRefreshFailure())
+                    assertFalse(pager.takeRefreshFailure())
+                    assertTrue(pager.shouldRetry(1L, failed.refresh, true))
+                    assertFalse(pager.shouldRetry(1L, failed.refresh, true))
+                    screen.retry()
+                    val restored = screen.loadStateFlow.filterNotNull().first { it.refresh is LoadState.NotLoading }
+                    assertEquals(listOf(fresh), screen.snapshot().items)
+                    assertFalse(pager.shouldRetry(1L, restored.refresh, true))
+                    assertFalse(pager.shouldRetry(2L, failed.refresh, true))
+                    assertEquals(3, requests.get())
+                } finally {
+                    subscription.cancelAndJoin()
+                    cache.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun manualRetryUsesCurrentConnectionAndDoesNotRetryServerErrors() {
+        val pager = BookshelfPager(emptyFlow(), lastConnection = 2L)
+        val offline = LoadState.Error(IOException("offline"))
+        pager.startUserRefresh(3L)
+        assertFalse(pager.shouldRetry(3L, offline, true))
+        assertFalse(pager.shouldRetry(4L, LoadState.Loading, true))
+        assertTrue(pager.shouldRetry(4L, offline, true))
+        assertFalse(pager.shouldRetry(5L, LoadState.Error(IllegalStateException("invalid page")), true))
+        assertFalse(pager.shouldRetry(null, LoadState.NotLoading(false), true))
+        assertFalse(pager.takeRefreshFailure())
+        assertFalse(pager.shouldRetry(6L, offline, true))
+    }
 
     @Test
     fun malformedEmptyResponseIsRetryableAndARefreshErrorDoesNotHideCachedBooks() =

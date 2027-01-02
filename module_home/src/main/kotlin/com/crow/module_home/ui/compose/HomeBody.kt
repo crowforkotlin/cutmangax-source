@@ -100,8 +100,10 @@ fun Body(
         if (recommendFailed) BrowseInlineError(onRetry = onClickRecommendRetry)
         HomeMoreButton(onClickOpenRecommend)
 
-        HomeSectionTitle(text = stringResource(R.string.home_topic_comic))
-        Topic(_topics, dimen10, onClickTopic)
+        if (_topics.value.isNotEmpty()) {
+            HomeSectionTitle(text = stringResource(R.string.home_topic_comic))
+            Topic(_topics, dimen10, onClickTopic)
+        }
     }
 }
 

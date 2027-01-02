@@ -127,39 +127,49 @@ internal fun firstLoadedItemIndex(
 /** 全部书架包含前置分页占位，筛选结果仅包含当前快照中的命中项，二者下标不能混用。 */
 internal class BookshelfFilterAnchor<T : Any>(
     initialFilter: List<T>?,
+    initialKey: Any? = if (initialFilter == null) null else Unit,
 ) {
     private var previous = initialFilter
+    private var previousKey = initialKey
     private var unfilteredIndex = 0
+    private var awaitingMatches = false
 
     fun update(
         firstVisible: Int,
         placeholdersBefore: Int,
         loaded: List<T>,
         filtered: List<T>?,
+        filterKey: Any? = if (filtered == null) null else Unit,
+        filterPending: Boolean = false,
     ): Int? {
         val old = previous
+        val oldKey = previousKey
         previous = filtered
-        if ((old == null) == (filtered == null)) return null
-        if (filtered != null) {
+        previousKey = filterKey
+        if (oldKey == filterKey && !awaitingMatches) return null
+        // 首次扫描下载目录时暂时没有匹配项，扫描结束后再落到对应作品。
+        awaitingMatches = filterPending && filtered?.isEmpty() == true
+
+        // 空筛选没有可见条目，保留上次有效的原列表位置。
+        if (old == null) {
             unfilteredIndex = firstVisible
-            if (filtered.isEmpty()) return null
-            // 筛选保留原顺序，当前条目被隐藏时选择它后面最近的一项。
-            val local = (firstVisible - placeholdersBefore).coerceIn(0, loaded.size)
-            var match = 0
-            for (index in 0 until local) {
-                if (match == filtered.lastIndex) break
-                if (loaded[index] == filtered[match]) match++
-            }
-            return match
+        } else {
+            val anchor = old.getOrNull(firstVisible) ?: old.lastOrNull()
+            val index = anchor?.let(loaded::indexOf) ?: -1
+            if (index >= 0) unfilteredIndex = placeholdersBefore + index
         }
         if (loaded.isEmpty()) return null
-        val anchor = old?.getOrNull(firstVisible) ?: old?.lastOrNull()
-        val index = anchor?.let(loaded::indexOf) ?: -1
-        // 清除无匹配筛选时回到原窗口，避免访问远在已加载范围之外的占位。
-        return if (index >= 0) {
-            placeholdersBefore + index
-        } else {
-            unfilteredIndex.coerceIn(placeholdersBefore, placeholdersBefore + loaded.lastIndex)
+
+        val local = (unfilteredIndex - placeholdersBefore).coerceIn(0, loaded.lastIndex)
+        if (filtered == null) return placeholdersBefore + local
+        if (filtered.isEmpty()) return null
+
+        // 筛选保留原顺序，原条目消失时选择后面最近的匹配项。
+        var match = 0
+        for (index in 0 until local) {
+            if (match == filtered.lastIndex) break
+            if (loaded[index] == filtered[match]) match++
         }
+        return match
     }
 }
