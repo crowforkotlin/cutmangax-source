@@ -74,6 +74,29 @@ class OffsetPagingSourceTest {
             assertNull(append.nextKey)
         }
 
+    @Test fun newOrderCanStartAtTheVisibleRowAndPrependWithoutDuplicates() =
+        runBlocking {
+            val source = source(185)
+            val first = source.load(LoadParams.Refresh(97, 30, true)) as LoadResult.Page
+            assertEquals(97, first.itemsBefore)
+            assertEquals((97 until 127).toList(), first.data)
+            assertEquals(127, first.nextKey)
+            val previous = source.load(LoadParams.Prepend(first.prevKey!!, 30, true)) as LoadResult.Page
+            assertEquals((67 until 97).toList(), previous.data)
+            assertEquals(97, previous.nextKey)
+        }
+
+    @Test fun shorterFilteredResultsClampToTheLastAvailablePage() =
+        runBlocking {
+            val source = source(73)
+            val page = source.load(LoadParams.Refresh(97, 30, true)) as LoadResult.Page
+            assertEquals(43, page.itemsBefore)
+            assertEquals((43 until 73).toList(), page.data)
+            assertNull(page.nextKey)
+            val withoutPlaceholders = source.load(LoadParams.Refresh(97, 30, false)) as LoadResult.Page
+            assertEquals(0, withoutPlaceholders.itemsBefore)
+        }
+
     @Test fun unknownTotalStopsOnShortPage() =
         runBlocking {
             val source =

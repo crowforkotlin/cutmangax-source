@@ -1,9 +1,5 @@
 package com.crow.module_home.ui.compose
 
-import android.text.TextUtils
-import android.util.TypedValue
-import android.view.Gravity
-import android.widget.TextView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,15 +55,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.crow.base.application.app
-import com.crow.mangax.font.MangaXFontProvider
-import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
@@ -75,6 +67,7 @@ import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.extensions.getImageUrlByProxy
 import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.mangax.ui.compose.BrowseInlineError
+import com.crow.mangax.ui.compose.SkeletonLabel
 import com.crow.mangax.ui.compose.card.rememberWorkGridTitle
 import com.crow.mangax.ui.compose.card.workGridCoverMaxWidth
 import com.crow.mangax.ui.compose.card.workNames
@@ -293,49 +286,49 @@ fun TopicBannerCard(
                         onLongClick = null,
                     ),
         )
-        // 原生 TextView 不在 Compose 文字系统里，LayoutInflater 的字体钩子也抓不到 new 出来的实例：
-        // 订阅字体状态，换字体后本组件重组，下面的 update 才会把新的 Typeface 重新写进去
-        val fontSelectedId by MangaXFontRepository.state.collectAsStateWithLifecycle()
-        val titleTypeface = remember(fontSelectedId) { MangaXFontProvider.viewTypeface(context, bold = false) }
-        val titleSize = resourceTextSize(baseR.dimen.base_sp12)
-        val titleSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { titleSize.toPx() }
-        AndroidView(
-            modifier =
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = dimensionResource(baseR.dimen.base_dp2_5)),
-            factory = { ctx ->
-                TextView(ctx).apply {
-                    maxLines = 2
-                    minLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                    gravity = Gravity.CENTER
-                    typeface = titleTypeface
-                }
-            },
-            update = {
-                it.text = name
-                it.setTextSize(TypedValue.COMPLEX_UNIT_PX, titleSizePx)
-                it.typeface = titleTypeface
-            },
-        )
-        Text(
-            text = text,
-            fontSize = dimen10.value.sp,
-            // 显式传 style 时 LocalTextStyle 不参与合并，字体族必须自己补：
-            // 不补的话卡片下方的观看数（300.4W）永远走系统字体，主页看着就是「没换字体」
-            style =
-                TextStyle(
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
-                ),
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-            textAlign = TextAlign.Center,
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-            minLines = 1,
-        )
+        HomeTopicLabels(name, text)
     }
+}
+
+/** 专题占位和实际标题使用相同的文字测量，避免切换字体后按估计行高留下空隙。 */
+@Composable
+internal fun HomeTopicLabels(
+    title: String? = null,
+    caption: String? = null,
+) {
+    val family = MaterialTheme.typography.bodyLarge.fontFamily
+    val titleStyle = TextStyle(fontSize = resourceTextSize(baseR.dimen.base_sp12), fontFamily = family)
+    val captionStyle =
+        TextStyle(
+            fontSize = dimensionResource(baseR.dimen.base_dp10).value.sp,
+            fontFamily = family,
+            fontWeight = FontWeight.Bold,
+        )
+    val titleModifier = Modifier.fillMaxWidth().padding(top = dimensionResource(baseR.dimen.base_dp2_5))
+    if (title == null) {
+        SkeletonLabel(titleStyle, lines = 2, modifier = titleModifier, widthFraction = 0.5f)
+        SkeletonLabel(captionStyle, lines = 1, widthFraction = 0.25f)
+        return
+    }
+    Text(
+        text = title,
+        modifier = titleModifier,
+        style = titleStyle,
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        overflow = TextOverflow.Ellipsis,
+        minLines = 2,
+        maxLines = 2,
+    )
+    Text(
+        text = caption.orEmpty(),
+        modifier = Modifier.fillMaxWidth(),
+        style = captionStyle,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = 1,
+    )
 }
 
 /** 推荐卡片沿用搜索页的海报样式。 */

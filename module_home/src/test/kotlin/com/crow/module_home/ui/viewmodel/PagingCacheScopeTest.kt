@@ -41,6 +41,28 @@ internal class PagingCacheScopeTest {
     }
 
     @Test
+    fun clearCancelsPreviousSessionAndAllowsSigningInAgain() =
+        runBlocking {
+            val parent = Job()
+            try {
+                val cache = PagingCacheScope(CoroutineScope(parent + Dispatchers.Unconfined))
+                val task = cache.replace().launch { awaitCancellation() }
+                cache.clear()
+                cache.clear()
+                withTimeout(1000) { task.join() }
+                assertTrue(task.isCancelled)
+                assertTrue(parent.isActive)
+                assertTrue(
+                    cache
+                        .replace()
+                        .coroutineContext.job.isActive,
+                )
+            } finally {
+                parent.cancel()
+            }
+        }
+
+    @Test
     fun parentCancelCancelsChildTasks() {
         runBlocking {
             val parentJob = Job()

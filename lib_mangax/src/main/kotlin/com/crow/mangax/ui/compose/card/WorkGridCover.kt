@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXGrid
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.SkeletonLabel
 
 /** 列数随设置与界面字号变化，宽度由网格测量时提供。 */
 @Composable
@@ -191,9 +192,12 @@ public fun WorkGridLabels(
     }
 }
 
-/** 占位沿用真实封面比例和经典标题高度，避免翻页时网格跳动。 */
+/** 占位沿用真实封面比例；推荐卡片可额外预留作者与热度行。 */
 @Composable
-public fun WorkGridPlaceholder(modifier: Modifier = Modifier) {
+public fun WorkGridPlaceholder(
+    modifier: Modifier = Modifier,
+    showMetadata: Boolean = false,
+) {
     Column(
         modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -206,13 +210,23 @@ public fun WorkGridPlaceholder(modifier: Modifier = Modifier) {
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp)),
         )
         if (!MangaXPreferencesConfig.mPosterCover) {
-            Text(
-                text = " ",
-                style = MaterialTheme.typography.titleMedium,
-                minLines = 2,
-                maxLines = 2,
-                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp).clearAndSetSemantics {},
-            )
+            if (showMetadata) {
+                SkeletonLabel(
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    lines = 2,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                )
+                SkeletonLabel(style = MaterialTheme.typography.labelMedium, lines = 1, widthFraction = 0.48f)
+                SkeletonLabel(style = MaterialTheme.typography.labelMedium, lines = 1, widthFraction = 0.34f)
+            } else {
+                Text(
+                    text = " ",
+                    style = MaterialTheme.typography.titleMedium,
+                    minLines = 2,
+                    maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp).clearAndSetSemantics {},
+                )
+            }
         }
     }
 }

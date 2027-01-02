@@ -21,6 +21,7 @@ open class AnimeIntent : BaseMviIntent() {
 
     data class DiscoverPageIntent(
         val pages: DiscoverPageResp? = null,
+        val initialOffset: Int = 0,
     ) : AnimeIntent()
 
     data class PageInfoIntent(

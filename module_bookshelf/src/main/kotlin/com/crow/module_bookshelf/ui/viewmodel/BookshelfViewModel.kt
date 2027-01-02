@@ -11,6 +11,7 @@ import androidx.paging.cachedIn
 import com.crow.base.application.AppMessage
 import com.crow.base.tools.paging.OffsetPage
 import com.crow.base.tools.paging.OffsetPagingSource
+import com.crow.base.tools.paging.PagingCacheScope
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -70,8 +71,11 @@ class BookshelfViewModel(
     private var mLoadedAccount: String? = null
     private var mLoadedOrder: String? = null
 
-    // 默认加载20页 第一次初始化加载的大小默认为 （PageSize * 3）这里也设置成20
+    private val comicCache = PagingCacheScope(viewModelScope)
+    private val novelCache = PagingCacheScope(viewModelScope)
+
     fun getBookshelfComic(intent: BookshelfIntent.GetComic) {
+        val order = mOrder
         mComicFlowPager =
             Pager(
                 config =
@@ -80,10 +84,11 @@ class BookshelfViewModel(
                         initialLoadSize = 20,
                         enablePlaceholders = true,
                     ),
+                initialKey = intent.initialOffset,
                 pagingSourceFactory = {
                     OffsetPagingSource<MangaAdapterBean>(AppMessage.COMIC_SHELF()) { position, pagesize ->
                         val result =
-                            flowResult(repository.getBookshelfComic(position, pagesize, mOrder), intent) { value ->
+                            flowResult(repository.getBookshelfComic(position, pagesize, order), intent) { value ->
                                 requireEnvelopeOk(value, AppMessage.COMIC_SHELF())
                                 mComicTotal = value.mResults.mTotal.orZero()
                                 intent.copy(bookshelfComicResp = value.mResults)
@@ -108,10 +113,11 @@ class BookshelfViewModel(
                         OffsetPage(items = beans, total = page.mTotal, rawCount = page.mList.size)
                     }
                 },
-            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+            ).flow.flowOn(Dispatchers.IO).cachedIn(comicCache.replace())
     }
 
     fun getBookshelfNovel(intent: BookshelfIntent.GetNovel) {
+        val order = mOrder
         mNovelFlowPager =
             Pager(
                 config =
@@ -120,10 +126,11 @@ class BookshelfViewModel(
                         initialLoadSize = 20,
                         enablePlaceholders = true,
                     ),
+                initialKey = intent.initialOffset,
                 pagingSourceFactory = {
                     OffsetPagingSource<MangaAdapterBean>(AppMessage.NOVEL_SHELF()) { position, pagesize ->
                         val result =
-                            flowResult(repository.getBookshelfNovel(position, pagesize, mOrder), intent) { value ->
+                            flowResult(repository.getBookshelfNovel(position, pagesize, order), intent) { value ->
                                 requireEnvelopeOk(value, AppMessage.NOVEL_SHELF())
                                 mNovelTotal = value.mResults.mTotal.orZero()
                                 intent.copy(bookshelfNovelResp = value.mResults)
@@ -147,7 +154,7 @@ class BookshelfViewModel(
                         OffsetPage(items = beans, total = page.mTotal, rawCount = page.mList.size)
                     }
                 },
-            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+            ).flow.flowOn(Dispatchers.IO).cachedIn(novelCache.replace())
     }
 
     /** 只有登录态、账号或排序真正变化，或分页流尚未建立时才重建；详情返回复用已有流。 */
@@ -155,9 +162,13 @@ class BookshelfViewModel(
         isLoggedIn: Boolean,
         readingAccount: String,
         order: String,
+        comicOffset: Int,
+        novelOffset: Int,
     ) {
         groupController.switchAccount(readingAccount.takeIf { isLoggedIn })
         if (!isLoggedIn) {
+            comicCache.clear()
+            novelCache.clear()
             mComicFlowPager = null
             mNovelFlowPager = null
             mComicTotal = 0
@@ -186,8 +197,8 @@ class BookshelfViewModel(
         if (!needLoad) return
         mOrder = order
         mLoadedOrder = order
-        input(BookshelfIntent.GetComic())
-        input(BookshelfIntent.GetNovel())
+        input(BookshelfIntent.GetComic(initialOffset = if (contextChanged) 0 else comicOffset))
+        input(BookshelfIntent.GetNovel(initialOffset = if (contextChanged) 0 else novelOffset))
     }
 
     /** 显式刷新 / 重试两类书架：同时重建漫画与轻小说分页流，避免只刷新漫画或漏掉另一类。 */

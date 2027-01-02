@@ -125,6 +125,7 @@ class AnimeViewModel(
         private set
 
     private val mAnimeSearchScope = PagingCacheScope(viewModelScope)
+    private val discoverScope = PagingCacheScope(viewModelScope)
 
     /**
      * 排序方式
@@ -330,6 +331,10 @@ class AnimeViewModel(
     }
 
     private fun onDiscoverPageIntent(intent: AnimeIntent.DiscoverPageIntent) {
+        // 每个分页源沿用创建时的查询条件，快速切换标签时取消旧的缓存请求。
+        val order = mOrder
+        val year = mYear
+        val theme = mTheme
         mAnimePagerFlow =
             Pager(
                 config =
@@ -338,14 +343,15 @@ class AnimeViewModel(
                         initialLoadSize = 30,
                         enablePlaceholders = true,
                     ),
+                initialKey = intent.initialOffset,
                 pagingSourceFactory = {
                     OffsetPagingSource<DiscoverPageResult>(AppMessage.ANIME_BROWSE()) { position, pageSize ->
                         val result =
                             flowResult(
                                 repository.getAnimeDiscoverPage(
-                                    order = mOrder,
-                                    year = mYear,
-                                    theme = mTheme,
+                                    order = order,
+                                    year = year,
+                                    theme = theme,
                                     offset = position,
                                     limit = pageSize,
                                 ),
@@ -358,7 +364,7 @@ class AnimeViewModel(
                         OffsetPage(items = result.mResults.mList, total = result.mResults.mTotal)
                     }
                 },
-            ).flow.flowOn(Dispatchers.IO).cachedIn(viewModelScope)
+            ).flow.flowOn(Dispatchers.IO).cachedIn(discoverScope.replace())
     }
 
     private fun getRange36String(): StringBuffer {

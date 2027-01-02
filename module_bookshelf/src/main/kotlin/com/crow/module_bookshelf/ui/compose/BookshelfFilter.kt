@@ -123,3 +123,43 @@ internal fun firstLoadedItemIndex(
     if (placeholdersBefore <= 0 || loadedItemCount <= 0) return null
     return placeholdersBefore.takeIf { it in 0 until totalItemCount }
 }
+
+/** 全部书架包含前置分页占位，筛选结果仅包含当前快照中的命中项，二者下标不能混用。 */
+internal class BookshelfFilterAnchor<T : Any>(
+    initialFilter: List<T>?,
+) {
+    private var previous = initialFilter
+    private var unfilteredIndex = 0
+
+    fun update(
+        firstVisible: Int,
+        placeholdersBefore: Int,
+        loaded: List<T>,
+        filtered: List<T>?,
+    ): Int? {
+        val old = previous
+        previous = filtered
+        if ((old == null) == (filtered == null)) return null
+        if (filtered != null) {
+            unfilteredIndex = firstVisible
+            if (filtered.isEmpty()) return null
+            // 筛选保留原顺序，当前条目被隐藏时选择它后面最近的一项。
+            val local = (firstVisible - placeholdersBefore).coerceIn(0, loaded.size)
+            var match = 0
+            for (index in 0 until local) {
+                if (match == filtered.lastIndex) break
+                if (loaded[index] == filtered[match]) match++
+            }
+            return match
+        }
+        if (loaded.isEmpty()) return null
+        val anchor = old?.getOrNull(firstVisible) ?: old?.lastOrNull()
+        val index = anchor?.let(loaded::indexOf) ?: -1
+        // 清除无匹配筛选时回到原窗口，避免访问远在已加载范围之外的占位。
+        return if (index >= 0) {
+            placeholdersBefore + index
+        } else {
+            unfilteredIndex.coerceIn(placeholdersBefore, placeholdersBefore + loaded.lastIndex)
+        }
+    }
+}

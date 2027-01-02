@@ -17,13 +17,19 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
@@ -42,6 +48,40 @@ private fun SkeletonBlock(modifier: Modifier = Modifier) {
                 .clip(RoundedCornerShape(6.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .clearAndSetSemantics {},
+    )
+}
+
+/** 由文字本身测量行高，使字体缩放与真实标签保持一致。 */
+@Composable
+fun SkeletonLabel(
+    style: TextStyle,
+    lines: Int,
+    modifier: Modifier = Modifier,
+    widthFraction: Float = 0.62f,
+) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.18f)
+    Text(
+        text = " ",
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics {}
+                .drawBehind {
+                    val lineHeight = size.height / lines
+                    repeat(lines) { index ->
+                        val width = size.width * if (index == 0) widthFraction else widthFraction * 0.72f
+                        val height = lineHeight * 0.28f
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset((size.width - width) / 2, lineHeight * index + (lineHeight - height) / 2),
+                            size = Size(width, height),
+                            cornerRadius = CornerRadius(height / 2),
+                        )
+                    }
+                },
+        style = style,
+        minLines = lines,
+        maxLines = lines,
     )
 }
 

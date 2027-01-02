@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -158,9 +159,10 @@ private fun EditSlider(
     onChange: (Int) -> Unit,
 ) {
     val labelText = stringResource(label)
+    val valueText = "$value$suffix"
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            "$labelText  $value$suffix",
+            "$labelText  $valueText",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -169,7 +171,11 @@ private fun EditSlider(
             onValueChange = { onChange(it.roundToInt().coerceIn(range)) },
             onValueChangeFinished = onFinished,
             valueRange = range.first.toFloat()..range.last.toFloat(),
-            modifier = Modifier.semantics { contentDescription = labelText },
+            modifier =
+                Modifier.semantics {
+                    contentDescription = labelText
+                    stateDescription = valueText
+                },
         )
     }
 }

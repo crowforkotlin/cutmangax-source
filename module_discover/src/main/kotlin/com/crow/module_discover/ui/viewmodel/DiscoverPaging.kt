@@ -47,10 +47,12 @@ internal fun <R, T : Any> discoverPager(
     cache: PagingCacheScope,
     label: String,
     source: (Int, Int) -> Flow<MangaXResultResp<R>>,
+    initialOffset: Int = 0,
     page: (R) -> OffsetPage<T>,
 ): Flow<PagingData<T>> =
     Pager(
         config = PagingConfig(pageSize = 30, initialLoadSize = 30, enablePlaceholders = true),
+        initialKey = initialOffset,
         pagingSourceFactory = {
             discoverSource(label, source, page)
         },

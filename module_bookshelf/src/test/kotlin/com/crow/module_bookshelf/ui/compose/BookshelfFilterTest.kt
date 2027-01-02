@@ -9,6 +9,37 @@ import org.junit.Test
 
 class BookshelfFilterTest {
     @Test
+    fun deepFilteringMapsTheVisibleBookToAndFromTheLoadedWindow() {
+        val loaded = (10000 until 10020).toList()
+        val matches = listOf(10001, 10005, 10008, 10018)
+        val anchor = BookshelfFilterAnchor<Int>(null)
+        assertEquals(2, anchor.update(10008, 10000, loaded, matches))
+        assertNull(anchor.update(2, 10000, loaded, matches))
+        assertEquals(10018, anchor.update(3, 10000, loaded, null))
+        assertNull(anchor.update(10018, 10000, loaded, null))
+    }
+
+    @Test
+    fun hiddenBookFallsForwardAndClearingAccountsForPrependedPages() {
+        val anchor = BookshelfFilterAnchor<Int>(null)
+        val loaded = (10000 until 10020).toList()
+        val matches = listOf(10002, 10014)
+        assertEquals(1, anchor.update(10007, 10000, loaded, matches))
+        assertEquals(10014, anchor.update(1, 9980, (9980 until 10020).toList(), null))
+        assertEquals(1, anchor.update(10019, 10000, loaded, matches))
+    }
+
+    @Test
+    fun clearingEmptyOrStaleFiltersStaysInsideTheLoadedWindow() {
+        val anchor = BookshelfFilterAnchor<Int>(null)
+        val loaded = (10000 until 10020).toList()
+        assertNull(anchor.update(10012, 10000, loaded, emptyList()))
+        assertEquals(10012, anchor.update(0, 10000, loaded, null))
+        assertEquals(0, anchor.update(10000, 10000, loaded, listOf(10001)))
+        assertEquals(9999, anchor.update(0, 9980, (9980 until 10000).toList(), null))
+    }
+
+    @Test
     fun classifyWithoutRecordAsUnread() {
         val item = item(latest = "第1话")
         assertEquals(BookshelfReadState.UNREAD, classifyBookshelfReadState(item, emptyMap()))

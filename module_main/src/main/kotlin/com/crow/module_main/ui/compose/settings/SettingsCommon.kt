@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -532,7 +533,10 @@ fun SettingSliderRow(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .semantics { contentDescription = title },
+                    .semantics {
+                        contentDescription = title
+                        stateDescription = valueText
+                    },
         )
     }
 }

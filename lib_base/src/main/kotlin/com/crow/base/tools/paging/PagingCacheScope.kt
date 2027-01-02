@@ -18,9 +18,16 @@ class PagingCacheScope(
 
     @Synchronized
     fun replace(): CoroutineScope {
-        mChildJob?.cancel()
+        clear()
         val childJob = SupervisorJob(parent.coroutineContext[Job])
         mChildJob = childJob
         return CoroutineScope(parent.coroutineContext + childJob)
+    }
+
+    /** 退出账号后没有下一个查询接替，仍需取消正在加载的旧分页。 */
+    @Synchronized
+    fun clear() {
+        mChildJob?.cancel()
+        mChildJob = null
     }
 }

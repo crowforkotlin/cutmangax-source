@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.base.ui.compose.ThemeSlider
@@ -164,7 +165,11 @@ private fun PickerSlider(
             onValueChange = onValueChange,
             valueRange = range,
             trackColors = trackColors,
-            modifier = Modifier.semantics { contentDescription = label },
+            modifier =
+                Modifier.semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                },
         )
     }
 }

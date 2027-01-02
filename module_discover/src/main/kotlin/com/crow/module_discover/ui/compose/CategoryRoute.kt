@@ -47,6 +47,7 @@ import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.WorkView
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
@@ -133,10 +134,20 @@ fun CategoryRoute(
                 vm.mCategoryFlowPager != null
             }
         if (vm.mCategoryKey == key && hasPager) return@LaunchedEffect
+        val offset = gridState.firstVisibleItemIndex
+        if (hasPager) gridState.retainVisiblePosition()
         if (isNovel) {
-            vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering, author = author))
+            vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering, author = author, initialOffset = offset))
         } else {
-            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering, region = selectedRegion, author = author))
+            vm.input(
+                DiscoverIntent.GetCategoryComic(
+                    theme = theme,
+                    ordering = ordering,
+                    region = selectedRegion,
+                    author = author,
+                    initialOffset = offset,
+                ),
+            )
         }
     }
 

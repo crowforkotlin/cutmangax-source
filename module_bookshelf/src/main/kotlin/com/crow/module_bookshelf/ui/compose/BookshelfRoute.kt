@@ -72,6 +72,7 @@ import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
@@ -219,11 +220,12 @@ fun BookshelfRoute(
     var comicItemCount by remember { mutableStateOf(0) }
     var novelItemCount by remember { mutableStateOf(0) }
     var lastContextKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val comicGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
-    val novelGridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val comicGridState = rememberSaveable(isLoggedIn, readingAccount, saver = LazyGridState.Saver) { LazyGridState() }
+    val novelGridState = rememberSaveable(isLoggedIn, readingAccount, saver = LazyGridState.Saver) { LazyGridState() }
 
     // 请求号直接分发给当前可见标签的网格；切换标签不改变请求号，不会重放回顶
-    RetopOnRequest(retopRequest, if (tabIndex == 0) comicGridState else novelGridState)
+    val currentGrid = if (tabIndex == 0) comicGridState else novelGridState
+    RetopOnRequest(retopRequest, currentGrid)
 
     val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
     val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
@@ -299,7 +301,33 @@ fun BookshelfRoute(
             comicEmpty = false
             novelEmpty = false
         }
-        vm.ensureLoaded(isLoggedIn, readingAccount, sort.order(ascending))
+        // 分组和标签仅在已加载的数据上筛选，筛选后的下标不能直接用作服务器偏移。
+        val allComics = comicAppliedFilter == BookshelfFilter.ALL && comicSelection == BookshelfGroupSelection.All && comicTag == null
+        val allNovels = novelAppliedFilter == BookshelfFilter.ALL && novelSelection == BookshelfGroupSelection.All && novelTag == null
+        vm.ensureLoaded(
+            isLoggedIn = isLoggedIn,
+            readingAccount = readingAccount,
+            order = sort.order(ascending),
+            comicOffset = if (allComics) comicGridState.firstVisibleItemIndex else 0,
+            novelOffset = if (allNovels) novelGridState.firstVisibleItemIndex else 0,
+        )
+    }
+
+    fun retainShelfPositions() {
+        comicGridState.retainVisiblePosition()
+        novelGridState.retainVisiblePosition()
+    }
+
+    fun selectGroup(group: BookshelfGroupSelection) {
+        if (group == currentSelection) return
+        currentGrid.retainVisiblePosition()
+        if (tabIndex == 0) comicGroup = group else novelGroup = group
+    }
+
+    fun selectTag(tag: String?) {
+        if (tag == currentTag) return
+        currentGrid.retainVisiblePosition()
+        if (tabIndex == 0) comicTag = tag else novelTag = tag
     }
 
     fun canPullRefresh(isComic: Boolean): Boolean {
@@ -394,12 +422,23 @@ fun BookshelfRoute(
         onTabSelect = { tabIndex = it },
         sort = sort,
         ascending = ascending,
-        onSortSelect = { sort = it },
-        onToggleDirection = { ascending = !ascending },
+        onSortSelect = {
+            if (sort != it) {
+                retainShelfPositions()
+                sort = it
+            }
+        },
+        onToggleDirection = {
+            retainShelfPositions()
+            ascending = !ascending
+        },
         selectionBar = if (selecting) selectionBar else null,
         filter = if (tabIndex == 0) comicAppliedFilter else novelAppliedFilter,
         onFilterSelect = { filter ->
-            if (tabIndex == 0) comicFilter = filter else novelFilter = filter
+            if (currentFilter != filter) {
+                currentGrid.retainVisiblePosition()
+                if (tabIndex == 0) comicFilter = filter else novelFilter = filter
+            }
         },
         onTagFilter =
             if (annotationReady || annotations?.load == AnnotationLoad.FAILED) {
@@ -416,7 +455,7 @@ fun BookshelfRoute(
                 BookshelfGroupSelector(
                     groups = groups,
                     selection = currentSelection,
-                    onSelect = { if (tabIndex == 0) comicGroup = it else novelGroup = it },
+                    onSelect = ::selectGroup,
                     onManage = {
                         controller.clearUndo()
                         managingGroups = true
@@ -445,13 +484,13 @@ fun BookshelfRoute(
                     BookshelfActiveFilterChip(
                         stringResource(R.string.bookshelf_groups_selected, label),
                         stringResource(R.string.bookshelf_groups_clear),
-                    ) { if (tabIndex == 0) comicGroup = BookshelfGroupSelection.All else novelGroup = BookshelfGroupSelection.All }
+                    ) { selectGroup(BookshelfGroupSelection.All) }
                 }
                 if (currentTag != null) {
                     BookshelfActiveFilterChip(
                         stringResource(R.string.bookshelf_annotations_selected, currentTag),
                         stringResource(R.string.bookshelf_annotations_clear),
-                    ) { if (tabIndex == 0) comicTag = null else novelTag = null }
+                    ) { selectTag(null) }
                 }
             }
         },
@@ -646,7 +685,7 @@ fun BookshelfRoute(
             selected = currentTag,
             onDismiss = { tagPicker = false },
             onSelect = {
-                if (tabIndex == 0) comicTag = it else novelTag = it
+                selectTag(it)
                 tagPicker = false
             },
         )
@@ -840,6 +879,19 @@ private fun BookshelfList(
                 }
             filterBookshelfAnnotationTag(grouped, annotations, tag)
         }
+    val visibleSubset = filteredItems.takeIf { filtered }
+    val filterAnchor = remember(gridState, items) { BookshelfFilterAnchor(visibleSubset) }
+    SideEffect {
+        val snapshot = items.itemSnapshotList
+        val position =
+            filterAnchor.update(
+                firstVisible = gridState.firstVisibleItemIndex,
+                placeholdersBefore = snapshot.placeholdersBefore,
+                loaded = snapshot.items,
+                filtered = visibleSubset,
+            )
+        if (position != null) gridState.requestScrollToItem(position, gridState.firstVisibleItemScrollOffset)
+    }
     val availableKeys =
         if (selecting) {
             val loaded =

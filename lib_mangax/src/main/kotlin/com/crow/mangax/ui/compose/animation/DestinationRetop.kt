@@ -64,6 +64,11 @@ fun RetopOnRequest(
     }
 }
 
+/** 排序或筛选时固定当前行和像素偏移，避免网格按旧作品的标识追到新位置。 */
+fun LazyGridState.retainVisiblePosition() {
+    requestScrollToItem(firstVisibleItemIndex, firstVisibleItemScrollOffset)
+}
+
 /**
  * 网格回顶：空列表、尚未布局或已在顶部时直接跳过，避免挂起后误操作。
  */

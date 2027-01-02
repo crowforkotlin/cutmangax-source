@@ -96,6 +96,7 @@ import com.crow.mangax.ui.compose.BrowseMessage
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
@@ -376,6 +377,13 @@ fun SearchRoute(
     val novelGridState = rememberLazyGridState()
     val animeGridState = rememberLazyGridState()
 
+    fun searchGrid(target: Int): LazyGridState =
+        when (target) {
+            0 -> comicGridState
+            1 -> novelGridState
+            else -> animeGridState
+        }
+
     // 每个 Tab 最后一次真正提交的查询身份：账号、标签、已提交关键词、筛选类型。
     // 用 rememberSaveable 保留，从详情页返回后仍能判断同条件重搜并复用原分页对象。
     var comicRequest by rememberSaveable(stateSaver = searchRequestSaver) { mutableStateOf<SearchRequest?>(null) }
@@ -484,6 +492,9 @@ fun SearchRoute(
             }
         currentCoroutineContext().ensureActive()
         val retained = timeResults.filterKeys { it.tab != batch.request.tab || it == batch.request }
+        // 异步补齐更新时间会再次重排，不能把用户的阅读位置带到旧作品的新下标。
+        val grid = searchGrid(batch.request.tab)
+        if (!grid.isScrollInProgress) grid.retainVisiblePosition()
         timeResults = retained + (batch.request to (retained[batch.request].orEmpty() + result.completed))
         failedRequest = batch.request.takeIf { result.failed }
         timeBatch = null
@@ -545,11 +556,9 @@ fun SearchRoute(
             SearchSubmitAction.Refresh -> items?.refresh()
             SearchSubmitAction.NewStream -> {
                 if (request.startsNewSearch(submitted)) {
-                    when (request.tab) {
-                        0 -> comicGridState
-                        1 -> novelGridState
-                        else -> animeGridState
-                    }.requestScrollToItem(0)
+                    searchGrid(request.tab).requestScrollToItem(0)
+                } else {
+                    searchGrid(request.tab).retainVisiblePosition()
                 }
                 startNewStream()
             }
@@ -622,6 +631,7 @@ fun SearchRoute(
         sort: SearchSort,
     ) {
         if (target != tab) return
+        searchGrid(target).retainVisiblePosition()
         baseMMKV.putInt(searchSortKey(target), sort.ordinal)
         when (target) {
             0 -> comicSortIndex = sort.ordinal
@@ -636,6 +646,7 @@ fun SearchRoute(
         ascending: Boolean,
     ) {
         if (target != tab) return
+        searchGrid(target).retainVisiblePosition()
         baseMMKV.putBoolean(searchAscendingKey(target), ascending)
         when (target) {
             0 -> comicAscending = ascending

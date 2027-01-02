@@ -40,8 +40,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
@@ -182,6 +184,7 @@ fun ReaderSettingsSheet(
             ReaderSectionTitle(stringResource(R.string.book_prefetch_count).trimStart('>', ' '))
             ReaderHint(stringResource(R.string.book_prefetch_tips))
             ReaderSliderRow(
+                label = stringResource(R.string.book_prefetch_count).trimStart('>', ' '),
                 value = prefetchCount.toFloat(),
                 valueText = prefetchCount.toString(),
                 range = 0f..10f,
@@ -236,6 +239,7 @@ fun ReaderSettingsSheet(
                 ReaderSectionTitle(stringResource(R.string.book_reader_area_center_width))
                 ReaderHint(stringResource(R.string.book_reader_area_width_hint))
                 ReaderSliderRow(
+                    label = stringResource(R.string.book_reader_area_center_width),
                     value = areaRatio.toFloat(),
                     valueText = stringResource(R.string.book_reader_percent, areaRatio),
                     range = ReaderSetting.MIN_AREA_RATIO.toFloat()..ReaderSetting.MAX_AREA_RATIO.toFloat(),
@@ -283,6 +287,7 @@ fun ReaderSettingsSheet(
                 }
                 if (scrollMode == 1) {
                     ReaderSliderRow(
+                        label = stringResource(R.string.book_reader_turn_page_distance),
                         value = scrollValue.toFloat(),
                         valueText = stringResource(R.string.book_reader_pixel_value, scrollValue),
                         range = 0f..2000f,
@@ -296,6 +301,7 @@ fun ReaderSettingsSheet(
 
             ReaderSectionTitle(stringResource(R.string.book_reader_brightness))
             ReaderSliderRow(
+                label = stringResource(R.string.book_reader_brightness),
                 value = brightness,
                 valueText = stringResource(R.string.book_reader_percent, brightness.toInt()),
                 range = 0f..100f,
@@ -679,6 +685,7 @@ internal fun ReaderHint(
  */
 @Composable
 internal fun ReaderSliderRow(
+    label: String,
     value: Float,
     valueText: String,
     range: ClosedFloatingPointRange<Float>,
@@ -698,7 +705,13 @@ internal fun ReaderSliderRow(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
-            modifier = Modifier.fillMaxWidth(),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentDescription = label
+                        stateDescription = valueText
+                    },
         )
     }
 }

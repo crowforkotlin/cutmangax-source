@@ -154,7 +154,7 @@ fun HomeScreen(
                                 onRetry = onRetry,
                             )
                         } else {
-                            HomeLoadingSkeleton(viewportHeight = viewportHeight)
+                            HomeLoadingSkeleton(viewportHeight = viewportHeight, cachedBannerCount = banners.value.size)
                         }
                     }
                 }

@@ -8,6 +8,17 @@ import org.junit.Test
 
 class HomeBannerLayoutTest {
     @Test
+    fun loadingBannersUseCachedCountWhenAvailable() {
+        assertEquals(5, homeSkeletonBannerCount(0))
+        assertEquals(5, homeSkeletonBannerCount(-1))
+        assertEquals(1, homeSkeletonBannerCount(1))
+        assertEquals(8, homeSkeletonBannerCount(8))
+        val single = requireNotNull(homeBannerStripLayout(1200f, 800f, homeSkeletonBannerCount(1)))
+        assertEquals(1, single.visibleCount)
+        assertFalse(canScrollBannerStrip(1, single))
+    }
+
+    @Test
     fun invalidWindowsAndImagesHaveNoStrip() {
         assertNull(homeBannerStripLayout(0f, 800f, 2))
         assertNull(homeBannerStripLayout(1200f, 0f, 2))

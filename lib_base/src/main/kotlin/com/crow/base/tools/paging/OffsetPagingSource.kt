@@ -43,9 +43,10 @@ class OffsetPagingSource<T : Any>(
             var offset = if (prepend) (key - params.loadSize).coerceAtLeast(0) else key
             val limit = if (prepend) key - offset else params.loadSize
             var page = read(offset, limit)
-            // 其他设备清理记录后原锚点可能已经越界，只在刷新时回到首页重读一次。
+            // 更换筛选条件后原位置可能越界，已知总数时补最后一屏，未知时才回退到首屏。
             if (params is LoadParams.Refresh && offset > 0 && page.rawCount == 0) {
-                offset = 0
+                val total = page.total?.takeIf { it in 1..offset }
+                offset = if (total == null || !params.placeholdersEnabled) 0 else (total - limit).coerceAtLeast(0)
                 page = read(offset, limit)
             }
             val data = page.items.toMutableList()

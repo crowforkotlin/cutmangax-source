@@ -87,6 +87,7 @@ import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.TabSlideContent
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_book.R
@@ -771,9 +772,11 @@ fun DownloadManagerRoute(
             onSortChange = { value ->
                 if (value != sortOrder) {
                     sortOrder = value
-                    // 固定可见下标和偏移，避免重排时跟随旧作品跳到另一行。
-                    val visibleGrid = downloadGrid(tabIndex)
-                    visibleGrid.requestScrollToItem(visibleGrid.firstVisibleItemIndex, visibleGrid.firstVisibleItemScrollOffset)
+                    // 排序为四个列表共用，切回隐藏标签或退出搜索时也保留各自的位置。
+                    comicGrid.retainVisiblePosition()
+                    novelGrid.retainVisiblePosition()
+                    comicSearchGrid.retainVisiblePosition()
+                    novelSearchGrid.retainVisiblePosition()
                 }
             },
             onBack = onBack,

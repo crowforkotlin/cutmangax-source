@@ -16,6 +16,9 @@ internal const val HOME_POSTER_GAP = 14f
 internal const val HOME_POSTER_PADDING = 16f
 internal const val HOME_BANNER_RATIO = 900f / 435f
 
+/** 没有已加载轮播时使用首屏的默认数量。 */
+internal fun homeSkeletonBannerCount(cachedCount: Int): Int = cachedCount.takeIf { it > 0 } ?: 5
+
 internal fun homeBannerSize(
     width: Float,
     viewport: Float,

@@ -266,6 +266,7 @@ fun NovelSettingsSheet(
             NovelBackgroundPanel(backgroundLibrary, backgroundDim)
             if (backgroundUri.isNotEmpty()) {
                 ReaderSliderRow(
+                    label = stringResource(R.string.novel_bg_mask),
                     value = backgroundDim.toFloat(),
                     valueText = stringResource(R.string.book_reader_percent, backgroundDim),
                     range = ReaderSetting.NOVEL_BG_DIM_MIN.toFloat()..ReaderSetting.NOVEL_BG_DIM_MAX.toFloat(),
@@ -309,6 +310,7 @@ fun NovelSettingsSheet(
             ReaderSectionTitle(stringResource(R.string.book_novel_font_size))
             ReaderHint(stringResource(R.string.book_novel_font_size_hint, fontSize))
             ReaderSliderRow(
+                label = stringResource(R.string.book_novel_font_size),
                 value = fontSize.toFloat(),
                 valueText = "$fontSize",
                 range = ReaderSetting.NOVEL_FONT_MIN.toFloat()..ReaderSetting.NOVEL_FONT_MAX.toFloat(),
@@ -318,6 +320,7 @@ fun NovelSettingsSheet(
             ReaderSectionTitle(stringResource(R.string.book_novel_line_height))
             ReaderHint(stringResource(R.string.book_novel_line_height_hint, lineHeight))
             ReaderSliderRow(
+                label = stringResource(R.string.book_novel_line_height),
                 value = lineHeight.toFloat(),
                 valueText = stringResource(R.string.book_novel_times_value, lineHeight),
                 range = ReaderSetting.NOVEL_LINE_HEIGHT_MIN.toFloat()..ReaderSetting.NOVEL_LINE_HEIGHT_MAX.toFloat(),
@@ -328,6 +331,7 @@ fun NovelSettingsSheet(
             val effectiveSpacing = if (autoFormat) novelAutoParagraphSpacing(fontSize) else paragraphSpacing
             ReaderHint(stringResource(R.string.book_novel_paragraph_spacing_hint, effectiveSpacing))
             ReaderSliderRow(
+                label = stringResource(R.string.book_novel_paragraph_spacing),
                 value = effectiveSpacing.toFloat(),
                 valueText = "$effectiveSpacing",
                 range = ReaderSetting.NOVEL_PARA_SPACING_MIN.toFloat()..ReaderSetting.NOVEL_PARA_SPACING_MAX.toFloat(),
@@ -340,6 +344,7 @@ fun NovelSettingsSheet(
             ReaderSectionTitle(stringResource(R.string.book_novel_side_padding))
             ReaderHint(stringResource(R.string.book_novel_side_padding_hint, sidePadding))
             ReaderSliderRow(
+                label = stringResource(R.string.book_novel_side_padding),
                 value = sidePadding.toFloat(),
                 valueText = "$sidePadding",
                 range = ReaderSetting.NOVEL_SIDE_PADDING_MIN.toFloat()..ReaderSetting.NOVEL_SIDE_PADDING_MAX.toFloat(),
@@ -437,6 +442,7 @@ fun NovelSettingsSheet(
                 ReaderSectionTitle(stringResource(R.string.book_novel_page_distance))
                 ReaderHint(stringResource(R.string.book_novel_page_distance_hint))
                 ReaderSliderRow(
+                    label = stringResource(R.string.book_novel_page_distance),
                     value = pageLines.toFloat(),
                     valueText =
                         if (pageLines <= 0) {

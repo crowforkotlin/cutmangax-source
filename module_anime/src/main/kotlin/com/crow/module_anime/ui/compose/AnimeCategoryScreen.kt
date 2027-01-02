@@ -43,6 +43,7 @@ import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.FilterChoiceRow
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.WorkView
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
@@ -111,7 +112,8 @@ fun AnimeCategoryRoute(
         vm.setTheme(theme)
         vm.setYear(year)
         vm.setOrder(ordering())
-        vm.input(AnimeIntent.DiscoverPageIntent())
+        if (vm.mAnimePagerFlow != null) gridState.retainVisiblePosition()
+        vm.input(AnimeIntent.DiscoverPageIntent(initialOffset = gridState.firstVisibleItemIndex))
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
