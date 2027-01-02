@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,30 +22,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.DetailCoverAndMeta
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
 import com.crow.mangax.ui.compose.LocalDetailViewportHeight
 import com.crow.mangax.ui.compose.LocalEmbeddedDetail
-import com.crow.mangax.ui.compose.animation.TabSlideContent
-import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.mangax.ui.compose.resolveDetailPaneLayout
 import com.crow.module_book.R
 import com.crow.module_book.model.resp.comic_chapter.ComicChapterResult
-import kotlin.math.roundToInt
 import com.crow.base.R as baseR
 
 /**
@@ -76,7 +68,8 @@ fun ComicInfoScreen(
     chapters: List<ComicChapterResult>,
     readChapter: String?,
     cachedChapterIds: Set<String> = emptySet(),
-    chapterScrollRevision: Int = 0,
+    pageKey: DetailChapterPageKey? = null,
+    pageSlideRevision: Int = 0,
     listState: LazyListState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
@@ -103,7 +96,6 @@ fun ComicInfoScreen(
             val pane =
                 resolveDetailPaneLayout(maxWidth.value, viewportHeight.value, LocalDensity.current.fontScale, LocalEmbeddedDetail.current)
             val isWide = pane.wide
-            val handledScroll = remember { mutableStateOf(chapterScrollRevision) }
 
             fun scrollToChapters(pinned: BookPinnedStackState? = null) {
                 if (pinned == null) {
@@ -117,6 +109,18 @@ fun ComicInfoScreen(
             }
             val density = LocalDensity.current
             val viewport = remember(listState) { DetailViewportLayout() }
+            val slide =
+                rememberDetailChapterSlide(pageKey, pageSlideRevision, chapters.size, chapterGrid, chapterDescending) { index ->
+                    chapters[index].let { chapter ->
+                        ChapterItemState(
+                            name = chapter.name,
+                            time = chapter.datetimeCreated.orEmpty(),
+                            isRead = readChapter != null && chapter.name == readChapter,
+                            isCached = chapter.uuid != null && chapter.uuid in cachedChapterIds,
+                            showBottomDivider = index == chapters.lastIndex,
+                        )
+                    }
+                }
 
             // 显示方向与布局由路由层统一持有，这里只在切换前按当前布局校正滚动锚点
             fun onGridToggle(pinned: BookPinnedStackState?) {
@@ -172,18 +176,8 @@ fun ComicInfoScreen(
                                 onChapterSortToggle = onSortToggle,
                                 onChapterGridToggle = { onGridToggle(null) },
                             )
-                            // 宽屏章节列表是独立的一栏，可以直接做整页左右滑动
-                            TabSlideContent(
-                                selectedIndex = moreTabSelected * 1000 + chapterTabSelected,
-                                modifier = Modifier.weight(1f),
-                            ) {
+                            Box(modifier = Modifier.weight(1f)) {
                                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                    LaunchedEffect(chapterScrollRevision) {
-                                        if (handledScroll.value != chapterScrollRevision) {
-                                            scrollToChapters()
-                                            handledScroll.value = chapterScrollRevision
-                                        }
-                                    }
                                     val chapterColumns = detailColumnCount(maxWidth, chapterGrid)
                                     PreserveDetailViewport(viewport, listState, false, chapterColumns, chapterGrid, isError, chapters.size)
                                     ComicChapterBox(
@@ -199,6 +193,7 @@ fun ComicInfoScreen(
                                         onChapterClick = onChapterClick,
                                         grid = chapterGrid,
                                         columns = chapterColumns,
+                                        slide = slide,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -239,7 +234,6 @@ fun ComicInfoScreen(
                             onChapterGridToggle = { onGridToggle(pinnedState) },
                         )
                     }
-                    val tabTransition = rememberTabTransition(moreTabSelected * 1000 + chapterTabSelected)
                     Column(modifier = Modifier.fillMaxSize()) {
                         PullToRefreshBox(
                             isRefreshing = isRefreshing,
@@ -248,12 +242,6 @@ fun ComicInfoScreen(
                         ) {
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val chapterColumns = detailColumnCount(maxWidth, chapterGrid)
-                                LaunchedEffect(chapterScrollRevision) {
-                                    if (handledScroll.value != chapterScrollRevision) {
-                                        scrollToChapters(pinnedState)
-                                        handledScroll.value = chapterScrollRevision
-                                    }
-                                }
                                 PreserveDetailViewport(
                                     viewport,
                                     listState,
@@ -291,10 +279,7 @@ fun ComicInfoScreen(
                                             count = chapters.size,
                                             grid = chapterGrid,
                                             columns = chapterColumns,
-                                            rowModifier =
-                                                Modifier
-                                                    .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
-                                                    .alpha(tabTransition.opacity),
+                                            slide = slide,
                                             stateAt = { index ->
                                                 chapters.getOrNull(index)?.let { chapter ->
                                                     ChapterItemState(
@@ -486,6 +471,7 @@ private fun ComicChapterBox(
     onChapterClick: (ComicChapterResult) -> Unit,
     grid: Boolean,
     columns: Int,
+    slide: DetailChapterSlide,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
@@ -504,6 +490,7 @@ private fun ComicChapterBox(
                     count = chapters.size,
                     grid = grid,
                     columns = columns,
+                    slide = slide,
                     stateAt = { index ->
                         chapters.getOrNull(index)?.let { chapter ->
                             ChapterItemState(

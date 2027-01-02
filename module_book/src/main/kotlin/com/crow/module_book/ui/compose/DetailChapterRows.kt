@@ -2,7 +2,6 @@ package com.crow.module_book.ui.compose
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -313,71 +312,62 @@ internal fun LazyListScope.detailChapterRows(
     count: Int,
     grid: Boolean,
     columns: Int,
-    rowModifier: Modifier = Modifier,
+    slide: DetailChapterSlide? = null,
     stateAt: (Int) -> ChapterItemState,
     onItemClick: (Int) -> Unit,
 ) {
-    if (count <= 0) return
-    if (!grid) {
-        items(count = count, key = { it }) { index ->
-            ChapterItemCard(
-                state = stateAt(index),
-                onClick = { onItemClick(index) },
-                modifier = rowModifier,
-            )
-        }
-        return
-    }
-
-    val safeColumns = columns.coerceAtLeast(1)
-    val rowCount = detailGridRowCount(count, safeColumns)
-    items(count = rowCount, key = { row -> detailGridSlotIndex(row, 0, safeColumns) }) { row ->
-        Row(
-            modifier =
-                rowModifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = dimensionResource(baseR.dimen.base_dp5),
-                        vertical = dimensionResource(baseR.dimen.base_dp2_5),
-                    ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            for (column in 0 until safeColumns) {
-                val index = detailGridSlotIndex(row, column, safeColumns)
-                if (index < count) {
-                    DetailGridRowCell(
-                        index = index,
-                        stateAt = stateAt,
-                        onItemClick = onItemClick,
-                    )
-                } else {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+    val safeColumns = if (grid) columns.coerceAtLeast(1) else 1
+    val old = slide?.outgoing.orEmpty()
+    val currentRows = detailGridRowCount(count, safeColumns)
+    val oldRows = old.maxOfOrNull { detailGridRowCount(it.count, safeColumns) } ?: 0
+    val rows = detailSlideRowCount(currentRows, oldRows, slide?.active == true)
+    if (rows <= 0) return
+    items(count = rows, key = { row -> detailGridSlotIndex(row, 0, safeColumns) }) { row ->
+        DetailSlidingRow(slide, row < currentRows, row, safeColumns) { previous ->
+            if (previous != null) {
+                DetailChapterRow(row, safeColumns, grid, previous.count, previous.stateAt, null)
+            } else {
+                DetailChapterRow(row, safeColumns, grid, count, stateAt, onItemClick)
             }
         }
     }
 }
 
-/**
- * 单行内的章节网格单元，读取状态后才做繁简转换与已下载文案解析。
- */
 @Composable
-private fun RowScope.DetailGridRowCell(
-    index: Int,
+private fun DetailChapterRow(
+    row: Int,
+    columns: Int,
+    grid: Boolean,
+    count: Int,
     stateAt: (Int) -> ChapterItemState,
-    onItemClick: (Int) -> Unit,
+    onItemClick: ((Int) -> Unit)?,
 ) {
-    val state = stateAt(index)
-    DetailGridTile(
-        title = readingLabel(state.name),
-        onClick = { onItemClick(index) },
-        modifier = Modifier.weight(1f),
-        highlighted = state.isRead,
-        badge =
-            if (state.isCached) {
-                stringResource(R.string.book_download_cached)
+    if (!grid) {
+        ChapterItemCard(state = stateAt(row), onClick = onItemClick?.let { click -> { click(row) } })
+        return
+    }
+    Row(
+        modifier =
+            Modifier.fillMaxWidth().padding(
+                horizontal = dimensionResource(baseR.dimen.base_dp5),
+                vertical = dimensionResource(baseR.dimen.base_dp2_5),
+            ),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (column in 0 until columns) {
+            val index = detailGridSlotIndex(row, column, columns)
+            if (index < count) {
+                val state = stateAt(index)
+                DetailGridTile(
+                    title = readingLabel(state.name),
+                    onClick = onItemClick?.let { click -> { click(index) } },
+                    modifier = Modifier.weight(1f),
+                    highlighted = state.isRead,
+                    badge = if (state.isCached) stringResource(R.string.book_download_cached) else null,
+                )
             } else {
-                null
-            },
-    )
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
 }

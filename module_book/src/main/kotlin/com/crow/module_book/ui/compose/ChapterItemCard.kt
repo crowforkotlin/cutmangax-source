@@ -54,7 +54,7 @@ data class ChapterItemState(
 @Composable
 fun ChapterItemCard(
     state: ChapterItemState,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     // 章节名转换统一交由同包的 readingLabel 处理：转换开关关闭时它原样返回，
@@ -75,8 +75,7 @@ fun ChapterItemCard(
             modifier
                 .fillMaxWidth()
                 // clickable 位于内边距之前，让水波纹铺满整行，而左右边距只负责缩进内容
-                .clickable(onClick = onClick)
-                .semantics { selected = state.isRead }
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick).semantics { selected = state.isRead } else Modifier)
                 // 起始边线仅绘制背景层，不参与测量，避免当前章切换时内容发生位移
                 .drawBehind {
                     if (state.isRead) {

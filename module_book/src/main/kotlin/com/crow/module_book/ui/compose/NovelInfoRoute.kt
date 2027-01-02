@@ -12,6 +12,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,6 +104,7 @@ fun NovelInfoRoute(
     var readVolumeId by rememberSaveable(pathword) { mutableStateOf<String?>(null) }
     // 从详情页返回/tab 切换都会重建本页：选中项必须可保存，否则总跳回第一卷
     var chapterTabSelected by rememberSaveable { mutableStateOf(0) }
+    var pageSlideRevision by remember { mutableIntStateOf(0) }
     val locationAccount = MangaXPreferencesConfig.mCopyName
     val locationOwner =
         remember(pathword, locationAccount, accountRevision) {
@@ -448,7 +450,7 @@ fun NovelInfoRoute(
     fun onChapterTabSelected(index: Int) {
         if (index !in directory.labels.indices || index == chapterTabSelected) return
         chapterTabSelected = index
-        listState.requestScrollToItem(0)
+        pageSlideRevision++
     }
 
     // 阅读器以 RESULT_OK 返回当前卷 id 时，同步本页高亮与续读目标；切卷写库仍由阅读器负责
@@ -795,6 +797,7 @@ fun NovelInfoRoute(
                     descState = descState,
                     chapterTabLabels = directory.labels,
                     chapterTabSelected = selected,
+                    pageSlideRevision = pageSlideRevision,
                     volumes = directory.entries(selected),
                     readVolumeId = currentVolume,
                     cachedVolumeIds = cachedVolumeIds,

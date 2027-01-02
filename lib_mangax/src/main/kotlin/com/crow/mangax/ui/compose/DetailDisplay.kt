@@ -207,7 +207,7 @@ public fun detailColumnCount(
 @Composable
 public fun DetailGridTile(
     title: String,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
     badge: String? = null,
@@ -236,8 +236,13 @@ public fun DetailGridTile(
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .then(borderModifier)
                 .clip(shape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics { selected = highlighted },
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(role = Role.Button, onClick = onClick).semantics { selected = highlighted }
+                    } else {
+                        Modifier
+                    },
+                ),
         shape = shape,
         color = containerColor,
     ) {

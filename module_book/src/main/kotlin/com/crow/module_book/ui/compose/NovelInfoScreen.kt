@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,10 +24,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.DetailCoverAndMeta
 import com.crow.mangax.ui.compose.DetailDisplayActions
@@ -36,13 +33,10 @@ import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
 import com.crow.mangax.ui.compose.LocalDetailViewportHeight
 import com.crow.mangax.ui.compose.LocalEmbeddedDetail
-import com.crow.mangax.ui.compose.animation.TabSlideContent
-import com.crow.mangax.ui.compose.animation.rememberTabTransition
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
 import com.crow.mangax.ui.compose.resolveDetailPaneLayout
 import com.crow.module_book.model.resp.novel_chapter.NovelChapterResult
-import kotlin.math.roundToInt
 import com.crow.base.R as baseR
 
 /**
@@ -70,6 +64,7 @@ fun NovelInfoScreen(
     onThemeClick: (String) -> Unit = {},
     chapterTabLabels: List<String>,
     chapterTabSelected: Int,
+    pageSlideRevision: Int = 0,
     volumes: List<NovelChapterResult>,
     readVolumeId: String?,
     cachedVolumeIds: Set<String> = emptySet(),
@@ -104,6 +99,24 @@ fun NovelInfoScreen(
                     if (descending) volumes.asReversed() else volumes
                 }
 
+            val slide =
+                rememberDetailChapterSlide(
+                    DetailChapterPageKey("novel", 0, chapterTabSelected),
+                    pageSlideRevision,
+                    displayVolumes.size,
+                    grid,
+                    descending,
+                ) { index ->
+                    displayVolumes[index].let { volume ->
+                        ChapterItemState(
+                            name = volume.name,
+                            time = "--",
+                            isRead = readVolumeId != null && volume.id == readVolumeId,
+                            isCached = volume.id != null && volume.id in cachedVolumeIds,
+                            showBottomDivider = index == displayVolumes.lastIndex,
+                        )
+                    }
+                }
             CompositionLocalProvider(LocalDetailViewportHeight provides viewportHeight) {
                 if (initialLoading) {
                     LoadingDetailSkeleton()
@@ -149,11 +162,7 @@ fun NovelInfoScreen(
                                     displayState.toggleGrid()
                                 },
                             )
-                            // 宽屏卷列表是独立的一栏，可以直接做整页左右滑动
-                            TabSlideContent(
-                                selectedIndex = chapterTabSelected,
-                                modifier = Modifier.weight(1f),
-                            ) {
+                            Box(modifier = Modifier.weight(1f)) {
                                 NovelVolumeBox(
                                     viewport = viewport,
                                     isRefreshing = isRefreshing,
@@ -161,6 +170,7 @@ fun NovelInfoScreen(
                                     errorText = errorText,
                                     onRetry = onRetry,
                                     volumes = displayVolumes,
+                                    slide = slide,
                                     readVolumeId = readVolumeId,
                                     cachedVolumeIds = cachedVolumeIds,
                                     grid = grid,
@@ -215,7 +225,6 @@ fun NovelInfoScreen(
                             },
                         )
                     }
-                    val tabTransition = rememberTabTransition(chapterTabSelected)
                     Column(modifier = Modifier.fillMaxSize()) {
                         PullToRefreshBox(
                             isRefreshing = isRefreshing,
@@ -253,10 +262,7 @@ fun NovelInfoScreen(
                                             count = displayVolumes.size,
                                             grid = grid,
                                             columns = columns,
-                                            rowModifier =
-                                                Modifier
-                                                    .offset { IntOffset(tabTransition.offsetX.roundToInt(), 0) }
-                                                    .alpha(tabTransition.opacity),
+                                            slide = slide,
                                             stateAt = { index ->
                                                 val volume = displayVolumes[index]
                                                 ChapterItemState(
@@ -385,6 +391,7 @@ private fun NovelVolumeBox(
     errorText: String,
     onRetry: () -> Unit,
     volumes: List<NovelChapterResult>,
+    slide: DetailChapterSlide,
     readVolumeId: String?,
     cachedVolumeIds: Set<String> = emptySet(),
     grid: Boolean,
@@ -413,6 +420,7 @@ private fun NovelVolumeBox(
                         count = volumes.size,
                         grid = grid,
                         columns = columns,
+                        slide = slide,
                         stateAt = { index ->
                             val volume = volumes[index]
                             ChapterItemState(

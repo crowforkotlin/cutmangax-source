@@ -28,7 +28,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
-import com.crow.base.tools.extensions.interval
 import com.crow.base.tools.extensions.removeWhiteSpace
 import com.crow.base.tools.extensions.startActivity
 import com.crow.base.tools.extensions.toJson
@@ -149,7 +148,7 @@ fun ComicInfoRoute(
     var savedLocationOwner by rememberSaveable { mutableStateOf(locationOwner) }
     var restoringPage by remember { mutableStateOf<Int?>(null) }
     var awaitingLocation by remember { mutableStateOf(true) }
-    var chapterScrollRevision by remember { mutableStateOf(0) }
+    var pageSlideRevision by remember { mutableStateOf(0) }
     var pendingTabChange by remember { mutableStateOf(false) }
     var displayedGroup by remember { mutableStateOf<String?>(null) }
     var displayedPage by remember { mutableStateOf(0) }
@@ -403,7 +402,14 @@ fun ComicInfoRoute(
         }
         awaitingLocation = false
         if (pendingTabChange) {
-            chapterScrollRevision++
+            pageSlideRevision =
+                detailPageRevisionAfterCommit(
+                    pageSlideRevision,
+                    displayedGroup?.let { DetailChapterPageKey(it, moreTabGroupKeys.indexOf(it).coerceAtLeast(0), displayedPage) },
+                    selectedGroupPath?.let { DetailChapterPageKey(it, moreTabSelected, chapterTabSelected) },
+                    success = true,
+                    requested = true,
+                )
             pendingTabChange = false
         }
         displayedGroup = selectedGroupPath
@@ -499,6 +505,8 @@ fun ComicInfoRoute(
 
     fun onRefresh() {
         if (isRefreshing) return
+        // 刷新以当前展示的目录为准，取消尚未完成的切页。
+        restoreDisplayedSelection()
         // 离线入口同样允许下拉刷新尝试联网拉取最新详情与目录；失败再回到本地缓存
         isError = false
         isRefreshing = true
@@ -682,48 +690,35 @@ fun ComicInfoRoute(
     }
 
     fun onMoreTabSelected(index: Int) {
-        if (chapterRefreshPending) return
-        // trailing lambda 命中 BaseEventExt.kt:67 的 fun-interface 重载，与 Fragment 版写法一致
-        baseEvent.interval {
-            if (!isMoreTabAlreadyAdded) return@interval
-            if (index == moreTabSelected) return@interval
-            val groupPathword = moreTabGroupKeys.getOrNull(index) ?: return@interval
-            // 手动切组独立于返回恢复，不能再沿用上次恢复的分段覆盖本次选择。
-            restoringPage = null
-            moreTabSelected = index
-            selectedGroupPath = groupPathword
-            chapterTabSelected = 0
-            pendingTabChange = true
-            // 命中缓存就直接用：切回来不该再请求一次，也不该点亮整页刷新
-            val cached = vm.cachedChapter(pathword, groupPathword, 0)
-            if (cached != null) {
-                isRefreshing = false
-                showChapterPage(cached, null, true)
-                return@interval
-            }
-            vm.input(BookIntent.GetComicChapter(pathword, groupPathword, 0, true))
+        if (chapterRefreshPending || !isMoreTabAlreadyAdded || index == moreTabSelected) return
+        val group = moreTabGroupKeys.getOrNull(index) ?: return
+        restoringPage = null
+        moreTabSelected = index
+        selectedGroupPath = group
+        chapterTabSelected = 0
+        pendingTabChange = true
+        val cached = vm.cachedChapter(pathword, group, 0)
+        if (cached != null) {
+            isRefreshing = false
+            showChapterPage(cached, null, true)
+        } else {
+            vm.input(BookIntent.GetComicChapter(pathword, group, 0, true))
         }
     }
 
     fun onChapterTabSelected(index: Int) {
-        if (chapterRefreshPending) return
+        if (chapterRefreshPending || !isTabAlreadyAdded || index !in chapterTabLabels.indices || index == chapterTabSelected) return
         if (pendingTabChange && selectedGroupPath != displayedGroup) return
-        baseEvent.interval {
-            if (!isTabAlreadyAdded) return@interval
-            if (index !in chapterTabLabels.indices || index == chapterTabSelected) return@interval
-            // 手动切段独立于返回恢复，清除恢复页码避免响应回写旧分段。
-            restoringPage = null
-            chapterTabSelected = index
-            pendingTabChange = true
-            // 分段命中缓存就直接显示；没取过的这一段才请求，且不点亮整页刷新
-            val groupPathword = moreTabGroupKeys.getOrNull(moreTabSelected).orEmpty()
-            val cached = vm.cachedChapter(pathword, groupPathword, index)
-            if (cached != null) {
-                isRefreshing = false
-                showChapterPage(cached, null, false)
-                return@interval
-            }
-            vm.input(BookIntent.GetComicChapter(pathword, groupPathword, index))
+        restoringPage = null
+        chapterTabSelected = index
+        pendingTabChange = true
+        val group = moreTabGroupKeys.getOrNull(moreTabSelected).orEmpty()
+        val cached = vm.cachedChapter(pathword, group, index)
+        if (cached != null) {
+            isRefreshing = false
+            showChapterPage(cached, null, false)
+        } else {
+            vm.input(BookIntent.GetComicChapter(pathword, group, index))
         }
     }
 
@@ -1169,7 +1164,11 @@ fun ComicInfoRoute(
                     chapters = displayChapters,
                     readChapter = readChapter,
                     cachedChapterIds = cachedChapterIds,
-                    chapterScrollRevision = chapterScrollRevision,
+                    pageKey =
+                        displayedGroup?.let {
+                            DetailChapterPageKey(it, moreTabGroupKeys.indexOf(it).coerceAtLeast(0), displayedPage)
+                        },
+                    pageSlideRevision = pageSlideRevision,
                     listState = listState,
                     onBack = onBack,
                     onRefresh = { onRefresh() },
