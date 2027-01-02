@@ -179,4 +179,35 @@ class TabSlideTest {
         assertEquals(current, transition.startOffsets)
         assertEquals(current, transition.targetOffsets)
     }
+
+    @Test
+    fun progressIsReadOnlyForMovingPages() {
+        val transition = TabSlideTransition(mapOf(0 to 0f, 1 to 1f), mapOf(0 to 0f, 1 to 0f))
+        var reads = 0
+
+        fun progress(): Float {
+            reads++
+            return 0.25f
+        }
+        assertEquals(0f, transition.offsetAt(0, ::progress)!!, 0f)
+        assertEquals(null, transition.offsetAt(2, ::progress))
+        assertEquals(0, reads)
+        assertEquals(0.75f, transition.offsetAt(1, ::progress)!!, 0f)
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun interruptedTransitionReadsProgressOnlyForVisibleMovingPages() {
+        val transition = nextTabSlideTransition(mapOf(0 to -0.4f, 1 to 0.6f, 2 to 2f), 1, 0)
+        var reads = 0
+
+        fun progress(): Float {
+            reads++
+            return 0.5f
+        }
+        assertEquals(-0.2f, transition.offsetAt(0, ::progress)!!, 1e-5f)
+        assertEquals(0.8f, transition.offsetAt(1, ::progress)!!, 1e-5f)
+        assertEquals(null, transition.offsetAt(2, ::progress))
+        assertEquals(2, reads)
+    }
 }

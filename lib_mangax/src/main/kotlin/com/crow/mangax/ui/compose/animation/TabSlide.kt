@@ -157,10 +157,17 @@ internal data class TabSlideTransition(
     fun offsetAt(
         index: Int,
         progress: Float,
+    ): Float? = offsetAt(index) { progress }
+
+    /** 静止页和未参与过渡的页面无需订阅动画进度。 */
+    inline fun offsetAt(
+        index: Int,
+        progress: () -> Float,
     ): Float? {
         val start = startOffsets[index] ?: return null
         val target = targetOffsets[index] ?: return start
-        return start + (target - start) * progress
+        if (start == target) return start
+        return start + (target - start) * progress()
     }
 }
 
@@ -308,7 +315,7 @@ fun TabSlidePager(
                             .zIndex(if (active) 1f else 0f)
                             .graphicsLayer {
                                 val offset =
-                                    layout.transition.offsetAt(index, layout.progress.value)
+                                    layout.transition.offsetAt(index) { layout.progress.value }
                                         ?: if (index < selectedIndex) {
                                             -TAB_SLIDE_HIDDEN_OFFSET
                                         } else {

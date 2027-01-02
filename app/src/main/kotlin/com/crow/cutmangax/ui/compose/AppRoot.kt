@@ -19,7 +19,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,8 +26,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -78,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -338,6 +334,7 @@ fun AppRoot() {
         SuccessFeedbackHost()
         // ---- 第一层：常驻一级框架 ----
         Scaffold(
+            modifier = if (hasSecondary) Modifier.clearAndSetSemantics {} else Modifier,
             containerColor = MangaXThemeDefaults.pageBackground,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
@@ -553,27 +550,24 @@ fun AppRoot() {
             }
         }
 
-        // ---- 第二层垫底：二级页存在时盖住常驻的一级框架 ----
-        //
-        // 从一级页面进二级页时，转场里的"上一页"是空目的地（透明），进入页淡入期间
-        // 底下直接就是一级页面，看起来像主页闪了一下。垫一层一级页面同色的底，
-        // 淡入就变成"在纯色上浮现"，返回时这层跟着淡出，露出真正的一级页面。
-        // 出现要立即（0ms），否则淡入的头几帧还是会透出一级页面。
-        // 有二级页时直接取 1（不经过动画状态），保证转场第一帧就已经挡住一级页面；
-        // 没有二级页时才让上一次的值淡出，返回时这层与页面的淡出同时结束。
-        val scrimFadeOut by animateFloatAsState(
-            targetValue = if (hasSecondary) 1f else 0f,
-            animationSpec = pageExitTween(),
+        // 前进首帧就盖住一级页。返回只让遮罩图层淡出，避免应用外壳逐帧读取透明度。
+        AnimatedVisibility(
+            visible = hasSecondary,
+            enter = EnterTransition.None,
+            exit = fadeOut(pageExitTween()),
             label = "secondaryScrim",
-        )
-        val secondaryScrim = if (hasSecondary) 1f else scrimFadeOut
-        if (secondaryScrim > 0f) {
-            Box(
+        ) {
+            Spacer(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = secondaryScrim }
-                        .background(MangaXThemeDefaults.pageBackground),
+                        .background(MangaXThemeDefaults.pageBackground)
+                        .pointerInput(Unit) {
+                            // 滑入时边缘会露出遮罩，阻止点击落到下方的导航和列表。
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent()
+                            }
+                        },
             )
         }
 
@@ -986,11 +980,7 @@ private fun SecondaryPageHost(content: @Composable () -> Unit) {
         modifier =
             Modifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
     ) {
         content()
     }
