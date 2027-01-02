@@ -1,5 +1,6 @@
 package com.crow.module_home.ui.compose
 
+import com.crow.base.tools.extensions.WindowSizeClass
 import kotlin.math.ceil
 
 /** 横幅尺寸与完整可见张数。 */
@@ -13,6 +14,7 @@ internal data class HomeBannerStripLayout(
 internal const val HOME_BANNER_GAP = 12f
 internal const val HOME_POSTER_GAP = 14f
 internal const val HOME_POSTER_PADDING = 16f
+internal const val HOME_BANNER_RATIO = 900f / 435f
 
 internal fun homeBannerSize(
     width: Float,
@@ -29,7 +31,7 @@ internal fun homeBannerStripLayout(
     width: Float,
     viewport: Float,
     count: Int,
-    ratio: Float = 900f / 435f,
+    ratio: Float = HOME_BANNER_RATIO,
 ): HomeBannerStripLayout? {
     if (!width.isFinite() || !viewport.isFinite() || width <= 0f || viewport <= 0f || count <= 0) return null
     if (!ratio.isFinite() || ratio <= 0f) return null
@@ -63,6 +65,8 @@ internal fun homePosterWidth(
     val slots = ((available + HOME_POSTER_GAP) / (preferredWidth + HOME_POSTER_GAP)).toInt().coerceIn(1, 8)
     return minOf((available - HOME_POSTER_GAP * (slots - 1)) / slots, 210f * scale)
 }
+
+internal fun homeTopicColumns(width: Float): Int = if (width >= WindowSizeClass.WIDTH_MEDIUM) 2 else 1
 
 /** 按可见整张数分配实际像素，余数留在边缘间距内。 */
 internal fun bannerPageWidth(

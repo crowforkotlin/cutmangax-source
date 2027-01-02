@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -28,7 +27,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.crow.base.ui.compose.ThemeSlider
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_book.R
 import kotlinx.coroutines.delay
@@ -422,7 +421,7 @@ private fun ReaderPageSlider(
                     .padding(horizontal = 4.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
-            Slider(
+            ThemeSlider(
                 value = displayValue,
                 onValueChange = { raw -> preview.onValueChange(raw) },
                 onValueChangeFinished = {
@@ -431,7 +430,6 @@ private fun ReaderPageSlider(
                 enabled = canDrag,
                 valueRange = start..end,
                 interactionSource = interactionSource,
-                thumb = { ReaderSliderThumb() },
                 modifier =
                     Modifier
                         .motionEventSpy { event ->
@@ -489,21 +487,4 @@ private fun ReaderPageSlider(
                     .padding(horizontal = 4.dp),
         )
     }
-}
-
-/**
- * 滑块把手。
- *
- * 比 Material 默认的细长条更短更宽：默认是 4dp × 44dp，这里 6dp × 22dp
- * （长度减半、厚度加 50%），在深色底与密集的阅读界面上更好按、也更显眼。
- */
-@Composable
-fun ReaderSliderThumb(color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.primary) {
-    Box(
-        modifier =
-            Modifier
-                .size(width = 6.dp, height = 22.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(color),
-    )
 }

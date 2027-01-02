@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.crow.mangax.ui.compose.BrowseMessage
-import com.crow.mangax.ui.compose.LoadingHomeSkeleton
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.resp.homepage.Topices
@@ -155,7 +154,7 @@ fun HomeScreen(
                                 onRetry = onRetry,
                             )
                         } else {
-                            LoadingHomeSkeleton()
+                            HomeLoadingSkeleton(viewportHeight = viewportHeight)
                         }
                     }
                 }
@@ -249,9 +248,6 @@ private fun HomeTopBar(
     )
 }
 
-/** 轮播图默认比例：站内轮播原图约 900×435 */
-private const val DEFAULT_BANNER_RATIO = 900f / 435f
-
 internal fun topicBannerHeight(
     width: Float,
     ratio: Float,
@@ -269,7 +265,7 @@ private fun BannerHost(
     val visibleBanners = banners.value
     if (visibleBanners.isEmpty()) return
     val firstImage = visibleBanners.first().mImgUrl
-    var bannerRatio by rememberSaveable(firstImage) { mutableStateOf(DEFAULT_BANNER_RATIO) }
+    var bannerRatio by rememberSaveable(firstImage) { mutableStateOf(HOME_BANNER_RATIO) }
     var bannerHeight by remember { mutableStateOf(0) }
     val visible by remember(scrollState) { derivedStateOf { bannerHeight > 0 && scrollState.value < bannerHeight } }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {

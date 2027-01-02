@@ -37,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -57,13 +56,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.crow.module_book.reader.chrome.ReaderSliderThumb
+import com.crow.base.ui.compose.ThemeSlider
 import kotlinx.coroutines.delay
 
 private const val SETTINGS_LOCATE_HIGHLIGHT_MS = 650L
@@ -473,7 +473,7 @@ fun SettingSliderRow(
     onValueChange: (Float) -> Unit,
 ) {
     // 标题与数值一行、滑块单独一行：滑块要占满可用宽度才好拖，
-    // 和标题挤一行只剩半截。把手用与阅读器内设置页同一个 ReaderSliderThumb。
+    // 和标题挤一行只剩半截。
     Column(
         modifier =
             Modifier
@@ -484,15 +484,15 @@ fun SettingSliderRow(
         SettingValueLabels(title, null, valueText, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         // 左右与其它行同一内边距：滑块两端要和上面的标题、右侧数值对齐，
         // 不能顶到屏幕边缘
-        Slider(
+        ThemeSlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
-            thumb = { ReaderSliderThumb() },
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = 24.dp)
+                    .semantics { contentDescription = title },
         )
     }
 }

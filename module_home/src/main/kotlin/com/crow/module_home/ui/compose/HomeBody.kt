@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +46,7 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -62,7 +66,6 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import com.crow.base.application.app
-import com.crow.base.tools.extensions.WindowSizeClass
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -97,23 +100,46 @@ fun Body(
     onClickRecomend: (name: String, pathword: String) -> Unit,
     onClickTopic: (topic: Topices) -> Unit,
 ) {
-    val context = LocalContext.current
-    val dimen5 = dimensionResource(baseR.dimen.base_dp5)
     val dimen10 = dimensionResource(baseR.dimen.base_dp10)
     Column {
         HomeSectionTitle(text = stringResource(R.string.home_recommend_comic))
         Recommend(_recommend, onClickRecomend, onClickRecommendRefresh, recommendActive)
         if (recommendFailed) BrowseInlineError(onRetry = onClickRecommendRetry)
-        // 与详情页「阅读」同款：填充主色容器 + Material3 默认圆角，颜色随主题变化
-        Button(
-            onClick = onClickOpenRecommend,
-            modifier = Modifier.fillMaxWidth().padding(top = dimen5, end = dimen10, start = dimen10),
-        ) {
-            Text(text = context.getString(R.string.home_more), fontWeight = FontWeight.Bold)
-        }
+        HomeMoreButton(onClickOpenRecommend)
 
         HomeSectionTitle(text = stringResource(R.string.home_topic_comic))
         Topic(_topics, dimen10, onClickTopic)
+    }
+}
+
+@Composable
+internal fun HomeMoreButton(onClick: (() -> Unit)?) {
+    Button(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
+        colors = ButtonDefaults.buttonColors(disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest),
+        modifier = Modifier.fillMaxWidth().padding(top = 5.dp, start = 10.dp, end = 10.dp),
+    ) {
+        Text(text = if (onClick == null) " " else stringResource(R.string.home_more), fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+internal fun HomePosterStrip(
+    state: LazyListState = rememberLazyListState(),
+    loading: Boolean = false,
+    content: LazyListScope.(cardWidth: Dp) -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val cardWidth = minOf(homePosterWidth(maxWidth.value, LocalDensity.current.fontScale).dp, workGridCoverMaxWidth())
+        LazyRow(
+            state = state,
+            userScrollEnabled = !loading,
+            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+        ) {
+            content(cardWidth)
+        }
     }
 }
 
@@ -146,26 +172,17 @@ fun Recommend(
             }
         }
     }
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val cardWidth =
-            minOf(homePosterWidth(maxWidth.value, androidx.compose.ui.platform.LocalDensity.current.fontScale).dp, workGridCoverMaxWidth())
-        LazyRow(
-            state = listState,
-            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-        ) {
-            itemsIndexed(recommend, key = { _, rec -> rec.mComic?.mPathWord.orEmpty() }) { _, rec ->
-                val comic = rec.mComic ?: return@itemsIndexed
-                InfoCard(
-                    model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
-                    _name = comic.mName,
-                    text = formatHotValue(comic.mPopular),
-                    author =
-                        workNames(comic.mAuthorResult) { it.name },
-                    modifier = Modifier.width(cardWidth),
-                    onClick = { onClick(comic.mName, comic.mPathWord) },
-                )
-            }
+    HomePosterStrip(state = listState) { cardWidth ->
+        itemsIndexed(recommend, key = { _, rec -> rec.mComic?.mPathWord.orEmpty() }) { _, rec ->
+            val comic = rec.mComic ?: return@itemsIndexed
+            InfoCard(
+                model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
+                _name = comic.mName,
+                text = formatHotValue(comic.mPopular),
+                author = workNames(comic.mAuthorResult) { it.name },
+                modifier = Modifier.width(cardWidth),
+                onClick = { onClick(comic.mName, comic.mPathWord) },
+            )
         }
     }
 }
@@ -176,37 +193,46 @@ fun Topic(
     dimen10: Dp,
     onClickTopic: (topic: Topices) -> Unit,
 ) {
-    val visibleTopics by remember(_topics) { derivedStateOf { _topics.value.take(4) } }
-    if (visibleTopics.isEmpty()) return
+    val visibleTopics by remember(_topics) { derivedStateOf { _topics.value.take(HOME_TOPIC_LIMIT) } }
+    HomeTopicGrid(visibleTopics.size, dimen10) { index, cardWidth, modifier ->
+        val topic = visibleTopics[index]
+        TopicBannerCard(
+            cardWidth = cardWidth,
+            model = getImageUrlByProxy(topic.mImageUrl),
+            _name = topic.mTitle,
+            text = topic.mDatetimeCreated,
+            onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun HomeTopicGrid(
+    count: Int,
+    padding: Dp,
+    content: @Composable (index: Int, cardWidth: Dp, modifier: Modifier) -> Unit,
+) {
+    if (count == 0) return
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isWide = maxWidth >= WindowSizeClass.WIDTH_MEDIUM.dp
-        val columns = if (isWide) 2 else 1
-        val cardWidth = ((maxWidth - dimen10 * (columns + 1)) / columns.toFloat()).coerceAtLeast(0.dp)
-        val rows = remember(visibleTopics, columns) { visibleTopics.chunked(columns) }
+        val columns = homeTopicColumns(maxWidth.value)
+        val cardWidth = ((maxWidth - padding * (columns + 1)) / columns.toFloat()).coerceAtLeast(0.dp)
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = dimen10, end = dimen10, bottom = dimen10),
-            verticalArrangement = Arrangement.spacedBy(if (isWide) dimen10 else dimensionResource(baseR.dimen.base_dp15)),
+            modifier = Modifier.fillMaxWidth().padding(start = padding, end = padding, bottom = padding),
+            verticalArrangement = Arrangement.spacedBy(if (columns == 2) padding else dimensionResource(baseR.dimen.base_dp15)),
         ) {
-            rows.forEach { rowItems ->
+            for (first in 0 until count step columns) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(dimen10),
+                    horizontalArrangement = Arrangement.spacedBy(padding),
                 ) {
-                    rowItems.forEach { topic ->
-                        TopicBannerCard(
-                            cardWidth = cardWidth,
-                            model = getImageUrlByProxy(topic.mImageUrl),
-                            _name = topic.mTitle,
-                            text = topic.mDatetimeCreated,
-                            onClick = { name -> onClickTopic(topic.copy(mTitle = name)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (isWide && rowItems.size == 1) {
-                        Spacer(Modifier.weight(1f))
+                    repeat(columns) { column ->
+                        val index = first + column
+                        if (index < count) {
+                            content(index, cardWidth, Modifier.weight(1f))
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -215,7 +241,7 @@ fun Topic(
 }
 
 /** 图片加载前按站内横幅比例占位。 */
-private const val TOPIC_BANNER_RATIO = 550f / 180f
+internal const val TOPIC_BANNER_RATIO = 550f / 180f
 
 @Composable
 internal fun rememberDisplayTitle(title: String): String = rememberWorkGridTitle(title)
@@ -432,4 +458,5 @@ private infix fun Int.floorMod(other: Int): Int =
     }
 
 /** 首页推荐最多露出的张数，更长的内容去「更多」页看 */
-private const val HOME_REC_LIMIT = 24
+internal const val HOME_REC_LIMIT = 24
+internal const val HOME_TOPIC_LIMIT = 4

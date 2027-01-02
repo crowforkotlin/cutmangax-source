@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -71,6 +69,7 @@ import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
@@ -80,7 +79,6 @@ import com.crow.module_discover.ui.viewmodel.resolveBrowseQuery
 import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
@@ -251,7 +249,6 @@ private fun ComicPane(
     if (retopRequest != null) {
         RetopOnRequest(retopRequest, gridState)
     }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(active, tag, themePath, regionPath, sortByHot, ascending) {
         val query =
             resolveBrowseQuery(
@@ -263,10 +260,6 @@ private fun ComicPane(
         themePath = query.theme
         regionPath = query.region
         vm.syncComicQuery(query)
-    }
-
-    fun resetScroll() {
-        scope.launch { gridState.scrollToItem(0) }
     }
 
     val pager = vm.mDiscoverComicHomeFlowPager
@@ -291,7 +284,6 @@ private fun ComicPane(
                     selectedIndex = themeIndex,
                     onSelect = {
                         themePath = themePaths.getOrNull(it - 1).orEmpty()
-                        resetScroll()
                     },
                 )
                 FilterRow(
@@ -302,7 +294,6 @@ private fun ComicPane(
                     selectedIndex = regionIndex,
                     onSelect = {
                         regionPath = regionPaths.getOrNull(it - 1).orEmpty()
-                        resetScroll()
                     },
                 )
             }
@@ -313,11 +304,9 @@ private fun ComicPane(
                 ascending = ascending,
                 onToggleField = {
                     sortByHot = it
-                    resetScroll()
                 },
                 onToggleDirection = {
                     ascending = it
-                    resetScroll()
                 },
             )
         },
@@ -369,7 +358,6 @@ private fun NovelPane(
     if (retopRequest != null) {
         RetopOnRequest(retopRequest, gridState)
     }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(active, tag, themePath, sortByHot, ascending) {
         val query =
             resolveBrowseQuery(
@@ -379,10 +367,6 @@ private fun NovelPane(
             ) ?: return@LaunchedEffect
         themePath = query.theme
         vm.syncNovelQuery(query)
-    }
-
-    fun resetScroll() {
-        scope.launch { gridState.scrollToItem(0) }
     }
 
     val pager = vm.mDiscoverNovelHomeFlowPager
@@ -408,7 +392,6 @@ private fun NovelPane(
                     selectedIndex = themeIndex,
                     onSelect = {
                         themePath = themePaths.getOrNull(it - 1).orEmpty()
-                        resetScroll()
                     },
                 )
             }
@@ -419,11 +402,9 @@ private fun NovelPane(
                 ascending = ascending,
                 onToggleField = {
                     sortByHot = it
-                    resetScroll()
                 },
                 onToggleDirection = {
                     ascending = it
-                    resetScroll()
                 },
             )
         },
@@ -509,7 +490,7 @@ private fun <T : Any> PaneGrid(
         val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
         LazyVerticalGrid(
             columns = rememberWorkGridCells(grid),
-            state = if (skeleton) rememberLazyGridState() else gridState,
+            state = rememberLoadingGridState(gridState, skeleton),
             userScrollEnabled = !skeleton,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
@@ -517,7 +498,7 @@ private fun <T : Any> PaneGrid(
             horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
         ) {
             // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
-            item(span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
+            item(key = "browse-filters", span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
             // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免多段整行占位
             if (skeleton) {
                 loadingSkeletonItems(grid)

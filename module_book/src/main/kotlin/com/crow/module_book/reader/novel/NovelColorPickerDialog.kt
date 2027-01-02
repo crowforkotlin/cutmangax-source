@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,9 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.dimensionResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.crow.module_book.reader.chrome.ReaderSliderThumb
+import com.crow.base.ui.compose.ThemeSlider
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 import com.crow.base.R as baseR
@@ -47,11 +48,11 @@ fun NovelColorPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit,
 ) {
-    val initial = remember(initialArgb) { Color(initialArgb) }
-    // 拆成 H/S/V 三个可调分量：直接用 Color 反推会在纯黑/纯白处丢失色相
-    var hue by remember(initialArgb) { mutableStateOf(hsvOf(initialArgb).first) }
-    var saturation by remember(initialArgb) { mutableStateOf(hsvOf(initialArgb).second) }
-    var value by remember(initialArgb) { mutableStateOf(hsvOf(initialArgb).third) }
+    // 黑色和白色无法反推出原色相，三个滑条须独立保留选择。
+    val initial = remember(initialArgb) { hsvOf(initialArgb) }
+    var hue by remember(initialArgb) { mutableStateOf(initial.first) }
+    var saturation by remember(initialArgb) { mutableStateOf(initial.second) }
+    var value by remember(initialArgb) { mutableStateOf(initial.third) }
 
     val color = Color.hsv(hue, saturation, value)
 
@@ -87,8 +88,9 @@ fun NovelColorPickerDialog(
                 PickerSlider(
                     label = uiString(UiR.string.base_ui_hue),
                     value = hue,
-                    valueText = "${(hue * 360).toInt()}°",
-                    range = 0f..1f,
+                    valueText = "${hue.toInt()}°",
+                    range = 0f..360f,
+                    trackColors = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red),
                     onValueChange = { hue = it },
                 )
                 PickerSlider(
@@ -136,6 +138,7 @@ private fun PickerSlider(
     value: Float,
     valueText: String,
     range: ClosedFloatingPointRange<Float>,
+    trackColors: List<Color>? = null,
     onValueChange: (Float) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -156,21 +159,18 @@ private fun PickerSlider(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Slider(
+        ThemeSlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
-            thumb = { ReaderSliderThumb() },
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+            trackColors = trackColors,
+            modifier = Modifier.semantics { contentDescription = label },
         )
     }
 }
 
-/** 把 ARGB 拆成 HSV 三元组（H/S/V 都在 0..1）。 */
-private fun hsvOf(argb: Int): Triple<Float, Float, Float> {
+/** 色相使用角度，保证预览与滑条刻度采用同一量纲。 */
+internal fun hsvOf(argb: Int): Triple<Float, Float, Float> {
     val r = ((argb shr 16) and 0xFF) / 255f
     val g = ((argb shr 8) and 0xFF) / 255f
     val b = (argb and 0xFF) / 255f
@@ -185,5 +185,5 @@ private fun hsvOf(argb: Int): Triple<Float, Float, Float> {
             else -> ((r - g) / delta + 4f) / 6f
         }
     val saturation = if (max == 0f) 0f else delta / max
-    return Triple(hue, saturation, max)
+    return Triple(hue * 360f, saturation, max)
 }

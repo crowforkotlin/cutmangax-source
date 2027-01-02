@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +49,7 @@ import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.module_anime.R
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -107,14 +107,11 @@ fun AnimeCategoryRoute(
         val year = if (yearIndex == 0) "" else (currentYear - (yearIndex - 1)).toString()
         val key = "a|$theme|${ordering()}|$year"
         if (vm.mCategoryKey == key && vm.mAnimePagerFlow != null) return@LaunchedEffect
-        val hadPreviousKey = vm.mCategoryKey != null
         vm.mCategoryKey = key
         vm.setTheme(theme)
         vm.setYear(year)
         vm.setOrder(ordering())
         vm.input(AnimeIntent.DiscoverPageIntent())
-        // 页内切年份或排序才回顶；从详情返回 key 未变，保留原滚动位置
-        if (hadPreviousKey) gridState.scrollToItem(0)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -167,7 +164,7 @@ fun AnimeCategoryRoute(
             val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
             LazyVerticalGrid(
                 columns = rememberWorkGridCells(grid),
-                state = if (skeleton) rememberLazyGridState() else gridState,
+                state = rememberLoadingGridState(gridState, skeleton),
                 userScrollEnabled = !skeleton,
                 contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
                 verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),

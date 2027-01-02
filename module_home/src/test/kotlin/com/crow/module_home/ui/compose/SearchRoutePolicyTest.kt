@@ -10,6 +10,16 @@ class SearchRoutePolicyTest {
     private val request = SearchRequest(account = "a", tab = 0, keyword = "k", filter = "name")
 
     @Test
+    fun onlyANewSearchResetsTheViewport() {
+        assertTrue(request.startsNewSearch(null))
+        assertTrue(request.startsNewSearch(request.copy(account = "b")))
+        assertTrue(request.startsNewSearch(request.copy(tab = 1)))
+        assertTrue(request.startsNewSearch(request.copy(keyword = "different")))
+        assertFalse(request.startsNewSearch(request.copy(filter = "author")))
+        assertFalse(request.startsNewSearch(request))
+    }
+
+    @Test
     fun sameRequestUsesRefreshWhenIdle() {
         val action =
             decideSearchSubmit(

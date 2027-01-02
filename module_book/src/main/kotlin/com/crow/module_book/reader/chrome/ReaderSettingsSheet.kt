@@ -23,7 +23,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.crow.base.ui.compose.ThemeSlider
 import com.crow.module_book.R
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_book.ui.compose.BottomSheetSize
@@ -694,11 +694,10 @@ internal fun ReaderSliderRow(
             textAlign = TextAlign.End,
             modifier = Modifier.fillMaxWidth(),
         )
-        Slider(
+        ThemeSlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onValueChange,
             valueRange = range,
-            thumb = { ReaderSliderThumb() },
             modifier = Modifier.fillMaxWidth(),
         )
     }

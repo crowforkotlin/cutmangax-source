@@ -97,16 +97,6 @@ fun ComicInfoScreen(
                 resolveDetailPaneLayout(maxWidth.value, viewportHeight.value, LocalDensity.current.fontScale, LocalEmbeddedDetail.current)
             val isWide = pane.wide
 
-            fun scrollToChapters(pinned: BookPinnedStackState? = null) {
-                if (pinned == null) {
-                    listState.requestScrollToItem(0)
-                } else {
-                    listState.requestScrollToItem(
-                        detailChapterHeaderCount(true, isError),
-                        -pinned.obstructionHeightPx,
-                    )
-                }
-            }
             val density = LocalDensity.current
             val viewport = remember(listState) { DetailViewportLayout() }
             val slide =
@@ -126,13 +116,6 @@ fun ComicInfoScreen(
             fun onGridToggle(pinned: BookPinnedStackState?) {
                 listState.requestDetailGridAnchor(chapterGrid, chapters.size, density, pinned, hasError = isError)
                 onChapterGridToggle()
-            }
-            val onSortToggle: () -> Unit = {
-                onChapterSortToggle()
-                if (isWide && chapters.isNotEmpty()) {
-                    // 宽屏右栏没有封面头，排序后回到当前分段开头，避免停留在旧下标的内容中间
-                    scrollToChapters()
-                }
             }
 
             CompositionLocalProvider(LocalDetailViewportHeight provides viewportHeight) {
@@ -173,7 +156,7 @@ fun ComicInfoScreen(
                                 chapterGrid = chapterGrid,
                                 onMoreTabSelect = onMoreTabSelect,
                                 onChapterTabSelect = onChapterTabSelect,
-                                onChapterSortToggle = onSortToggle,
+                                onChapterSortToggle = onChapterSortToggle,
                                 onChapterGridToggle = { onGridToggle(null) },
                             )
                             Box(modifier = Modifier.weight(1f)) {
@@ -225,12 +208,7 @@ fun ComicInfoScreen(
                             chapterGrid = chapterGrid,
                             onMoreTabSelect = onMoreTabSelect,
                             onChapterTabSelect = onChapterTabSelect,
-                            onChapterSortToggle = {
-                                onChapterSortToggle()
-                                if (chapters.isNotEmpty()) {
-                                    scrollToChapters(pinnedState)
-                                }
-                            },
+                            onChapterSortToggle = onChapterSortToggle,
                             onChapterGridToggle = { onGridToggle(pinnedState) },
                         )
                     }

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +56,7 @@ import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
@@ -133,14 +133,11 @@ fun CategoryRoute(
                 vm.mCategoryFlowPager != null
             }
         if (vm.mCategoryKey == key && hasPager) return@LaunchedEffect
-        val hadPreviousKey = vm.mCategoryKey != null
         if (isNovel) {
             vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering, author = author))
         } else {
             vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering, region = selectedRegion, author = author))
         }
-        // 页内切地区或排序才回顶；从详情返回首次建立或 key 未变时保留原位置
-        if (hadPreviousKey) gridState.scrollToItem(0)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -257,7 +254,7 @@ private fun <T : Any> CategoryGrid(
     val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
     LazyVerticalGrid(
         columns = rememberWorkGridCells(grid),
-        state = if (skeleton) rememberLazyGridState() else gridState,
+        state = rememberLoadingGridState(gridState, skeleton),
         userScrollEnabled = !skeleton,
         modifier = Modifier.fillMaxSize(),
         contentPadding =

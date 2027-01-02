@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.crow.base.ui.compose.ThemeSlider
 import com.crow.module_book.R
 import kotlin.math.roundToInt
 
@@ -164,15 +164,11 @@ private fun EditSlider(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Slider(
+        ThemeSlider(
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt().coerceIn(range)) },
             onValueChangeFinished = onFinished,
             valueRange = range.first.toFloat()..range.last.toFloat(),
-            thumb = {
-                com.crow.module_book.reader.chrome
-                    .ReaderSliderThumb()
-            },
             modifier = Modifier.semantics { contentDescription = labelText },
         )
     }

@@ -503,17 +503,15 @@ fun DownloadManagerRoute(
         pendingRefresh.clear()
     }
 
+    fun downloadGrid(page: Int) =
+        when (page) {
+            0 -> if (searching) comicSearchGrid else comicGrid
+            else -> if (searching) novelSearchGrid else novelGrid
+        }
+
     /** 换词或进入搜索时同步重置两个搜索网格，不启动协程，避免每次输入都排队滚动。 */
     fun resetSearchGrids() {
         comicSearchGrid.requestScrollToItem(0)
-        novelSearchGrid.requestScrollToItem(0)
-    }
-
-    /** 排序变化会重排漫画与小说的普通及搜索列表，受影响网格一并回到顶部。 */
-    fun resetSortedGrids() {
-        comicGrid.requestScrollToItem(0)
-        comicSearchGrid.requestScrollToItem(0)
-        novelGrid.requestScrollToItem(0)
         novelSearchGrid.requestScrollToItem(0)
     }
 
@@ -773,7 +771,9 @@ fun DownloadManagerRoute(
             onSortChange = { value ->
                 if (value != sortOrder) {
                     sortOrder = value
-                    resetSortedGrids()
+                    // 固定可见下标和偏移，避免重排时跟随旧作品跳到另一行。
+                    val visibleGrid = downloadGrid(tabIndex)
+                    visibleGrid.requestScrollToItem(visibleGrid.firstVisibleItemIndex, visibleGrid.firstVisibleItemScrollOffset)
                 }
             },
             onBack = onBack,
@@ -950,14 +950,8 @@ fun DownloadManagerRoute(
                     } else {
                         // 列数按窗口宽度算：手机上挤成一条缝和把卡片拉成巨幅都是不能接受的
                         val rows = if (page == 0) comicVisible else novelVisible
-                        // 页内按搜索态选用对应网格，普通与搜索互不覆盖滚动位置。
-                        val gridState =
-                            when (page) {
-                                0 -> if (searching) comicSearchGrid else comicGrid
-                                else -> if (searching) novelSearchGrid else novelGrid
-                            }
                         LazyVerticalGrid(
-                            state = gridState,
+                            state = downloadGrid(page),
                             columns = rememberWorkGridCells(WorkView.Downloads.grid),
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),

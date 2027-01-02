@@ -742,16 +742,7 @@ private fun BookshelfList(
         }
         return
     }
-    // 排序或筛选变化时回到顶部；只改网格位置，不触发整架加载或新建 Pager
-    val scrollResetKey = "$sortKey|${filter.name}|$groupSelection|${tag.orEmpty()}"
     val filtered = filter != BookshelfFilter.ALL || groupSelection != BookshelfGroupSelection.All || tag != null
-    var lastResetKey by rememberSaveable { mutableStateOf(scrollResetKey) }
-    LaunchedEffect(scrollResetKey) {
-        if (lastResetKey != scrollResetKey) {
-            lastResetKey = scrollResetKey
-            gridState.scrollToItem(0)
-        }
-    }
 
     val context = LocalContext.current
     var userRefreshing by remember { mutableStateOf(false) }

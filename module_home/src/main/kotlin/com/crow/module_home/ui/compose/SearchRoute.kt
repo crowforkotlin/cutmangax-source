@@ -58,7 +58,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -102,6 +101,8 @@ import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.workGridCoverMaxWidth
 import com.crow.mangax.ui.compose.card.workNames
+import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.search.SearchResult
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -116,7 +117,6 @@ import com.crow.module_home.ui.viewmodel.HomeViewModel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -138,6 +138,10 @@ internal data class SearchRequest(
     val keyword: String,
     val filter: String,
 )
+
+/** 同一关键词换筛选条件时仍能看到刚才操作的那一行。 */
+internal fun SearchRequest.startsNewSearch(previous: SearchRequest?): Boolean =
+    previous == null || account != previous.account || tab != previous.tab || keyword != previous.keyword
 
 private fun searchSortKey(tab: Int): String = "home_search_sort_$tab"
 
@@ -371,10 +375,6 @@ fun SearchRoute(
     val comicGridState = rememberLazyGridState()
     val novelGridState = rememberLazyGridState()
     val animeGridState = rememberLazyGridState()
-    val sortScope = rememberCoroutineScope()
-    LaunchedEffect(comicSearchSeq) { if (comicSearchSeq > 0) comicGridState.scrollToItem(0) }
-    LaunchedEffect(novelSearchSeq) { if (novelSearchSeq > 0) novelGridState.scrollToItem(0) }
-    LaunchedEffect(animeSearchSeq) { if (animeSearchSeq > 0) animeGridState.scrollToItem(0) }
 
     // 每个 Tab 最后一次真正提交的查询身份：账号、标签、已提交关键词、筛选类型。
     // 用 rememberSaveable 保留，从详情页返回后仍能判断同条件重搜并复用原分页对象。
@@ -543,7 +543,16 @@ fun SearchRoute(
         when (action) {
             SearchSubmitAction.Retry -> items?.retry()
             SearchSubmitAction.Refresh -> items?.refresh()
-            SearchSubmitAction.NewStream -> startNewStream()
+            SearchSubmitAction.NewStream -> {
+                if (request.startsNewSearch(submitted)) {
+                    when (request.tab) {
+                        0 -> comicGridState
+                        1 -> novelGridState
+                        else -> animeGridState
+                    }.requestScrollToItem(0)
+                }
+                startNewStream()
+            }
             SearchSubmitAction.Ignore -> Unit
         }
     }
@@ -615,18 +624,9 @@ fun SearchRoute(
         if (target != tab) return
         baseMMKV.putInt(searchSortKey(target), sort.ordinal)
         when (target) {
-            0 -> {
-                comicSortIndex = sort.ordinal
-                sortScope.launch { comicGridState.scrollToItem(0) }
-            }
-            1 -> {
-                novelSortIndex = sort.ordinal
-                sortScope.launch { novelGridState.scrollToItem(0) }
-            }
-            else -> {
-                animeSortIndex = sort.ordinal
-                sortScope.launch { animeGridState.scrollToItem(0) }
-            }
+            0 -> comicSortIndex = sort.ordinal
+            1 -> novelSortIndex = sort.ordinal
+            else -> animeSortIndex = sort.ordinal
         }
         if (sort == SearchSort.Updated) startTimeBatch() else timeBatch = null
     }
@@ -638,18 +638,9 @@ fun SearchRoute(
         if (target != tab) return
         baseMMKV.putBoolean(searchAscendingKey(target), ascending)
         when (target) {
-            0 -> {
-                comicAscending = ascending
-                sortScope.launch { comicGridState.scrollToItem(0) }
-            }
-            1 -> {
-                novelAscending = ascending
-                sortScope.launch { novelGridState.scrollToItem(0) }
-            }
-            else -> {
-                animeAscending = ascending
-                sortScope.launch { animeGridState.scrollToItem(0) }
-            }
+            0 -> comicAscending = ascending
+            1 -> novelAscending = ascending
+            else -> animeAscending = ascending
         }
     }
 
@@ -1510,7 +1501,8 @@ private fun <T : Any> SearchPagingList(
             ).dp
         LazyVerticalGrid(
             columns = searchColumns(poster, maxWidth.value),
-            state = gridState,
+            state = rememberLoadingGridState(gridState, refreshing),
+            userScrollEnabled = !refreshing,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = SEARCH_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(SEARCH_GRID_SPACING_DP.dp),
@@ -1522,6 +1514,7 @@ private fun <T : Any> SearchPagingList(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
+            if (refreshing) loadingSkeletonItems(grid = poster)
             if (uiState.refreshErrorWithContent) {
                 item(key = "search-refresh-error", span = { GridItemSpan(maxLineSpan) }) {
                     BrowseInlineError(onRetry = { lazyItems.retry() })
@@ -1589,7 +1582,8 @@ private fun SearchInitialList(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = searchColumns(poster, maxWidth.value),
-            state = gridState,
+            state = rememberLoadingGridState(gridState, loading),
+            userScrollEnabled = !loading,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = SEARCH_GRID_HORIZONTAL_PADDING_DP.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(SEARCH_GRID_SPACING_DP.dp),
@@ -1600,6 +1594,7 @@ private fun SearchInitialList(
                 item(key = "search-loading", span = { GridItemSpan(maxLineSpan) }) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
+                loadingSkeletonItems(grid = poster)
             }
         }
     }

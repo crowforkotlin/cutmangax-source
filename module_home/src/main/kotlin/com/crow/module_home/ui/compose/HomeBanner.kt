@@ -131,7 +131,9 @@ internal fun Banner(
                     BannerTile(banners[page], layout.copy(cardWidth = pageWidthDp.value), onClick, if (page == 0) onImageSize else null)
                 }
             }
-            BannerIndicator(pager, (banners.size - layout.visibleCount + 1).coerceAtLeast(2))
+            val count = (banners.size - layout.visibleCount + 1).coerceAtLeast(2)
+            val position = if (!pager.canScrollForward && pager.canScrollBackward) count - 1 else pager.currentPage.coerceAtMost(count - 1)
+            BannerIndicator(position, count)
         }
     }
 }
@@ -247,11 +249,10 @@ private fun BannerTile(
 }
 
 @Composable
-private fun BannerIndicator(
-    pager: PagerState,
+internal fun BannerIndicator(
+    position: Int,
     count: Int,
 ) {
-    val position = if (!pager.canScrollForward && pager.canScrollBackward) count - 1 else pager.currentPage.coerceAtMost(count - 1)
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),

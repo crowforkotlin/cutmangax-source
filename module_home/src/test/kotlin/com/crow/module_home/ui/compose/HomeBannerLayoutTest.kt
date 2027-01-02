@@ -104,4 +104,11 @@ class HomeBannerLayoutTest {
         assertTrue(homePosterWidth(800f, 2f) > homePosterWidth(800f, 1f))
         assertTrue(homePosterWidth(1280f, 1f) > homePosterWidth(800f, 1f))
     }
+
+    @Test
+    fun loadingAndContentTopicsUseTheSameColumnBreakpoint() {
+        assertEquals(1, homeTopicColumns(599f))
+        assertEquals(2, homeTopicColumns(600f))
+        assertEquals(2, homeTopicColumns(1200f))
+    }
 }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -33,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crow.base.ui.compose.ThemeSlider
 import com.crow.module_book.R
 import com.crow.module_book.reader.chrome.readerSeekAccessibility
 
@@ -160,7 +160,7 @@ internal fun NovelSeekBar(
                 }
             }
         }
-        Slider(
+        ThemeSlider(
             value = rawValue,
             onValueChange = { raw -> if (canSeek) dragValue = raw },
             modifier =
@@ -184,8 +184,6 @@ internal fun NovelSeekBar(
                     ),
             enabled = canSeek,
             valueRange = if (canSeek) 0f..maxStop.toFloat() else 0f..1f,
-            // 停靠点较密时隐藏刻度，避免窄屏拥挤；预览与提交仍按整数停靠点换算
-            steps = 0,
             onValueChangeFinished = {
                 val raw = dragValue
                 dragValue = null

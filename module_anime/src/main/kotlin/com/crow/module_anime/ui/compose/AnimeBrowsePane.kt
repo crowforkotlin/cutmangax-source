@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +67,7 @@ import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.shouldShowLoadingSkeleton
 import com.crow.module_anime.R
@@ -140,13 +140,11 @@ fun AnimeBrowsePane(
     val allLabel = stringResource(mangaR.string.mangax_all)
     val categories = vm.mCategories
 
-    /** 换筛选：先进入加载态再重建分页，避免"刚切就闪出 0 条提示" */
+    /** 换筛选时保留网格位置，分页加载期间由独立骨架承载。 */
     fun updateAnime() {
         isLoading = true
         isError = false
         vm.input(AnimeIntent.DiscoverPageIntent())
-        // 换筛选或排序后回到顶部，避免停留在旧列表中间位置
-        scope.launch { gridState.scrollToItem(0) }
     }
 
     /** 年份选项：全部 + 今年起往前 20 年，与番剧详情页的年份弹窗一致 */
@@ -379,7 +377,7 @@ fun AnimeBrowsePane(
                 )
             LazyVerticalGrid(
                 columns = rememberWorkGridCells(grid),
-                state = if (skeleton) rememberLazyGridState() else gridState,
+                state = rememberLoadingGridState(gridState, skeleton),
                 userScrollEnabled = !skeleton,
                 contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
                 verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
@@ -387,7 +385,7 @@ fun AnimeBrowsePane(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 // 三行筛选随列表滚动（与漫画 / 轻小说 tab 一致，不置顶）
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item(key = "anime-browse-filters", span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         FilterChoiceRow(
                             horizontalPadding = 0.dp,

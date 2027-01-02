@@ -3,7 +3,6 @@ package com.crow.mangax.ui.compose
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,10 +13,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -55,6 +56,16 @@ private fun SkeletonCard(
     if (grid) WorkGridPlaceholder(placeholder) else WorkListCardPlaceholder(placeholder)
 }
 
+/** 让加载中的筛选栏停在原处，短占位列表的边界不会改写真实网格的位置。 */
+@Composable
+fun rememberLoadingGridState(
+    content: LazyGridState,
+    loading: Boolean,
+): LazyGridState {
+    if (!loading) return content
+    return remember(content) { LazyGridState(content.firstVisibleItemIndex, content.firstVisibleItemScrollOffset) }
+}
+
 /** 使用所在网格的列宽与间距，限制占位数量以控制首屏开销。 */
 fun LazyGridScope.loadingSkeletonItems(grid: Boolean = true) {
     items(count = SKELETON_CARD_COUNT) { index ->
@@ -76,26 +87,6 @@ fun LoadingSkeletonGrid(
         verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
     ) {
         loadingSkeletonItems(grid)
-    }
-}
-
-/** 首页位于纵向滚动容器中，使用有限数量的横向占位避免嵌套滚动。 */
-@Composable
-fun LoadingHomeSkeleton(modifier: Modifier = Modifier) {
-    val loading = stringResource(baseR.string.base_ui_loading)
-    BoxWithConstraints(modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = loading }) {
-        val count = (maxWidth.value / 140).toInt().coerceIn(2, 5)
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SkeletonBlock(Modifier.fillMaxWidth(0.3f).height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                repeat(count) { SkeletonCard(Modifier.weight(1f)) }
-            }
-            SkeletonBlock(Modifier.fillMaxWidth(0.3f).height(20.dp))
-            SkeletonBlock(Modifier.fillMaxWidth().aspectRatio(550f / 180f))
-        }
     }
 }
 
