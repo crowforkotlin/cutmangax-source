@@ -8,6 +8,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,10 +34,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -65,6 +67,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.crow.base.ui.compose.ThemeSlider
 import kotlinx.coroutines.delay
+
+// 一行文字时保留舒展的点击区域，多行和大字号交给内容撑高。
+internal val SettingsRowMinHeight = 60.dp
+internal val SettingsRowPadding = 15.dp
+internal val SettingsCompactPadding = 10.dp
 
 private const val SETTINGS_LOCATE_HIGHLIGHT_MS = 650L
 private const val SETTINGS_LOCATE_FADE_MS = 250
@@ -135,7 +142,7 @@ fun SettingSectionTitle(
                 .fillMaxWidth()
                 .settingsLocateEffect(text)
                 .semantics { heading() }
-                .padding(start = horizontalPadding, end = horizontalPadding, top = 20.dp, bottom = 6.dp),
+                .padding(start = horizontalPadding, end = horizontalPadding, top = 25.dp, bottom = 7.5.dp),
     )
 }
 
@@ -148,6 +155,8 @@ fun SettingRow(
     showArrow: Boolean = true,
     /** 标题左侧的图标；为空时不占位，行的缩进与原来完全一致 */
     icon: ImageVector? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -155,9 +164,19 @@ fun SettingRow(
             Modifier
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .then(
+                    when {
+                        onClick == null -> Modifier
+                        onLongClick == null -> Modifier.clickable(onClick = onClick)
+                        else ->
+                            Modifier.combinedClickable(
+                                onClick = onClick,
+                                onLongClick = onLongClick,
+                                onLongClickLabel = onLongClickLabel,
+                            )
+                    },
+                ).heightIn(min = SettingsRowMinHeight)
+                .padding(horizontal = 24.dp, vertical = SettingsRowPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -181,6 +200,35 @@ fun SettingRow(
     }
 }
 
+@Composable
+internal fun SettingRadioRow(
+    title: String,
+    selected: Boolean,
+    description: String? = null,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .heightIn(min = SettingsRowMinHeight)
+                .padding(horizontal = 24.dp, vertical = SettingsCompactPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        SettingLabels(
+            title = title,
+            description = description,
+            titleColor = if (selected) colors.primary else colors.onSurface,
+            descriptionColor = colors.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
 /** 一级菜单和双栏导航共用的条目，只有双栏条目具有选中语义。 */
 @Composable
 fun SettingNavRow(
@@ -201,8 +249,8 @@ fun SettingNavRow(
                 .background(if (selected == true) colors.secondaryContainer else Color.Transparent)
                 .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
                 .clickable(onClick = onClick)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .heightIn(min = SettingsRowMinHeight)
+                .padding(horizontal = 16.dp, vertical = 12.5.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -214,7 +262,7 @@ fun SettingNavRow(
                 modifier = Modifier.size(20.dp),
             )
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 title,
                 style = MaterialTheme.typography.bodyLarge,
@@ -262,8 +310,8 @@ fun SettingSwitchRow(
                     enabled = enabled,
                     role = Role.Switch,
                     onValueChange = onCheckedChange,
-                ).heightIn(min = 48.dp)
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                ).heightIn(min = SettingsRowMinHeight)
+                .padding(horizontal = 24.dp, vertical = SettingsRowPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -339,20 +387,12 @@ private fun SettingLabels(
     descriptionColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
         if (description != null) {
             Text(description, style = MaterialTheme.typography.bodySmall, color = descriptionColor)
         }
     }
-}
-
-@Composable
-fun SettingDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        color = MaterialTheme.colorScheme.outlineVariant,
-    )
 }
 
 /**
@@ -397,8 +437,8 @@ fun SettingSelectRow(
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
                 .clickable(enabled = enabled) { expanded = true }
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .heightIn(min = SettingsRowMinHeight)
+                .padding(horizontal = 24.dp, vertical = 17.5.dp),
         stackedValue = stackedValue,
         label = {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = titleColor)
@@ -479,7 +519,7 @@ fun SettingSliderRow(
             Modifier
                 .fillMaxWidth()
                 .settingsLocateEffect(title)
-                .padding(top = 8.dp, bottom = 4.dp),
+                .padding(top = SettingsCompactPadding, bottom = 5.dp),
     ) {
         SettingValueLabels(title, null, valueText, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         // 左右与其它行同一内边距：滑块两端要和上面的标题、右侧数值对齐，
@@ -497,18 +537,8 @@ fun SettingSliderRow(
     }
 }
 
-/**
- * 二级页外壳：顶栏 + 可滚动内容。
- *
- * [embedded] 为 true 时不再画自己的 [Scaffold] 与顶栏，只出滚动内容：
- * 宽屏双栏的右栏已经统一画了一条标题栏，页面再套一层会出现两条顶栏、
- * 两份系统栏内边距，右栏还会被顶栏挤掉一块高度。
- * 滚动状态用 [rememberScrollState]，它本身是 rememberSaveable 的，
- * 所以横竖屏切换后右栏会停在原来的位置。
- */
-internal val LocalSettingsPageScroll = androidx.compose.runtime.staticCompositionLocalOf<ScrollState?> { null }
+internal val LocalSettingsPageScroll = staticCompositionLocalOf<ScrollState?> { null }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingPageScaffold(
     title: String,
@@ -517,7 +547,7 @@ fun SettingPageScaffold(
     content: @Composable () -> Unit,
 ) {
     val pageScroll = LocalSettingsPageScroll.current ?: rememberScrollState()
-    if (embedded) {
+    SettingsPageFrame(title, onBack, embedded) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -526,9 +556,21 @@ fun SettingPageScaffold(
         ) {
             content()
         }
+    }
+}
+
+/** 右栏已由外层提供标题和系统栏留白，支持自带下拉刷新的详情共用同一外壳。 */
+@Composable
+internal fun SettingsPageFrame(
+    title: String,
+    onBack: () -> Unit,
+    embedded: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (embedded) {
+        content()
         return
     }
-
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
@@ -559,15 +601,7 @@ fun SettingPageScaffold(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(pageScroll)
-                .padding(bottom = 24.dp),
-        ) {
-            content()
-        }
+        Box(Modifier.fillMaxSize().padding(padding)) { content() }
     }
 }
 

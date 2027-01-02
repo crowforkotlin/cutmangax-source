@@ -153,8 +153,6 @@ import com.crow.module_home.ui.compose.RecommendRoute
 import com.crow.module_home.ui.compose.SearchResultSelection
 import com.crow.module_home.ui.compose.SearchRoute
 import com.crow.module_home.ui.compose.TopicRoute
-import com.crow.module_main.ui.compose.AboutRoute
-import com.crow.module_main.ui.compose.AboutRouteNav
 import com.crow.module_main.ui.compose.StyleableRoute
 import com.crow.module_main.ui.compose.StyleableRouteNav
 import com.crow.module_main.ui.compose.UpdateHistoryRoute
@@ -166,8 +164,6 @@ import com.crow.module_main.ui.compose.settings.SettingsRouteNav
 import com.crow.module_main.ui.viewmodel.ImageViewModel
 import com.crow.module_mine.ui.compose.LoginRoute
 import com.crow.module_mine.ui.compose.LoginRouteSpec
-import com.crow.module_mine.ui.compose.MineRoute
-import com.crow.module_mine.ui.compose.MineRouteSpec
 import com.crow.module_mine.ui.compose.RegisterRoute
 import com.crow.module_mine.ui.compose.RegisterRouteSpec
 import kotlinx.coroutines.flow.collect
@@ -187,7 +183,6 @@ import com.crow.module_home.ui.compose.PATTERN as TOPIC_PATTERN
 import com.crow.module_home.ui.compose.build as buildTopic
 import com.crow.module_main.R as mainR
 import com.crow.module_main.ui.compose.history.BASE as HISTORY_BASE
-import com.crow.module_mine.R as mineR
 
 /** 一级页面的路由。NavHost 的 route 本来就是字符串，多一层密封类没有收益 */
 private object AppRoute {
@@ -200,7 +195,6 @@ private object AppRoute {
     const val SECONDARY_EMPTY = "__secondary_empty__"
 
     // 抽屉 / 设置 / 次级页面目的地
-    const val MINE = MineRouteSpec.BASE
     const val HISTORY = HISTORY_BASE
     const val SETTINGS = SettingsRouteNav.BASE
     const val DOWNLOAD = DOWNLOAD_BASE
@@ -640,11 +634,6 @@ fun AppRoot() {
             composable(AppRoute.SECONDARY_EMPTY) {
                 Box(modifier = Modifier)
             }
-            composable(MineRouteSpec.BASE) {
-                SecondaryPageHost {
-                    MineRoute(onBack = { secondaryNavController.popBackStack() })
-                }
-            }
             composable(LoginRouteSpec.BASE) {
                 SecondaryPageHost {
                     LoginRoute(
@@ -656,8 +645,22 @@ fun AppRoot() {
             composable(RegisterRouteSpec.BASE) {
                 SecondaryPageHost {
                     RegisterRoute(
-                        onBack = { secondaryNavController.popBackStack() },
-                        onLogin = { secondaryNavController.navigate(LoginRouteSpec.BASE) },
+                        onBack = {
+                            // 自动登录成功后直接回到发起登录的页面，失败或取消时保留登录表单。
+                            val fromLogin = secondaryNavController.previousBackStackEntry?.destination?.route == AppRoute.LOGIN
+                            if (fromLogin && mangaXVm.mAccount.value != null) {
+                                secondaryNavController.popBackStack(AppRoute.LOGIN, inclusive = true)
+                            } else {
+                                secondaryNavController.popBackStack()
+                            }
+                        },
+                        onLogin = {
+                            if (secondaryNavController.previousBackStackEntry?.destination?.route == AppRoute.LOGIN) {
+                                secondaryNavController.popBackStack()
+                            } else {
+                                secondaryNavController.navigate(AppRoute.LOGIN)
+                            }
+                        },
                     )
                 }
             }
@@ -679,15 +682,10 @@ fun AppRoot() {
                 SecondaryPageHost {
                     SettingsRoute(
                         onBack = { secondaryNavController.popBackStack() },
-                        onOpenAbout = { secondaryNavController.navigate(AboutRouteNav.BASE) },
+                        onLogin = { secondaryNavController.navigate(AppRoute.LOGIN) },
                         onOpenUpdateHistory = { secondaryNavController.navigate(UpdateHistoryRouteNav.BASE) },
-                        onOpenMine = { secondaryNavController.navigate(AppRoute.MINE) },
-                        showMine = account != null,
                     )
                 }
-            }
-            composable(AboutRouteNav.BASE) {
-                SecondaryPageHost { AboutRoute(onBack = { secondaryNavController.popBackStack() }) }
             }
             composable(UpdateHistoryRouteNav.BASE) {
                 SecondaryPageHost { UpdateHistoryRoute(onBack = { secondaryNavController.popBackStack() }) }

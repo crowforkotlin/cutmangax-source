@@ -1,4 +1,3 @@
-
 package com.crow.module_mine.network
 
 import android.util.Base64
@@ -23,14 +22,6 @@ import kotlinx.serialization.json.JsonElement
 import java.io.File
 import kotlin.random.Random
 
-/*************************
- * @Machine: RedmiBook Pro 15 Win11
- * @Path: module_user/src/main/kotlin/com/crow/module_user/network
- * @Time: 2023/3/18 21:20
- * @Author: CrowForKotlin
- * @Description: UserRepository
- * @formatter:on
- **************************/
 class MineRepository(
     val service: MineService,
 ) {
@@ -49,9 +40,9 @@ class MineRepository(
                 val resp = toTypeEntity<MineLoginResultsOkResp>(value.mResults) ?: return@onEach
                 val accountEntity =
                     MangaXMineAccountEntity(
-                        mUsername = resp.mUsername ?: "null",
+                        mUsername = resp.mUsername,
                         mPassword = null,
-                        mNickname = resp.mNickname ?: "null",
+                        mNickname = resp.mNickname,
                         mGender = null,
                         mIcon = resp.mIconUrl,
                         mToken = resp.mToken ?: "null",
@@ -70,17 +61,21 @@ class MineRepository(
      * 空值不覆盖已有值，避免接口少发字段时把本地头像清掉。
      */
     fun getAccountUpdateInfo(): Flow<MangaXResultResp<MineUpdateInfoResp>> {
+        val owner = MangaXPreferencesConfig.mCopyName
+        val revision = MangaXPreferencesConfig.copyNameRevision()
         return service
             .getUserUpdateInfo()
             .onEach { resp ->
                 if (resp.mCode != 200) return@onEach
                 val info = resp.mResults.mInfo ?: return@onEach
-                val current =
-                    appMangaXDatabase.mMineDao
-                        .findAccount(MangaXPreferencesConfig.mCopyName) ?: return@onEach
+                // 退出后可在同一页重新登录，旧请求不能改写后一个会话。
+                if (owner.isBlank() || owner != MangaXPreferencesConfig.mCopyName) return@onEach
+                if (revision != MangaXPreferencesConfig.copyNameRevision()) return@onEach
+                if (!info.mUsername.isNullOrBlank() && info.mUsername != owner) return@onEach
+                val current = appMangaXDatabase.mMineDao.findAccount(owner) ?: return@onEach
                 appMangaXDatabase.mMineDao.updateAccount(
                     current.copy(
-                        mGender = info.mGender?.mDisplay.orEmpty(),
+                        mGender = info.mGender?.mDisplay ?: current.mGender,
                         mIcon = info.mIconUrl.takeIf { it.isNotBlank() } ?: current.mIcon,
                         mNickname = info.mNickname.takeIf { it.isNotBlank() } ?: current.mNickname,
                     ),
@@ -104,16 +99,7 @@ class MineRepository(
             .updateInfo(nickname, avatar, gender)
             .flowOn(Dispatchers.IO)
 
-    fun uploadIcon(file: File): Flow<MangaXResultResp<JsonElement>> {
-        return service
-            .uploadIcon(file.name, file.asMultipartBodyPart("files"))
-            .onEach { resp ->
-                if (resp.mCode != 200) return@onEach
-                appMangaXDatabase.mMineDao.updateAccount(
-                    (appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName) ?: return@onEach).copy(
-                        mIcon = resp.mResults.toString(),
-                    ),
-                )
-            }.flowOn(Dispatchers.IO)
-    }
+    // 文件上传成功不代表资料修改成功，头像以随后拉取的个人资料为准。
+    fun uploadIcon(file: File): Flow<MangaXResultResp<JsonElement>> =
+        service.uploadIcon(file.name, file.asMultipartBodyPart("files")).flowOn(Dispatchers.IO)
 }

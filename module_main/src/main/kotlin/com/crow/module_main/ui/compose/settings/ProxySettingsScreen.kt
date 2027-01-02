@@ -1,14 +1,10 @@
 package com.crow.module_main.ui.compose.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,18 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import androidx.compose.ui.res.stringResource as uiString
 import com.crow.base.R as UiR
 
-/**
- * 代理设置（Compose 版）：线路选择 + 自定义 API 密钥。
- *
- * 这部分逻辑是纯本地配置，不依赖网络，所以可以直接搬到 Compose。
- */
 @Composable
 fun ProxySettingsScreen(
     onBack: () -> Unit,
@@ -56,38 +46,17 @@ fun ProxySettingsScreen(
         SettingSectionTitle(uiString(UiR.string.base_ui_route))
         options.forEach { (label, key) ->
             val selected = if (key == "dynamic") dynamicRoute else !dynamicRoute && route == key
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .selectable(selected = selected, role = Role.RadioButton, onClick = {
-                            if (key == "dynamic") {
-                                dynamicRoute = true
-                                MangaXPreferencesConfig.saveDynamicRoute(true)
-                                onDynamicRouteSelected()
-                            } else {
-                                dynamicRoute = false
-                                route = key
-                                MangaXPreferencesConfig.saveDynamicRoute(false)
-                                MangaXPreferencesConfig.saveCopyRoute(key)
-                            }
-                        })
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = selected, onClick = null)
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+            SettingRadioRow(title = label, selected = selected) {
+                if (key == "dynamic") {
+                    dynamicRoute = true
+                    MangaXPreferencesConfig.saveDynamicRoute(true)
+                    onDynamicRouteSelected()
+                } else {
+                    dynamicRoute = false
+                    route = key
+                    MangaXPreferencesConfig.saveDynamicRoute(false)
+                    MangaXPreferencesConfig.saveCopyRoute(key)
+                }
             }
         }
         SettingSectionTitle(uiString(UiR.string.base_ui_custom_api))
@@ -100,7 +69,7 @@ fun ProxySettingsScreen(
                 MangaXPreferencesConfig.saveApiProxyEnable(it)
             },
         )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = SettingsCompactPadding)) {
             OutlinedTextField(
                 value = secret,
                 onValueChange = {
@@ -117,7 +86,7 @@ fun ProxySettingsScreen(
             text = MangaXStrings.URL.CopyManga,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = SettingsCompactPadding),
         )
     }
 }

@@ -1,12 +1,15 @@
 package com.crow.module_main.ui.compose.settings
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.res.stringResource
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
+import com.crow.module_main.ui.compose.AboutRoute
+import com.crow.module_mine.ui.compose.MineRoute
 import com.crow.base.R as UiR
 import com.crow.mangax.R as mangaR
 import com.crow.module_main.R as MainR
@@ -19,6 +22,7 @@ import com.crow.module_main.R as MainR
 enum class SettingsTab(
     @androidx.annotation.StringRes val titleRes: Int,
 ) {
+    MINE(UiR.string.base_ui_mine),
     INTERFACE(MainR.string.settings_menu_interface),
     THEME(UiR.string.base_ui_theme),
     COMIC(UiR.string.base_ui_comic),
@@ -28,6 +32,7 @@ enum class SettingsTab(
     STORAGE(MainR.string.settings_menu_cache),
     BACKUP(UiR.string.base_ui_backup),
     UPDATE(UiR.string.base_action_software_update),
+    ABOUT(UiR.string.base_ui_about),
 }
 
 /**
@@ -75,6 +80,7 @@ private fun applyNightMode(mode: Int) {
 internal fun SettingsDetailContent(
     tab: SettingsTab,
     actions: SettingsDetailActions,
+    onLogin: () -> Unit,
     embedded: Boolean = false,
     onBack: () -> Unit = {},
     isClearing: Boolean = false,
@@ -124,6 +130,14 @@ internal fun SettingsDetailContent(
             }
     CompositionLocalProvider(LocalSettingsLocate provides locateTarget) {
         when (tab) {
+            SettingsTab.MINE ->
+                SettingsPageFrame(stringResource(tab.titleRes), onBack, embedded) {
+                    MineRoute(onLogin = onLogin, scrollState = LocalSettingsPageScroll.current ?: rememberScrollState())
+                }
+            SettingsTab.ABOUT ->
+                SettingPageScaffold(stringResource(tab.titleRes), onBack, embedded) {
+                    AboutRoute(onOpenUpdateHistory = onOpenUpdateHistory)
+                }
             SettingsTab.INTERFACE ->
                 InterfaceSettingsScreen(
                     embedded = embedded,

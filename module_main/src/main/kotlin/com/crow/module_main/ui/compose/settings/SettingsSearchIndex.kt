@@ -70,6 +70,8 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
         val backupTab = SettingsTab.BACKUP
         val updateTab = SettingsTab.UPDATE
         mapOf(
+            // 账号操作随登录态互斥，只索引始终可用的菜单入口。
+            SettingsTab.MINE to emptyList(),
             interfaceTab to
                 listOf(
                     item(
@@ -412,6 +414,13 @@ internal val settingsSearchItemsByTab: Map<SettingsTab, List<SettingsSearchItem>
                     item(updateTab, "base_action_auto_update", UiR.string.base_action_auto_update),
                     item(updateTab, "base_action_in_app_update", UiR.string.base_action_in_app_update),
                     item(updateTab, "base_action_changes", UiR.string.base_action_changes),
+                ),
+            SettingsTab.ABOUT to
+                listOf(
+                    item(SettingsTab.ABOUT, "main_about_project", MainR.string.main_about_project),
+                    item(SettingsTab.ABOUT, "main_about_version_history", MainR.string.main_about_version_history),
+                    item(SettingsTab.ABOUT, "main_about_feedback", MainR.string.main_about_feedback),
+                    item(SettingsTab.ABOUT, "main_about_community", MainR.string.main_about_community),
                 ),
         )
     }

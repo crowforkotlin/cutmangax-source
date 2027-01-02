@@ -9,7 +9,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.SettingDivider
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_main.R
 import com.crow.module_main.backup.ConflictChoice
@@ -169,7 +169,7 @@ internal fun ProgressConflictControls(
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (index in start until minOf(start + pageSize, conflicts.size)) {
                 val entry = conflicts[index]
-                if (index > start) HorizontalDivider()
+                if (index > start) SettingDivider(horizontalPadding = 0.dp)
                 val account = entry.key.account.ifBlank { stringResource(R.string.progress_conflict_guest) }
                 val bookType =
                     if (entry.key.kind == ProgressKind.CHAPTER) {

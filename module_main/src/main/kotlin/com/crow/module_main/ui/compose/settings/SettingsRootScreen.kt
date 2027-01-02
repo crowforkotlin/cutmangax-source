@@ -45,11 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -59,6 +55,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -87,64 +85,22 @@ fun SettingsRootScreen(
     paneWidth: Dp,
     selectedTab: SettingsTab,
     onBack: () -> Unit,
-    onOpenInterface: () -> Unit,
-    onOpenTheme: () -> Unit,
-    onOpenSite: () -> Unit,
-    onOpenProxy: () -> Unit,
-    onOpenStorage: () -> Unit,
-    onOpenBackup: () -> Unit = {},
-    onOpenAbout: () -> Unit,
-    /** 软件更新页：检查更新与版本历史都收在里面 */
-    onOpenUpdate: () -> Unit,
-    onOpenComicSettings: () -> Unit,
-    onOpenNovelSettings: () -> Unit,
-    /** 账号页（我的）：侧滑栏移除后，登出等操作只能从这里进 */
-    onOpenMine: () -> Unit = {},
-    /** 是否已登录：未登录时不显示账号入口，点头像会先去登录页 */
-    showMine: Boolean = false,
-    /**
-     * 宽屏右栏要渲染的二级页。
-     *
-     * 由宿主提供：二级页的回调要重建 Activity、弹 toast、读数据库，
-     * 这些能力只有 Fragment 有。窄屏不会调用它（走导航）。
-     */
-    detailContent: @Composable (SettingsTab) -> Unit = {},
-    /** Route 持有搜索词，单栏返回后仍保留输入内容 */
-    searchQuery: MutableState<String>? = null,
+    detailContent: @Composable (SettingsTab) -> Unit,
+    searchQuery: MutableState<String>,
     menuListState: LazyListState,
     searchListState: LazyListState,
-    /** 双栏左栏普通切换标签时清除旧定位请求 */
-    onTabSelected: (SettingsTab) -> Unit = {},
+    onTabSelected: (SettingsTab) -> Unit,
     /** 点击具体搜索结果：切换目标页并发出一次性定位请求 */
     onOpenSearchResult: (SettingsTab, String) -> Unit = { _, _ -> },
 ) {
-    // 查询状态由 Route 提供（缺省时本页自持）并以 State 对象下传：列表内部才读取 value，
-    // 输入时只重组左栏菜单，不触发根页和双栏右侧详情重组；
-    // rememberSaveable 保证单双栏切换、配置变化与返回后查询仍保留。
-    val localQuery = rememberSaveable { mutableStateOf("") }
-    val queryState = searchQuery ?: localQuery
-
-    val sections =
-        buildSettingsMenu(
-            onOpenInterface = onOpenInterface,
-            onOpenTheme = onOpenTheme,
-            onOpenComicSettings = onOpenComicSettings,
-            onOpenNovelSettings = onOpenNovelSettings,
-            onOpenSite = onOpenSite,
-            onOpenProxy = onOpenProxy,
-            onOpenStorage = onOpenStorage,
-            onOpenBackup = onOpenBackup,
-            onOpenUpdate = onOpenUpdate,
-            onOpenAbout = onOpenAbout,
-            onOpenMine = onOpenMine,
-            showMine = showMine,
-        )
+    // 搜索词只在菜单内部读取，输入时不重组右栏。
+    val sections = buildSettingsMenu()
 
     if (twoPane) {
         SettingsTwoPaneLayout(
             paneWidth = paneWidth,
             sections = sections,
-            searchQuery = queryState,
+            searchQuery = searchQuery,
             menuListState = menuListState,
             searchListState = searchListState,
             selectedTab = selectedTab,
@@ -156,7 +112,8 @@ fun SettingsRootScreen(
     } else {
         SettingsSinglePaneLayout(
             sections = sections,
-            searchQuery = queryState,
+            onSelectTab = onTabSelected,
+            searchQuery = searchQuery,
             menuListState = menuListState,
             searchListState = searchListState,
             onBack = onBack,
@@ -169,7 +126,6 @@ private data class SettingsMenuEntry(
     val id: SettingsMenuItem,
     val mTitle: String,
     val mIcon: ImageVector,
-    val mOnClick: () -> Unit,
     val mKeywords: List<String>,
 ) {
     val mTab get() = id.tab
@@ -198,38 +154,11 @@ private fun settingsMenuIcon(item: SettingsMenuItem): ImageVector =
     }
 
 @Composable
-private fun buildSettingsMenu(
-    onOpenInterface: () -> Unit,
-    onOpenTheme: () -> Unit,
-    onOpenComicSettings: () -> Unit,
-    onOpenNovelSettings: () -> Unit,
-    onOpenSite: () -> Unit,
-    onOpenProxy: () -> Unit,
-    onOpenStorage: () -> Unit,
-    onOpenBackup: () -> Unit,
-    onOpenUpdate: () -> Unit,
-    onOpenAbout: () -> Unit,
-    onOpenMine: () -> Unit,
-    showMine: Boolean,
-): List<SettingsMenuSection> {
-    val actions =
-        mapOf(
-            SettingsMenuItem.MINE to onOpenMine,
-            SettingsMenuItem.INTERFACE to onOpenInterface,
-            SettingsMenuItem.THEME to onOpenTheme,
-            SettingsMenuItem.COMIC to onOpenComicSettings,
-            SettingsMenuItem.NOVEL to onOpenNovelSettings,
-            SettingsMenuItem.SITE to onOpenSite,
-            SettingsMenuItem.PROXY to onOpenProxy,
-            SettingsMenuItem.STORAGE to onOpenStorage,
-            SettingsMenuItem.BACKUP to onOpenBackup,
-            SettingsMenuItem.UPDATE to onOpenUpdate,
-            SettingsMenuItem.ABOUT to onOpenAbout,
-        )
+private fun buildSettingsMenu(): List<SettingsMenuSection> {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    return remember(actions, showMine, context, configuration) {
-        settingsMenuGroups(showMine).map { group ->
+    return remember(context, configuration) {
+        settingsMenuGroups().map { group ->
             SettingsMenuSection(
                 key = group.titleRes,
                 mTitle = context.getString(group.titleRes),
@@ -240,7 +169,6 @@ private fun buildSettingsMenu(
                             id = item,
                             mTitle = context.getString(item.titleRes),
                             mIcon = settingsMenuIcon(item),
-                            mOnClick = actions.getValue(item),
                             mKeywords = item.keywords.map(context::getString),
                         )
                     },
@@ -253,6 +181,7 @@ private fun buildSettingsMenu(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingsSinglePaneLayout(
+    onSelectTab: (SettingsTab) -> Unit,
     sections: List<SettingsMenuSection>,
     searchQuery: MutableState<String>,
     menuListState: LazyListState,
@@ -295,6 +224,7 @@ private fun SettingsSinglePaneLayout(
     ) { padding ->
         SettingsMenuList(
             sections = sections,
+            onSelectTab = onSelectTab,
             searchQuery = searchQuery,
             menuListState = menuListState,
             searchListState = searchListState,
@@ -436,7 +366,7 @@ private fun SettingsMenuList(
     searchListState: LazyListState,
     modifier: Modifier = Modifier,
     selectedTab: SettingsTab? = null,
-    onSelectTab: ((SettingsTab) -> Unit)? = null,
+    onSelectTab: (SettingsTab) -> Unit,
     onOpenSearchResult: (SettingsTab, String) -> Unit = { _, _ -> },
 ) {
     val query = searchQuery.value
@@ -481,7 +411,7 @@ private fun SettingsMenuList(
                     if (value.isNotBlank()) searchListState.requestScrollToItem(0)
                 }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = SettingsCompactPadding),
         )
         LazyColumn(
             state = if (tokens.isEmpty()) menuListState else searchListState,
@@ -524,22 +454,17 @@ private fun SettingsMenuList(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Column(modifier = Modifier.padding(vertical = 5.dp)) {
                             section.mEntries.forEach { entry ->
                                 val tab = entry.mTab
-                                val selectable = tab != null && selectedTab != null && onSelectTab != null
                                 SettingNavRow(
                                     title = entry.mTitle,
                                     icon = entry.mIcon,
-                                    selected = if (selectable) tab == selectedTab else null,
-                                    showArrow = !selectable,
+                                    selected = selectedTab?.let { it == tab },
+                                    showArrow = selectedTab == null,
                                     onClick = {
                                         dismissKeyboard()
-                                        if (tab != null && selectedTab != null && onSelectTab != null) {
-                                            onSelectTab(tab)
-                                        } else {
-                                            entry.mOnClick()
-                                        }
+                                        onSelectTab(tab)
                                     },
                                 )
                             }
@@ -570,7 +495,7 @@ private fun filterSettingsSections(
                     )
                 if (!matched) return@filter false
                 val tab = entry.mTab
-                if (tab != null && tab in tabsWithControlResults) {
+                if (tab in tabsWithControlResults) {
                     // 同页已有具体控件结果时，去掉仅靠旧关键词命中的入口重复项
                     SettingsSearchMatcher.matchesTokens(
                         tokens = tokens,
@@ -608,7 +533,7 @@ private fun SettingsSearchField(
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = hint },
             singleLine = true,
             textStyle =
                 MaterialTheme.typography.bodyMedium.copy(
@@ -632,7 +557,7 @@ private fun SettingsSearchField(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Search,
-                        contentDescription = hint,
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )

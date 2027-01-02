@@ -25,6 +25,13 @@
     <string name="main_update_cancel">Not now</string>
     <string name="main_app">App</string>
     <string name="main_about">About</string>
+    <string name="main_about_project">GitHub repository</string>
+    <string name="main_about_summary">CutmangaX is a third-party client for reading comics and previewing anime. Content comes from online services including CopyManga and HotManga.</string>
+    <string name="main_about_feedback">Email feedback</string>
+    <string name="main_about_community">QQ community</string>
+    <string name="main_about_version_history">Version history</string>
+    <string name="main_about_copy">Copy</string>
+    <string name="main_about_help">Report issues by email. Press and hold the project link, email address or group number to copy it. Thank you for your support!</string>
     <string name="main_join">Join group</string>
     <string name="main_join_tips">Join group (loading…)</string>
     <string name="main_settings_titile">Settings</string>

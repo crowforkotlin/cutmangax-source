@@ -1,6 +1,5 @@
 <resources>
 
-	<!-- TODO: Remove or change this placeholder text -->
 	<string name="mine_account">账户</string>
 	<string name="mine_login">登录</string>
 	<string name="mine_login_ok">登录成功！</string>
@@ -9,6 +8,13 @@
 	<string name="mine_check_update">检查更新</string>
 	<string name="mine_about">关于</string>
 	<string name="mine_info">个人信息</string>
+	<string name="mine_guest_title">尚未登录</string>
+	<string name="mine_guest_summary">登录后可以查看个人资料、修改头像，管理你的书架和阅读记录。</string>
+	<string name="mine_gender_label">性别</string>
+	<string name="mine_created_label">注册日期</string>
+	<string name="mine_unknown_value">暂无信息</string>
+	<string name="mine_view_avatar">查看或修改头像</string>
+	<string name="mine_exit_confirm">确定退出当前账号吗？</string>
 	<string name="mine_gender">我的性别：%s</string>
 	<string name="mine_nickname">我的昵称：%s</string>
 	<string name="mine_username">我的账号：%s</string>

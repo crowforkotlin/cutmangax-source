@@ -57,6 +57,7 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
      * 外壳在回到一级页面时调用它重新同步。
      */
     fun reloadAccount() {
+        val revision = MangaXPreferencesConfig.copyNameRevision()
         viewModelScope.launch(Dispatchers.IO) {
             // 优先读数据库里的账号：登录成功只把账号写进 copymanga_account_table，
             // DataStore 里的那份要等"个人信息"页拉过一次才更新——这正是头像迟迟不出现的原因
@@ -65,8 +66,16 @@ class MangaXViewModel : BaseMviViewModel<BaseMviIntent>() {
                     appMangaXDatabase.mMineDao.findAccount(MangaXPreferencesConfig.mCopyName)?.forSession()
                 }.getOrNull()
             val account = fromDb ?: toTypeEntity<MangaXMineAccountEntity>(DataStoreAgent.DATA_USER.asyncDecode())
-            MangaXPreferencesConfig.saveCopyAccount(name = account?.mUsername ?: "", token = account?.mToken ?: "")
-            withContext(Dispatchers.Main) { _mAccount.value = account }
+            withContext(Dispatchers.Main) {
+                // 导航触发的旧读取可能在退出或切换账号后才结束。
+                if (revision != MangaXPreferencesConfig.copyNameRevision()) return@withContext
+                val name = account?.mUsername.orEmpty()
+                val token = account?.mToken.orEmpty()
+                if (name != MangaXPreferencesConfig.mCopyName || token != MangaXPreferencesConfig.mCopyToken) {
+                    MangaXPreferencesConfig.saveCopyAccount(name, token)
+                }
+                _mAccount.value = account
+            }
         }
     }
 

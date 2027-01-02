@@ -294,13 +294,12 @@ fun BackupSettingsScreen(
             },
         )
         AutoBackupSettings()
-        SettingDivider()
         SettingSectionTitle(context.getString(UiR.string.base_ui_dav))
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = 24.dp, vertical = SettingsCompactPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             OutlinedTextField(
@@ -779,7 +778,7 @@ private fun RestoreOptionRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = SettingsRowMinHeight)
                 .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {

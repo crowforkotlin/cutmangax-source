@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.SettingDivider
 import com.crow.module_main.R as MainR
 
 /**
@@ -35,15 +36,14 @@ fun ResetSettingsRow(
 ) {
     var showConfirm by remember { mutableStateOf(false) }
 
-    // 与公共设置行一致：分割线后整行可点，最小 48dp，文字使用 24dp 横向与 14dp 纵向内边距
     SettingDivider()
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = SettingsRowMinHeight)
                 .clickable(role = Role.Button) { showConfirm = true }
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .padding(horizontal = 24.dp, vertical = 17.5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

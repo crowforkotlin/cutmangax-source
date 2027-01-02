@@ -125,7 +125,7 @@ fun ThemeSettingsScreen(
                 text = uiString(UiR.string.base_ui_palette_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = SettingsCompactPadding),
             )
         }
         ResetSettingsRow(

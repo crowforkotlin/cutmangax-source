@@ -17,7 +17,9 @@ class SettingsLayoutPolicyTest {
     @Test
     fun selectedTab_survivesChangingPaneCount() {
         assertNull(settingsSinglePaneTab(false, null))
-        assertNull(settingsSinglePaneTab(true, SettingsTab.COMIC))
-        assertEquals(SettingsTab.COMIC, settingsSinglePaneTab(false, SettingsTab.COMIC))
+        for (tab in SettingsTab.entries) {
+            assertNull(settingsSinglePaneTab(true, tab))
+            assertEquals(tab, settingsSinglePaneTab(false, tab))
+        }
     }
 }

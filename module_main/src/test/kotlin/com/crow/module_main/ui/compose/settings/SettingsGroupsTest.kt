@@ -34,6 +34,22 @@ class SettingsGroupsTest {
     }
 
     @Test
+    fun projectAndFeedbackSearchResolveToAboutRows() {
+        val strings =
+            mapOf(
+                SettingsTab.ABOUT.titleRes to "关于",
+                MainR.string.main_about_project to "GitHub 项目地址",
+                MainR.string.main_about_feedback to "反馈邮箱",
+            )
+        val entries = buildSettingsSearchEntries(resolveString = { strings[it].orEmpty() }, isVisible = { true })
+
+        fun matches(query: String) = matchSettingsEntries(entries, query).map { it.tab to it.key }
+
+        assertEquals(listOf(SettingsTab.ABOUT to "main_about_project"), matches("github"))
+        assertEquals(listOf(SettingsTab.ABOUT to "main_about_feedback"), matches("关于 邮箱"))
+    }
+
+    @Test
     fun localizedSearchDistinguishesDetailAndNovelTextSize() {
         val strings =
             mapOf(

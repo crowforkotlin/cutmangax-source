@@ -281,8 +281,6 @@ fun AutoBackupSettings() {
                 .fillMaxWidth()
                 .padding(bottom = 8.dp),
     ) {
-        // 分组标题上方用分割线衔接，根容器仅保留底部间距，避免顶部多出 8dp
-        SettingDivider()
         SettingSectionTitle(text = stringResource(R.string.auto_backup_title))
         SettingSwitchRow(
             title = stringResource(R.string.auto_backup_enable),
@@ -306,14 +304,13 @@ fun AutoBackupSettings() {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                    .padding(horizontal = 24.dp, vertical = 5.dp),
         )
         AutoBackupLastStatus(
             loaded = loaded,
             last = uiState.lastResult,
             dateFormatter = dateFormatter,
         )
-        SettingDivider()
         val intervalOptions =
             AutoBackupPolicy.INTERVAL_DAY_OPTIONS.map { days ->
                 pluralStringResource(R.plurals.auto_backup_interval_option, days, days)
@@ -361,7 +358,6 @@ fun AutoBackupSettings() {
                 }
             },
         )
-        SettingDivider()
         SettingSectionTitle(text = stringResource(R.string.auto_backup_cloud_title))
         val cloud = cloudState
         val cloudActive =
@@ -381,10 +377,9 @@ fun AutoBackupSettings() {
                 text = stringResource(notice),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 5.dp),
             )
         }
-        SettingDivider()
         SettingSectionTitle(text = stringResource(R.string.auto_backup_recent_title))
         if (loaded) {
             if (uiState.backups.isEmpty()) {
@@ -395,7 +390,7 @@ fun AutoBackupSettings() {
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 4.dp),
+                            .padding(horizontal = 24.dp, vertical = 5.dp),
                 )
             } else {
                 SettingSelectRow(
@@ -419,7 +414,7 @@ fun AutoBackupSettings() {
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 4.dp),
+                            .padding(horizontal = 24.dp, vertical = 5.dp),
                 )
             }
         }
@@ -428,7 +423,7 @@ fun AutoBackupSettings() {
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
+                    .padding(horizontal = 24.dp, vertical = SettingsCompactPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Button(
@@ -483,7 +478,7 @@ fun AutoBackupSettings() {
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                        .padding(horizontal = 24.dp, vertical = 5.dp),
             )
         }
         val currentExportMessage = exportMessage
@@ -501,7 +496,7 @@ fun AutoBackupSettings() {
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                        .padding(horizontal = 24.dp, vertical = 5.dp),
             )
         }
     }
@@ -600,7 +595,7 @@ private fun AutoBackupCloudStatusText(
     state: AutoBackupCloudState?,
     dateFormatter: DateFormat,
 ) {
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 5.dp)
     val enabled = state?.enabled == true
     val hostRes =
         if (enabled) {
@@ -658,7 +653,7 @@ private fun AutoBackupLastStatus(
     val textModifier =
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 4.dp)
+            .padding(horizontal = 24.dp, vertical = 5.dp)
     if (!loaded) {
         Text(
             text = stringResource(R.string.auto_backup_loading),

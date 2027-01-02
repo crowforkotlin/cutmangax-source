@@ -1,208 +1,191 @@
 package com.crow.module_mine.ui.compose
 
 import android.widget.ImageView
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.crow.mangax.tools.extensions.loadIcon
-import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
+import com.crow.mangax.ui.compose.SettingsIdentityCard
+import com.crow.mangax.ui.compose.SettingsInfoColumn
+import com.crow.mangax.ui.compose.SettingsInfoGroup
 import com.crow.module_mine.R
+import com.crow.mangax.R as mangaR
 
-/**
- * 账户页的显示内容。
- *
- * 账号信息来自两个地方：本地账户实体（全局 StateFlow）与「获取账号信息」接口，
- * 后者会覆盖昵称 / 性别等可能被别的设备改过的字段。
- */
-data class AccountUiState(
-    val icon: String? = null,
-    val username: String = "",
-    val nickname: String = "",
-    val gender: String = "",
-    val createdDate: String = "",
-    val isRefreshing: Boolean = false,
+internal data class AccountUiState(
+    val icon: String?,
+    val username: String,
+    val nickname: String?,
+    val gender: String?,
+    val createdDate: String?,
+    val isRefreshing: Boolean,
 )
 
-/**
- * 个人信息页（Compose 版）。
- *
- * 对应原来的 `mine_fragment_info.xml`：头像、四行账号信息、底部提示、右下退出按钮。
- * 颜色全部取 [MaterialTheme]，换主题色不需要 recreate。
- */
+@Composable
+internal fun GuestAccountScreen(onLogin: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        SettingsInfoColumn {
+            SettingsIdentityCard(
+                title = stringResource(R.string.mine_guest_title),
+                caption = stringResource(R.string.mine_guest_summary),
+                image = {
+                    Icon(
+                        Icons.Filled.PersonOutline,
+                        contentDescription = null,
+                        modifier =
+                            Modifier
+                                .size(84.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape)
+                                .padding(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                action = {
+                    Button(onClick = onLogin) {
+                        Text(stringResource(R.string.mine_login))
+                    }
+                },
+            )
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AccountScreen(
+internal fun AccountScreen(
     state: AccountUiState,
-    onBack: () -> Unit,
+    scrollState: ScrollState,
     onRefresh: () -> Unit,
     onAvatarClick: () -> Unit,
     onExit: () -> Unit,
 ) {
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.mine_info),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription =
-                                androidx.compose.ui.res
-                                    .stringResource(com.crow.base.R.string.base_action_back),
-                        )
-                    }
-                },
-                colors = MangaXThemeDefaults.topAppBarColors(),
-            )
-        },
-        floatingActionButton = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = stringResource(R.string.mine_exit),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    PullToRefreshBox(
+        isRefreshing = state.isRefreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(scrollState)) {
+            SettingsInfoColumn {
+                SettingsIdentityCard(
+                    title = state.nickname ?: state.username,
+                    caption =
+                        if (state.nickname == null) {
+                            stringResource(R.string.mine_info)
+                        } else {
+                            stringResource(R.string.mine_username, state.username)
+                        },
+                    image = { Avatar(state.icon, onAvatarClick) },
                 )
-                Spacer(Modifier.height(4.dp))
-                FloatingActionButton(
+                SettingsInfoGroup(
+                    first = { AccountField(Icons.Filled.Person, stringResource(R.string.mine_gender_label), state.gender) },
+                    second = { AccountField(Icons.Filled.DateRange, stringResource(R.string.mine_created_label), state.createdDate) },
+                )
+                OutlinedButton(
                     onClick = onExit,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 1.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.mine_ic_exit_24dp),
-                        contentDescription = stringResource(R.string.mine_exit),
-                    )
+                    Icon(painterResource(R.drawable.mine_ic_exit_24dp), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.mine_exit), modifier = Modifier.padding(start = 10.dp))
                 }
-            }
-        },
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = onRefresh,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp),
-            ) {
-                Avatar(
-                    icon = state.icon,
-                    onClick = onAvatarClick,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
-                Spacer(Modifier.height(20.dp))
-
-                AccountRow(stringResource(R.string.mine_username, state.username))
-                RowDivider()
-                AccountRow(stringResource(R.string.mine_nickname, state.nickname))
-                RowDivider()
-                AccountRow(stringResource(R.string.mine_gender, state.gender))
-                RowDivider()
-                AccountRow(stringResource(R.string.mine_datetime_created, state.createdDate))
-                RowDivider()
-
-                Text(
-                    text = stringResource(R.string.mine_info_blank_tips),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 32.dp, bottom = 96.dp),
-                )
             }
         }
     }
 }
 
 @Composable
-private fun AccountRow(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 20.dp),
-    )
+private fun AccountField(
+    icon: ImageVector,
+    label: String,
+    value: String?,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 24.dp, vertical = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            Text(value ?: stringResource(R.string.mine_unknown_value), style = MaterialTheme.typography.bodyLarge, color = colors.onSurface)
+        }
+    }
 }
 
-@Composable
-private fun RowDivider() {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-}
-
-/**
- * 圆形头像。
- *
- * 直接复用 [loadIcon]：它会处理"接口既可能给相对路径、也可能给完整 URL"的差异，
- * 还会做圆形裁剪与尺寸缩放。自己拼 URL 很容易把完整地址再拼一次域名。
- */
 @Composable
 private fun Avatar(
     icon: String?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    AndroidView(
-        factory = { context ->
-            ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        },
-        update = { imageView ->
-            loadIcon(icon, 108f) { drawable -> imageView.setImageDrawable(drawable) }
-        },
-        modifier =
-            modifier
-                .size(108.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onClick),
-    )
+    val label = stringResource(R.string.mine_view_avatar)
+    val colors = MaterialTheme.colorScheme
+    Box(
+        Modifier
+            .size(84.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+    ) {
+        key(icon) {
+            AndroidView(
+                factory = { context ->
+                    ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageResource(mangaR.drawable.base_icon_app)
+                        if (icon != null) loadIcon(icon, 84f) { setImageDrawable(it) }
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Icon(
+            Icons.Filled.Edit,
+            contentDescription = null,
+            tint = colors.onPrimary,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .background(colors.primary, CircleShape)
+                    .size(24.dp)
+                    .padding(5.dp),
+        )
+    }
 }

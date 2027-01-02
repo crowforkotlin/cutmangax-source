@@ -7,6 +7,13 @@
     <string name="mine_check_update">Check for updates</string>
     <string name="mine_about">About</string>
     <string name="mine_info">Personal information</string>
+    <string name="mine_guest_title">Signed out</string>
+    <string name="mine_guest_summary">Sign in to see your profile, change your avatar and manage your bookshelf and reading history.</string>
+    <string name="mine_gender_label">Gender</string>
+    <string name="mine_created_label">Member since</string>
+    <string name="mine_unknown_value">Unavailable</string>
+    <string name="mine_view_avatar">View or change avatar</string>
+    <string name="mine_exit_confirm">Sign out of this account?</string>
     <string name="mine_gender">Gender: %s</string>
     <string name="mine_nickname">Nickname: %s</string>
     <string name="mine_username">Account: %s</string>

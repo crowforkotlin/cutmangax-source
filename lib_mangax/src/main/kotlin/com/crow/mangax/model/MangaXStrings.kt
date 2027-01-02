@@ -27,6 +27,8 @@ object MangaXStrings {
     const val FactoryImpl = "FactoryImplementation"
 
     object URL {
+        const val Project = "https://github.com/crowforkotlin/cutmangax-source"
+
         // 列表组：实测 `/api/v3/h5/homeIndex2` 可用的五个主机，内容一致。
         // 第一个也是默认值，远程列表全部失败时回退到它。
         const val CopyManga01 = "api.copy202602.com"

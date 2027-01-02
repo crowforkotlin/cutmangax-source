@@ -2,14 +2,17 @@ package com.crow.module_main.ui.compose.settings
 
 import com.crow.base.R as UiR
 import com.crow.module_main.R as MainR
+import com.crow.module_mine.R as MineR
 
 /** 一级菜单与搜索共用入口标识，避免单双栏的路由顺序分离。 */
 internal enum class SettingsMenuItem(
-    val tab: SettingsTab?,
-    private val actionTitleRes: Int = 0,
+    val tab: SettingsTab,
     val keywords: List<Int> = emptyList(),
 ) {
-    MINE(null, UiR.string.base_ui_mine),
+    MINE(
+        SettingsTab.MINE,
+        keywords = listOf(MineR.string.mine_login, MineR.string.mine_exit, MineR.string.mine_info, MineR.string.mine_change_icon),
+    ),
     INTERFACE(
         SettingsTab.INTERFACE,
         keywords = listOf(UiR.string.base_ui_interface, UiR.string.base_ui_font_size, UiR.string.base_ui_font),
@@ -37,10 +40,10 @@ internal enum class SettingsMenuItem(
         SettingsTab.UPDATE,
         keywords = listOf(UiR.string.base_action_check_update, UiR.string.base_action_auto_update),
     ),
-    ABOUT(null, UiR.string.base_ui_about),
+    ABOUT(SettingsTab.ABOUT),
     ;
 
-    val titleRes get() = tab?.titleRes ?: actionTitleRes
+    val titleRes get() = tab.titleRes
 }
 
 internal data class SettingsMenuGroup(
@@ -49,9 +52,9 @@ internal data class SettingsMenuGroup(
     val aliases: List<Int> = emptyList(),
 )
 
-internal fun settingsMenuGroups(showMine: Boolean): List<SettingsMenuGroup> =
-    listOfNotNull(
-        if (showMine) SettingsMenuGroup(UiR.string.base_ui_account, listOf(SettingsMenuItem.MINE)) else null,
+internal fun settingsMenuGroups(): List<SettingsMenuGroup> =
+    listOf(
+        SettingsMenuGroup(UiR.string.base_ui_account, listOf(SettingsMenuItem.MINE)),
         SettingsMenuGroup(
             MainR.string.settings_menu_appearance,
             listOf(SettingsMenuItem.INTERFACE, SettingsMenuItem.THEME),

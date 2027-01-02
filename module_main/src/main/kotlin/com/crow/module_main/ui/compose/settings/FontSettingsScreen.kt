@@ -38,6 +38,7 @@ import com.crow.mangax.font.MangaXFontImports
 import com.crow.mangax.font.MangaXFontProvider
 import com.crow.mangax.font.MangaXFontRepository
 import com.crow.mangax.font.MangaXFontStore
+import com.crow.mangax.ui.compose.SettingDivider
 import com.crow.mangax.ui.compose.theme.textOn
 import kotlinx.coroutines.launch
 import com.crow.base.R as UiR
@@ -126,7 +127,8 @@ fun FontSettingsSection(
             }
         }
 
-    fontState.catalog.forEach { font ->
+    fontState.catalog.forEachIndexed { index, font ->
+        if (index > 0) SettingDivider()
         FontRow(
             font = font,
             selected = font.id == fontState.selectedId,
@@ -253,7 +255,7 @@ private fun FontRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(enabled = usable, onClick = onSelect)
-                .padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+                .padding(start = 8.dp, end = 20.dp, top = SettingsCompactPadding, bottom = SettingsCompactPadding),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected = selected, onClick = onSelect, enabled = usable)
@@ -371,7 +373,6 @@ private fun FontRow(
             )
         }
     }
-    SettingDivider()
 }
 
 /** 字节数按 MB / KB 二选一显示；字体普遍十几 MB，不需要更细的分档。 */

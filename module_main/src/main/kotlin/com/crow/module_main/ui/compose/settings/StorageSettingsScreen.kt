@@ -156,7 +156,7 @@ fun StorageSettingsScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 4.dp),
+                    .padding(horizontal = 24.dp, vertical = 5.dp),
         )
     }
 
