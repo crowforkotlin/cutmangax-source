@@ -55,10 +55,12 @@ import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
+import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
+import com.crow.module_discover.ui.viewmodel.CategoryFilter
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
 import com.crow.module_discover.ui.viewmodel.resolveBrowsePath
 import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
@@ -86,6 +88,7 @@ fun CategoryRoute(
     onBack: () -> Unit,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
+    author: String? = null,
 ) {
     val vm: DiscoverViewModel = koinViewModel()
     // 排序：字段（更新时间 / 热度）与方向（升 / 降），与浏览页同一套语义
@@ -118,11 +121,11 @@ fun CategoryRoute(
     }
 
     // 标签未到时使用已保存的地区，确认失效后才恢复全部。
-    LaunchedEffect(theme, sortByHot, ascending, isNovel, region, tag) {
+    LaunchedEffect(theme, author, sortByHot, ascending, isNovel, region, tag) {
         val selectedRegion = if (isNovel) "" else resolveBrowsePath(region, allRegions.takeIf { tag != null })
         if (!isNovel) region = selectedRegion
         val ordering = orderParam(hot = sortByHot, ascending = ascending)
-        val key = (if (isNovel) "n|" else "c|") + theme + "|" + ordering + "|" + selectedRegion
+        val key = CategoryFilter(isNovel, theme, ordering, selectedRegion, author?.takeIf { it.isNotBlank() }.orEmpty())
         val hasPager =
             if (isNovel) {
                 vm.mCategoryNovelFlowPager != null
@@ -132,9 +135,9 @@ fun CategoryRoute(
         if (vm.mCategoryKey == key && hasPager) return@LaunchedEffect
         val hadPreviousKey = vm.mCategoryKey != null
         if (isNovel) {
-            vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering))
+            vm.input(DiscoverIntent.GetCategoryNovel(theme = theme, ordering = ordering, author = author))
         } else {
-            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering, region = selectedRegion))
+            vm.input(DiscoverIntent.GetCategoryComic(theme = theme, ordering = ordering, region = selectedRegion, author = author))
         }
         // 页内切地区或排序才回顶；从详情返回首次建立或 key 未变时保留原位置
         if (hadPreviousKey) gridState.scrollToItem(0)
@@ -199,7 +202,7 @@ fun CategoryRoute(
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
-                        author = workListNames(grid, item.mAuthor) { it.mName },
+                        author = workNames(item.mAuthor) { it.mName },
                     )
                 },
                 onItemClick = { index, card ->
@@ -221,7 +224,7 @@ fun CategoryRoute(
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
-                        author = workListNames(grid, item.mAuthor) { it.mName },
+                        author = workNames(item.mAuthor) { it.mName },
                         categories = workListNames(grid, item.mTheme) { it.mName },
                     )
                 },

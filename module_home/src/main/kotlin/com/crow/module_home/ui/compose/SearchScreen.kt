@@ -375,6 +375,7 @@ fun SearchListItem(
         PosterCover(
             title = state.name,
             cover = state.cover,
+            author = if (state.creatorLabel == R.string.home_author) state.author else "",
             subtitle = listOf(state.hot, state.updated).filter { it.isNotBlank() }.joinToString(" · "),
         )
     }

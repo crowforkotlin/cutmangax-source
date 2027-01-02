@@ -13,4 +13,9 @@ class WorkListNamesTest {
     fun gridDoesNotEvaluateNames() {
         assertEquals("", workListNames(true, listOf(1, 2)) { error("Unexpected name lookup") })
     }
+
+    @Test
+    fun sharedNamesSkipEmptyAndDuplicates() {
+        assertEquals("A, B", workNames(listOf(" A ", "", "B", "A")) { it })
+    }
 }

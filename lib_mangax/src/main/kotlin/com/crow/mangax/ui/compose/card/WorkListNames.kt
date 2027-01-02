@@ -1,12 +1,10 @@
 package com.crow.mangax.ui.compose.card
 
-/** 网格不需要名称，列表按原顺序去除空白和重复项。 */
-public inline fun <T> workListNames(
-    grid: Boolean,
+/** 按原顺序清理名称，空白与重复项不占卡片空间。 */
+public inline fun <T> workNames(
     values: List<T>,
     name: (T) -> String,
 ): String {
-    if (grid) return ""
     val names = LinkedHashSet<String>()
     for (value in values) {
         val text = name(value).trim()
@@ -14,3 +12,10 @@ public inline fun <T> workListNames(
     }
     return names.joinToString(", ")
 }
+
+/** 分类等仅列表显示的字段在网格模式下无需整理。 */
+public inline fun <T> workListNames(
+    grid: Boolean,
+    values: List<T>,
+    name: (T) -> String,
+): String = if (grid) "" else workNames(values, name)

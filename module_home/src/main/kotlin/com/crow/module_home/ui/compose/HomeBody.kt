@@ -74,6 +74,7 @@ import com.crow.mangax.tools.extensions.getImageUrlByResolution
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.card.rememberWorkGridTitle
 import com.crow.mangax.ui.compose.card.workGridCoverMaxWidth
+import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.theme.MangaXTheme
 import com.crow.module_home.R
@@ -159,6 +160,8 @@ fun Recommend(
                     model = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
                     _name = comic.mName,
                     text = formatHotValue(comic.mPopular),
+                    author =
+                        workNames(comic.mAuthorResult) { it.name },
                     modifier = Modifier.width(cardWidth),
                     onClick = { onClick(comic.mName, comic.mPathWord) },
                 )
@@ -316,6 +319,7 @@ fun InfoCard(
     _name: String,
     text: String,
     modifier: Modifier = Modifier,
+    author: String = "",
     onClick: () -> Unit,
 ) {
     androidx.compose.material3.Surface(
@@ -323,7 +327,7 @@ fun InfoCard(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
     ) {
-        PosterCover(title = _name, cover = model, subtitle = text, allowOriginal = false)
+        PosterCover(title = _name, cover = model, subtitle = text, allowOriginal = false, author = author)
     }
 }
 

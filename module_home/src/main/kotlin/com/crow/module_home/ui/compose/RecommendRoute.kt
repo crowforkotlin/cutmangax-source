@@ -49,6 +49,7 @@ import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
+import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_home.R
 import com.crow.module_home.model.intent.HomeIntent
@@ -165,7 +166,7 @@ fun RecommendRoute(
                             name = comic.mName,
                             hot = formatHotValue(comic.mPopular),
                             cover = getImageUrlByProxy(getImageUrlByResolution(comic.mImageUrl.orEmpty())),
-                            author = workListNames(grid, comic.mAuthorResult) { it.name },
+                            author = workNames(comic.mAuthorResult) { it.name },
                             categories = workListNames(grid, comic.mTheme) { it.mName },
                         ),
                     onClick = { onComicInfo(comic.mName, comic.mPathWord) },

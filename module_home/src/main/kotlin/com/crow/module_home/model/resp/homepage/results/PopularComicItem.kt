@@ -16,6 +16,17 @@ data class PopularComicItem(
     val mPathWord: String = "",
     @SerialName("cover")
     val mImageUrl: String = "",
+    @SerialName("author")
+    val mAuthor: List<AuthorResult> = emptyList(),
     @SerialName("popular")
     val mPopular: Int = 0,
 )
+
+fun PopularComicItem.toRecommendationComic(): ComicResultXX =
+    ComicResultXX(
+        mName = mName,
+        mPathWord = mPathWord,
+        mImageUrl = mImageUrl,
+        mPopular = mPopular,
+        mAuthorResult = mAuthor,
+    )

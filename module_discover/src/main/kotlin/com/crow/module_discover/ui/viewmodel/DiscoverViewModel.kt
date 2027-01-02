@@ -77,23 +77,24 @@ class DiscoverViewModel(
             }) { page -> OffsetPage(page.mList, page.mTotal) }
     }
 
-    var mCategoryKey: String? = null
+    var mCategoryKey: CategoryFilter? = null
     var mCategoryFlowPager: Flow<PagingData<DiscoverComicHomeResult>>? by mutableStateOf(null)
     var mCategoryNovelFlowPager: Flow<PagingData<DiscoverNovelHomeResult>>? by mutableStateOf(null)
 
     private fun getCategoryComic(intent: DiscoverIntent.GetCategoryComic) {
-        mCategoryKey = "c|${intent.theme}|${intent.ordering}|${intent.region}"
+        mCategoryKey =
+            CategoryFilter(false, intent.theme, intent.ordering, intent.region, intent.author?.takeIf { it.isNotBlank() }.orEmpty())
         mCategoryFlowPager =
             discoverPager(comicCategoryCache, AppMessage.COMIC_CATEGORIES(), { position, size ->
-                repository.getComicHome(position, size, intent.ordering, intent.theme, intent.region)
+                repository.getComicHome(position, size, intent.ordering, intent.theme, intent.region, intent.author)
             }) { page -> OffsetPage(page.mList, page.mTotal) }
     }
 
     private fun getCategoryNovel(intent: DiscoverIntent.GetCategoryNovel) {
-        mCategoryKey = "n|${intent.theme}|${intent.ordering}|"
+        mCategoryKey = CategoryFilter(true, intent.theme, intent.ordering, author = intent.author?.takeIf { it.isNotBlank() }.orEmpty())
         mCategoryNovelFlowPager =
             discoverPager(novelCategoryCache, AppMessage.NOVEL_CATEGORIES(), { position, size ->
-                repository.getNovelHome(position, size, intent.ordering, intent.theme)
+                repository.getNovelHome(position, size, intent.ordering, intent.theme, intent.author)
             }) { page -> OffsetPage(page.mList, page.mTotal) }
     }
 

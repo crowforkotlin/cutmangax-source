@@ -17,6 +17,7 @@ import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXPreferencesConfig.mUpdatePrefix
 import com.crow.mangax.model.resp.MangaXResultResp
 import com.crow.mangax.model.resp.errorText
+import com.crow.mangax.ui.compose.card.workNames
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
 import com.crow.module_bookshelf.model.intent.BookshelfIntent
 import com.crow.module_bookshelf.network.BookShelfRepository
@@ -100,6 +101,7 @@ class BookshelfViewModel(
                                     mLastChapterName = comic.mLastChapterName.orEmpty(),
                                     mPathword = comic.mPathWord.orEmpty(),
                                     mIsComic = true,
+                                    author = workNames(comic.mAuthor) { it.mName },
                                 )
                             }
                         // 过滤掉空项后 items 会比原始条数少，偏移推进必须按服务端原始条数
@@ -139,6 +141,7 @@ class BookshelfViewModel(
                                     mLastChapterName = novel.mLastChapterName.orEmpty(),
                                     mPathword = novel.mPathWord.orEmpty(),
                                     mIsComic = false,
+                                    author = workNames(novel.mAuthor) { it.mName },
                                 )
                             }
                         OffsetPage(items = beans, total = page.mTotal, rawCount = page.mList.size)

@@ -127,29 +127,23 @@ fun LoadingHistorySkeleton(modifier: Modifier = Modifier) {
 @Composable
 fun LoadingDetailSkeleton(modifier: Modifier = Modifier) {
     val loading = stringResource(baseR.string.base_ui_loading)
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = loading },
+    Column(
+        modifier = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = loading }.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        val coverWidth = (maxWidth * 0.36f).coerceIn(72.dp, 160.dp)
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SkeletonBlock(Modifier.width(coverWidth).aspectRatio(3f / 4f))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
+        DetailCoverAndMeta(
+            cover = { SkeletonBlock(it.aspectRatio(3f / 4f)) },
+            meta = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     repeat(4) { index ->
                         SkeletonBlock(Modifier.fillMaxWidth(if (index == 0) 0.9f else 0.65f).height(14.dp))
                     }
                 }
-            }
-            SkeletonBlock(Modifier.fillMaxWidth().height(36.dp))
-            repeat(3) { index ->
-                SkeletonBlock(Modifier.fillMaxWidth(if (index == 2) 0.6f else 1f).height(12.dp))
-            }
+            },
+        )
+        SkeletonBlock(Modifier.fillMaxWidth().height(36.dp))
+        repeat(3) { index ->
+            SkeletonBlock(Modifier.fillMaxWidth(if (index == 2) 0.6f else 1f).height(12.dp))
         }
     }
 }

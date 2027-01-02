@@ -1,5 +1,7 @@
 package com.crow.module_book.ui.compose
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,20 +10,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.foundation.withoutVisualEffect
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.max
+import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 
 /**
  * 详情页窄屏的「两层吸附」：按钮行常驻，标签行停在按钮下方。
@@ -36,36 +43,80 @@ import kotlin.math.max
  *       元数据重新出现。
  */
 @Stable
-class BookPinnedStackState {
+class BookPinnedStackState internal constructor(
+    viewportPx: Int,
+    minimumContentPx: Int,
+    defaultButtonsPx: Int,
+    defaultTabsPx: Int,
+) {
+    private var viewportPx by mutableIntStateOf(viewportPx)
+    private var minimumContentPx by mutableIntStateOf(minimumContentPx)
+    private var defaultButtonsPx by mutableIntStateOf(defaultButtonsPx)
+    private var defaultTabsPx by mutableIntStateOf(defaultTabsPx)
     internal var buttonsHeightPx by mutableIntStateOf(0)
     internal var tabsHeightPx by mutableIntStateOf(0)
+
+    internal fun updateViewport(
+        viewport: Int,
+        minimum: Int,
+        buttons: Int,
+        tabs: Int,
+    ) {
+        viewportPx = viewport
+        minimumContentPx = minimum
+        defaultButtonsPx = buttons
+        defaultTabsPx = tabs
+    }
+
+    internal val buttonsSlotPx: Int get() = buttonsHeightPx.takeIf { it > 0 } ?: defaultButtonsPx
+    internal val tabsSlotPx: Int get() = tabsHeightPx.takeIf { it > 0 } ?: defaultTabsPx
+    internal val pinEnabled: Boolean
+        get() = canPinDetailStack(viewportPx, buttonsSlotPx, tabsSlotPx, minimumContentPx)
+    internal val obstructionHeightPx: Int
+        get() = if (pinEnabled) buttonsSlotPx + tabsSlotPx else 0
 }
 
-@Composable
-fun rememberBookPinnedStackState(): BookPinnedStackState = remember { BookPinnedStackState() }
+internal fun canPinDetailStack(
+    viewport: Int,
+    buttons: Int,
+    tabs: Int,
+    minimumContent: Int,
+): Boolean = buttons > 0 && tabs > 0 && viewport - buttons - tabs >= minimumContent
 
-/** 列表里留给按钮行的占位：高度与真实按钮行一致 */
+@Composable
+fun rememberBookPinnedStackState(viewportHeight: Dp): BookPinnedStackState {
+    val density = LocalDensity.current
+    val viewport = with(density) { viewportHeight.roundToPx() }
+    val minimum = maxOf(with(density) { 96.dp.roundToPx() }, (viewport * 0.35f).toInt())
+    val buttons = with(density) { 56.dp.roundToPx() }
+    val tabs = with(density) { 48.dp.roundToPx() }
+    val state = remember { BookPinnedStackState(viewport, minimum, buttons, tabs) }
+    SideEffect { state.updateViewport(viewport, minimum, buttons, tabs) }
+    return state
+}
+
+/** 列表处理越界输入，父层同时绘制列表和吸附层的回弹。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun BookDetailOverscrollBox(content: @Composable (OverscrollEffect?) -> Unit) {
+    val effect = rememberOverscrollEffect()
+    val inputEffect = remember(effect) { effect?.withoutVisualEffect() }
+    Box(Modifier.fillMaxSize().clipToBounds().then(if (effect != null) Modifier.overscroll(effect) else Modifier)) {
+        content(inputEffect)
+    }
+}
+
+/** 占位始终保留，实际控件只在父层绘制一次。 */
 @Composable
 fun BookButtonsSlot(state: BookPinnedStackState) {
     val density = LocalDensity.current
-    Spacer(
-        modifier =
-            Modifier.height(
-                if (state.buttonsHeightPx > 0) with(density) { state.buttonsHeightPx.toDp() } else 56.dp,
-            ),
-    )
+    Spacer(Modifier.height(with(density) { state.buttonsSlotPx.toDp() }))
 }
 
-/** 列表里留给标签行的占位 */
 @Composable
 fun BookTabsSlot(state: BookPinnedStackState) {
     val density = LocalDensity.current
-    Spacer(
-        modifier =
-            Modifier.height(
-                if (state.tabsHeightPx > 0) with(density) { state.tabsHeightPx.toDp() } else 48.dp,
-            ),
-    )
+    Spacer(Modifier.height(with(density) { state.tabsSlotPx.toDp() }))
 }
 
 /**
@@ -89,26 +140,28 @@ fun BookPinnedStack(
         // 位置在 layout 阶段直接读 listState.layoutInfo —— 不用 derivedStateOf 缓存，
         // 否则旋屏后（布局信息整体变化）会拿上一帧的旧偏移，出现吸附错位
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = MangaXThemeDefaults.pageBackground,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .offset { IntOffset(0, slotTop(listState.layoutInfo, buttonsSlotIndex).coerceAtLeast(0)) }
-                    .onSizeChanged { if (it.height != state.buttonsHeightPx) state.buttonsHeightPx = it.height },
+                    .offset {
+                        val top = slotTop(listState.layoutInfo, buttonsSlotIndex, state.buttonsSlotPx)
+                        IntOffset(0, detailButtonsTop(top, state.pinEnabled))
+                    }.onSizeChanged { if (it.height != state.buttonsHeightPx) state.buttonsHeightPx = it.height },
         ) {
             buttons()
         }
         // 标签层：既不高于「按钮底部」，也不低于占位项当前位置 —— 两头都跟手
         Surface(
-            color = MaterialTheme.colorScheme.background,
+            color = MangaXThemeDefaults.pageBackground,
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .offset {
                         val info = listState.layoutInfo
-                        val buttonsY = slotTop(info, buttonsSlotIndex).coerceAtLeast(0)
-                        val tabsSlotY = slotTop(info, tabsSlotIndex)
-                        IntOffset(0, max(buttonsY + state.buttonsHeightPx, tabsSlotY))
+                        val buttonsY = slotTop(info, buttonsSlotIndex, state.buttonsSlotPx)
+                        val tabsSlotY = slotTop(info, tabsSlotIndex, state.tabsSlotPx)
+                        IntOffset(0, detailTabsTop(buttonsY, state.buttonsSlotPx, tabsSlotY, state.pinEnabled))
                     }.onSizeChanged { if (it.height != state.tabsHeightPx) state.tabsHeightPx = it.height },
         ) {
             tabs()
@@ -119,14 +172,38 @@ fun BookPinnedStack(
 /**
  * 占位项相对列表可视区顶部的偏移。
  *
- * 占位已滚过顶之后没有可见项信息，返回 0（钉住）；还没进入可视区时返回一个很大的值，
- * 让上层画到看不见的地方。
+ * 已滚出的占位返回负的自身高度，未进入的占位放到视口下方。
+ * 空间足够时由绘制层将位置限制在吸附区。
  */
 private fun slotTop(
     info: LazyListLayoutInfo,
     index: Int,
-): Int {
-    info.visibleItemsInfo.firstOrNull { it.index == index }?.let { return it.offset }
-    val firstIndex = info.visibleItemsInfo.firstOrNull()?.index ?: 0
-    return if (firstIndex > index) 0 else info.viewportSize.height + 1
-}
+    height: Int,
+): Int =
+    detailSlotTop(
+        info.visibleItemsInfo.firstOrNull { it.index == index }?.offset,
+        info.visibleItemsInfo.firstOrNull()?.index ?: 0,
+        index,
+        height,
+        info.viewportSize.height,
+    )
+
+internal fun detailSlotTop(
+    offset: Int?,
+    firstIndex: Int,
+    index: Int,
+    height: Int,
+    viewport: Int,
+): Int = offset ?: if (firstIndex > index) -height else viewport + 1
+
+internal fun detailButtonsTop(
+    top: Int,
+    pin: Boolean,
+): Int = if (pin) maxOf(0, top) else top
+
+internal fun detailTabsTop(
+    buttonTop: Int,
+    buttonHeight: Int,
+    tabsTop: Int,
+    pin: Boolean,
+): Int = if (pin) maxOf(maxOf(0, buttonTop) + buttonHeight, tabsTop) else tabsTop

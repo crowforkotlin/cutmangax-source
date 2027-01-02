@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.mangax.ui.compose.theme.textOn
 
 /**
@@ -35,8 +36,8 @@ fun BookTabRow(
         selectedTabIndex = selected,
         modifier = modifier.fillMaxWidth(),
         edgePadding = 0.dp,
-        containerColor = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surface),
+        containerColor = MangaXThemeDefaults.pageBackground,
+        contentColor = MaterialTheme.colorScheme.primary.textOn(MangaXThemeDefaults.pageBackground),
         divider = {},
     ) {
         labels.forEachIndexed { index, label ->

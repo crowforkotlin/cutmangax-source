@@ -13,10 +13,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** 嵌入详情把章节放在信息下方，独立页面仍按实际宽度选择布局。 */
 val LocalEmbeddedDetail = staticCompositionLocalOf { false }
+
+/** 详情页按实际内容视口分栏，嵌入时由外层负责分栏。 */
+data class DetailPaneLayout(
+    val wide: Boolean,
+    val sidebarWidth: Float,
+    val gap: Float,
+)
+
+fun resolveDetailPaneLayout(
+    width: Float,
+    height: Float,
+    fontScale: Float,
+    embedded: Boolean,
+): DetailPaneLayout {
+    val w = width.coerceAtLeast(0f)
+    val scale = maxOf(1f, fontScale)
+    val gap = 16f
+    val wide = !embedded && height >= 240f && w >= 680f && w >= 540f * scale + gap
+    val sidebar = if (wide) minOf(420f * scale, w * 0.42f, w - 300f * scale - gap).coerceAtLeast(0f) else 0f
+    return DetailPaneLayout(wide, sidebar, gap)
+}
+
+/** 在滚动容器外提供可用高度，避免懒列表的无限高度约束放大封面。 */
+val LocalDetailViewportHeight = staticCompositionLocalOf { Dp.Unspecified }
 
 internal data class DetailHeaderLayout(
     val coverWidth: Float,
@@ -44,8 +69,9 @@ fun DetailCoverAndMeta(
     meta: @Composable () -> Unit,
 ) {
     val scale = LocalDensity.current.fontScale
-    // 懒列表的高度约束可能无限，使用随窗口变化的配置高度并预留顶栏空间。
-    val availableHeight = (LocalConfiguration.current.screenHeightDp - 96).coerceAtLeast(0).toFloat()
+    val viewport = LocalDetailViewportHeight.current
+    val availableHeight =
+        if (viewport == Dp.Unspecified) (LocalConfiguration.current.screenHeightDp - 96).coerceAtLeast(0).toFloat() else viewport.value
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val layout = detailHeaderLayout(maxWidth.value, scale, availableHeight)
         if (layout.sideBySide) {

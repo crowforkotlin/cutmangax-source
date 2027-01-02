@@ -21,8 +21,8 @@ import com.crow.module_home.model.intent.HomeIntent
 import com.crow.module_home.model.resp.homepage.Banner
 import com.crow.module_home.model.resp.homepage.ComicDatas
 import com.crow.module_home.model.resp.homepage.Topices
-import com.crow.module_home.model.resp.homepage.results.ComicResultXX
 import com.crow.module_home.model.resp.homepage.results.RecComicsResult
+import com.crow.module_home.model.resp.homepage.results.toRecommendationComic
 import com.crow.module_home.model.resp.search.comic_reuslt.SearchComicResult
 import com.crow.module_home.model.resp.search.novel_result.SearchNovelResult
 import com.crow.module_home.network.HomeRepository
@@ -274,13 +274,7 @@ class HomeViewModel(
                 incoming.map { comic ->
                     RecComicsResult(
                         mType = 1,
-                        mComic =
-                            ComicResultXX(
-                                mName = comic.mName,
-                                mPathWord = comic.mPathWord,
-                                mImageUrl = comic.mImageUrl,
-                                mPopular = comic.mPopular,
-                            ),
+                        mComic = comic.toRecommendationComic(),
                     )
                 }
             val page = recommendationPages.page(mapped, mPopularOffset)

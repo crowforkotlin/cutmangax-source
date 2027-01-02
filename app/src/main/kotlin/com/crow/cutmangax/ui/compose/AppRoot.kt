@@ -140,11 +140,13 @@ import com.crow.module_book.ui.compose.ComicDownloadRoute
 import com.crow.module_book.ui.compose.ComicDownloadRouteNav
 import com.crow.module_book.ui.compose.ComicInfoRoute
 import com.crow.module_book.ui.compose.DownloadManagerRoute
+import com.crow.module_book.ui.compose.LocalBookAuthorClick
 import com.crow.module_book.ui.compose.NovelDownloadRoute
 import com.crow.module_book.ui.compose.NovelInfoRoute
 import com.crow.module_bookshelf.ui.compose.BookshelfRoute
 import com.crow.module_discover.ui.compose.BrowseRoute
 import com.crow.module_discover.ui.compose.CategoryRoute
+import com.crow.module_discover.ui.viewmodel.authorCategoryRoute
 import com.crow.module_home.ui.compose.ARG_TOPIC
 import com.crow.module_home.ui.compose.HomeRoute
 import com.crow.module_home.ui.compose.RecommendRoute
@@ -223,8 +225,8 @@ private object AppRoute {
     const val COMIC_DETAIL_PATTERN = "$COMIC_DETAIL/{pathword}/{name}?$ARG_OFFLINE={$ARG_OFFLINE}"
     const val CATEGORY_COMIC = "category/comic"
     const val CATEGORY_NOVEL = "category/novel"
-    const val CATEGORY_NOVEL_PATTERN = "$CATEGORY_NOVEL?theme={theme}&title={title}"
-    const val CATEGORY_COMIC_PATTERN = "$CATEGORY_COMIC?theme={theme}&title={title}"
+    const val CATEGORY_NOVEL_PATTERN = "$CATEGORY_NOVEL?theme={theme}&title={title}&author={author}"
+    const val CATEGORY_COMIC_PATTERN = "$CATEGORY_COMIC?theme={theme}&title={title}&author={author}"
     const val ANIME_CATEGORY = "category/anime"
     const val ANIME_CATEGORY_PATTERN = "$ANIME_CATEGORY?theme={theme}&title={title}"
     const val ARG_THEME = "theme"
@@ -860,6 +862,10 @@ fun AppRoot() {
                             type = NavType.StringType
                             defaultValue = ""
                         },
+                        navArgument("author") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
                         navArgument(AppRoute.ARG_TITLE) {
                             type = NavType.StringType
                             defaultValue = ""
@@ -870,6 +876,7 @@ fun AppRoot() {
                     CategoryRoute(
                         title = entry.arguments?.getString(AppRoute.ARG_TITLE).orEmpty(),
                         theme = entry.arguments?.getString(AppRoute.ARG_THEME).orEmpty(),
+                        author = entry.arguments?.getString("author")?.takeIf { it.isNotBlank() },
                         initialOrdering = "-datetime_updated",
                         isNovel = false,
                         onBack = { secondaryNavController.popBackStack() },
@@ -890,6 +897,10 @@ fun AppRoot() {
                             type = NavType.StringType
                             defaultValue = ""
                         },
+                        navArgument("author") {
+                            type = NavType.StringType
+                            defaultValue = ""
+                        },
                         navArgument(AppRoute.ARG_TITLE) {
                             type = NavType.StringType
                             defaultValue = ""
@@ -900,6 +911,7 @@ fun AppRoot() {
                     CategoryRoute(
                         title = entry.arguments?.getString(AppRoute.ARG_TITLE).orEmpty(),
                         theme = entry.arguments?.getString(AppRoute.ARG_THEME).orEmpty(),
+                        author = entry.arguments?.getString("author")?.takeIf { it.isNotBlank() },
                         initialOrdering = "-datetime_updated",
                         isNovel = true,
                         onBack = { secondaryNavController.popBackStack() },
@@ -1350,53 +1362,60 @@ private fun AppDetailContent(
     onBack: () -> Unit,
     offline: Boolean = false,
 ) {
-    when (tab) {
-        0 ->
-            ComicInfoRoute(
-                pathword = path,
-                name = name,
-                offlineOnly = offline,
-                onBack = onBack,
-                onNavigateDownload = { download, uuid, bookName, pathword ->
-                    navigation.navigate(ComicDownloadRouteNav.build(download, uuid, bookName, pathword))
-                },
-                onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
-                onTagClick = { title, tag ->
-                    navigation.navigate(
-                        "${AppRoute.CATEGORY_COMIC}?${AppRoute.ARG_THEME}=$tag" +
-                            "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
-                    )
-                },
-            )
-        1 ->
-            NovelInfoRoute(
-                pathword = path,
-                name = name,
-                offlineOnly = offline,
-                onBack = onBack,
-                onNavigateDownload = {
-                    navigation.navigate("${AppRoute.NOVEL_DOWNLOAD}/$path/${Uri.encode(name)}")
-                },
-                onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
-                onTagClick = { title, tag ->
-                    navigation.navigate(
-                        "${AppRoute.CATEGORY_NOVEL}?${AppRoute.ARG_THEME}=$tag" +
-                            "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
-                    )
-                },
-            )
-        2 ->
-            AnimeInfoRoute(
-                pathword = path,
-                name = name,
-                onBack = onBack,
-                onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
-                onTagClick = { title, tag ->
-                    navigation.navigate(
-                        "${AppRoute.ANIME_CATEGORY}?${AppRoute.ARG_THEME}=$tag" +
-                            "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
-                    )
-                },
-            )
+    CompositionLocalProvider(
+        LocalBookAuthorClick provides { name, author ->
+            val destination = if (tab == 1) AppRoute.CATEGORY_NOVEL else AppRoute.CATEGORY_COMIC
+            authorCategoryRoute(destination, name, author)?.let { navigation.navigate(it) }
+        },
+    ) {
+        when (tab) {
+            0 ->
+                ComicInfoRoute(
+                    pathword = path,
+                    name = name,
+                    offlineOnly = offline,
+                    onBack = onBack,
+                    onNavigateDownload = { download, uuid, bookName, pathword ->
+                        navigation.navigate(ComicDownloadRouteNav.build(download, uuid, bookName, pathword))
+                    },
+                    onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
+                    onTagClick = { title, tag ->
+                        navigation.navigate(
+                            "${AppRoute.CATEGORY_COMIC}?${AppRoute.ARG_THEME}=$tag" +
+                                "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
+                        )
+                    },
+                )
+            1 ->
+                NovelInfoRoute(
+                    pathword = path,
+                    name = name,
+                    offlineOnly = offline,
+                    onBack = onBack,
+                    onNavigateDownload = {
+                        navigation.navigate("${AppRoute.NOVEL_DOWNLOAD}/$path/${Uri.encode(name)}")
+                    },
+                    onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
+                    onTagClick = { title, tag ->
+                        navigation.navigate(
+                            "${AppRoute.CATEGORY_NOVEL}?${AppRoute.ARG_THEME}=$tag" +
+                                "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
+                        )
+                    },
+                )
+            2 ->
+                AnimeInfoRoute(
+                    pathword = path,
+                    name = name,
+                    onBack = onBack,
+                    onCoverPreview = { imageUrl, title -> navigation.navigateImagePreview(imageUrl, title) },
+                    onTagClick = { title, tag ->
+                        navigation.navigate(
+                            "${AppRoute.ANIME_CATEGORY}?${AppRoute.ARG_THEME}=$tag" +
+                                "&${AppRoute.ARG_TITLE}=${Uri.encode(title)}",
+                        )
+                    },
+                )
+        }
     }
 }

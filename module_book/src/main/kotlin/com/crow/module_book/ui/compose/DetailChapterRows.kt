@@ -67,6 +67,19 @@ internal fun detailTabsNotPinned(
     return firstVisibleIndex < DETAIL_NARROW_HEADER_SLOTS
 }
 
+/** 头部仍可见时保留原位置，避免切换网格把简介直接滚出视口。 */
+internal fun detailCanAnchorGrid(
+    pinEnabled: Boolean,
+    firstVisibleIndex: Int,
+    tabsSlotOffset: Int?,
+    buttonsHeight: Int,
+): Boolean =
+    if (pinEnabled) {
+        !detailTabsNotPinned(buttonsHeight, firstVisibleIndex, tabsSlotOffset)
+    } else {
+        firstVisibleIndex >= DETAIL_NARROW_HEADER_SLOTS
+    }
+
 /**
  * 纯映射：把旧列数下的章节行号映射为新列数下的行号。
  *
@@ -152,10 +165,10 @@ internal fun PreserveDetailViewport(
             val oldPinned = previous.pinned
             val tabsOffset = info.visibleItemsInfo.firstOrNull { it.index == DETAIL_TABS_SLOT_INDEX }?.offset
             val oldObstruction =
-                if (wasNarrow && oldPinned != null &&
-                    !detailTabsNotPinned(oldPinned.buttonsHeightPx, listState.firstVisibleItemIndex, tabsOffset)
+                if (wasNarrow && oldPinned?.pinEnabled == true &&
+                    !detailTabsNotPinned(oldPinned.buttonsSlotPx, listState.firstVisibleItemIndex, tabsOffset)
                 ) {
-                    oldPinned.buttonsHeightPx + oldPinned.tabsHeightPx
+                    oldPinned.obstructionHeightPx
                 } else {
                     0
                 }
@@ -184,7 +197,7 @@ internal fun PreserveDetailViewport(
                         } else {
                             val newObstruction =
                                 if (narrow && pinned != null) {
-                                    pinned.buttonsHeightPx + pinned.tabsHeightPx
+                                    pinned.obstructionHeightPx
                                 } else {
                                     0
                                 }
@@ -192,7 +205,7 @@ internal fun PreserveDetailViewport(
                         },
                 )
                 if (!wasNarrow && narrow && pinned != null && target > 0 &&
-                    pinned.buttonsHeightPx == 0 && !listState.isScrollInProgress
+                    pinned.pinEnabled && pinned.buttonsHeightPx == 0 && !listState.isScrollInProgress
                 ) {
                     previous.correction =
                         scope.launch {
@@ -200,10 +213,10 @@ internal fun PreserveDetailViewport(
                                 snapshotFlow {
                                     Triple(pinned.buttonsHeightPx, pinned.tabsHeightPx, listState.isScrollInProgress)
                                 }.first { (buttons, tabs, scrolling) -> scrolling || (buttons > 0 && tabs > 0) }
-                            if (!ready.third && !listState.isScrollInProgress &&
+                            if (!ready.third && previous.narrow == true && previous.pinned === pinned && !listState.isScrollInProgress &&
                                 listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == 0
                             ) {
-                                listState.requestScrollToItem(target, -ready.first - ready.second)
+                                listState.requestScrollToItem(target, -pinned.obstructionHeightPx)
                             }
                         }
                 }
@@ -256,16 +269,16 @@ internal fun LazyListState.requestDetailGridAnchor(
         if (pinned == null) {
             0
         } else {
-            pinned.buttonsHeightPx + pinned.tabsHeightPx
+            pinned.obstructionHeightPx
         }
     if (pinned != null) {
         val tabsSlotOffset =
             visibleItems.firstOrNull { it.index == DETAIL_TABS_SLOT_INDEX }?.offset
-        if (
-            detailTabsNotPinned(
-                pinned.buttonsHeightPx,
+        if (!detailCanAnchorGrid(
+                pinned.pinEnabled,
                 visibleItems.first().index,
                 tabsSlotOffset,
+                pinned.buttonsSlotPx,
             )
         ) {
             return

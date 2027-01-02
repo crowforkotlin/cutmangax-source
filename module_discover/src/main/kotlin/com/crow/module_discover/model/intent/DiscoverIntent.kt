@@ -19,6 +19,7 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
     data class GetCategoryNovel(
         val theme: String = "",
         val ordering: String = "-datetime_updated",
+        val author: String? = null,
     ) : DiscoverIntent()
 
     /** 分类结果页（详情页 tag 钻取进来）：按类别 + 排序取漫画列表 */
@@ -27,5 +28,6 @@ open class DiscoverIntent private constructor() : BaseMviIntent() {
         val ordering: String = "-datetime_updated",
         /** 地区（接口的 top 参数）：分类页可再按地区收窄 */
         val region: String = "",
+        val author: String? = null,
     ) : DiscoverIntent()
 }

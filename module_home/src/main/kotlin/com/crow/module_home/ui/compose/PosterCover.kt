@@ -18,12 +18,13 @@ fun PosterCover(
     modifier: Modifier = Modifier,
     subtitle: String = "",
     allowOriginal: Boolean = true,
+    author: String = "",
 ) {
     Column(
         Modifier.wrapContentWidth().widthIn(max = workGridCoverMaxWidth()).then(modifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        WorkGridCover(title = title, cover = cover, subtitle = subtitle, allowOriginal = allowOriginal)
-        WorkGridLabels(title = title, subtitle = subtitle)
+        WorkGridCover(title = title, cover = cover, subtitle = subtitle, allowOriginal = allowOriginal, author = author)
+        WorkGridLabels(title = title, subtitle = subtitle, author = author)
     }
 }

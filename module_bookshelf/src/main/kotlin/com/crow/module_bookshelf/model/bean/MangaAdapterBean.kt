@@ -9,4 +9,5 @@ data class MangaAdapterBean(
     val mLastBrowerName: String? = null,
     val mLastChapterName: String? = null,
     val mIsComic: Boolean? = false,
+    val author: String = "",
 )

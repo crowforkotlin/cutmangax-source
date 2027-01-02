@@ -101,6 +101,7 @@ import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.workGridCoverMaxWidth
+import com.crow.mangax.ui.compose.card.workNames
 import com.crow.module_anime.model.intent.AnimeIntent
 import com.crow.module_anime.model.resp.search.SearchResult
 import com.crow.module_anime.ui.viewmodel.AnimeViewModel
@@ -1233,6 +1234,7 @@ private fun ComicSearchList(
     SearchPagingList(
         active = active,
         hasFilterRow = true,
+        hasAuthor = true,
         lazyItems = items,
         header = header,
         poster = poster,
@@ -1256,10 +1258,7 @@ private fun ComicSearchList(
                 SearchCardUiState(
                     name = item.mName,
                     author =
-                        item.mAuthor
-                            .map { it.mName }
-                            .filter { it.isNotBlank() }
-                            .joinToString(),
+                        workNames(item.mAuthor) { it.mName },
                     alias = item.mAlias,
                     hot =
                         item.mPopular
@@ -1305,6 +1304,7 @@ private fun NovelSearchList(
     SearchPagingList(
         active = active,
         hasFilterRow = true,
+        hasAuthor = true,
         lazyItems = items,
         header = header,
         poster = poster,
@@ -1327,10 +1327,7 @@ private fun NovelSearchList(
                 SearchCardUiState(
                     name = item.mName,
                     author =
-                        item.mAuthor
-                            .map { it.mName }
-                            .filter { it.isNotBlank() }
-                            .joinToString(),
+                        workNames(item.mAuthor) { it.mName },
                     hot =
                         item.mPopular
                             ?.takeIf { it > 0 }
@@ -1368,6 +1365,7 @@ private fun NovelSearchList(
 private fun <T : Any> SearchPagingList(
     active: Boolean,
     hasFilterRow: Boolean,
+    hasAuthor: Boolean = false,
     lazyItems: LazyPagingItems<T>,
     header: @Composable (Int) -> Unit,
     poster: Boolean,
@@ -1508,6 +1506,7 @@ private fun <T : Any> SearchPagingList(
                 coverPoster = MangaXPreferencesConfig.mPosterCover,
                 hasFilterRow = hasFilterRow,
                 normalMaxWidth = workGridCoverMaxWidth().value,
+                hasAuthor = hasAuthor,
             ).dp
         LazyVerticalGrid(
             columns = searchColumns(poster, maxWidth.value),

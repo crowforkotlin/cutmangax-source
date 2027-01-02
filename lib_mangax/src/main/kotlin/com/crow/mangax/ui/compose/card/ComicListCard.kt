@@ -64,7 +64,7 @@ public fun ComicListCard(
             .clickable(role = Role.Button, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        WorkGridCover(title = state.name, cover = state.cover, subtitle = subtitle)
-        WorkGridLabels(title = state.name, subtitle = subtitle)
+        WorkGridCover(title = state.name, cover = state.cover, subtitle = subtitle, author = state.author)
+        WorkGridLabels(title = state.name, subtitle = subtitle, author = state.author)
     }
 }

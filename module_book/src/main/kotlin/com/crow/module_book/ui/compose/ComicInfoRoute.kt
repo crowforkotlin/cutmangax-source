@@ -274,7 +274,12 @@ fun ComicInfoRoute(
             scope.launch {
                 metaState =
                     metaState.copy(
-                        author = context.getString(R.string.book_author, comicInfo.mAuthor.joinToString { it.mName }),
+                        authors =
+                            normalizeBookAuthors(
+                                comicInfo.mAuthor.map {
+                                    BookAuthor(it.mName, it.mPathWord)
+                                },
+                            ).map { it.copy(name = MangaXChineseConverter.convert(it.name)) },
                         hot = context.getString(R.string.book_hot, formatHotValue(comicInfo.mPopular)),
                         update = context.getString(R.string.book_update, comicInfo.mDatetimeUpdated),
                         chapter =
@@ -293,7 +298,7 @@ fun ComicInfoRoute(
         } else {
             metaState =
                 metaState.copy(
-                    author = context.getString(R.string.book_author, comicInfo.mAuthor.joinToString { it.mName }),
+                    authors = normalizeBookAuthors(comicInfo.mAuthor.map { BookAuthor(it.mName, it.mPathWord) }),
                     hot = context.getString(R.string.book_hot, formatHotValue(comicInfo.mPopular)),
                     update = context.getString(R.string.book_update, comicInfo.mDatetimeUpdated),
                     chapter = context.getString(R.string.book_new_chapter, comicInfo.mLastChapter.mName),

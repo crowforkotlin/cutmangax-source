@@ -34,6 +34,7 @@ interface DiscoverService {
         @Query("ordering") order: String,
         @Query("theme") theme: String,
         @Query("top") region: String,
+        @Query("author") author: String? = null,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<DiscoverComicHomeResp>>
 
@@ -51,6 +52,7 @@ interface DiscoverService {
         @Query("limit") limit: Int,
         @Query("ordering") order: String = "-datetime_updated",
         @Query("theme") theme: String = "",
+        @Query("author") author: String? = null,
         @HeaderMap headers: Map<String, String> = MangaXPreferencesConfig.mCopyHeader,
     ): Flow<MangaXResultResp<DiscoverNovelHomeResp>>
 }

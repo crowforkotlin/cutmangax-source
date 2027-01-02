@@ -44,4 +44,17 @@ class SearchCoverViewportTest {
         assertEquals(234f, width(0f), 0.01f)
         assertEquals(90f, resolveSearchCoverWidth(100f, 2f, true, true, 90f), 0.01f)
     }
+
+    @Test
+    fun classicAuthorReservesSpaceInShortWindows() {
+        val classic = resolveSearchCoverWidth(500f, 1f, false, true, 234f, hasAuthor = true)
+        val withoutAuthor = resolveSearchCoverWidth(500f, 1f, false, true, 234f)
+        assertEquals(151.5f, classic, 0.01f)
+        assertTrue(classic < withoutAuthor)
+        assertEquals(
+            resolveSearchCoverWidth(500f, 1.17f, true, true, 234f),
+            resolveSearchCoverWidth(500f, 1.17f, true, true, 234f, hasAuthor = true),
+            0.01f,
+        )
+    }
 }

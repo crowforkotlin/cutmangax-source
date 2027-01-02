@@ -69,6 +69,7 @@ import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
+import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
@@ -328,7 +329,7 @@ private fun ComicPane(
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
-                        author = workListNames(grid, item.mAuthor) { it.mName },
+                        author = workNames(item.mAuthor) { it.mName },
                         categories = workListNames(grid, item.mTheme) { it.mName },
                     ),
                 onClick = { onComicInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
@@ -434,7 +435,7 @@ private fun NovelPane(
                         hot = formatHotValue(item.mPopular),
                         time = item.mDatetimeUpdated.orEmpty(),
                         cover = item.mImageUrl.orEmpty(),
-                        author = workListNames(grid, item.mAuthor) { it.mName },
+                        author = workNames(item.mAuthor) { it.mName },
                     ),
                 onClick = { onNovelInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 modifier = Modifier.fillMaxWidth(),

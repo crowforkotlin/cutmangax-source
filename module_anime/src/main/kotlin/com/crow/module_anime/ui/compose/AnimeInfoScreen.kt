@@ -48,9 +48,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,17 +62,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.crow.base.tools.extensions.WindowSizeClass
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.DetailCoverAndMeta
 import com.crow.mangax.ui.compose.DetailDisplayActions
 import com.crow.mangax.ui.compose.DetailGridTile
 import com.crow.mangax.ui.compose.DetailKind
 import com.crow.mangax.ui.compose.LoadingDetailSkeleton
+import com.crow.mangax.ui.compose.LocalDetailViewportHeight
 import com.crow.mangax.ui.compose.LocalEmbeddedDetail
 import com.crow.mangax.ui.compose.card.ComicCoverImage
 import com.crow.mangax.ui.compose.detailColumnCount
 import com.crow.mangax.ui.compose.rememberDetailDisplayState
+import com.crow.mangax.ui.compose.resolveDetailPaneLayout
 import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.theme.textOn
 import com.crow.module_anime.R
@@ -183,40 +186,65 @@ fun AnimeInfoScreen(
         }
         // 宽屏（>= 840dp）与漫画/轻小说详情页一致走左右两栏，窄屏上下排布；两侧共用同一份剧集区域
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
-            val isWide = !LocalEmbeddedDetail.current && maxWidth >= WindowSizeClass.WIDTH_EXPANDED.dp
-            val onPlayFirst = {
-                if (state.chapters.isNotEmpty()) {
-                    onChapterClick(0)
+            val pane = resolveDetailPaneLayout(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale, LocalEmbeddedDetail.current)
+            val isWide = pane.wide
+            CompositionLocalProvider(LocalDetailViewportHeight provides maxHeight) {
+                val onPlayFirst = {
+                    if (state.chapters.isNotEmpty()) {
+                        onChapterClick(0)
+                    }
                 }
-            }
-            if (isWide) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxSize(),
-                ) {
-                    Column(
+                if (isWide) {
+                    Row(
                         modifier =
                             Modifier
-                                .weight(0.42f)
-                                .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                .fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(pane.gap.dp),
                     ) {
-                        InfoHeader(
-                            state = state,
-                            onCoverClick = onCoverClick,
-                            onPlayFirst = onPlayFirst,
-                            onThemeClick = onThemeClick,
-                        )
+                        Column(
+                            modifier =
+                                Modifier
+                                    .width(pane.sidebarWidth.dp)
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                        ) {
+                            InfoHeader(
+                                state = state,
+                                onCoverClick = onCoverClick,
+                                onPlayFirst = onPlayFirst,
+                                onThemeClick = onThemeClick,
+                            )
+                        }
+                        PullToRefreshBox(
+                            isRefreshing = state.isRefreshing,
+                            onRefresh = onRefresh,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                        ) {
+                            ChapterGrid(
+                                onRetry = onRefresh,
+                                chapters = state.chapters,
+                                listState = chapterListState,
+                                descending = descending,
+                                grid = grid,
+                                isError = state.isError,
+                                onChapterClick = onChapterClick,
+                                onToggleSort = onToggleSort,
+                                onToggleGrid = onToggleGrid,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
+                } else {
                     PullToRefreshBox(
                         isRefreshing = state.isRefreshing,
                         onRefresh = onRefresh,
                         modifier =
                             Modifier
-                                .weight(0.58f)
-                                .fillMaxHeight(),
+                                .fillMaxSize(),
                     ) {
                         ChapterGrid(
                             onRetry = onRefresh,
@@ -229,40 +257,19 @@ fun AnimeInfoScreen(
                             onToggleSort = onToggleSort,
                             onToggleGrid = onToggleGrid,
                             modifier = Modifier.fillMaxSize(),
+                            header = {
+                                Column(Modifier.fillMaxWidth()) {
+                                    InfoHeader(
+                                        state = state,
+                                        onCoverClick = onCoverClick,
+                                        onPlayFirst = onPlayFirst,
+                                        onThemeClick = onThemeClick,
+                                    )
+                                    HorizontalDivider(modifier = Modifier.padding(top = 10.dp))
+                                }
+                            },
                         )
                     }
-                }
-            } else {
-                PullToRefreshBox(
-                    isRefreshing = state.isRefreshing,
-                    onRefresh = onRefresh,
-                    modifier =
-                        Modifier
-                            .fillMaxSize(),
-                ) {
-                    ChapterGrid(
-                        onRetry = onRefresh,
-                        chapters = state.chapters,
-                        listState = chapterListState,
-                        descending = descending,
-                        grid = grid,
-                        isError = state.isError,
-                        onChapterClick = onChapterClick,
-                        onToggleSort = onToggleSort,
-                        onToggleGrid = onToggleGrid,
-                        modifier = Modifier.fillMaxSize(),
-                        header = {
-                            Column(Modifier.fillMaxWidth()) {
-                                InfoHeader(
-                                    state = state,
-                                    onCoverClick = onCoverClick,
-                                    onPlayFirst = onPlayFirst,
-                                    onThemeClick = onThemeClick,
-                                )
-                                HorizontalDivider(modifier = Modifier.padding(top = 10.dp))
-                            }
-                        },
-                    )
                 }
             }
         }

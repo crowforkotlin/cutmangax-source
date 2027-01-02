@@ -1063,6 +1063,7 @@ private fun BookshelfItem(
                 name = item.mName.orEmpty(),
                 time = item.mDatetimeUpdated.orEmpty(),
                 cover = item.mCover.orEmpty(),
+                author = item.author,
                 showNew = showNew,
                 updateCount = chapterUpdate?.first,
                 isEstimated = chapterUpdate?.second == true,

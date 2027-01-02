@@ -22,6 +22,7 @@ class DiscoverRepository(
         order: String,
         theme: String,
         region: String,
+        author: String? = null,
     ) = service
         .getComicHome(
             start,
@@ -29,6 +30,7 @@ class DiscoverRepository(
             order = order,
             theme = theme,
             region = region,
+            author = author,
         ).flowOn(Dispatchers.IO)
 
     fun getNovelTag() = service.getNovelTag().flowOn(Dispatchers.IO)
@@ -38,7 +40,8 @@ class DiscoverRepository(
         limit: Int,
         order: String,
         theme: String = "",
-    ) = service.getNovelHome(start, limit.coerceAtMost(NOVEL_LIMIT_MAX), order, theme).flowOn(Dispatchers.IO)
+        author: String? = null,
+    ) = service.getNovelHome(start, limit.coerceAtMost(NOVEL_LIMIT_MAX), order, theme, author).flowOn(Dispatchers.IO)
 
     companion object {
         /**

@@ -48,6 +48,7 @@ import com.crow.mangax.R as mangaR
 data class BookshelfCardUiState(
     val name: String = "",
     val time: String = "",
+    val author: String = "",
     val cover: String = "",
     /** 决定是否显示角标；未登录或无需提醒时调用方直接传 false */
     val showNew: Boolean = false,
@@ -83,10 +84,11 @@ fun BookshelfCard(
         val read = if (state.readName.isNotBlank()) stringResource(mangaR.string.mangax_read_to) + " · " + state.readName else ""
         val latest = if (state.latest.isNotBlank()) stringResource(mangaR.string.mangax_latest_chapter) + " · " + state.latest else ""
         val time = if (state.time.isNotBlank()) stringResource(mangaR.string.mangax_update_time) + " · " + state.time else ""
+        val author = if (state.author.isNotBlank()) stringResource(mangaR.string.mangax_author) + " · " + state.author else ""
         WorkListCard(
             title = state.name,
             cover = state.cover,
-            details = listOf(read, latest, time).filter { it.isNotBlank() },
+            details = listOf(author, read, latest, time).filter { it.isNotBlank() },
             onClick = onClick,
             modifier = modifier.semantics { if (selectionMode) selected = isSelected },
             selected = isSelected,
@@ -125,10 +127,11 @@ fun BookshelfCard(
                 subtitle = state.time,
                 modifier = Modifier.fillMaxSize(),
                 titleBottomInset = if (state.hasNote || state.hasTags) 24.dp else 0.dp,
+                author = state.author,
             )
             BookshelfCardBadges(state, isSelected, maxWidth)
         }
-        WorkGridLabels(title = state.name, subtitle = state.time)
+        WorkGridLabels(title = state.name, subtitle = state.time, author = state.author)
     }
 }
 

@@ -213,7 +213,12 @@ fun NovelInfoRoute(
                 if (!isTaskCurrent(requestOwner, requestVersion, asyncRequestVersion)) return@launch
                 metaState =
                     metaState.copy(
-                        author = context.getString(R.string.book_author, novelInfo.mAuthor.joinToString { it.mName }),
+                        authors =
+                            normalizeBookAuthors(
+                                novelInfo.mAuthor.map {
+                                    BookAuthor(it.mName, it.mPathWord)
+                                },
+                            ).map { it.copy(name = MangaXChineseConverter.convert(it.name)) },
                         hot = context.getString(R.string.book_hot, formatHotValue(novelInfo.mPopular)),
                         update = context.getString(R.string.book_update, novelInfo.mDatetimeUpdated),
                         chapter =
@@ -232,7 +237,7 @@ fun NovelInfoRoute(
         } else {
             metaState =
                 metaState.copy(
-                    author = context.getString(R.string.book_author, novelInfo.mAuthor.joinToString { it.mName }),
+                    authors = normalizeBookAuthors(novelInfo.mAuthor.map { BookAuthor(it.mName, it.mPathWord) }),
                     hot = context.getString(R.string.book_hot, formatHotValue(novelInfo.mPopular)),
                     update = context.getString(R.string.book_update, novelInfo.mDatetimeUpdated),
                     chapter = context.getString(R.string.book_new_chapter, novelInfo.mLastChapter.mName),

@@ -77,9 +77,11 @@ public fun WorkGridCover(
     subtitle: String = "",
     allowOriginal: Boolean = true,
     titleBottomInset: Dp = 0.dp,
+    author: String = "",
 ) {
     val poster = MangaXPreferencesConfig.mPosterCover
     val displayTitle = if (poster) rememberWorkGridTitle(title) else ""
+    val displayAuthor = if (poster && author.isNotBlank()) rememberWorkGridTitle(author) else ""
     Card(
         modifier =
             Modifier
@@ -94,7 +96,7 @@ public fun WorkGridCover(
     ) {
         Box(Modifier.fillMaxSize()) {
             ComicCoverImage(url = cover, allowOriginal = allowOriginal, modifier = Modifier.fillMaxSize())
-            if (poster && (displayTitle.isNotBlank() || subtitle.isNotBlank())) {
+            if (poster && (displayTitle.isNotBlank() || displayAuthor.isNotBlank() || subtitle.isNotBlank())) {
                 Box(
                     Modifier.fillMaxSize().background(
                         Brush.verticalGradient(
@@ -120,6 +122,15 @@ public fun WorkGridCover(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    if (displayAuthor.isNotBlank()) {
+                        Text(
+                            text = displayAuthor,
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
@@ -140,6 +151,7 @@ public fun WorkGridCover(
 public fun WorkGridLabels(
     title: String,
     subtitle: String = "",
+    author: String = "",
 ) {
     if (MangaXPreferencesConfig.mPosterCover) return
     val displayTitle = rememberWorkGridTitle(title)
@@ -150,6 +162,17 @@ public fun WorkGridLabels(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+    if (author.isNotBlank()) {
+        Text(
+            text = rememberWorkGridTitle(author),
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
