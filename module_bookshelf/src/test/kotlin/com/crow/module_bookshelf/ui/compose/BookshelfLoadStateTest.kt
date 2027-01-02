@@ -3,7 +3,9 @@ package com.crow.module_bookshelf.ui.compose
 import androidx.paging.LoadState
 import androidx.paging.LoadStates
 import com.crow.module_bookshelf.ui.viewmodel.BookshelfPager
+import com.crow.module_bookshelf.ui.viewmodel.BookshelfRequest
 import com.crow.module_bookshelf.ui.viewmodel.checkShelfPage
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,8 +37,8 @@ class BookshelfLoadStateTest {
 
     @Test
     fun reconnectRetriesEachFailedFirstPageOnceEvenWhenFailureArrivesLate() {
-        val comic = BookshelfPager(emptyFlow(), 2L)
-        val novel = BookshelfPager(emptyFlow(), 2L)
+        val comic = BookshelfPager(emptyFlow(), MutableStateFlow(BookshelfRequest("-updated")), lastConnection = 2L)
+        val novel = BookshelfPager(emptyFlow(), MutableStateFlow(BookshelfRequest("-updated")), lastConnection = 2L)
         assertFalse(comic.shouldRetry(null, failed, false))
         assertFalse(comic.shouldRetry(2L, failed, false))
         assertFalse(comic.shouldRetry(3L, LoadState.Loading, false))

@@ -6,6 +6,7 @@
     <string name="mangax_loading_error">Could not load. Try again.</string>
     <string name="mangax_loading_error_need_refresh">Could not load. Refresh to try again.</string>
     <string name="mangax_retry">Reload</string>
+    <string name="mangax_sort_failed">Couldn’t update the order. Showing previous results.</string>
     <string name="mangax_unknow">Unknown</string>
     <string name="mangax_cancel">
         <b>Cancel</b>

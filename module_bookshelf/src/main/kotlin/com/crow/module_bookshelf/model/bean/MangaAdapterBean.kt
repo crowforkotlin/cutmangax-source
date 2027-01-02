@@ -10,4 +10,6 @@ data class MangaAdapterBean(
     val mLastChapterName: String? = null,
     val mIsComic: Boolean? = false,
     val author: String = "",
+    // 在新排序请求返回前，屏幕上的数据仍可能来自上一次查询。
+    val sourceOrder: String = "",
 )

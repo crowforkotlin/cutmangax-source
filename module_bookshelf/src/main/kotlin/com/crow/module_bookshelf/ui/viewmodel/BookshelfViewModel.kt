@@ -25,8 +25,11 @@ import com.crow.module_bookshelf.ui.compose.BookshelfAnnotationsController
 import com.crow.module_bookshelf.ui.compose.BookshelfGroupController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -68,8 +71,6 @@ class BookshelfViewModel(
         isLoggedIn: Boolean,
         readingAccount: String,
         order: String,
-        comicOffset: Int,
-        novelOffset: Int,
     ) {
         groupController.switchAccount(readingAccount.takeIf { isLoggedIn })
         if (!isLoggedIn) {
@@ -79,29 +80,15 @@ class BookshelfViewModel(
             clearLocalReadNames()
             return
         }
-        val previous = pages
-        val sameAccount = previous?.account == readingAccount
-        if (sameAccount && previous.order == order) return
-        if (!sameAccount) {
-            clearLocalReadNames()
-            observeReadNames(readingAccount)
-        }
-        // 保留同账号的排序锚点，换账号时不能复用上一位用户的偏移或失败状态。
-        pages =
-            BookshelfPages(
-                account = readingAccount,
-                order = order,
-                comic = comicPager(order, if (sameAccount) comicOffset else 0),
-                novel = novelPager(order, if (sameAccount) novelOffset else 0),
-            )
+        if (pages?.account == readingAccount) return
+        clearLocalReadNames()
+        observeReadNames(readingAccount)
+        pages = BookshelfPages(readingAccount, comicPager(order), novelPager(order))
     }
 
-    private fun comicPager(
-        order: String,
-        offset: Int,
-    ): BookshelfPager {
+    private fun comicPager(initialOrder: String): BookshelfPager {
         val label = AppMessage.COMIC_SHELF()
-        return createBookshelfPager(comicCache.replace(), label, offset) { position, limit ->
+        return createBookshelfPager(comicCache.replace(), label, initialOrder) { position, limit, order ->
             val result = repository.getBookshelfComic(position, limit, order).first()
             requireEnvelopeOk(result, label)
             val page = result.mResults
@@ -109,6 +96,7 @@ class BookshelfViewModel(
                 page.mList.mapNotNull { item ->
                     val comic = item.mComic ?: return@mapNotNull null
                     MangaAdapterBean(
+                        sourceOrder = order,
                         mUuid = comic.mUuid.orEmpty(),
                         mName = comic.mName.orEmpty(),
                         mCover = comic.mCover,
@@ -125,12 +113,9 @@ class BookshelfViewModel(
         }
     }
 
-    private fun novelPager(
-        order: String,
-        offset: Int,
-    ): BookshelfPager {
+    private fun novelPager(initialOrder: String): BookshelfPager {
         val label = AppMessage.NOVEL_SHELF()
-        return createBookshelfPager(novelCache.replace(), label, offset) { position, limit ->
+        return createBookshelfPager(novelCache.replace(), label, initialOrder) { position, limit, order ->
             val result = repository.getBookshelfNovel(position, limit, order).first()
             requireEnvelopeOk(result, label)
             val page = result.mResults
@@ -138,6 +123,7 @@ class BookshelfViewModel(
                 page.mList.mapNotNull { item ->
                     val novel = item.mNovel ?: return@mapNotNull null
                     MangaAdapterBean(
+                        sourceOrder = order,
                         mUuid = novel.mUuid.orEmpty(),
                         mName = novel.mName.orEmpty(),
                         mCover = novel.mCover,
@@ -165,39 +151,64 @@ class BookshelfViewModel(
 
 internal class BookshelfPages(
     val account: String,
-    val order: String,
     val comic: BookshelfPager,
     val novel: BookshelfPager,
 )
 
+internal data class BookshelfRequest(
+    val order: String,
+    val offset: Int = 0,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 internal fun createBookshelfPager(
     scope: CoroutineScope,
     label: String,
-    initialOffset: Int,
-    fetch: suspend (Int, Int) -> OffsetPage<MangaAdapterBean>,
+    initialOrder: String,
+    initialOffset: Int = 0,
+    fetch: suspend (Int, Int, String) -> OffsetPage<MangaAdapterBean>,
 ): BookshelfPager {
+    val requests = MutableStateFlow(BookshelfRequest(initialOrder, initialOffset))
+    // 同一账号保留一个展示流，新排序首屏到达前仍可阅读旧快照。
     val flow =
-        Pager(
-            config = PagingConfig(pageSize = 20, initialLoadSize = 20, enablePlaceholders = true),
-            initialKey = initialOffset,
-            pagingSourceFactory = {
-                OffsetPagingSource(label) { offset, limit ->
-                    val page = fetch(offset, limit)
-                    checkShelfPage(offset, page.items.size, page.rawCount, page.total, label)
-                    page
-                }
-            },
-        ).flow.flowOn(Dispatchers.IO).cachedIn(scope)
-    return BookshelfPager(flow)
+        requests
+            .flatMapLatest { request ->
+                Pager(
+                    config = PagingConfig(pageSize = 20, initialLoadSize = 20, enablePlaceholders = true),
+                    initialKey = request.offset,
+                    pagingSourceFactory = {
+                        OffsetPagingSource(label) { offset, limit ->
+                            val page = fetch(offset, limit, request.order)
+                            checkShelfPage(offset, page.items.size, page.rawCount, page.total, label)
+                            page
+                        }
+                    },
+                ).flow
+            }.flowOn(Dispatchers.IO)
+            .cachedIn(scope)
+    return BookshelfPager(flow, requests)
 }
 
 // 回到书架时会重建组合树，重连次数应随分页缓存保留，避免重复请求同一次失败。
 internal class BookshelfPager(
     val flow: Flow<PagingData<MangaAdapterBean>>,
+    private val requests: MutableStateFlow<BookshelfRequest>,
     private var lastConnection: Long = DownloadNetwork.activeConnection.value ?: 0L,
 ) {
     private var userRefresh = false
     private var feedbackPending = false
+
+    /** 只在源顺序确实需要更换时切换分页，返回值用于避免再触发一次 refresh。 */
+    fun requestOrder(
+        order: String,
+        offset: Int,
+        reuseOrder: String? = null,
+    ): Boolean {
+        val current = requests.value.order
+        if (current == order || current == reuseOrder) return false
+        requests.value = BookshelfRequest(order, offset.coerceAtLeast(0))
+        return true
+    }
 
     fun startUserRefresh(connection: Long?) {
         if (connection != null) lastConnection = maxOf(lastConnection, connection)

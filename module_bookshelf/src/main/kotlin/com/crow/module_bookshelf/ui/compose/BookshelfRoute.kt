@@ -55,8 +55,9 @@ import androidx.paging.LoadState
 import androidx.paging.LoadStates
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
+import com.crow.base.tools.paging.isFullyLoaded
+import com.crow.base.tools.paging.isOppositeOrderOf
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.ComicDownloadStore
@@ -68,6 +69,7 @@ import com.crow.mangax.tools.download.DownloadStatus
 import com.crow.mangax.tools.download.NovelDownloadStore
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
+import com.crow.mangax.ui.compose.BrowseGridContainer
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.WorkView
@@ -131,6 +133,25 @@ private fun collectBookshelf(
 
 private fun LazyPagingItems<MangaAdapterBean>?.shelfState() =
     bookshelfLoadState(this?.itemSnapshotList?.items?.isNotEmpty() == true, this?.loadState?.source)
+
+// 筛选本身只展示已加载的匹配项，继续加载时再把新增匹配项纳入同一个顺序。
+internal fun reversibleShelfSource(
+    sourceOrder: String?,
+    order: String,
+    filtered: Boolean,
+    complete: Boolean,
+): String? = sourceOrder?.takeIf { (filtered || complete) && it.isOppositeOrderOf(order) }
+
+private fun LazyPagingItems<MangaAdapterBean>.reversibleSource(
+    order: String,
+    filtered: Boolean,
+): String? =
+    reversibleShelfSource(
+        itemSnapshotList.items.firstOrNull()?.sourceOrder,
+        order,
+        filtered,
+        itemSnapshotList.isFullyLoaded(loadState.source),
+    )
 
 @Composable
 fun BookshelfRoute(
@@ -240,9 +261,9 @@ fun BookshelfRoute(
     val currentGrid = if (tabIndex == 0) comicGridState else novelGridState
     RetopOnRequest(retopRequest, currentGrid)
 
-    // 账号或排序变化到新分页就绪之间，旧请求不能覆盖新书架的内容与错误提示。
+    // 同账号换序保留分页展示器，退出或换账号则立即撤下旧内容。
     val order = sort.order(ascending)
-    val pages = vm.pages?.takeIf { isLoggedIn && it.account == readingAccount && it.order == order }
+    val pages = vm.pages?.takeIf { isLoggedIn && it.account == readingAccount }
     val connection by DownloadNetwork.activeConnection.collectAsState()
     val activeConnection = if (active) connection else null
     val comicItems = collectBookshelf(pages?.comic, activeConnection.takeIf { tabIndex == 0 })
@@ -307,17 +328,22 @@ fun BookshelfRoute(
         }
     }
 
-    LaunchedEffect(isLoggedIn, readingAccount, order) {
-        // 分组和标签仅在已加载的数据上筛选，筛选后的下标不能直接用作服务器偏移。
-        val allComics = comicAppliedFilter == BookshelfFilter.ALL && comicSelection == BookshelfGroupSelection.All && comicTag == null
-        val allNovels = novelAppliedFilter == BookshelfFilter.ALL && novelSelection == BookshelfGroupSelection.All && novelTag == null
-        vm.ensureLoaded(
-            isLoggedIn = isLoggedIn,
-            readingAccount = readingAccount,
-            order = order,
-            comicOffset = if (allComics) comicGridState.firstVisibleItemIndex else 0,
-            novelOffset = if (allNovels) novelGridState.firstVisibleItemIndex else 0,
-        )
+    LaunchedEffect(isLoggedIn, readingAccount) {
+        vm.ensureLoaded(isLoggedIn, readingAccount, order)
+    }
+
+    val filtered = currentFilter != BookshelfFilter.ALL || currentSelection != BookshelfGroupSelection.All || currentTag != null
+
+    // 筛选后的下标不代表服务器偏移。另一标签在变为可见时再决定是否需要请求。
+    fun requestOffset() = if (filtered) 0 else currentGrid.firstVisibleItemIndex
+
+    LaunchedEffect(active, currentPager, currentItems, order, filtered) {
+        if (!active || currentPager == null || currentItems == null) return@LaunchedEffect
+        if (currentItems.itemCount == 0 && currentItems.itemSnapshotList.isFullyLoaded(currentItems.loadState.source)) return@LaunchedEffect
+        val reusable = currentItems.reversibleSource(order, filtered)
+        if (currentPager.requestOrder(order, requestOffset(), reusable)) {
+            currentPager.startUserRefresh(DownloadNetwork.activeConnection.value)
+        }
     }
 
     fun retainShelfPositions() {
@@ -346,8 +372,10 @@ fun BookshelfRoute(
     }
 
     fun startPullRefresh(): Boolean {
-        if (!active || currentPager == null || !canPullRefresh()) return false
+        if (!active || currentPager == null || currentItems == null || !canPullRefresh()) return false
         currentPager.startUserRefresh(DownloadNetwork.activeConnection.value)
+        // 本地反向后手动刷新以屏幕上的方向为准，新增条目可能使书架重新变成多页。
+        if (!currentPager.requestOrder(order, requestOffset())) currentItems.refresh()
         return true
     }
 
@@ -362,7 +390,8 @@ fun BookshelfRoute(
                 context.getString(R.string.bookshelf_filter_retry),
                 duration = SnackbarDuration.Short,
             )
-        if (result == SnackbarResult.ActionPerformed && currentItems.loadState.source.refresh == refreshState && startPullRefresh()) {
+        if (result == SnackbarResult.ActionPerformed && currentItems.loadState.source.refresh == refreshState && canPullRefresh()) {
+            currentPager.startUserRefresh(DownloadNetwork.activeConnection.value)
             currentItems.retry()
         }
     }
@@ -495,7 +524,7 @@ fun BookshelfRoute(
                 items = comicItems,
                 gridState = comicGridState,
                 localReadNames = vm.mLocalReadNames,
-                sortKey = "${sort.name}|$ascending",
+                order = order,
                 filter = comicAppliedFilter,
                 groups = groups,
                 groupSelection = comicSelection,
@@ -510,7 +539,7 @@ fun BookshelfRoute(
                 isLoggedIn = isLoggedIn,
                 showInitialLoading = comicState == BookshelfLoadState.LOADING,
                 showFilterState = isLoggedIn && comicState == BookshelfLoadState.CONTENT,
-                onPullRefreshCheck = ::startPullRefresh,
+                onPullRefresh = ::startPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -522,7 +551,7 @@ fun BookshelfRoute(
                 items = novelItems,
                 gridState = novelGridState,
                 localReadNames = vm.mLocalReadNames,
-                sortKey = "${sort.name}|$ascending",
+                order = order,
                 filter = novelAppliedFilter,
                 groups = groups,
                 groupSelection = novelSelection,
@@ -537,7 +566,7 @@ fun BookshelfRoute(
                 isLoggedIn = isLoggedIn,
                 showInitialLoading = novelState == BookshelfLoadState.LOADING,
                 showFilterState = isLoggedIn && novelState == BookshelfLoadState.CONTENT,
-                onPullRefreshCheck = ::startPullRefresh,
+                onPullRefresh = ::startPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -724,7 +753,7 @@ private fun BookshelfList(
     items: LazyPagingItems<MangaAdapterBean>?,
     gridState: LazyGridState,
     localReadNames: Map<String, String>,
-    sortKey: String,
+    order: String,
     filter: BookshelfFilter,
     groups: BookshelfGroups?,
     groupSelection: BookshelfGroupSelection,
@@ -739,7 +768,7 @@ private fun BookshelfList(
     isLoggedIn: Boolean,
     showInitialLoading: Boolean,
     showFilterState: Boolean,
-    onPullRefreshCheck: () -> Boolean,
+    onPullRefresh: () -> Boolean,
     onComicInfo: (name: String, pathword: String) -> Unit,
     onNovelInfo: (name: String, pathword: String) -> Unit,
 ) {
@@ -759,13 +788,13 @@ private fun BookshelfList(
     val context = LocalContext.current
     var userRefreshing by remember(items) { mutableStateOf(false) }
     val downloadedActive = shouldScanDownloads(active, isLoggedIn, filter)
-    var downloadedState by remember(items, sortKey, isLoggedIn, readingAccount, isComic) {
+    var downloadedState by remember(items, isLoggedIn, readingAccount, isComic) {
         mutableStateOf(DownloadedFilterState())
     }
     var scanRetry by remember(items, readingAccount, isComic) { mutableIntStateOf(0) }
     if (downloadedActive) {
         val lifecycleOwner = LocalLifecycleOwner.current
-        LaunchedEffect(items, sortKey, isComic, readingAccount, isLoggedIn, lifecycleOwner, scanRetry) {
+        LaunchedEffect(items, isComic, readingAccount, isLoggedIn, lifecycleOwner, scanRetry) {
             val kind = if (isComic) DownloadKind.COMIC else DownloadKind.NOVEL
             val candidatesFlow =
                 snapshotFlow {
@@ -842,7 +871,7 @@ private fun BookshelfList(
                 }
             }
         }
-    val filteredItems =
+    val matches =
         remember(candidates, groupSelection, groups, annotations, tag) {
             val grouped =
                 if (groupSelection == BookshelfGroupSelection.All || groups == null) {
@@ -852,21 +881,35 @@ private fun BookshelfList(
                 }
             filterBookshelfAnnotationTag(grouped, annotations, tag)
         }
+    val snapshot = items.itemSnapshotList
+    val sourceOrder = snapshot.items.firstOrNull()?.sourceOrder
+    val complete = snapshot.isFullyLoaded(items.loadState.source)
+    // 刷新或切换排序字段时先维持屏幕上的方向，新一批数据自带源顺序。
+    var wasReversed by remember(items, sourceOrder, filtered) { mutableStateOf(false) }
+    val reverse = sourceOrder != order && (reversibleShelfSource(sourceOrder, order, filtered, complete) != null || wasReversed)
+    val reversedItems = remember(snapshot.items, reverse) { if (reverse) snapshot.items.asReversed() else null }
+    val filteredItems = remember(matches, reverse) { if (reverse) matches.asReversed() else matches }
     val visibleSubset = filteredItems.takeIf { filtered }
     val filterKey = if (filtered) BookshelfFilterKey(filter, groupSelection, tag) else null
     val filterAnchor = remember(gridState, items) { BookshelfFilterAnchor(visibleSubset, filterKey) }
+    var lastSourceOrder by remember(items) { mutableStateOf(sourceOrder) }
     SideEffect {
-        val snapshot = items.itemSnapshotList
+        wasReversed = reverse
         val position =
             filterAnchor.update(
                 firstVisible = gridState.firstVisibleItemIndex,
                 placeholdersBefore = snapshot.placeholdersBefore,
-                loaded = snapshot.items,
+                loaded = reversedItems ?: snapshot.items,
                 filtered = visibleSubset,
                 filterKey = filterKey,
                 filterPending = downloadPending,
             )
-        if (position != null) gridState.requestScrollToItem(position, gridState.firstVisibleItemScrollOffset)
+        if (position != null) {
+            gridState.requestScrollToItem(position, gridState.firstVisibleItemScrollOffset)
+        } else if (lastSourceOrder != null && sourceOrder != null && lastSourceOrder != sourceOrder) {
+            gridState.retainVisiblePosition()
+        }
+        lastSourceOrder = sourceOrder
     }
     val availableKeys =
         if (selecting) {
@@ -884,6 +927,9 @@ private fun BookshelfList(
         if (selecting) onAvailable(availableKeys)
     }
     val onItemClick = if (isComic) onComicInfo else onNovelInfo
+
+    val changingOrder =
+        active && !userRefreshing && sourceOrder != null && sourceOrder != order && items.loadState.refresh is LoadState.Loading
 
     // 只有"用户下拉"才显示顶部指示器：下拉时调用 items.refresh() 保留现有列表（无白屏闪烁），
     // 等待 loadState.refresh 真正经历 Loading 并完成后再收起，同时保证最短显示时长让用户看到反馈。
@@ -905,9 +951,8 @@ private fun BookshelfList(
     PullToRefreshBox(
         isRefreshing = userRefreshing,
         onRefresh = {
-            if (!active || userRefreshing || items.loadState.refresh is LoadState.Loading || !onPullRefreshCheck()) return@PullToRefreshBox
+            if (!active || userRefreshing || items.loadState.refresh is LoadState.Loading || !onPullRefresh()) return@PullToRefreshBox
             userRefreshing = true
-            items.refresh()
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -915,23 +960,21 @@ private fun BookshelfList(
             LoadingSkeletonGrid(grid = WorkView.Bookshelf.grid)
             return@PullToRefreshBox
         }
-        LazyVerticalGrid(
-            columns = rememberWorkGridCells(WorkView.Bookshelf.grid),
-            state = gridState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
-            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-        ) {
-            if (!filtered) {
+        BrowseGridContainer(waiting = changingOrder) {
+            LazyVerticalGrid(
+                columns = rememberWorkGridCells(WorkView.Bookshelf.grid),
+                state = gridState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+            ) {
+                val shown = visibleSubset ?: reversedItems
                 items(
-                    count = items.itemCount,
-                    key =
-                        items.itemKey { item ->
-                            bookshelfItemKey(item)
-                        },
+                    count = shown?.size ?: snapshot.size,
+                    key = { index -> (shown?.get(index) ?: snapshot[index])?.let(::bookshelfItemKey) ?: "shelf-placeholder-$index" },
                 ) { index ->
-                    val item = if (active) items[index] else items.peek(index)
+                    val item = shown?.get(index) ?: if (active && snapshot === items.itemSnapshotList) items[index] else snapshot[index]
                     if (item != null) {
                         BookshelfGridItem(
                             item = item,
@@ -948,33 +991,20 @@ private fun BookshelfList(
                         BookshelfPlaceholder(items)
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }
-            } else {
-                items(
-                    count = filteredItems.size,
-                    key = { index -> bookshelfItemKey(filteredItems[index]) },
-                ) { index ->
-                    BookshelfGridItem(
-                        item = filteredItems[index],
-                        annotations = annotations,
-                        localReadNames = localReadNames,
-                        loggedIn = isLoggedIn,
-                        onOpen = onItemClick,
-                        selectionEnabled = selectionEnabled,
-                        selecting = selecting,
-                        selection = selection,
-                        onToggle = onToggle,
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    BookshelfFilterFooter(
-                        items = items,
-                        filteredItemCount = filteredItems.size,
-                        showFilterState = showFilterState,
-                        downloadPending = downloadPending,
-                        downloadFailed = downloadedState.failed && filter == BookshelfFilter.DOWNLOADED,
-                        onDownloadRetry = { scanRetry++ },
-                    )
+                if (!filtered) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { BookshelfFooter(items) }
+                } else {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        BookshelfFilterFooter(
+                            items = items,
+                            reverse = reverse,
+                            filteredItemCount = filteredItems.size,
+                            showFilterState = showFilterState,
+                            downloadPending = downloadPending,
+                            downloadFailed = downloadedState.failed && filter == BookshelfFilter.DOWNLOADED,
+                            onDownloadRetry = { scanRetry++ },
+                        )
+                    }
                 }
             }
         }
@@ -1152,13 +1182,11 @@ private fun LazyPagingItems<MangaAdapterBean>.loadAdjacentPage(previous: Boolean
     return true
 }
 
-/**
- * 筛选模式页脚：只展示已加载快照的匹配项，继续加载与前页入口都由用户点击触发。
- * 已存在未登录 / 错误 / 空书架遮罩时不重复绘制筛选空态与加载态。
- */
+/** 两个入口都留在卡片下方，筛选只剩几本时切换方向也不会把封面挤到下一行。 */
 @Composable
 private fun BookshelfFilterFooter(
     items: LazyPagingItems<MangaAdapterBean>,
+    reverse: Boolean,
     filteredItemCount: Int,
     showFilterState: Boolean,
     downloadPending: Boolean,
@@ -1167,27 +1195,11 @@ private fun BookshelfFilterFooter(
 ) {
     if (!showFilterState) return
     val snapshot = items.itemSnapshotList
-    val placeholdersBefore = snapshot.placeholdersBefore
-    val loadedItemCount = snapshot.items.size
-    val totalItemCount = items.itemCount
-    val canLoadPrevious =
-        firstLoadedItemIndex(
-            placeholdersBefore = placeholdersBefore,
-            loadedItemCount = loadedItemCount,
-            totalItemCount = totalItemCount,
-        ) != null
-    val canLoadNext =
-        lastLoadedItemIndex(
-            placeholdersBefore = placeholdersBefore,
-            loadedItemCount = loadedItemCount,
-            totalItemCount = totalItemCount,
-        ) != null
-    val loadState = items.loadState
-    val refresh = loadState.refresh
-    val prepend = loadState.prepend
-    val append = loadState.append
-    val hasMorePages =
-        append is LoadState.NotLoading && !append.endOfPaginationReached && canLoadNext
+    val state = items.loadState
+    val prepend = snapshot.placeholdersBefore > 0 && !state.prepend.endOfPaginationReached
+    val append = !state.append.endOfPaginationReached
+    val hasPrevious = if (reverse) append else prepend
+    val hasNext = if (reverse) prepend else append
     Column(
         modifier =
             Modifier
@@ -1196,48 +1208,45 @@ private fun BookshelfFilterFooter(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(dimensionResource(baseR.dimen.base_dp5)),
     ) {
-        if (snapshot.items.isEmpty() && refresh is LoadState.Loading) {
-            BookshelfFilterLoading()
-        } else {
-            if (downloadFailed) {
-                com.crow.mangax.ui.compose
-                    .BrowseInlineError(onRetry = onDownloadRetry)
-            }
-            if (placeholdersBefore > 0) {
-                BookshelfPagingAction(
-                    state = prepend,
-                    label = stringResource(R.string.bookshelf_filter_load_previous),
-                    enabled = canLoadPrevious,
-                    onLoad = { items.loadAdjacentPage(previous = true) },
-                    onRetry = { items.retry() },
+        if (snapshot.items.isEmpty()) {
+            if (state.refresh is LoadState.Loading) BookshelfFilterLoading()
+            return@Column
+        }
+        if (downloadFailed) {
+            com.crow.mangax.ui.compose
+                .BrowseInlineError(onRetry = onDownloadRetry)
+        } else if (filteredItemCount == 0 && state.append is LoadState.NotLoading && state.prepend is LoadState.NotLoading) {
+            if (downloadPending) {
+                BookshelfFilterLoading()
+            } else {
+                Text(
+                    text =
+                        stringResource(
+                            if (hasPrevious || hasNext) {
+                                R.string.bookshelf_filter_no_match_loaded
+                            } else {
+                                R.string.bookshelf_filter_no_match
+                            },
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
                 )
             }
-            if (!downloadFailed && filteredItemCount == 0 && append is LoadState.NotLoading) {
-                if (downloadPending) {
-                    BookshelfFilterLoading()
-                } else {
-                    Text(
-                        text =
-                            stringResource(
-                                if (hasMorePages) {
-                                    R.string.bookshelf_filter_no_match_loaded
-                                } else {
-                                    R.string.bookshelf_filter_no_match
-                                },
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = dimensionResource(baseR.dimen.base_dp20)),
-                    )
-                }
-            }
+        }
+        if (hasPrevious) {
             BookshelfPagingAction(
-                state = append,
+                items = items,
+                previous = !reverse,
+                label = stringResource(R.string.bookshelf_filter_load_previous),
+            )
+        }
+        if (hasNext) {
+            BookshelfPagingAction(
+                items = items,
+                previous = reverse,
                 label = stringResource(R.string.bookshelf_filter_continue),
-                enabled = canLoadNext,
-                onLoad = { items.loadAdjacentPage(previous = false) },
-                onRetry = { items.retry() },
             )
         }
     }
@@ -1245,21 +1254,22 @@ private fun BookshelfFilterFooter(
 
 @Composable
 private fun BookshelfPagingAction(
-    state: LoadState,
+    items: LazyPagingItems<MangaAdapterBean>,
+    previous: Boolean,
     label: String,
-    enabled: Boolean,
-    onLoad: () -> Unit,
-    onRetry: () -> Unit,
 ) {
+    val state = if (previous) items.loadState.prepend else items.loadState.append
     when (state) {
         is LoadState.Loading -> BookshelfFilterLoading()
-        is LoadState.Error -> BookshelfFilterLoadError(onRetry)
-        is LoadState.NotLoading ->
-            if (!state.endOfPaginationReached && enabled) {
-                TextButton(onClick = onLoad) {
-                    Text(text = label, fontWeight = FontWeight.Bold)
-                }
+        is LoadState.Error -> BookshelfFilterLoadError { items.retry() }
+        is LoadState.NotLoading -> {
+            TextButton(
+                onClick = { items.loadAdjacentPage(previous) },
+                enabled = items.loadState.refresh !is LoadState.Loading,
+            ) {
+                Text(text = label, fontWeight = FontWeight.Bold)
             }
+        }
     }
 }
 

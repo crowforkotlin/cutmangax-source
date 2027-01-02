@@ -8,6 +8,7 @@
     <string name="mangax_loading_error">加载失败，请重试！</string>
     <string name="mangax_loading_error_need_refresh">加载失败，请刷新重试！</string>
     <string name="mangax_retry">重新加载</string>
+    <string name="mangax_sort_failed">排序更新失败，仍显示上次的结果</string>
 
     <string name="mangax_unknow">未知</string>
     <string name="mangax_cancel"><b>取消</b></string>
