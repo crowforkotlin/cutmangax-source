@@ -613,6 +613,8 @@ fun NovelReaderScreen(
             NovelPagedContent(
                 paragraphs = paragraphs,
                 chapterIndex = chapterIndex,
+                chapterCount = chapterCount,
+                loading = loading,
                 typography = typography,
                 palette = palette,
                 initialPage = initialPage,

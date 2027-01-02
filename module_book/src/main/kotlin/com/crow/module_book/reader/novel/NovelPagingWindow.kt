@@ -1,5 +1,22 @@
 package com.crow.module_book.reader.novel
 
+/** 本卷相邻章是否存在，与相邻章的分页是否已经完成分别判断。 */
+internal data class NovelPagingNeighbors(
+    val hasPrevChapter: Boolean,
+    val hasNextChapter: Boolean,
+)
+
+internal fun novelPagingNeighbors(
+    chapterIndex: Int,
+    chapterCount: Int,
+): NovelPagingNeighbors {
+    val valid = chapterIndex in 0 until chapterCount
+    return NovelPagingNeighbors(
+        hasPrevChapter = valid && chapterIndex > 0,
+        hasNextChapter = valid && chapterIndex < chapterCount - 1,
+    )
+}
+
 /** 一页的稳定标识：窗口滚动后原始下标会变，但章节与章内页号不变。 */
 data class NovelPageKey(
     val chapterIndex: Int,
@@ -254,6 +271,7 @@ object NovelPagingTurnPlanner {
         direction: Int,
         hasPrevChapter: Boolean,
         hasNextChapter: Boolean,
+        hasAdjacentVolume: Boolean = false,
     ): NovelTurnDecision {
         if (direction != 1 && direction != -1) {
             return NovelTurnDecision(currentTarget, currentOverflow)
@@ -267,8 +285,9 @@ object NovelPagingTurnPlanner {
             return NovelTurnDecision(next, 0)
         }
         val adjacentExists = if (direction > 0) hasNextChapter else hasPrevChapter
-        if (adjacentExists && window.isOuterEdge(base, direction)) {
-            // 相邻章存在但尚未预分页完成：先留在边缘页，等窗口补齐后继续
+        val movingToEdge = hasAdjacentVolume && currentTarget != null && currentTarget != settled
+        if ((adjacentExists || movingToEdge) && window.isOuterEdge(base, direction)) {
+            // 相邻章尚未排好，或连续翻页还没到达卷界。等窗口补齐或边缘页落定后继续。
             return NovelTurnDecision(base, direction)
         }
         return NovelTurnDecision(currentTarget, currentOverflow, chapterDelta = direction)

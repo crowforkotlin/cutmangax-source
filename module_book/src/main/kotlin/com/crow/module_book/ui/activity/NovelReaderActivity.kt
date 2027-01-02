@@ -72,9 +72,12 @@ import com.crow.module_book.reader.novel.novelChapterStart
 import com.crow.module_book.reader.novel.novelChapterStep
 import com.crow.module_book.reader.novel.novelReturnOrigin
 import com.crow.module_book.reader.novel.novelSeekProgress
+import com.crow.module_book.reader.novel.novelVolumePageTurnJump
 import com.crow.module_book.reader.novel.removeNovelBookmark
 import com.crow.module_book.reader.novel.resolveNovelJumpProgress
 import com.crow.module_book.reader.novel.resolveNovelReturnSourceAfterRender
+import com.crow.module_book.reader.novel.resolveNovelVolumePageTurnProgress
+import com.crow.module_book.reader.novel.reversesNovelVolumeTurn
 import com.crow.module_book.reader.novel.saveNovelBookmarks
 import com.crow.module_book.reader.novel.scrollByDistance
 import com.crow.module_book.reader.novel.updateNovelReturnSource
@@ -1272,16 +1275,17 @@ class NovelReaderActivity : BaseActivityImpl() {
             intent.putExtra(EXTRA_CHAPTER_INDEX, 0)
         }
         nextVolumePrefetcher.onTargetChanged()
-        // 跳转请求命中目标卷时优先用内存进度；主动切卷从卷首读起，否则按当前卷原文位置续读。
+        // 翻页目标依赖新卷的实际章节数，等正文就绪再解析，手动选卷仍从卷首开始。
         val jump = mActiveJump
         val saved =
-            resolveNovelJumpProgress(
-                jump = jump,
-                targetVolumeId = targetId,
-                switching = switching,
-            ) {
-                NovelProgressStore.load(mPathWord, targetId, readerAccount)
-            }
+            resolveNovelVolumePageTurnProgress(jump, targetId, chapters.size, currentMode())
+                ?: resolveNovelJumpProgress(
+                    jump = jump,
+                    targetVolumeId = targetId,
+                    switching = switching,
+                ) {
+                    NovelProgressStore.load(mPathWord, targetId, readerAccount)
+                }
         val target = (saved?.chapterIndex ?: mInitialIndex).coerceIn(0, chapters.lastIndex)
         mChapters = chapters
         val location = saved?.location?.takeIf { it.chapterIndex == target }?.validIn(chapters[target].mParagraphs)
@@ -1331,6 +1335,11 @@ class NovelReaderActivity : BaseActivityImpl() {
         pageTurn: Boolean = true,
     ) {
         if (!accountMatches() || mChapters.isEmpty() || (delta != -1 && delta != 1)) return
+        if (pageTurn && mLoading) {
+            val jump = if (mPendingTarget != null) mPendingJump else mActiveJump
+            if (reversesNovelVolumeTurn(jump, delta)) cancelVolumeLoad()
+            return
+        }
         val progress = novelChapterStep(mCurrentIndex, mChapters.size, delta, pageTurn, currentMode())
         if (progress != null) {
             commitPosition(progress.chapterIndex, progress)
@@ -1339,7 +1348,7 @@ class NovelReaderActivity : BaseActivityImpl() {
         // 连续跨卷以最新待切目标为基准，反向回卷由 load 撤销旧切换。
         val adjacent = adjacentVolumeId(delta)
         if (adjacent != null) {
-            load(adjacent)
+            load(adjacent, if (pageTurn) novelVolumePageTurnJump(adjacent, delta) else null)
         } else {
             toast(if (delta < 0) getString(R.string.book_first_chapter) else getString(R.string.book_last_chapter))
         }

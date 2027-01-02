@@ -8,6 +8,8 @@ internal data class NovelTurnContext(
     val settled: NovelPageKey,
     val hasPrevChapter: Boolean,
     val hasNextChapter: Boolean,
+    val hasPrevVolume: Boolean = false,
+    val hasNextVolume: Boolean = false,
 )
 
 internal data class NovelTurnUpdate(
@@ -79,5 +81,6 @@ internal data class NovelTurnProgress(
             direction = direction,
             hasPrevChapter = context.hasPrevChapter,
             hasNextChapter = context.hasNextChapter,
+            hasAdjacentVolume = if (direction > 0) context.hasNextVolume else context.hasPrevVolume,
         )
 }

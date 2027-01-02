@@ -164,6 +164,12 @@ internal data class NovelReturnSource(
     val progress: NovelProgressStore.Progress,
 )
 
+/** 翻页跨卷时的目标边界，需等目标卷章节加载后才能解析。 */
+internal enum class NovelVolumePageEdge {
+    START,
+    END,
+}
+
 /** 跨卷跳转请求：只有目标卷匹配时才应用进度，返回来源只在真正落位时消费。 */
 internal data class NovelVolumeJump(
     val volumeId: String,
@@ -171,7 +177,45 @@ internal data class NovelVolumeJump(
     val consumeReturn: Boolean = false,
     /** 记录型跨卷跳转的来源快照，仅在目标卷实际渲染成功后写入，避免失败或覆盖时丢失旧返回点。 */
     val origin: NovelReturnSource? = null,
+    val pageEdge: NovelVolumePageEdge? = null,
 )
+
+/** 普通翻页不记录或消费返回点。 */
+internal fun novelVolumePageTurnJump(
+    volumeId: String,
+    direction: Int,
+): NovelVolumeJump? =
+    when (direction) {
+        -1 -> NovelVolumeJump(volumeId, pageEdge = NovelVolumePageEdge.END)
+        1 -> NovelVolumeJump(volumeId, pageEdge = NovelVolumePageEdge.START)
+        else -> null
+    }
+
+/** 只有正文跨卷翻页可以用反向点击撤销，目录和书签加载沿用各自的跳转请求。 */
+internal fun reversesNovelVolumeTurn(
+    jump: NovelVolumeJump?,
+    direction: Int,
+): Boolean =
+    when (jump?.pageEdge) {
+        NovelVolumePageEdge.START -> direction == -1
+        NovelVolumePageEdge.END -> direction == 1
+        null -> false
+    }
+
+/** 目标卷章节就绪后，将翻页意图转换为章内恢复进度。 */
+internal fun resolveNovelVolumePageTurnProgress(
+    jump: NovelVolumeJump?,
+    targetVolumeId: String,
+    chapterCount: Int,
+    mode: Int,
+): NovelProgressStore.Progress? {
+    val edge = jump?.takeIf { it.volumeId == targetVolumeId }?.pageEdge ?: return null
+    if (chapterCount <= 0) return null
+    return when (edge) {
+        NovelVolumePageEdge.START -> novelChapterStart(0, mode)
+        NovelVolumePageEdge.END -> NovelProgressStore.Progress(chapterCount - 1, NovelProgressStore.AT_END, 0, mode)
+    }
+}
 
 /** 生成有效且位置变化的跳转来源；无效、同位置或账号不匹配时返回 null。 */
 internal fun novelReturnOrigin(

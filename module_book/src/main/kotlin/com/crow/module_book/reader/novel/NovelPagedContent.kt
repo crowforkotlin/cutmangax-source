@@ -150,6 +150,8 @@ private class NovelPageListRef(
 internal fun NovelPagedContent(
     paragraphs: List<String>,
     chapterIndex: Int,
+    chapterCount: Int,
+    loading: Boolean,
     typography: NovelTypography,
     palette: NovelPalette,
     /** 是否允许分两栏；真正分不分还要看屏幕尺寸 */
@@ -324,8 +326,10 @@ internal fun NovelPagedContent(
     val centerContentKey = remember(centerParagraphs) { novelContentKey(centerParagraphs) }
     val prevContentKey = remember(prevParagraphs) { novelContentKey(prevParagraphs) }
     val nextContentKey = remember(nextParagraphs) { novelContentKey(nextParagraphs) }
-    val hasPrevChapter = prevParagraphs.isNotEmpty() || (centerChapter == 0 && hasPrevVolume)
-    val hasNextChapter = nextParagraphs.isNotEmpty() || hasNextVolume
+    // 卷界交给 Activity 切卷，卷内相邻章未完成分页时仍等待预分页。
+    val neighbors = novelPagingNeighbors(centerChapter, chapterCount)
+    val hasPrevChapter = neighbors.hasPrevChapter
+    val hasNextChapter = neighbors.hasNextChapter
 
     LaunchedEffect(centerChapter, centerContentKey, centerParagraphs.isEmpty()) {
         if (centerParagraphs.isNotEmpty()) pageCache.invalidateChapter(centerChapter, centerContentKey)
@@ -938,6 +942,8 @@ internal fun NovelPagedContent(
             binding?.layoutKey == layoutKey &&
             binding?.contentKey == centerContentKey
 
+    fun turnContext(key: NovelPageKey) = NovelTurnContext(window, key, hasPrevChapter, hasNextChapter, hasPrevVolume, hasNextVolume)
+
     fun applyTurnRequest(direction: Int) {
         // 选区打开期间不累积也不执行翻页请求，避免关闭弹窗后补翻。
         if (latestParagraphSelectionActive) return
@@ -951,14 +957,21 @@ internal fun NovelPagedContent(
             return
         }
         val settledKey = currentLogicalPageKey() ?: return
-        val chapterDelta = turns.request(NovelTurnContext(window, settledKey, hasPrevChapter, hasNextChapter), direction)
+        val chapterDelta = turns.request(turnContext(settledKey), direction)
         if (chapterDelta != 0) {
             if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
         }
     }
 
     // 点击、音量键共用的翻页动作：累计到同一个目标页，由下面的单个动画 effect 驱动。
-    val turnPage: (Int) -> Unit = { direction -> applyTurnRequest(direction) }
+    val turnPage: (Int) -> Unit = { direction ->
+        // 切卷时仍显示旧正文，反向点击要交给切卷请求处理，不能在旧卷中继续翻页。
+        if (loading) {
+            if (direction < 0) latestOnPrevChapter() else latestOnNextChapter()
+        } else {
+            applyTurnRequest(direction)
+        }
+    }
     val latestTurnPage = rememberUpdatedState(turnPage)
     val timedTouchGate = remember { NovelAutoScrollTouchGate() }
     val latestStopTimed by rememberUpdatedState(onStopTimed)
@@ -1033,6 +1046,8 @@ internal fun NovelPagedContent(
         centerContentKey,
         hasPrevChapter,
         hasNextChapter,
+        hasPrevVolume,
+        hasNextVolume,
         pages.isEmpty(),
         binding,
         restoring,
@@ -1048,7 +1063,7 @@ internal fun NovelPagedContent(
         if (turns.queued == 0) return@LaunchedEffect
         if (!canTurnNow()) return@LaunchedEffect
         val settledKey = currentLogicalPageKey() ?: return@LaunchedEffect
-        val chapterDelta = turns.drain(NovelTurnContext(window, settledKey, hasPrevChapter, hasNextChapter))
+        val chapterDelta = turns.drain(turnContext(settledKey))
         if (chapterDelta != 0) {
             if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
         }
@@ -1152,7 +1167,7 @@ internal fun NovelPagedContent(
         val settledKey =
             window.entryAt(desired)?.key
                 ?: NovelPageKey(currentBinding.chapterIndex, currentBinding.pageIndex)
-        val chapterDelta = turns.resume(NovelTurnContext(window, settledKey, hasPrevChapter, hasNextChapter))
+        val chapterDelta = turns.resume(turnContext(settledKey))
         if (turns.target == null && chapterDelta != 0) {
             if (chapterDelta < 0) latestOnPrevChapter() else latestOnNextChapter()
         }
@@ -1184,7 +1199,7 @@ internal fun NovelPagedContent(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
                 beyondViewportPageCount = 1,
-                userScrollEnabled = !paragraphSelectionActive,
+                userScrollEnabled = !loading && !paragraphSelectionActive,
                 // Pager key 必须是 Android 可保存的稳定 Long（章节与页号打包），不能用自定义数据类
                 key = { index -> window.stableKeyAt(index) ?: (Long.MIN_VALUE + index.toLong()) },
                 flingBehavior =
