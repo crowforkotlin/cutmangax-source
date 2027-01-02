@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="main_update_available">An update is available</string>
+    <string name="main_update_no_channel">An update is available, but there are no working download links. Try again later.</string>
+    <string name="main_history_load_failed">Couldn’t load version history</string>
+    <string name="main_history_expanded">Expanded</string>
+    <string name="main_history_collapsed">Collapsed</string>
     <string name="main_update_ignore">Ignore this version</string>
     <string name="main_update_url_unnamed">Node %1$d</string>
     <string name="main_update_download_from">Download in app · %1$s</string>

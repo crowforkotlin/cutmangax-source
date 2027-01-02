@@ -13,6 +13,7 @@ import com.crow.module_main.model.config.UpdateOption
 import com.crow.module_main.model.config.updateOptions
 import com.crow.module_main.ui.view.UpdateStage
 import com.crow.module_main.ui.view.UpdateStatus
+import com.crow.module_main.ui.view.transferText
 
 /*************************
  * @Machine: RedmiBook Pro 15 Win11
@@ -41,6 +42,7 @@ internal class MainAppUpdateRv(
 
     fun showStatus(value: UpdateStatus?) {
         val previous = status
+        if (previous == value) return
         status = value
         options.forEachIndexed { index, option ->
             if (option.launch != UpdateLaunch.IN_APP) return@forEachIndexed
@@ -89,7 +91,7 @@ internal class MainAppUpdateRv(
             mainUpdateBar.isIndeterminate = state?.percent == null
             mainUpdateBar.progress = state?.percent ?: 0
             mainUpdateStatus.isVisible = state != null
-            mainUpdateStatus.text =
+            val statusText =
                 when (state?.stage) {
                     UpdateStage.DOWNLOADING -> {
                         val percent = state.percent
@@ -111,6 +113,8 @@ internal class MainAppUpdateRv(
                     UpdateStage.READY -> context.getString(R.string.main_update_ready)
                     null -> null
                 }
+            val transfer = if (downloading) context.transferText(state.estimate) else null
+            mainUpdateStatus.text = if (transfer != null) "$statusText\n$transfer" else statusText
         }
     }
 }

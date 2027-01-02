@@ -155,8 +155,6 @@ import com.crow.module_home.ui.compose.SearchRoute
 import com.crow.module_home.ui.compose.TopicRoute
 import com.crow.module_main.ui.compose.StyleableRoute
 import com.crow.module_main.ui.compose.StyleableRouteNav
-import com.crow.module_main.ui.compose.UpdateHistoryRoute
-import com.crow.module_main.ui.compose.UpdateHistoryRouteNav
 import com.crow.module_main.ui.compose.history.HistoryRoute
 import com.crow.module_main.ui.compose.image.ImageScreen
 import com.crow.module_main.ui.compose.settings.SettingsRoute
@@ -683,12 +681,8 @@ fun AppRoot() {
                     SettingsRoute(
                         onBack = { secondaryNavController.popBackStack() },
                         onLogin = { secondaryNavController.navigate(AppRoute.LOGIN) },
-                        onOpenUpdateHistory = { secondaryNavController.navigate(UpdateHistoryRouteNav.BASE) },
                     )
                 }
-            }
-            composable(UpdateHistoryRouteNav.BASE) {
-                SecondaryPageHost { UpdateHistoryRoute(onBack = { secondaryNavController.popBackStack() }) }
             }
             composable(StyleableRouteNav.BASE) {
                 SecondaryPageHost { StyleableRoute(onBack = { secondaryNavController.popBackStack() }) }

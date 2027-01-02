@@ -35,7 +35,7 @@
 	<string name="main_proxy_domestic_route">国内路线（一般默认这个即可）</string>
 	<string name="main_proxy_overseas_route">港台、海外路线</string>
 	<string name="main_check_update">检查更新</string>
-	<string name="main_check_updating">检查更新（检查中…）</string>
+	<string name="main_check_updating">正在检查更新…</string>
 	<string name="main_site_current">当前站点：%s</string>
 	<string name="main_site_one">[直连] 站点① </string>
 	<string name="main_site_two">[魔术] 站点② </string>
@@ -44,8 +44,8 @@
 	<string name="main_about_group_url" translatable="false" formatted="false">https://qun.qq.com/universal-share/share?ac=1&amp;authKey=J%2FXqy%2BpQRJ53rofg7Bq4OZS0zsIgsjdwCiDY2CiF%2FfNZlpQ4SsR9rIv7SqTGhdRa&amp;busi_data=eyJncm91cENvZGUiOiI1NTQxMzE1MTYiLCJ0b2tlbiI6Ilo0Nk9ORkkxRjZoa2N0WFlhREpFSlNyNW1BUVpnVkdhQXJDVWIxNFF4Z2JTMmo2bFBuSzV4R2RhL0MrWWNkeUoiLCJ1aW4iOiIzMDQ4NTA1OTExIn0%3D&amp;data=nEffZdb70QToEyX_G2R2W1iKHjxvpiK_Rh7TF7Xi4OvLZRnHhgBzNtH_WCiW37DRXHW5nBrFPk-kAUrPueHAsw&amp;svctype=4&amp;tempid=h5_group_info</string>
 	<string name="main_about_crow_cmmunication">闲聊、技术都可加群交流、非常欢迎^_^</string>
 	<string name="main_about_app_version">当前版本：%s</string>
-	<string name="main_update_tips">版本已经是最新的了！</string>
-	<string name="main_update_error">检查版本更新错误！</string>
+	<string name="main_update_tips">已是最新版本</string>
+	<string name="main_update_error">检查更新失败，请稍后重试。</string>
     <string name="main_save_local">保存到本地</string>
     <string name="main_dark_mode">黑夜模式</string>
 	<string name="main_theme">应用主题</string>

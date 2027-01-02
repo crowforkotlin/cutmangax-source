@@ -90,6 +90,7 @@ fun SettingsRootScreen(
     menuListState: LazyListState,
     searchListState: LazyListState,
     onTabSelected: (SettingsTab) -> Unit,
+    onHistoryBack: (() -> Unit)? = null,
     /** 点击具体搜索结果：切换目标页并发出一次性定位请求 */
     onOpenSearchResult: (SettingsTab, String) -> Unit = { _, _ -> },
 ) {
@@ -104,6 +105,7 @@ fun SettingsRootScreen(
             menuListState = menuListState,
             searchListState = searchListState,
             selectedTab = selectedTab,
+            onHistoryBack = onHistoryBack,
             onSelectTab = onTabSelected,
             onBack = onBack,
             detailContent = detailContent,
@@ -252,6 +254,7 @@ private fun SettingsTwoPaneLayout(
     menuListState: LazyListState,
     searchListState: LazyListState,
     selectedTab: SettingsTab,
+    onHistoryBack: (() -> Unit)?,
     onSelectTab: (SettingsTab) -> Unit,
     onBack: () -> Unit,
     detailContent: @Composable (SettingsTab) -> Unit,
@@ -332,10 +335,17 @@ private fun SettingsTwoPaneLayout(
                 TopAppBar(
                     title = {
                         Text(
-                            text = uiString(selectedTab.titleRes),
+                            text = uiString(if (onHistoryBack == null) selectedTab.titleRes else MainR.string.main_about_version_history),
                             fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleMedium,
                         )
+                    },
+                    navigationIcon = {
+                        if (onHistoryBack != null) {
+                            IconButton(onClick = onHistoryBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = uiString(UiR.string.base_action_back))
+                            }
+                        }
                     },
                     colors =
                         TopAppBarDefaults.topAppBarColors(

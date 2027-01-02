@@ -24,20 +24,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.BaseViewModelStore
-import com.crow.base.ui.viewmodel.doOnError
-import com.crow.base.ui.viewmodel.doOnSuccess
+import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -50,8 +51,8 @@ import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.helper.ReadingSync
-import com.crow.module_main.R
 import com.crow.module_main.model.intent.AppIntent
+import com.crow.module_main.ui.compose.update.UpdateHistoryScreen
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,10 +71,9 @@ object SettingsRouteNav {
 fun SettingsRoute(
     onBack: () -> Unit,
     onLogin: () -> Unit,
-    onOpenUpdateHistory: () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        SettingsRouteContent(maxWidth, onBack, onLogin, onOpenUpdateHistory)
+        SettingsRouteContent(maxWidth, onBack, onLogin)
     }
 }
 
@@ -82,14 +82,13 @@ private fun SettingsRouteContent(
     paneWidth: Dp,
     onBack: () -> Unit,
     onLogin: () -> Unit,
-    onOpenUpdateHistory: () -> Unit,
 ) {
     val twoPane = settingsUsesTwoPanes(paneWidth.value)
     val context = LocalContext.current
     // 主题色 / 动态色彩改动后要重建 Activity，只有 Activity 能做，Context 本身不行
     val activity = context as? Activity
     val scope = rememberCoroutineScope()
-    val vm: MainViewModel = koinViewModel()
+    val vm: MainViewModel = koinViewModel(key = "settings-updates")
     // 站点 / 线路切换要通知全局 VM：外壳 MainActivity 订阅的是 BaseViewModelStore 上那一份，
     // 这里必须取同一个 store，否则事件发到别的实例上，界面不会有反应
     val globalVm: MangaXViewModel = koinViewModel(viewModelStoreOwner = BaseViewModelStore)
@@ -98,10 +97,8 @@ private fun SettingsRouteContent(
     // 存名字不存枚举：进程被回收后恢复时，如果新版本删过某一页，valueOf 会抛异常，
     // firstOrNull 只会退回根页。
     var subTabName by rememberSaveable { mutableStateOf("") }
-    val subTab =
-        subTabName
-            .takeIf { it.isNotEmpty() }
-            ?.let { name -> SettingsTab.entries.firstOrNull { it.name == name } }
+    val subTab = settingsSelectedTab(subTabName)
+    val historyOpen = subTabName == SETTINGS_VERSION_HISTORY
 
     // 搜索词与一次性定位请求都由 Route 持有：单栏返回后保留搜索词，
     // 双栏切换标签不会丢失，普通进入详情时也不会重放旧请求。
@@ -141,72 +138,55 @@ private fun SettingsRouteContent(
             SettingsHostActions(activity, scope, isClearing)
         }
 
-    // 本次检查更新请求是否还欠一次处理。
-    // 只有用户主动检查时才显示检查结果。
-    var updatePending by remember { mutableStateOf(false) }
-
-    // 当前版本：从包信息读，避免依赖各模块自己的 BuildConfig
-    val currentVersion =
+    // 只从保留的请求中恢复忙碌状态，进程重建时不能复活已丢失的请求。
+    var updateCheck by remember(vm) {
+        mutableStateOf(if (vm.requestState.value?.state == BaseViewState.Loading) UpdateCheck.CHECKING else UpdateCheck.IDLE)
+    }
+    val (currentVersion, installedCode) =
         remember(context) {
             runCatching {
                 val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                "${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
-            }.getOrDefault("")
+                val code =
+                    androidx.core.content.pm.PackageInfoCompat
+                        .getLongVersionCode(info)
+                "${info.versionName.orEmpty()} ($code)".trim() to code
+            }.getOrDefault("" to 0L)
         }
 
-    // 版本历史：与版本历史页同一份 changelog.json，这里只用来在更新页里就地展开
-    var releases by remember { mutableStateOf<List<com.crow.module_main.model.config.Release>>(emptyList()) }
-    var releasesLoading by remember { mutableStateOf(false) }
+    val history by vm.releaseHistory.state.collectAsStateWithLifecycle()
+    val refreshHistory = remember(vm) { { vm.releaseHistory.load(refresh = true) } }
 
     // 两个开关直接读写偏好：改动即刻生效，不需要"保存"按钮
     var autoCheckUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mAutoCheckUpdate) }
     var inAppUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mInAppUpdate) }
 
     fun checkUpdate() {
-        if (updatePending) return
-        updatePending = true
+        if (updateCheck == UpdateCheck.CHECKING) return
+        updateCheck = UpdateCheck.CHECKING
         vm.input(AppIntent.GetUpdate())
     }
 
-    // 仅在打开更新页时拉取历史，避免每次进入设置都发出无关请求。
-    LaunchedEffect(vm, subTab) {
-        if (subTab == SettingsTab.UPDATE && releases.isEmpty() && !releasesLoading) {
-            releasesLoading = true
-            vm.input(AppIntent.GetChangelog())
-        }
+    LaunchedEffect(vm, subTabName) {
+        if (subTab == SettingsTab.UPDATE || historyOpen) vm.releaseHistory.load()
     }
 
-    // 意图输出分发（对应旧 SettingsFragment 的 initObserver）
-    LaunchedEffect(vm) {
+    // 该实例只接收设置内的手动检查，旋转后仍可处理已排队的结果。
+    LaunchedEffect(vm, installedCode) {
         vm.output { intent ->
-            when (intent) {
-                is AppIntent.GetChangelog ->
-                    intent.mViewState
-                        .doOnSuccess {
-                            releases = intent.resp?.releases.orEmpty()
-                            releasesLoading = false
-                        }.doOnError { _, _ -> releasesLoading = false }
-
-                is AppIntent.GetUpdate ->
-                    intent.mViewState
-                        .doOnError { _, _ ->
-                            if (!updatePending) return@doOnError
-                            updatePending = false
-                            toast(context.getString(R.string.main_update_error))
-                        }.doOnSuccess {
-                            if (!updatePending) return@doOnSuccess
-                            updatePending = false
-                            val resp = intent.resp ?: return@doOnSuccess
-                            // 更新弹窗仍由宿主统一弹：全局事件通道的落点在 FactoryModule，
-                            // 设置页只负责发起检查并交出结果，不自己画对话框
-                            scope.launch {
-                                FlowBus
-                                    .withUnSafety<Any>(GLOBAL_EVENT)
-                                    .postViewScope(BaseValue(MangaXStrings.UpdateDialog, resp))
-                            }
-                        }
-
-                else -> Unit
+            if (intent !is AppIntent.GetUpdate) return@output
+            when (intent.mViewState) {
+                BaseViewState.Loading -> updateCheck = UpdateCheck.CHECKING
+                is BaseViewState.Error -> updateCheck = UpdateCheck.FAILED
+                BaseViewState.Success -> {
+                    val response = intent.resp
+                    updateCheck = updateCheckResult(installedCode, response)
+                    if (response != null && updateCheck == UpdateCheck.AVAILABLE) {
+                        FlowBus
+                            .withUnSafety<Any>(GLOBAL_EVENT)
+                            .postViewScope(BaseValue(MangaXStrings.UpdateDialog, response))
+                    }
+                }
+                BaseViewState.Default -> Unit
             }
         }
     }
@@ -215,9 +195,9 @@ private fun SettingsRouteContent(
 
     fun closeDetail() {
         locateRequest = null
-        subTabName = ""
+        subTabName = settingsParent(subTabName)
     }
-    BackHandler(enabled = singlePaneTab != null) { closeDetail() }
+    BackHandler(enabled = singlePaneTab != null || historyOpen) { closeDetail() }
 
     // 目标行未出现时也要回收一次性请求，避免之后普通进入时补触发
     LaunchedEffect(locateRequest?.sequence) {
@@ -226,7 +206,7 @@ private fun SettingsRouteContent(
         if (locateRequest?.sequence == pending.sequence) locateRequest = null
     }
 
-    val detail: @Composable (SettingsTab, Boolean) -> Unit = { tab, embedded ->
+    val detailBody: @Composable (SettingsTab, Boolean) -> Unit = { tab, embedded ->
         CompositionLocalProvider(LocalSettingsPageScroll provides pageScrollStates.getOrPut(tab) { ScrollState(0) }) {
             SettingsDetailContent(
                 tab = tab,
@@ -238,11 +218,14 @@ private fun SettingsRouteContent(
                 onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
                 onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
                 onCheckUpdate = ::checkUpdate,
-                checkingUpdate = updatePending,
-                onOpenUpdateHistory = onOpenUpdateHistory,
+                updateCheck = updateCheck,
+                onOpenUpdateHistory = {
+                    locateRequest = null
+                    subTabName = SETTINGS_VERSION_HISTORY
+                },
                 currentVersion = currentVersion,
-                releases = releases,
-                isLoadingReleases = releasesLoading,
+                history = history,
+                onRefreshHistory = refreshHistory,
                 autoCheckUpdate = autoCheckUpdate,
                 onAutoCheckUpdateChange = { value ->
                     MangaXPreferencesConfig.saveAutoCheckUpdate(value)
@@ -256,6 +239,24 @@ private fun SettingsRouteContent(
                 locateRequest = locateRequest,
                 onLocateConsumed = ::consumeLocate,
             )
+        }
+    }
+    // 进入分屏会替换整个布局树，两个版本列表各自保存滚动位置和展开的条目。
+    val updatePages = rememberSaveableStateHolder()
+    val detail: @Composable (SettingsTab, Boolean) -> Unit = { tab, embedded ->
+        when {
+            tab == SettingsTab.ABOUT && historyOpen ->
+                updatePages.SaveableStateProvider(SETTINGS_VERSION_HISTORY) {
+                    UpdateHistoryScreen(
+                        state = history,
+                        onBack = ::closeDetail,
+                        onRefresh = refreshHistory,
+                        embedded = embedded,
+                    )
+                }
+            tab == SettingsTab.UPDATE ->
+                updatePages.SaveableStateProvider(tab.name) { detailBody(tab, embedded) }
+            else -> detailBody(tab, embedded)
         }
     }
     val layoutDirection = LocalLayoutDirection.current
@@ -282,6 +283,7 @@ private fun SettingsRouteContent(
                     twoPane = twoPane,
                     paneWidth = paneWidth,
                     selectedTab = subTab ?: SettingsTab.INTERFACE,
+                    onHistoryBack = if (historyOpen) ::closeDetail else null,
                     onBack = onBack,
                     searchQuery = searchQuery,
                     menuListState = menuListState,

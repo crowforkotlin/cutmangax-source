@@ -30,19 +30,7 @@ import okhttp3.Call
 import org.koin.android.ext.android.get
 import java.io.File
 
-private const val BYTES_PER_KB = 1024.0
 private const val BYTES_PER_MB = 1048576.0
-private const val MIN_DISPLAY_SPEED_BPS = 0.1
-
-// 低速改用 B/s 并限制最小可显示值，避免一位小数显示 0.0 KB/s。
-internal fun speedDisplay(speedBytesPerSecond: Double): Pair<Int, Double> {
-    val speed = speedBytesPerSecond.coerceAtLeast(MIN_DISPLAY_SPEED_BPS)
-    return when {
-        speed >= BYTES_PER_MB -> R.string.main_update_speed_mb to speed / BYTES_PER_MB
-        speed >= BYTES_PER_KB -> R.string.main_update_speed_kb to speed / BYTES_PER_KB
-        else -> R.string.main_update_speed_b to speed
-    }
-}
 
 // 下载与启动清理共用同一套包名、版本和签名校验，避免两处判定不一致。
 @Suppress("DEPRECATION")
@@ -94,6 +82,7 @@ class UpdateForegroundService : LifecycleService() {
     private val notifications by lazy { getSystemService(NotificationManager::class.java)!! }
     private var transfer: UpdateDownload? = null
     private var job: Job? = null
+    private var activeIntent: Intent? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -132,27 +121,6 @@ class UpdateForegroundService : LifecycleService() {
         notifications.notify(PROGRESS, builder.build())
     }
 
-    private fun transferText(sampler: UpdateTransferSampler): String? {
-        if (!sampler.hasSpeed) return null
-        val (speedRes, speedValue) = speedDisplay(sampler.speedBytesPerSecond)
-        val speed = getString(speedRes, speedValue)
-        val remaining = sampler.remainingSeconds
-        if (remaining < 0L) return speed
-        val eta =
-            when {
-                remaining < 60L -> getString(R.string.main_update_eta_seconds, remaining)
-                remaining < 3600L ->
-                    getString(R.string.main_update_eta_minutes, remaining / 60L, remaining % 60L)
-                else ->
-                    getString(
-                        R.string.main_update_eta_hours,
-                        remaining / 3600L,
-                        (remaining % 3600L) / 60L,
-                    )
-            }
-        return getString(R.string.main_update_transfer, speed, eta)
-    }
-
     override fun onStartCommand(
         intent: Intent?,
         flags: Int,
@@ -188,6 +156,7 @@ class UpdateForegroundService : LifecycleService() {
             }
         val previous = transfer
         transfer = task
+        activeIntent = Intent(intent)
         previous?.cancel()
         job?.cancel()
         notifications.cancel(RESULT)
@@ -201,13 +170,12 @@ class UpdateForegroundService : LifecycleService() {
                                 val sampler = UpdateTransferSampler()
                                 task.download(target.url, target.version, target.sha256) { bytes, total ->
                                     if (sampler.sample(bytes, total, SystemClock.elapsedRealtime())) {
-                                        val state = UpdateStatus(target, UpdateStage.DOWNLOADING, bytes, total)
-                                        val speed = transferText(sampler)
+                                        val state = target.downloadingStatus(bytes, total, sampler)
                                         // 切换来源后，旧任务最后一次进度不能覆盖新任务。
                                         lifecycleScope.launch {
                                             if (transfer === task) {
                                                 current.value = state
-                                                runCatching { notifyProgress(state, speed) }
+                                                runCatching { notifyProgress(state, transferText(state.estimate)) }
                                             }
                                         }
                                     }
@@ -228,6 +196,7 @@ class UpdateForegroundService : LifecycleService() {
                 } finally {
                     if (transfer === task) {
                         transfer = null
+                        activeIntent = null
                         ServiceCompat.stopForeground(this@UpdateForegroundService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     }
@@ -275,17 +244,23 @@ class UpdateForegroundService : LifecycleService() {
         startId: Int,
         fgsType: Int,
     ) {
+        val retryIntent = activeIntent
         cancelTransfer()
+        if (retryIntent != null && MangaXPreferencesConfig.mInAppUpdate) {
+            runCatching { offerRetry(retryIntent, UpdateStage.FAILED) }
+        }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     private fun cancelTransfer() {
         val active = transfer ?: return
         transfer = null
+        activeIntent = null
         active.cancel()
         job?.cancel()
         // 保留已写入的分片，再次点击同一来源即可续传。
-        current.value = current.value?.copy(stage = UpdateStage.FAILED)
+        current.value = current.value?.copy(stage = UpdateStage.FAILED, estimate = null)
     }
 
     override fun onDestroy() {

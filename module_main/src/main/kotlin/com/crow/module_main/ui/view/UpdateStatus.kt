@@ -27,11 +27,31 @@ internal data class UpdateTarget(
 
 internal enum class UpdateStage { DOWNLOADING, FAILED, INVALID_PACKAGE, READY }
 
+internal data class UpdateTransferEstimate(
+    val speedBytesPerSecond: Double,
+    val remainingSeconds: Long,
+)
+
+internal fun UpdateTarget.downloadingStatus(
+    bytes: Long,
+    total: Long,
+    sampler: UpdateTransferSampler,
+): UpdateStatus {
+    val estimate =
+        if (sampler.hasSpeed && (total <= 0L || bytes < total)) {
+            UpdateTransferEstimate(sampler.speedBytesPerSecond, sampler.remainingSeconds)
+        } else {
+            null
+        }
+    return UpdateStatus(this, UpdateStage.DOWNLOADING, bytes, total, estimate)
+}
+
 internal data class UpdateStatus(
     val target: UpdateTarget,
     val stage: UpdateStage,
     val bytes: Long = 0,
     val total: Long = -1,
+    val estimate: UpdateTransferEstimate? = null,
 ) {
     val percent: Int?
         get() = if (total > 0) (100.0 * bytes / total).toInt().coerceIn(0, 100) else null

@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
@@ -163,14 +162,14 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
                     dismiss()
                 }
             },
-            onGoUpdateClick = { screenHeight ->
+            onGoUpdateClick = {
                 val response = mResponse
                 if (response == null) {
                     goDialogRequested = false
                     mBinding.mainUpdateGo.isEnabled = true
                     return@initUpdateDialog
                 }
-                if (UpdateGoDialog.show(parentFragmentManager, response, screenHeight)) {
+                if (UpdateGoDialog.show(parentFragmentManager, response)) {
                     dismiss()
                 } else {
                     // 节点弹窗未提交成功时保留当前弹窗，强制更新可继续重试。
@@ -192,11 +191,10 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
         response: UpdateInfo,
         onDeferClick: () -> Unit,
         onIgnoreClick: () -> Unit,
-        onGoUpdateClick: (height: Int) -> Unit,
+        onGoUpdateClick: () -> Unit,
     ) {
         mBinding.apply {
             val update = response.latest
-            val dialogHeight = app.resources.displayMetrics.heightPixels / 3
             mainUpdateGo.isVisible = true
             val fallbackTitle = app.getString(R.string.main_check_update)
             val versionName = update.versionName.trim()
@@ -211,6 +209,7 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
             val contentText = update.content?.takeIf { it.isNotBlank() }.orEmpty()
             mainUpdateText.isGone = contentText.isEmpty()
             mainUpdateText.text = contentText
+            mainUpdateActions.isGone = response.force
             if (!response.force) {
                 mainUpdateCancel.isVisible = true
                 mainUpdateCancel.setClickListener { onDeferClick() }
@@ -229,7 +228,7 @@ class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
                     // 立即占位并禁用按钮，避免异步 dismiss/show 完成前重复进入节点选择。
                     goDialogRequested = true
                     mainUpdateGo.isEnabled = false
-                    onGoUpdateClick(dialogHeight)
+                    onGoUpdateClick()
                 }
             }
         }
@@ -241,7 +240,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         fun show(
             fragmentManager: FragmentManager,
             mResponse: UpdateInfo,
-            screenHeight: Int,
         ): Boolean {
             if (fragmentManager.isDestroyed || fragmentManager.isStateSaved) return false
             if (fragmentManager.findFragmentByTag("UpdateGoDialog") != null) {
@@ -255,7 +253,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
                         it.arguments =
                             Bundle().apply {
                                 putString("Response", toJson(mResponse))
-                                putInt("ScreenHeight", screenHeight)
                             }
                     }.show(fragmentManager, "UpdateGoDialog")
                 return true
@@ -271,7 +268,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     }
 
     private var mResponse: UpdateInfo? = null
-    private var mScreenHeight: Int? = null
     private var pendingNode = -1
     private var requestedNotification = false
 
@@ -290,7 +286,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         super.onCreate(savedInstanceState)
         arguments?.apply {
             mResponse = toTypeEntity<UpdateInfo>(getString("Response"))
-            mScreenHeight = getInt("ScreenHeight")
         }
         pendingNode = savedInstanceState?.getInt("pendingNode", -1) ?: -1
         requestedNotification = savedInstanceState?.getBoolean("requestedNotification") ?: false
@@ -325,7 +320,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     override fun MaterialAlertDialogBuilder.initDialog() {
         initUpdateGoDialog(
             response = mResponse ?: return,
-            dialogHeight = mScreenHeight ?: return,
             onDismiss = {
                 val response = mResponse
                 if (response != null && !response.force) {
@@ -358,13 +352,11 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
 
     private fun initUpdateGoDialog(
         response: UpdateInfo,
-        dialogHeight: Int,
         onClick: (UpdateOption) -> Unit,
         onDismiss: () -> Unit,
     ) {
         mBinding.apply {
             close.isGone = response.force
-            (updateList.layoutParams as ConstraintLayout.LayoutParams).height = dialogHeight
             updateList.itemAnimator = null
             updateList.adapter = MainAppUpdateRv(response.latest, MangaXPreferencesConfig.mInAppUpdate, onClick)
             if (!response.force) {

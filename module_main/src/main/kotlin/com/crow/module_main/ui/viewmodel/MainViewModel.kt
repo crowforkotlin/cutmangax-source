@@ -1,5 +1,6 @@
 package com.crow.module_main.ui.viewmodel
 
+import androidx.lifecycle.viewModelScope
 import com.crow.base.tools.extensions.toJson
 import com.crow.base.ui.viewmodel.mvi.BaseMviViewModel
 import com.crow.mangax.model.MangaXPreferencesConfig
@@ -30,9 +31,11 @@ class MainViewModel(
         MangaXStrings.URL.HotManga = MangaXPreferencesConfig.mHotMangaSite
     }
 
+    // 两个设置入口共用请求和结果，避免切栏或旋转时重复拉取和消费事件。
+    internal val releaseHistory by lazy { ReleaseHistory(viewModelScope, repository::changelog) }
+
     override fun dispatcher(intent: AppIntent) {
         when (intent) {
-            is AppIntent.GetChangelog -> load(intent) { intent.copy(resp = repository.changelog().getOrThrow()) }
             is AppIntent.GetUpdate -> load(intent) { intent.copy(resp = repository.update().getOrThrow()) }
             is AppIntent.GetGroup -> load(intent) { intent.copy(resp = repository.group().getOrThrow()) }
             is AppIntent.GetSite -> load(intent) { intent.copy(resp = repository.site().getOrThrow()) }

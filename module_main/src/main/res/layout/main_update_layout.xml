@@ -68,6 +68,17 @@
             android:layout_height="@dimen/base_dp1"
             android:layout_marginTop="@dimen/base_dp10" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/main_update_go"
+            style="@style/Widget.Material3.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/base_dp10"
+            android:minHeight="48dp"
+            android:text="@string/main_update_go"
+            android:visibility="gone"
+            app:icon="@drawable/mine_ic_air_plane_24dp" />
+
         <TextView
             android:id="@+id/main_update_text"
             style="@style/TextAppearance.Material3.BodyMedium"
@@ -92,6 +103,7 @@
                 style="@style/Widget.Material3.Button.OutlinedButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:minHeight="48dp"
                 android:text="@string/main_update_cancel"
                 android:visibility="gone" />
 
@@ -101,18 +113,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/base_dp5"
+                android:minHeight="48dp"
                 android:text="@string/main_update_ignore"
                 android:visibility="gone" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/main_update_go"
-                style="@style/Widget.Material3.Button.ElevatedButton.Icon"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/base_dp10"
-                android:text="@string/main_update_go"
-                android:visibility="gone"
-                app:icon="@drawable/mine_ic_air_plane_24dp" />
 
         </LinearLayout>
 

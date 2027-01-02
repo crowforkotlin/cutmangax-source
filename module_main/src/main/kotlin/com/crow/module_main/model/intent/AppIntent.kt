@@ -1,18 +1,12 @@
 package com.crow.module_main.model.intent
 
 import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
-import com.crow.module_main.model.config.Changelog
 import com.crow.module_main.model.config.GroupLink
 import com.crow.module_main.model.config.HeaderPatch
 import com.crow.module_main.model.config.SiteList
 import com.crow.module_main.model.config.UpdateInfo
 
 open class AppIntent : BaseMviIntent() {
-    /** 历史版本列表，来自 `changelog.json`。 */
-    data class GetChangelog(
-        val resp: Changelog? = null,
-    ) : AppIntent()
-
     /** 最新版本信息，来自 `update.json`。 */
     data class GetUpdate(
         val resp: UpdateInfo? = null,

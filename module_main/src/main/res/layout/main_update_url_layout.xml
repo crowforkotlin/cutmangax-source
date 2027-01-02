@@ -1,59 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content">
+    android:layout_height="wrap_content"
+    android:overScrollMode="never"
+    android:scrollbars="vertical">
 
-    <TextView
-        android:id="@+id/title"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_margin="?android:dialogPreferredPadding"
-        android:gravity="center_vertical"
-        android:minHeight="48dp"
-        android:text="@string/main_update_url_title"
-        android:textAppearance="@style/MangaX.TextAppearance.Material3.ActionBar.Title.Bold"
-        app:layout_constraintEnd_toStartOf="@+id/close"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/close"
-        style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="@dimen/base_dp10"
-        android:contentDescription="@string/base_action_close"
-        app:backgroundTint="@android:color/transparent"
-        app:icon="@drawable/mangax_ic_close_24dp"
-        app:iconSize="@dimen/base_dp20"
-        app:layout_constraintBottom_toBottomOf="@+id/title"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@+id/title" />
-
-    <com.google.android.material.divider.MaterialDivider
-        android:id="@id/divider"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/base_dp1"
-        android:layout_marginTop="@dimen/base_dp5"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/title" />
-
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/update_list"
+    <!-- 分屏高度不足时，标题与渠道一起滚动，避免大字号把可选入口挤出窗口。 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/base_dp10"
-        android:layout_marginBottom="@dimen/base_dp10"
-        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/divider"
-        tools:itemCount="3"
-        tools:listitem="@layout/main_update_url_rv" />
+        android:orientation="vertical"
+        android:paddingStart="@dimen/base_dp20"
+        android:paddingEnd="@dimen/base_dp20"
+        android:paddingTop="@dimen/base_dp10"
+        android:paddingBottom="@dimen/base_dp10">
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical|start"
+                android:minHeight="48dp"
+                android:text="@string/main_update_url_title"
+                android:textAppearance="@style/MangaX.TextAppearance.Material3.ActionBar.Title.Bold"
+                android:textColor="?attr/colorOnSurface" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/close"
+                style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="@dimen/base_dp10"
+                android:contentDescription="@string/base_action_close"
+                app:icon="@drawable/mangax_ic_close_24dp"
+                app:iconSize="@dimen/base_dp20" />
+        </LinearLayout>
+
+        <com.google.android.material.divider.MaterialDivider
+            android:id="@+id/divider"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/base_dp1"
+            android:layout_marginTop="@dimen/base_dp5" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/update_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/base_dp10"
+            android:nestedScrollingEnabled="false"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+            tools:itemCount="3"
+            tools:listitem="@layout/main_update_url_rv" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>
