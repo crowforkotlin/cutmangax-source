@@ -83,7 +83,7 @@ sealed interface ComicCanvasItem {
  */
 @Stable
 class ComicCanvasActions {
-    var seekToPage: ((page1Based: Int) -> Unit)? = null
+    var seekToPage: ((chapterId: Int, page1Based: Int) -> Unit)? = null
     var turnPage: ((forward: Boolean) -> Unit)? = null
 }
 
@@ -131,9 +131,25 @@ internal fun stripRestoreOffset(
         else -> minOf(-savedOffset.toLong(), imageHeight - 1L).toInt()
     }
 
-/**
- * 判断该条目的正文是否落在当前查找的页码上；用于模式切换、进度恢复与滑块定位。
- */
+// 手动选页必须精确命中工具栏所属章节，不能像旧进度恢复那样回退到相邻章节或页码。
+internal fun resolveComicSeekIndex(
+    items: List<ComicCanvasItem>,
+    chapterId: Int,
+    page: Int,
+): Int? {
+    if (page < 1) return null
+    return items
+        .indexOfFirst { item ->
+            item.chapterId == chapterId &&
+                when (item) {
+                    is ComicCanvasItem.SinglePage -> item.pagePos == page
+                    is ComicCanvasItem.DoubleSpread -> item.pages.any { it.mChapterPagePos == page - 1 }
+                    else -> false
+                }
+        }.takeIf { it >= 0 }
+}
+
+// 旧进度可能超出当前章节的有效范围，恢复时仍允许落到邻近正文。
 fun resolveTargetIndex(
     items: List<ComicCanvasItem>,
     chapterId: Int,
@@ -154,15 +170,7 @@ fun resolveTargetIndex(
     if (pagePos1Based <= 1) {
         return chapterPages.first().index
     }
-    val exact =
-        chapterPages.firstOrNull { (_, item) ->
-            when (item) {
-                is ComicCanvasItem.SinglePage -> item.pagePos == pagePos1Based
-                is ComicCanvasItem.DoubleSpread -> item.pages.any { it.mChapterPagePos + 1 == pagePos1Based }
-                else -> false
-            }
-        }
-    if (exact != null) return exact.index
+    resolveComicSeekIndex(items, chapterId, pagePos1Based)?.let { return it }
     return chapterPages.minByOrNull { (_, item) -> kotlin.math.abs(item.pagePos - pagePos1Based) }?.index
         ?: chapterPages.first().index
 }

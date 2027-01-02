@@ -179,6 +179,9 @@ internal class ReaderSeekPreviewState(
         targetPage = null
     }
 
+    // 再点当前页可回到页顶，滑块尚在拖动时则只接受滑块自己的提交。
+    fun thumbnailTarget(page: Int): Int? = page.takeIf { targetPage == null && it in 1..totalPages }
+
     fun takeSeekPage(currentPage: Int): Int? {
         val target = targetPage
         cancel()
@@ -239,7 +242,7 @@ fun ReaderBottomBar(
                     reverse = reverse,
                     chapterKey = chapterKey,
                     active = active,
-                    onPick = { target -> if (active) onSeek(target) },
+                    onPick = { target -> if (active) preview.thumbnailTarget(target)?.let(onSeek) },
                 )
             }
 
@@ -277,7 +280,11 @@ private fun ReaderPageThumbnails(
     active: Boolean,
     onPick: (Int) -> Unit,
 ) {
-    val listState = rememberLazyListState()
+    // 初次展开或换章直接显示当前页，避免从上一章的位置滑过一串无关的缩略图。
+    val listState =
+        key(chapterKey) {
+            rememberLazyListState(initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(pageUrls.indices))
+        }
     val previewPage = preview.targetPage
     val displayPage = previewPage ?: currentPage
 
@@ -305,7 +312,7 @@ private fun ReaderPageThumbnails(
                 .fillMaxWidth()
                 .padding(top = dimensionResource(baseR.dimen.base_dp5)),
     ) {
-        itemsIndexed(pageUrls) { index, url ->
+        itemsIndexed(pageUrls, key = { index, _ -> "$chapterKey:$index" }) { index, url ->
             val pageDescription = stringResource(R.string.book_recent_page, index + 1)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -313,6 +320,7 @@ private fun ReaderPageThumbnails(
                     Modifier
                         .selectable(
                             selected = displayPage == index + 1,
+                            enabled = active && previewPage == null,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             role = Role.Button,

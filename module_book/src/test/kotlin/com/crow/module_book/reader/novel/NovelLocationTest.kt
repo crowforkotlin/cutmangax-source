@@ -191,6 +191,53 @@ class NovelLocationTest {
     }
 
     @Test
+    fun scrollRestorePreservesPixelsOnlyOnTheSavedParagraphAndLine() {
+        val location = NovelLocation(1, 10, 38)
+        val saved = NovelRestore(1, location, legacyScrollItemIndex = 11, legacyScrollOffset = 195)
+        val paragraphs = List(11) { "字".repeat(95) }
+
+        fun resolve(
+            pending: NovelRestore,
+            reflow: Boolean = false,
+            charsPerLine: Int = 19,
+        ) = NovelScrollResolver.resolveTarget(
+            paragraphs = paragraphs,
+            restore = pending,
+            chapterIndex = 1,
+            anchorLocation = null,
+            sameChapterReflow = reflow,
+            metricsOf = { lineMetrics(5, charsPerLine, 80f) },
+        )
+
+        assertEquals(NovelScrollTarget(11, 195, location), resolve(saved))
+        assertEquals(160, resolve(saved.copy(legacyScrollItemIndex = 10)).offsetPx)
+        assertEquals(160, resolve(saved.copy(legacyScrollOffset = 125)).offsetPx)
+        assertEquals(160, resolve(saved.copy(legacyScrollOffset = -1)).offsetPx)
+        assertEquals(160, resolve(saved, reflow = true).offsetPx)
+        assertEquals(80, resolve(saved, charsPerLine = 21).offsetPx)
+        val end = saved.copy(location = NovelLocation(1, 10, 76), legacyScrollOffset = Int.MAX_VALUE)
+        assertEquals(320, resolve(end).offsetPx)
+    }
+
+    @Test
+    fun firstParagraphAndChapterTitleAreDifferentScrollPositions() {
+        val start = NovelLocation(1, 0, 0)
+
+        fun resolve(item: Int) =
+            NovelScrollResolver.resolveTarget(
+                paragraphs = listOf("开头"),
+                restore = NovelRestore(1, start, legacyScrollItemIndex = item, legacyScrollOffset = 12),
+                chapterIndex = 1,
+                anchorLocation = null,
+                sameChapterReflow = false,
+                metricsOf = { lineMetrics(1, 2, 40f) },
+            )
+
+        assertEquals(NovelScrollTarget(0, 0, start), resolve(0))
+        assertEquals(NovelScrollTarget(1, 12, start), resolve(1))
+    }
+
+    @Test
     fun legacyScrollProgressKeepsPixelOffsetAndDerivesCharOffset() {
         val paragraphs = listOf("短", "长".repeat(100), "末")
         val metrics: (Int) -> NovelParagraphMetrics = { index ->

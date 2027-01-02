@@ -58,6 +58,19 @@ class ReaderSeekPreviewTest {
     }
 
     @Test
+    fun thumbnailAcceptsTheCurrentPageButNeverOverridesASliderDrag() {
+        val state = ReaderSeekPreviewState(16)
+        assertEquals(2, state.thumbnailTarget(2))
+        assertNull(state.thumbnailTarget(0))
+        assertNull(state.thumbnailTarget(17))
+        state.onValueChange(14f)
+        assertNull(state.thumbnailTarget(2))
+        assertEquals(14, state.takeSeekPage(currentPage = 2))
+        assertEquals(2, state.thumbnailTarget(2))
+        assertEquals(1, ReaderSeekPreviewState(1).thumbnailTarget(1))
+    }
+
+    @Test
     fun cancelClearsPreviewWithoutSeeking() {
         val state = ReaderSeekPreviewState(10)
         state.onValueChange(6.4f)

@@ -149,7 +149,7 @@ fun BookshelfScreen(
     /** 顶栏右侧与主页同款的头像按钮（未登录显示"登录"文字），暂时仍用来呼出侧滑栏 */
     avatar: android.graphics.drawable.Drawable? = null,
     onAvatarClick: () -> Unit = {},
-    /** 未登录时头像左边的uiString(UiR.string.base_action_settings)入口，登录后不显示 */
+    /** 未登录时头像左侧提供设置入口，登录后收起。 */
     onOpenSettings: () -> Unit = {},
     onOpenDownload: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
@@ -203,7 +203,7 @@ fun BookshelfScreen(
                         IconButton(onClick = onOpenSettings) {
                             Icon(
                                 imageVector = Icons.Filled.Settings,
-                                contentDescription = stringResource(R.string.bookshelf_name),
+                                contentDescription = stringResource(baseR.string.base_action_settings),
                             )
                         }
                     }

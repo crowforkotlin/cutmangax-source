@@ -39,6 +39,42 @@ internal class DefaultNetworkEvents<N : Any, C : Any>(
     }
 }
 
+// VPN 的能力可能比实际链路晚消失。只观察可联网的非 VPN 网络，不改变应用的默认路由。
+internal class DownloadRoutes<N : Any> {
+    private val upstreams = mutableMapOf<N, Boolean>()
+    private var generation = 0L
+    private val connection = MutableStateFlow<Long?>(generation)
+    val activeConnection = connection.asStateFlow()
+
+    fun update(
+        network: N,
+        wifi: Boolean?,
+    ) {
+        if (wifi == null) upstreams.remove(network) else upstreams[network] = wifi
+    }
+
+    fun evaluate(
+        internet: Boolean,
+        vpn: Boolean,
+        wireless: Boolean,
+        wifiOnly: Boolean,
+    ): DownloadWait? {
+        val wait =
+            when {
+                !internet || (vpn && upstreams.isEmpty()) -> DownloadWait.OFFLINE
+                wifiOnly && (!wireless || (vpn && !upstreams.containsValue(true))) -> DownloadWait.WIFI
+                else -> null
+            }
+        // 只在真正离线后递增。切换下载偏好或重复的能力回调不应触发书架重试。
+        if (wait == DownloadWait.OFFLINE) {
+            connection.value = null
+        } else if (connection.value == null) {
+            connection.value = ++generation
+        }
+        return wait
+    }
+}
+
 object DownloadNetwork {
     private const val WIFI = "download.wifiOnly"
     private const val CLEAN = "download.cleanTemporaryNovels"
@@ -50,6 +86,10 @@ object DownloadNetwork {
     val wifiOnly = wifi.asStateFlow()
     val saveData = saver.asStateFlow()
     private var manager: ConnectivityManager? = null
+    private var current: NetworkCapabilities? = null
+    private val routes = DownloadRoutes<Network>()
+    private var observingUpstreams = false
+    val activeConnection = routes.activeConnection
 
     @Volatile private var metered = false
 
@@ -109,7 +149,47 @@ object DownloadNetwork {
                 )
             }
         }
+        observingUpstreams = observeUpstreams(service)
         refresh()
+    }
+
+    private fun observeUpstreams(service: ConnectivityManager): Boolean {
+        val request =
+            NetworkRequest
+                .Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+        val callback =
+            object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    // 旧系统不保证首次能力回调，先按非 Wi-Fi 链路处理。
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) updateUpstream(network, false)
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    networkCapabilities: NetworkCapabilities,
+                ) = updateUpstream(network, networkCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))
+
+                override fun onLost(network: Network) = updateUpstream(network, null)
+            }
+        return try {
+            service.registerNetworkCallback(request, callback)
+            true
+        } catch (_: RuntimeException) {
+            // 部分系统限制回调数量，注册失败时仍按默认网络工作。
+            false
+        }
+    }
+
+    @Synchronized
+    private fun updateUpstream(
+        network: Network,
+        wireless: Boolean?,
+    ) {
+        routes.update(network, wireless)
+        if (current?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) publish(current)
     }
 
     fun setAutoClean(value: Boolean) {
@@ -142,16 +222,16 @@ object DownloadNetwork {
 
     @Synchronized
     private fun publish(caps: NetworkCapabilities?) {
+        current = caps
         metered = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
-        val available = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
-        val wireless = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-        allowed = available && (!wifi.value || wireless)
-        DownloadQueue.setNetworkWait(
-            when {
-                !available -> DownloadWait.OFFLINE
-                wifi.value && !wireless -> DownloadWait.WIFI
-                else -> null
-            },
-        )
+        val wait =
+            routes.evaluate(
+                internet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
+                vpn = observingUpstreams && caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true,
+                wireless = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true,
+                wifiOnly = wifi.value,
+            )
+        allowed = wait == null
+        DownloadQueue.setNetworkWait(wait)
     }
 }

@@ -259,6 +259,7 @@ private fun ComicStripCanvas(
     val progressTracker = remember { ComicCanvasProgressTracker() }
     val resumeGeneration = rememberComicResumeGeneration()
     val itemsIdentity = ComicItemsIdentity(items)
+    val latestItems by rememberUpdatedState(items)
     val viewportAnchor = remember { ComicViewportAnchor() }
     var alignedItems by remember { mutableStateOf(items, referentialEqualityPolicy()) }
     val initialIndex =
@@ -285,17 +286,17 @@ private fun ComicStripCanvas(
     var navigated by remember { mutableStateOf(false) }
 
     // 占位图只有半屏，直接套用长图偏移会滚到后面几页。先显示目标页，等正文测量后再定位。
-    LaunchedEffect(itemsIdentity, initialRestore, restoreIndex) {
+    LaunchedEffect(itemsIdentity, initialRestore, restoreIndex, navigated) {
         val head = items.firstOrNull { it is ComicCanvasItem.SinglePage }
         if (restore != null && restoreIndex != null) {
             alignedItems = items
-            listState.scrollToItem(restoreIndex)
+            if (!navigated) listState.scrollToItem(restoreIndex)
             if (targetKey != null && restore.second < 0) {
                 val offset =
                     snapshotFlow {
                         stripRestoreOffset(restore.second, targetHeight, navigated || listState.isScrollInProgress)
                     }.filterNotNull().first()
-                if (offset > 0) listState.scrollToItem(restoreIndex, offset)
+                if (offset > 0 && !navigated) listState.scrollToItem(restoreIndex, offset)
             }
             restoreApplied = true
             onRestoreConsumed()
@@ -322,25 +323,14 @@ private fun ComicStripCanvas(
     }
 
     // 注册滑块跳页与区域/音量键翻页入口
-    LaunchedEffect(listState, itemsIdentity, scrollMode, scrollValue, areaAnimation) {
-        actions.seekToPage = { page1Based ->
-            navigated = true
-            val currentItems = items
-            val layoutInfo = listState.layoutInfo
-            val visible = layoutInfo.visibleItemsInfo
-            val centerInfo =
-                if (visible.isNotEmpty()) {
-                    val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                    visible.minByOrNull { abs((it.offset + it.size / 2) - mid) } ?: visible.firstOrNull()
-                } else {
-                    null
-                }
-            val centerIdx = centerInfo?.index ?: listState.firstVisibleItemIndex
-            val currentChapterId = currentItems.getOrNull(centerIdx)?.chapterId ?: anchorChapterId
-            val targetIdx = resolveTargetIndex(currentItems, currentChapterId, page1Based)
-            scope.launch { listState.scrollToItem(targetIdx) }
+    DisposableEffect(actions, listState, itemsIdentity, scrollMode, scrollValue, areaAnimation) {
+        actions.seekToPage = { chapterId, page ->
+            scope.launch {
+                val target = resolveComicSeekIndex(latestItems, chapterId, page) ?: return@launch
+                navigated = true
+                listState.scrollToItem(target)
+            }
         }
-
         actions.turnPage = { forward ->
             navigated = true
             val layoutInfo = listState.layoutInfo
@@ -372,6 +362,10 @@ private fun ComicStripCanvas(
                     }
                 }
             }
+        }
+        onDispose {
+            actions.seekToPage = null
+            actions.turnPage = null
         }
     }
 
@@ -570,6 +564,7 @@ private fun ComicPagedCanvas(
     val progressTracker = remember { ComicCanvasProgressTracker() }
     val resumeGeneration = rememberComicResumeGeneration()
     val itemsIdentity = ComicItemsIdentity(items)
+    val latestItems by rememberUpdatedState(items)
     val viewportAnchor = remember { ComicViewportAnchor() }
     var alignedItems by remember { mutableStateOf(items, referentialEqualityPolicy()) }
     val initialIndex =
@@ -584,12 +579,15 @@ private fun ComicPagedCanvas(
         )
 
     var restoreApplied by remember { mutableStateOf(false) }
+    var navigated by remember { mutableStateOf(false) }
 
-    LaunchedEffect(itemsIdentity, initialRestore) {
+    LaunchedEffect(itemsIdentity, initialRestore, navigated) {
         if (initialRestore != null && !restoreApplied) {
             alignedItems = items
-            val targetIdx = resolveTargetIndex(items, anchorChapterId, initialRestore.first)
-            pagerState.scrollToPage(targetIdx)
+            if (!navigated) {
+                val targetIdx = resolveTargetIndex(items, anchorChapterId, initialRestore.first)
+                pagerState.scrollToPage(targetIdx)
+            }
             restoreApplied = true
             onRestoreConsumed()
             return@LaunchedEffect
@@ -608,19 +606,26 @@ private fun ComicPagedCanvas(
         alignedItems = items
     }
 
-    LaunchedEffect(pagerState, itemsIdentity, areaAnimation) {
-        actions.seekToPage = { page1Based ->
-            val currentChapterId = items.getOrNull(pagerState.currentPage)?.chapterId ?: anchorChapterId
-            val targetIdx = resolveTargetIndex(items, currentChapterId, page1Based)
-            scope.launch { pagerState.scrollToPage(targetIdx) }
+    DisposableEffect(actions, pagerState, itemsIdentity, areaAnimation) {
+        actions.seekToPage = { chapterId, page ->
+            scope.launch {
+                val target = resolveComicSeekIndex(latestItems, chapterId, page) ?: return@launch
+                navigated = true
+                pagerState.scrollToPage(target)
+            }
         }
         actions.turnPage = { forward ->
+            navigated = true
             val target =
                 (if (forward) pagerState.currentPage + 1 else pagerState.currentPage - 1)
                     .coerceIn(0, items.lastIndex)
             scope.launch {
                 if (areaAnimation) pagerState.animateScrollToPage(target) else pagerState.scrollToPage(target)
             }
+        }
+        onDispose {
+            actions.seekToPage = null
+            actions.turnPage = null
         }
     }
 

@@ -135,23 +135,27 @@ object NovelScrollResolver {
 
         fun targetForLocation(
             location: NovelLocation,
-            preferTitleAtStart: Boolean,
+            saved: NovelRestore? = null,
         ): NovelScrollTarget {
             val paragraphIndex = location.paragraphIndex.coerceIn(0, lastIndex)
             val raw = paragraphs[paragraphIndex]
             val charOffset = location.charOffset.coerceIn(0, raw.length)
             val normalized = NovelLocation(chapterIndex, paragraphIndex, charOffset)
             // 章首位置保留标题条目，和直接进入新章节时的界面一致
-            if (preferTitleAtStart && paragraphIndex == 0 && charOffset == 0) {
+            val itemIndex = paragraphIndex + 1
+            val sameItem = !sameChapterReflow && normalized == location && saved?.legacyScrollItemIndex == itemIndex
+            if (!sameItem && paragraphIndex == 0 && charOffset == 0) {
                 return NovelScrollTarget(0, 0, normalized)
             }
             val metrics = metricsOf(paragraphIndex)
-            val lineTop = NovelLocationMapper.lineTopForChar(metrics, charOffset, raw.length)
-            return NovelScrollTarget(
-                itemIndex = paragraphIndex + 1,
-                offsetPx = lineTop.roundToInt().coerceAtLeast(0),
-                location = normalized,
-            )
+            // 字符锚点只记录行首。旧像素仍在同一行时保留行内偏移，换行或越界后按字符重定位。
+            val savedOffset =
+                saved?.legacyScrollOffset?.takeIf { offset ->
+                    sameItem && offset >= 0 && offset < metrics.height &&
+                        NovelLocationMapper.charOffsetAtY(metrics, offset.toFloat(), raw.length) == charOffset
+                }
+            val offset = savedOffset ?: NovelLocationMapper.lineTopForChar(metrics, charOffset, raw.length).roundToInt().coerceAtLeast(0)
+            return NovelScrollTarget(itemIndex, offset, normalized)
         }
 
         val pending = restore?.takeIf { it.chapterIndex == chapterIndex }
@@ -165,7 +169,7 @@ object NovelScrollResolver {
             }
             val location = pending.location
             if (location != null && location.chapterIndex == chapterIndex) {
-                return targetForLocation(location, preferTitleAtStart = true)
+                return targetForLocation(location, pending)
             }
             val legacyIndex = pending.legacyScrollItemIndex
             if (legacyIndex != null) {
@@ -188,12 +192,12 @@ object NovelScrollResolver {
                 )
             }
             // 旧逐页页号缺少旧版式时无法精确映射到滚动位置，退到章首
-            return targetForLocation(NovelLocation(chapterIndex, 0, 0), preferTitleAtStart = true)
+            return targetForLocation(NovelLocation(chapterIndex, 0, 0))
         }
 
         if (sameChapterReflow && anchorLocation != null && anchorLocation.chapterIndex == chapterIndex) {
-            return targetForLocation(anchorLocation, preferTitleAtStart = true)
+            return targetForLocation(anchorLocation)
         }
-        return targetForLocation(NovelLocation(chapterIndex, 0, 0), preferTitleAtStart = true)
+        return targetForLocation(NovelLocation(chapterIndex, 0, 0))
     }
 }

@@ -52,16 +52,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
-import com.crow.base.ui.viewmodel.doOnError
-import com.crow.base.ui.viewmodel.doOnSuccess
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.ChapterUpdateIndex
 import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.mangax.tools.download.DownloadKind
+import com.crow.mangax.tools.download.DownloadNetwork
 import com.crow.mangax.tools.download.DownloadQueue
 import com.crow.mangax.tools.download.DownloadQueueItem
 import com.crow.mangax.tools.download.DownloadStatus
@@ -79,7 +79,7 @@ import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.module_bookshelf.R
 import com.crow.module_bookshelf.model.bean.MangaAdapterBean
-import com.crow.module_bookshelf.model.intent.BookshelfIntent
+import com.crow.module_bookshelf.ui.viewmodel.BookshelfPager
 import com.crow.module_bookshelf.ui.viewmodel.BookshelfViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -98,20 +98,40 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.compose.viewmodel.koinViewModel
 import com.crow.base.R as baseR
 
-/**
- * 书架目的地。
- *
- * 对应原来的 [com.crow.module_bookshelf.ui.fragment.BookshelfFragment]：漫画 / 小说共用一页，
- * 外层框架由 [BookshelfScreen] 绘制，这里负责「状态 + ViewModel 输出 + 分页列表宿主」。
- *
- * 与 Fragment 版的差别只在宿主形态：
- * - 生命周期作用域由 LaunchedEffect 承担（原来靠 repeatOnLifecycle），
- * - 原来通过 SideEffect 把「刷新入口 / 条数 / 滚动状态」注册回 Fragment 的写法不再需要：
- *   分页条目、刷新与错误判断都在同一个组合树里，直接读 `lazyItems` 即可；
- * - 顶栏三段文案（标题 / 总数 / 切换按钮）在组合时按当前模式算，不再写回 Fragment 状态。
- *
- * 底栏双击回顶由外壳传入请求号，这里只分发给当前可见的漫画或小说网格。
- */
+internal enum class BookshelfLoadState { LOADING, CONTENT, ERROR, EMPTY }
+
+internal fun bookshelfLoadState(
+    hasItems: Boolean,
+    states: LoadStates?,
+): BookshelfLoadState =
+    when {
+        hasItems -> BookshelfLoadState.CONTENT
+        states == null || states.refresh is LoadState.Loading -> BookshelfLoadState.LOADING
+        states.refresh is LoadState.Error -> BookshelfLoadState.ERROR
+        states.append.endOfPaginationReached && states.prepend.endOfPaginationReached -> BookshelfLoadState.EMPTY
+        else -> BookshelfLoadState.LOADING
+    }
+
+@Composable
+private fun collectBookshelf(
+    pager: BookshelfPager?,
+    connection: Long?,
+): LazyPagingItems<MangaAdapterBean>? {
+    if (pager == null) return null
+    val items = pager.flow.collectAsLazyPagingItems()
+    val refresh = items.loadState.source.refresh
+    val hasItems = items.itemSnapshotList.items.isNotEmpty()
+    LaunchedEffect(pager, connection, refresh, hasItems) {
+        if (MangaXPreferencesConfig.mCopyToken.isNotEmpty() && pager.shouldRetry(connection, refresh, hasItems)) {
+            items.retry()
+        }
+    }
+    return items
+}
+
+private fun LazyPagingItems<MangaAdapterBean>?.shelfState() =
+    bookshelfLoadState(this?.itemSnapshotList?.items?.isNotEmpty() == true, this?.loadState?.source)
+
 @Composable
 fun BookshelfRoute(
     onComicInfo: (name: String, pathword: String) -> Unit,
@@ -213,13 +233,6 @@ fun BookshelfRoute(
     LaunchedEffect(failure) {
         if (failure > 0) toast(context.getString(R.string.bookshelf_groups_failed))
     }
-    var comicError by remember { mutableStateOf(false) }
-    var novelError by remember { mutableStateOf(false) }
-    var comicEmpty by remember { mutableStateOf(isLoggedIn && vm.mComicFlowPager != null && vm.mComicTotal == 0) }
-    var novelEmpty by remember { mutableStateOf(isLoggedIn && vm.mNovelFlowPager != null && vm.mNovelTotal == 0) }
-    var comicItemCount by remember { mutableStateOf(0) }
-    var novelItemCount by remember { mutableStateOf(0) }
-    var lastContextKey by rememberSaveable { mutableStateOf<String?>(null) }
     val comicGridState = rememberSaveable(isLoggedIn, readingAccount, saver = LazyGridState.Saver) { LazyGridState() }
     val novelGridState = rememberSaveable(isLoggedIn, readingAccount, saver = LazyGridState.Saver) { LazyGridState() }
 
@@ -227,9 +240,17 @@ fun BookshelfRoute(
     val currentGrid = if (tabIndex == 0) comicGridState else novelGridState
     RetopOnRequest(retopRequest, currentGrid)
 
-    val comicItems = vm.mComicFlowPager?.collectAsLazyPagingItems()
-    val novelItems = vm.mNovelFlowPager?.collectAsLazyPagingItems()
+    // 账号或排序变化到新分页就绪之间，旧请求不能覆盖新书架的内容与错误提示。
+    val order = sort.order(ascending)
+    val pages = vm.pages?.takeIf { isLoggedIn && it.account == readingAccount && it.order == order }
+    val connection by DownloadNetwork.activeConnection.collectAsState()
+    val activeConnection = if (active) connection else null
+    val comicItems = collectBookshelf(pages?.comic, activeConnection)
+    val novelItems = collectBookshelf(pages?.novel, activeConnection)
     val currentItems = if (tabIndex == 0) comicItems else novelItems
+    val comicState = comicItems.shelfState()
+    val novelState = novelItems.shelfState()
+    val currentState = if (tabIndex == 0) comicState else novelState
     val comicAppliedFilter = if (isLoggedIn) comicFilter else BookshelfFilter.ALL
     val novelAppliedFilter = if (isLoggedIn) novelFilter else BookshelfFilter.ALL
     val currentFilter = if (tabIndex == 0) comicAppliedFilter else novelAppliedFilter
@@ -285,29 +306,14 @@ fun BookshelfRoute(
         }
     }
 
-    // 条目数写进 Compose 状态：错误判断在回包里读它，直接读局部 val 会永远拿到 0
-    SideEffect {
-        comicItemCount = comicItems?.itemCount ?: 0
-        novelItemCount = novelItems?.itemCount ?: 0
-    }
-
-    // 登录态、账号、排序变化才重建分页流；从详情页返回时这几个值不变，直接复用缓存
-    LaunchedEffect(isLoggedIn, readingAccount, sort, ascending) {
-        val contextKey = "$isLoggedIn|$readingAccount"
-        if (lastContextKey != contextKey) {
-            lastContextKey = contextKey
-            comicError = false
-            novelError = false
-            comicEmpty = false
-            novelEmpty = false
-        }
+    LaunchedEffect(isLoggedIn, readingAccount, order) {
         // 分组和标签仅在已加载的数据上筛选，筛选后的下标不能直接用作服务器偏移。
         val allComics = comicAppliedFilter == BookshelfFilter.ALL && comicSelection == BookshelfGroupSelection.All && comicTag == null
         val allNovels = novelAppliedFilter == BookshelfFilter.ALL && novelSelection == BookshelfGroupSelection.All && novelTag == null
         vm.ensureLoaded(
             isLoggedIn = isLoggedIn,
             readingAccount = readingAccount,
-            order = sort.order(ascending),
+            order = order,
             comicOffset = if (allComics) comicGridState.firstVisibleItemIndex else 0,
             novelOffset = if (allNovels) novelGridState.firstVisibleItemIndex else 0,
         )
@@ -330,59 +336,12 @@ fun BookshelfRoute(
         if (tabIndex == 0) comicTag = tag else novelTag = tag
     }
 
-    fun canPullRefresh(isComic: Boolean): Boolean {
-        // 未登录时刷新接口必然 401，直接说明原因，不要转一圈再报错
-        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
+    fun canPullRefresh(): Boolean {
+        if (!isLoggedIn || MangaXPreferencesConfig.mCopyToken.isEmpty()) {
             toast(context.getString(R.string.bookshelf_identity_expired))
             return false
         }
-        if (isComic) {
-            comicError = false
-            comicEmpty = false
-        } else {
-            novelError = false
-            novelEmpty = false
-        }
         return true
-    }
-
-    fun onLoadError(isComic: Boolean) {
-        // 未登录时接口一律 401：说明原因比给一个必然失败的重试更有用
-        if (MangaXPreferencesConfig.mCopyToken.isEmpty()) {
-            toast(context.getString(R.string.bookshelf_identity_expired))
-            if (isComic) {
-                if (comicItemCount == 0) comicEmpty = true
-            } else if (novelItemCount == 0) {
-                novelEmpty = true
-            }
-            return
-        }
-        if (isComic) {
-            if (comicItemCount == 0) comicError = true
-        } else if (novelItemCount == 0) {
-            novelError = true
-        }
-    }
-
-    // 观察回包：漫画与轻小说的错误 / 空态分开维护，后台回包不会覆盖另一个标签的状态
-    LaunchedEffect(vm) {
-        vm.output { intent ->
-            when (intent) {
-                is BookshelfIntent.GetComic ->
-                    intent.mViewState
-                        .doOnSuccess {
-                            comicError = false
-                            comicEmpty = (intent.bookshelfComicResp?.mTotal ?: 0) == 0
-                        }.doOnError { _, _ -> onLoadError(true) }
-
-                is BookshelfIntent.GetNovel ->
-                    intent.mViewState
-                        .doOnSuccess {
-                            novelError = false
-                            novelEmpty = (intent.bookshelfNovelResp?.mTotal ?: 0) == 0
-                        }.doOnError { _, _ -> onLoadError(false) }
-            }
-        }
     }
 
     val canRemoveFromGroup =
@@ -496,23 +455,10 @@ fun BookshelfRoute(
         },
         isComicTab = tabIndex == 0,
         recent = { recent(tabIndex == 1) },
-        isEmpty = if (tabIndex == 0) comicEmpty else novelEmpty,
-        isError = if (tabIndex == 0) comicError else novelError,
+        isEmpty = currentState == BookshelfLoadState.EMPTY,
+        isError = currentState == BookshelfLoadState.ERROR,
         isLoggedIn = isLoggedIn,
-        onRetry = {
-            val isComic = tabIndex == 0
-            if (!canPullRefresh(isComic)) {
-                if (isComic) {
-                    if (comicItemCount == 0) comicEmpty = true
-                } else if (novelItemCount == 0) {
-                    novelEmpty = true
-                }
-            } else if (currentItems != null) {
-                currentItems.retry()
-            } else {
-                vm.reloadBookshelf(sort.order(ascending))
-            }
-        },
+        onRetry = { if (canPullRefresh()) currentItems?.retry() },
         onSearch = onSearch,
         avatar = avatar,
         onAvatarClick = onAvatarClick,
@@ -539,9 +485,9 @@ fun BookshelfRoute(
                 onAvailable = ::updateAvailable,
                 readingAccount = readingAccount,
                 isLoggedIn = isLoggedIn,
-                showInitialLoading = !comicError && !comicEmpty,
-                showFilterState = isLoggedIn && !comicError && !comicEmpty,
-                onPullRefreshCheck = { canPullRefresh(true) },
+                showInitialLoading = comicState == BookshelfLoadState.LOADING,
+                showFilterState = isLoggedIn && comicState == BookshelfLoadState.CONTENT,
+                onPullRefreshCheck = ::canPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -566,9 +512,9 @@ fun BookshelfRoute(
                 onAvailable = ::updateAvailable,
                 readingAccount = readingAccount,
                 isLoggedIn = isLoggedIn,
-                showInitialLoading = !novelError && !novelEmpty,
-                showFilterState = isLoggedIn && !novelError && !novelEmpty,
-                onPullRefreshCheck = { canPullRefresh(false) },
+                showInitialLoading = novelState == BookshelfLoadState.LOADING,
+                showFilterState = isLoggedIn && novelState == BookshelfLoadState.CONTENT,
+                onPullRefreshCheck = ::canPullRefresh,
                 onComicInfo = onComicInfo,
                 onNovelInfo = onNovelInfo,
             )
@@ -772,9 +718,7 @@ private fun BookshelfList(
         LaunchedEffect(selecting) {
             if (selecting) onAvailable(emptySet())
         }
-        if (isLoggedIn &&
-            showInitialLoading
-        ) {
+        if (isLoggedIn && showInitialLoading) {
             LoadingSkeletonGrid(grid = WorkView.Bookshelf.grid)
         } else {
             Box(modifier = Modifier.fillMaxSize())

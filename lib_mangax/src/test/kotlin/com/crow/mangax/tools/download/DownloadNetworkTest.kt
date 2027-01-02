@@ -1,5 +1,6 @@
 package com.crow.mangax.tools.download
 
+import com.crow.base.application.AppMessage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLHandshakeException
 
 class DownloadNetworkTest {
     @get:Rule val temp = TemporaryFolder()
@@ -60,6 +62,111 @@ class DownloadNetworkTest {
             events.available("new-wifi")
             events.capabilities("new-wifi", true)
             withTimeout(5_000L) { DownloadQueue.items.first { it["book"]?.status == DownloadStatus.COMPLETED } }
+            assertEquals(1, calls.get())
+        }
+
+    @Test fun vpnRequiresAnInternetUpstreamAndKeepsTheWifiRestrictionDuringHandover() {
+        val routes = DownloadRoutes<String>()
+
+        fun waitForWifi() = routes.evaluate(internet = true, vpn = true, wireless = true, wifiOnly = true)
+
+        assertEquals(DownloadWait.OFFLINE, waitForWifi())
+        assertNull(routes.evaluate(internet = true, vpn = false, wireless = true, wifiOnly = true))
+        routes.update("mobile", false)
+        assertEquals(DownloadWait.WIFI, waitForWifi())
+        routes.update("wifi", true)
+        routes.update("mobile", null)
+        assertNull(waitForWifi())
+        assertEquals(DownloadWait.WIFI, routes.evaluate(internet = true, vpn = true, wireless = false, wifiOnly = true))
+        assertEquals(DownloadWait.OFFLINE, routes.evaluate(internet = false, vpn = true, wireless = true, wifiOnly = false))
+        routes.update("wifi", null)
+        assertEquals(DownloadWait.OFFLINE, waitForWifi())
+    }
+
+    @Test fun onlyActualReconnectsAdvanceTheConnectionForShelfRetry() {
+        val routes = DownloadRoutes<String>()
+
+        fun update(wifiOnly: Boolean) = routes.evaluate(internet = true, vpn = true, wireless = false, wifiOnly = wifiOnly)
+
+        update(false)
+        assertNull(routes.activeConnection.value)
+        routes.update("cell", false)
+        assertEquals(DownloadWait.WIFI, update(true))
+        assertEquals(1L, routes.activeConnection.value)
+        assertNull(update(false))
+        update(false)
+        assertEquals(1L, routes.activeConnection.value)
+        routes.update("cell", null)
+        update(false)
+        assertNull(routes.activeConnection.value)
+        routes.update("new-cell", false)
+        update(false)
+        assertEquals(2L, routes.activeConnection.value)
+    }
+
+    @Test fun vpnStillAdvertisingInternetWaitsForMobileAndResumesTheSavedPrefixOnlyOnce() =
+        runBlocking {
+            val routes = DownloadRoutes<String>()
+
+            fun mobile(available: Boolean) {
+                routes.update("cell", if (available) false else null)
+                DownloadQueue.setNetworkWait(routes.evaluate(internet = true, vpn = true, wireless = false, wifiOnly = false))
+            }
+
+            val interrupted = CompletableDeferred<Unit>()
+            val attempts = AtomicInteger()
+            mobile(true)
+            DownloadQueue.enqueue(item("vpn")) { report ->
+                if (attempts.incrementAndGet() == 1) {
+                    report(1, 20, 0.05f)
+                    interrupted.complete(Unit)
+                    throw SSLHandshakeException("connection interrupted")
+                } else {
+                    report(20, 20, 1f)
+                    null
+                }
+            }
+            withTimeout(5_000L) { interrupted.await() }
+            mobile(false)
+            val waiting = DownloadQueue.items.value.getValue("vpn")
+            assertEquals(DownloadStatus.QUEUED, waiting.status)
+            assertEquals(DownloadWait.OFFLINE, waiting.waitFor)
+            assertEquals(1, waiting.saved)
+            assertNull(waiting.error)
+            assertEquals(1, attempts.get())
+            mobile(true)
+            mobile(true)
+            withTimeout(5_000L) { DownloadQueue.items.first { it["vpn"]?.status == DownloadStatus.COMPLETED } }
+            assertEquals(2, attempts.get())
+            assertEquals(20, DownloadQueue.items.value["vpn"]?.saved)
+        }
+
+    @Test fun certificateFailureOnConnectedVpnIsNotSilentlyRetried() =
+        runBlocking {
+            val routes = DownloadRoutes<String>()
+            routes.update("mobile", false)
+            val wait = routes.evaluate(internet = true, vpn = true, wireless = false, wifiOnly = false)
+            DownloadQueue.setNetworkWait(wait)
+            val calls = AtomicInteger()
+            DownloadQueue.enqueue(item("tls")) {
+                calls.incrementAndGet()
+                throw SSLHandshakeException("certificate rejected")
+            }
+            withTimeout(5_000L) { DownloadQueue.items.first { it["tls"]?.status == DownloadStatus.FAILED } }
+            assertEquals(
+                AppMessage.TLS(),
+                DownloadQueue.items.value
+                    .getValue("tls")
+                    .error,
+            )
+            DownloadQueue.setNetworkWait(DownloadWait.OFFLINE)
+            DownloadQueue.setNetworkWait(wait)
+            assertEquals(
+                DownloadStatus.FAILED,
+                DownloadQueue.items.value
+                    .getValue("tls")
+                    .status,
+            )
             assertEquals(1, calls.get())
         }
 

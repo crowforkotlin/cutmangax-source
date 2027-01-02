@@ -301,7 +301,13 @@ class ComicActivity : BaseActivityImpl() {
                             onBack = { finishActivity() },
                             onComment = { openCommentSheet() },
                             onBookmarks = { openBookmarkSheet() },
-                            onSeek = { page -> mCanvasActions.seekToPage?.invoke(page) },
+                            onSeek = { page ->
+                                val chapterId = mActiveChapterId
+                                val chapter = mComicVm.mChapterPageMapper[chapterId]
+                                if (chapter?.mChapterInfo?.mChapterUuid == mChrome.pageUrlsKey) {
+                                    mCanvasActions.seekToPage?.invoke(chapterId, page)
+                                }
+                            },
                             onBrightnessChange = { value -> applyBrightness(value) },
                             onModePick = { mode -> pickReadingMode(mode) },
                             perComicModeRemember = mPerComicModeRemember,
@@ -1220,7 +1226,7 @@ class ComicActivity : BaseActivityImpl() {
                 } else {
                     mBookmarkJumping = true
                     closeBookmarkSheet()
-                    seek(plan.page)
+                    seek(mActiveChapterId, plan.page)
                 }
             }
             ComicBookmarkJumpPlan.PositionNotReady ->
