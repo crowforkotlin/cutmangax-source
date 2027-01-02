@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
@@ -49,6 +50,9 @@ import com.crow.mangax.ui.compose.SettingsInfoGroup
 import com.crow.module_mine.R
 import com.crow.mangax.R as mangaR
 
+private val AvatarSize = 84.dp
+private val EditBadgeSize = 24.dp
+
 internal data class AccountUiState(
     val icon: String?,
     val username: String,
@@ -71,7 +75,7 @@ internal fun GuestAccountScreen(onLogin: () -> Unit) {
                         contentDescription = null,
                         modifier =
                             Modifier
-                                .size(84.dp)
+                                .size(AvatarSize)
                                 .background(MaterialTheme.colorScheme.surface, CircleShape)
                                 .padding(18.dp),
                         tint = MaterialTheme.colorScheme.primary,
@@ -157,12 +161,14 @@ private fun Avatar(
 ) {
     val label = stringResource(R.string.mine_view_avatar)
     val colors = MaterialTheme.colorScheme
+    // 四周各留 10 dp，角标与圆形头像之间仍有空隙，整个区域共用一个点击目标。
     Box(
         Modifier
-            .size(84.dp)
-            .clip(CircleShape)
+            .size(AvatarSize + 20.dp)
+            .clip(RoundedCornerShape(EditBadgeSize / 2))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
         key(icon) {
             AndroidView(
@@ -170,10 +176,10 @@ private fun Avatar(
                     ImageView(context).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setImageResource(mangaR.drawable.base_icon_app)
-                        if (icon != null) loadIcon(icon, 84f) { setImageDrawable(it) }
+                        if (icon != null) loadIcon(icon, AvatarSize.value) { setImageDrawable(it) }
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.size(AvatarSize).clip(CircleShape),
             )
         }
         Icon(
@@ -182,9 +188,9 @@ private fun Avatar(
             tint = colors.onPrimary,
             modifier =
                 Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(Alignment.BottomEnd)
+                    .size(EditBadgeSize)
                     .background(colors.primary, CircleShape)
-                    .size(24.dp)
                     .padding(5.dp),
         )
     }
