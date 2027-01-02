@@ -183,6 +183,7 @@ fun DownloadManagerRoute(
         }
 
     val queueMap by DownloadQueue.items.collectAsStateWithLifecycle()
+    val queueOrder = remember { DownloadQueueDisplayOrder() }
     val queueSummary = remember(queueMap) { summarizeDownloadQueue(queueMap.values) }
     val activeCount = queueSummary.active
     val pausedCount = queueSummary.paused
@@ -922,13 +923,14 @@ fun DownloadManagerRoute(
                 // 漫画 / 小说 / 队列三栏按左右滑动切换，方向随栏位下标
                 TabSlideContent(selectedIndex = tabIndex, modifier = Modifier.fillMaxSize()) { page ->
                     if (page == 2) {
-                        val queueList = remember(queueMap) { queueMap.values.sortedWith(downloadQueueComparator) }
+                        val queueKeys = remember(queueMap, queueOrder) { queueOrder.keys(queueMap) }
                         LazyColumn(
                             state = queueScroll,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = dimensionResource(baseR.dimen.base_dp12)),
                         ) {
-                            lazyItems(queueList, key = { it.key }) { task ->
+                            lazyItems(queueKeys, key = { it }) { key ->
+                                val task = queueMap[key] ?: return@lazyItems
                                 QueueTaskRow(
                                     item = task,
                                     onPriorityChange = { prioritized ->
@@ -981,18 +983,6 @@ fun DownloadManagerRoute(
         )
     }
 }
-
-private val downloadQueueComparator =
-    Comparator<DownloadQueueItem> { left, right ->
-        compareDownloadQueueOrder(
-            leftStatus = left.status,
-            leftPriority = left.priority,
-            leftEnqueuedAt = left.enqueuedAt,
-            rightStatus = right.status,
-            rightPriority = right.priority,
-            rightEnqueuedAt = right.enqueuedAt,
-        )
-    }
 
 private fun downloadQueueStatusRank(status: DownloadStatus): Int =
     when (status) {

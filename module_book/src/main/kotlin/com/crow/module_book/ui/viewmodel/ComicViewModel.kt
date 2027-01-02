@@ -27,7 +27,6 @@ import com.crow.mangax.tools.download.ComicDownloadStore
 import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.entity.comic.reader.ReaderContent
 import com.crow.module_book.model.entity.comic.reader.ReaderInfo
-import com.crow.module_book.model.entity.comic.reader.ReaderUiState
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.ComicPageResp
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
@@ -38,6 +37,7 @@ import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.helper.ReadingSync
 import com.crow.module_book.ui.viewmodel.comic.ComicChapterLoader
+import com.crow.module_book.ui.viewmodel.comic.ComicReadingPosition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +55,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
-import java.util.Date
 
 /** 漫画阅读器视图模型，管理章节加载、相邻章节预取、评论分页与阅读进度顺序落库。 */
 class ComicViewModel(
@@ -87,14 +86,6 @@ class ComicViewModel(
     @Volatile private var cachedCatalog: Map<String, ComicDownloadStore.LocalChapter>? = null
 
     /**
-     * UI State For InfoBar
-     *
-     * 2023-09-02 22:03:53 周六 下午
-     */
-    private val _uiState = MutableStateFlow<ReaderUiState?>(null)
-    val uiState: StateFlow<ReaderUiState?> get() = _uiState
-
-    /**
      * 当接收到Comic时 UnitPage粘性状态回馈给视图，用于更新页面
      *
      * 2024-02-14 20:33:09 周三 下午
@@ -119,8 +110,8 @@ class ComicViewModel(
     var mCurrentChapterPageKey: Int = 0
     val readerAccount = MangaXPreferencesConfig.mCopyName
 
-    var mReaderComic: MangaXMineReaderComicEntity? = null
-        private set
+    private val readingPosition = ComicReadingPosition()
+    val currentReadingPage: Pair<Int, Int>? get() = readingPosition.current
 
     private var commentJob: kotlinx.coroutines.Job? = null
     var mComicCommentFlowPage: Flow<PagingData<ComicCommentListResult>>? = null
@@ -352,17 +343,6 @@ class ComicViewModel(
     }
 
     /**
-     * 更新UiState同时设置当前章节的KEY ID，当阅读模式切换时能起到作用
-     *
-     * 2024-03-10 22:48:44 周日 下午
-     * @author crowforkotlin
-     */
-    fun updateUiState(readerUiState: ReaderUiState) {
-        mCurrentChapterPageKey = readerUiState.mChapterID
-        _uiState.value = readerUiState
-    }
-
-    /**
      * 处理Comic滚动
      *
      * 2024-02-06 20:29:30 周二 下午
@@ -487,12 +467,11 @@ class ComicViewModel(
                         null
                     }
                 }
-            mReaderComic = saved
+            readingPosition.seed(saved)
             complete(saved)
         }
     }
 
-    private var pendingPosition: MangaXMineReaderComicEntity? = null
     private var scheduledSave: Job? = null
 
     // 在主线程快照章节与页码，避免切章之后 IO 协程读到另一个 UUID。
@@ -501,27 +480,13 @@ class ComicViewModel(
         offset: Int,
         chapterID: Int,
     ) {
-        val now = Date()
-        val last = mReaderComic
-        if (last != null && last.mChapterUUID == mCurrentChapterUuid &&
-            last.mChapterPagePosition == position && last.mChapterPagePositionOffset == offset
-        ) {
-            return
-        }
-        val snapshot =
-            MangaXMineReaderComicEntity(
-                mAccount = readerAccount,
-                mComicUUID = mComicUuid,
-                mChapterUUID = mCurrentChapterUuid,
-                mChapterId = chapterID,
-                mChapterPagePosition = position,
-                mChapterPagePositionOffset = offset,
-                mCreatedAt = last?.mCreatedAt ?: now,
-                mUpdatedAt = now,
-            )
-        mReaderComic = snapshot
-        pendingPosition = snapshot
-        if (last?.mChapterUUID != snapshot.mChapterUUID) {
+        val book = mComicUuid
+        val chapter = mCurrentChapterUuid
+        val chapterChanged = !readingPosition.sameChapter(readerAccount, book, chapter)
+        // 同一本书只有一行进度，切章直接写新章，避免连续覆盖同一个主键。
+        if (!readingPosition.sameBook(readerAccount, book)) flushPosition()
+        if (!readingPosition.record(readerAccount, book, chapter, chapterID, position, offset)) return
+        if (chapterChanged) {
             flushPosition()
         } else if (scheduledSave?.isActive != true) {
             scheduledSave =
@@ -536,8 +501,7 @@ class ComicViewModel(
     fun flushPosition() {
         scheduledSave?.cancel()
         scheduledSave = null
-        val snapshot = pendingPosition ?: return
-        pendingPosition = null
+        val snapshot = readingPosition.takePending() ?: return
         progressScope.launch {
             try {
                 appMangaXDatabase.mComicDao.upSertReaderComic(snapshot)
@@ -551,10 +515,6 @@ class ComicViewModel(
         flushPosition()
         super.onCleared()
     }
-
-    fun getChapterPagePos() = mReaderComic?.mChapterPagePosition ?: 1
-
-    fun getPosOffset() = mReaderComic?.mChapterPagePositionOffset ?: 1
 
     /**
      * 尝试更新当前漫画信息如果uuid不同则更新到数据库

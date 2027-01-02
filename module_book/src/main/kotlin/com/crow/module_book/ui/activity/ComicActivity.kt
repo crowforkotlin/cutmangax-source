@@ -67,7 +67,6 @@ import com.crow.module_book.R
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.model.entity.comic.ComicActivityInfo
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
-import com.crow.module_book.model.entity.comic.reader.ReaderUiState
 import com.crow.module_book.model.intent.BookIntent
 import com.crow.module_book.model.resp.comic_comment.ComicCommentListResult
 import com.crow.module_book.reader.bookmark.ComicBookmark
@@ -524,14 +523,12 @@ class ComicActivity : BaseActivityImpl() {
                 }
             }
         } else {
-            val savedUi = mComicVm.uiState.value
             val info = mComicVm.mComicInfo
             // 已有章节重建时同样先应用本书覆盖模式，保证初始页与恢复位置一致。
             applyPerComicReaderMode(showTip = false)
             mActiveChapterId = mComicVm.mCurrentChapterPageKey
             updateConvertedTitles(info.mTitle, info.mSubTitle)
-            mInitialRestore = savedUi?.let { it.mCurrentPagePos to it.mCurrentPagePosOffset }
-                ?: mComicVm.mReaderComic?.let { it.mChapterPagePosition to it.mChapterPagePositionOffset }
+            mInitialRestore = mComicVm.currentReadingPage
             mHasShownInitialTip = true
             mPendingBookmarkPage = null
             intent.removeExtra(BOOKMARK_TARGET_PAGE)
@@ -697,26 +694,6 @@ class ComicActivity : BaseActivityImpl() {
             )
         }
 
-        val prevUi = mComicVm.uiState.value
-        if (
-            prevUi == null ||
-            prevUi.mReaderMode != mChrome.readingMode ||
-            prevUi.mChapterID != chapterId ||
-            prevUi.mTotalPages != totalPage ||
-            prevUi.mCurrentPagePos != safePage ||
-            prevUi.mCurrentPagePosOffset != offsetPx
-        ) {
-            mComicVm.updateUiState(
-                ReaderUiState(
-                    mReaderMode = mChrome.readingMode,
-                    mReaderContent = reader,
-                    mChapterID = chapterId,
-                    mTotalPages = totalPage,
-                    mCurrentPagePos = safePage,
-                    mCurrentPagePosOffset = offsetPx,
-                ),
-            )
-        }
         mComicVm.tryUpdateReaderComicInfo(
             safePage,
             offsetPx,
