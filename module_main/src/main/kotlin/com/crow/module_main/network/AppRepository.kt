@@ -41,6 +41,7 @@ class AppRepository(
     suspend fun site(): Result<SiteList> = read(Repository.SITE, serializer<SiteList>())
 
     private val noticeRequest = SingleFlight<Result<Notice>>()
+    private val updateRequest = SingleFlight<Result<UpdateInfo>>()
 
     suspend fun notice(): Result<Notice> =
         noticeRequest.await {
@@ -61,7 +62,11 @@ class AppRepository(
         )
     }
 
-    suspend fun update(): Result<UpdateInfo> = read(Repository.UPDATE, serializer<UpdateInfo>())
+    // 自动轮询和手动检查只合并同时发生的请求，不缓存旧版本结果。
+    suspend fun update(): Result<UpdateInfo> =
+        updateRequest.await {
+            read(Repository.UPDATE, serializer<UpdateInfo>())
+        }
 
     suspend fun changelog(): Result<Changelog> = read(Repository.CHANGELOG, serializer<Changelog>())
 

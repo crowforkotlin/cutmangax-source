@@ -21,7 +21,7 @@
     <string name="main_user">User</string>
     <string name="main_update_go">Update now</string>
     <string name="main_update_time">Updated: %s</string>
-    <string name="main_update_url_title">Update server</string>
+    <string name="main_update_url_title">Choose how to update</string>
     <string name="main_update_cancel">Not now</string>
     <string name="main_app">App</string>
     <string name="main_about">About</string>

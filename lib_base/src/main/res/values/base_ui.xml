@@ -100,7 +100,7 @@
     <string name="base_ui_palette_hint">已启用动态色彩，调色板暂不生效</string>
     <string name="base_ui_custom_color">自定义主题色</string>
     <string name="base_ui_auto_hint">有新版本时主动提示，关闭后仍可手动检查</string>
-    <string name="base_ui_update_hint">关闭应用内更新后，点击更新节点将交给浏览器打开对应链接。</string>
+    <string name="base_ui_update_hint">有可用的直链时，可在应用内下载并确认安装。关闭后仅使用浏览器。</string>
     <string name="base_ui_fetching">正在获取版本历史…</string>
     <string name="base_ui_no_releases">暂无版本历史</string>
     <string name="base_ui_collapse">收起</string>

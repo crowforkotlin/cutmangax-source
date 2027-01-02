@@ -85,8 +85,13 @@ internal fun isValidUpdateUrl(url: String?): Boolean {
     }
 }
 
-/** 去除首尾空白后复用地址校验，供存在性判断与展示列表共用同一条件。 */
+// 缺少摘要时兼容旧配置，错误摘要不能当成缺省值。
+private val sha256Pattern = Regex("[a-fA-F0-9]{64}")
+
+internal fun isValidApkDigest(value: String?): Boolean = value == null || sha256Pattern.matches(value)
+
 private fun DownloadUrl.trimmedValidUrl(): String? {
+    if (!isValidApkDigest(sha256)) return null
     val trimmed = url.trim()
     return if (isValidUpdateUrl(trimmed)) trimmed else null
 }
@@ -118,7 +123,7 @@ internal fun prepareUpdateInfo(
 }
 
 /**
- * 统一决定节点点击后的去向：只有在线节点且应用内更新开启才下载，
+ * 统一决定节点点击后的去向：只有启用应用内更新时才从支持直连的 HTTPS 节点下载，
  * 其余合法节点一律交给浏览器，地址不合法时拒绝启动。
  */
 internal fun resolveUpdateLaunch(
@@ -128,9 +133,30 @@ internal fun resolveUpdateLaunch(
 ): UpdateLaunch =
     when {
         !isValidUpdateUrl(url) -> UpdateLaunch.INVALID
-        online && inAppUpdate -> UpdateLaunch.IN_APP
+        online && inAppUpdate && url?.startsWith("https://", ignoreCase = true) == true -> UpdateLaunch.IN_APP
         else -> UpdateLaunch.EXTERNAL
     }
+
+internal data class UpdateOption(
+    val nodeIndex: Int,
+    val launch: UpdateLaunch,
+)
+
+// 回调保留原节点下标，选择浏览器只改变本次操作，不改写配置或应用内更新开关。
+internal fun updateOptions(
+    urls: List<DownloadUrl>,
+    inAppUpdate: Boolean,
+): List<UpdateOption> {
+    val options =
+        urls
+            .mapIndexedNotNull { index, node ->
+                val url = node.trimmedValidUrl() ?: return@mapIndexedNotNull null
+                UpdateOption(index, resolveUpdateLaunch(node.online, inAppUpdate, url))
+            }.distinctBy { it.launch to urls[it.nodeIndex].url.trim() }
+    if (options.isEmpty() || options.any { it.launch == UpdateLaunch.EXTERNAL }) return options
+    // 只有直链时也提供浏览器入口，拒绝权限或应用内下载失败后仍有选择。
+    return options + UpdateOption(options.first().nodeIndex, UpdateLaunch.EXTERNAL)
+}
 
 /** 设置页的返回码无法说明是否授权。只按当前权限继续，拒绝后等待用户再次主动点击。 */
 internal fun nextUpdateAction(

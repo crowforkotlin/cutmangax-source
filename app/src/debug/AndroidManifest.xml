@@ -13,6 +13,11 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application>
+        <!-- enable profiling by macrobenchmark -->
+        <profileable
+            android:shell="true"
+            tools:targetApi="q" />
+
         <activity-alias
             android:name="leakcanary.internal.activity.LeakLauncherActivity"
             tools:node="remove" />

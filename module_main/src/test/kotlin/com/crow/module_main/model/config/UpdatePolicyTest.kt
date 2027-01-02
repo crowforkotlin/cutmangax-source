@@ -224,4 +224,74 @@ class UpdatePolicyTest {
         deferUpdatePrompt(0)
         assertEquals(0, deferredUpdateVersion())
     }
+
+    @Test
+    fun directLinkKeepsAnExplicitBrowserChoiceEvenWhenPermissionIsDenied() {
+        val node = DownloadUrl(url = "https://example.com/app.apk", online = true)
+        assertEquals(
+            listOf(UpdateOption(0, UpdateLaunch.IN_APP), UpdateOption(0, UpdateLaunch.EXTERNAL)),
+            updateOptions(listOf(node), inAppUpdate = true),
+        )
+        assertEquals(
+            listOf(UpdateOption(0, UpdateLaunch.EXTERNAL)),
+            updateOptions(listOf(node), inAppUpdate = false),
+        )
+        assertEquals(UpdateAction.INSTALL_DENIED, nextUpdateAction(true, false, UpdateAction.INSTALL_PERMISSION))
+    }
+
+    @Test
+    fun explicitBrowserFallbackKeepsItsOwnIndexAndNoDuplicateButtons() {
+        val direct = DownloadUrl(url = "https://example.com/asset.apk", online = true)
+        val html = DownloadUrl(url = "https://example.com/releases", online = false)
+        val nodes = listOf(DownloadUrl(url = "file:///bad"), direct, direct.copy(), html)
+        assertEquals(
+            listOf(UpdateOption(1, UpdateLaunch.IN_APP), UpdateOption(3, UpdateLaunch.EXTERNAL)),
+            updateOptions(nodes, true),
+        )
+        assertEquals(
+            listOf(UpdateOption(0, UpdateLaunch.IN_APP), UpdateOption(1, UpdateLaunch.EXTERNAL)),
+            updateOptions(listOf(direct, direct.copy(online = false)), true),
+        )
+        assertEquals(
+            listOf(UpdateOption(0, UpdateLaunch.EXTERNAL)),
+            updateOptions(listOf(direct, direct.copy(online = false)), false),
+        )
+    }
+
+    @Test
+    fun browserOnlyAndNonTlsUrlsNeverStartAnInAppDownload() {
+        val legacy = DownloadUrl(url = "https://example.com/file.apk", online = false)
+        val insecure = DownloadUrl(url = "http://example.com/file.apk", online = true)
+        assertEquals(
+            listOf(UpdateOption(0, UpdateLaunch.EXTERNAL), UpdateOption(1, UpdateLaunch.EXTERNAL)),
+            updateOptions(listOf(legacy, insecure), true),
+        )
+        assertTrue(updateOptions(listOf(DownloadUrl()), true).isEmpty())
+    }
+
+    @Test
+    fun malformedDigestCannotSilentlyDisableVerificationOrBlockAnAlternative() {
+        val node = DownloadUrl(url = "https://example.com/file.apk", online = true)
+        val invalid = listOf("", "0".repeat(63), "f".repeat(65), "g".repeat(64), "a".repeat(64) + " ")
+        val bad = invalid.map { node.copy(sha256 = it) }
+        assertFalse(hasValidUpdateUrl(bad))
+        assertTrue(updateOptions(bad, true).isEmpty())
+        assertTrue(hasValidUpdateUrl(listOf(node)))
+        val verified = node.copy(sha256 = "aF".repeat(32))
+        assertEquals(listOf(verified), validUpdateUrls(bad + verified))
+    }
+
+    @Test
+    fun oldUpdateConfigAndSignedDigestBothSurviveDialogSerialization() {
+        val json = kotlinx.serialization.json.Json
+        val legacy = json.decodeFromString<DownloadUrl>("""{"url":"https://example.com/app.apk","online":true}""")
+        assertNull(legacy.sha256)
+        val node = legacy.copy(sha256 = "01".repeat(32))
+        val info = UpdateInfo(latest = Release(versionCode = 5, versionName = "1.1.0", urls = listOf(node)))
+        val restored = json.decodeFromString<UpdateInfo>(json.encodeToString(info))
+        assertEquals(node, prepareUpdateInfo(4, restored)?.latest?.urls?.single())
+        assertFalse(restored.force)
+        assertTrue(shouldPromptUpdate(4, 5, restored.force, 0, deferredVersionCode = 0))
+        assertFalse(shouldPromptUpdate(5, 5, restored.force, 0))
+    }
 }

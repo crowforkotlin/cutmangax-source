@@ -1,12 +1,16 @@
 package com.crow.module_main.ui.view
 
-import com.crow.mangax.model.MangaXStrings
+import com.crow.module_main.model.config.UpdateLaunch
+import com.crow.module_main.model.config.isValidApkDigest
+import com.crow.module_main.model.config.resolveUpdateLaunch
 import okhttp3.Call
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Properties
+
+internal class InvalidUpdatePackage : IOException("Unexpected update package")
 
 /** 只有同一目标版本、同一资源和同一服务端校验标记才允许拼接。 */
 internal class UpdateDownload(
@@ -33,19 +37,27 @@ internal class UpdateDownload(
     fun download(
         url: String,
         version: Long,
+        sha256: String? = null,
         progress: (Long, Long) -> Unit = { _, _ -> },
     ): File {
         require(version in 1L..Int.MAX_VALUE.toLong())
+        require(resolveUpdateLaunch(online = true, inAppUpdate = true, url = url) == UpdateLaunch.IN_APP)
+        require(isValidApkDigest(sha256))
         checkActive()
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cache unavailable")
         val identity =
             version.toString() + "-" + MessageDigest.getInstance("SHA-256").digest(url.toByteArray()).joinToString("") { "%02x".format(it) }
         val saved =
-            runCatching { Properties().apply { metadata.inputStream().use { load(it) } } }
-                .getOrNull()
+            runCatching {
+                if (!metadata.isFile || metadata.length() > UPDATE_METADATA_MAX_BYTES) return@runCatching null
+                Properties().apply { metadata.inputStream().use { load(it) } }
+            }.getOrNull()
                 ?.takeIf { it.getProperty(UPDATE_ID_KEY) == identity }
         val total = saved?.getProperty(UPDATE_SIZE_KEY)?.toLongOrNull() ?: -1
-        if (total > 0 && target.length() == total && verify(target, version)) return target
+        if (total > 0 && target.length() == total && matches(target, version, sha256)) {
+            checkActive()
+            return target
+        }
         discard(target)
         // 分片的边界、标识和落盘统一交给 ApkTransfer。只有通过安装校验的文件才能复用。
         val transfer = ApkTransfer(directory, version.toInt(), url)
@@ -58,7 +70,6 @@ internal class UpdateDownload(
                 Request
                     .Builder()
                     .url(url)
-                    .header(MangaXStrings.PMXAPI, "3")
                     .header("Accept-Encoding", "identity")
                     .apply {
                         if (offset > 0 && validator != null) {
@@ -72,7 +83,7 @@ internal class UpdateDownload(
                 try {
                     checkActive()
                     call.execute().use { response ->
-                        if (!response.request.url.isHttps && request.url.isHttps) throw IOException("Unexpected redirect")
+                        if (!response.request.url.isHttps) throw IOException("Unexpected redirect")
                         if (offset == 0L && response.code == 206) throw IOException("Unsolicited range")
                         val tag =
                             response.header("ETag")?.takeIf { it.startsWith('"') && it.endsWith('"') }
@@ -103,12 +114,12 @@ internal class UpdateDownload(
                 }
             try {
                 checkActive()
-                if (!verify(candidate, version)) {
+                if (!matches(candidate, version, sha256)) {
                     if (!restarted && offset > 0L) {
                         restarted = true
                         return@repeat
                     }
-                    throw IOException("Unexpected package")
+                    throw InvalidUpdatePackage()
                 }
                 checkActive()
                 save(identity, candidate.length())
@@ -120,6 +131,28 @@ internal class UpdateDownload(
             }
         }
         throw IOException("Too many partial responses")
+    }
+
+    private fun matches(
+        file: File,
+        version: Long,
+        expected: String?,
+    ): Boolean {
+        if (expected != null) {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    checkActive()
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!expected.equals(actual, ignoreCase = true)) return false
+        }
+        return verify(file, version)
     }
 
     private fun discard(file: File) {

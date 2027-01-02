@@ -17,15 +17,16 @@ import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.base.tools.extensions.getInstallIntent
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.module_main.R
-import com.crow.module_main.model.config.isValidUpdateUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
+import okhttp3.Call
 import org.koin.android.ext.android.get
 import java.io.File
 
@@ -78,6 +79,11 @@ class UpdateForegroundService : LifecycleService() {
     companion object {
         internal const val LINK = "link"
         internal const val VERSION = "targetVersion"
+        internal const val SHA256 = "targetSha256"
+
+        private val current = MutableStateFlow<UpdateStatus?>(null)
+        internal val status = current.asStateFlow()
+
         private const val PROGRESS = 1
         private const val RESULT = 205
 
@@ -106,24 +112,20 @@ class UpdateForegroundService : LifecycleService() {
             .setContentTitle(title)
 
     private fun notifyProgress(
-        bytes: Long,
-        total: Long,
-        sampler: UpdateTransferSampler,
+        state: UpdateStatus,
+        content: String?,
     ) {
-        // 总长未知时使用不定进度，避免显示虚假百分比。
-        val knownTotal = total > 0L
-        val percent = if (knownTotal) (100.0 * bytes / total).toInt().coerceIn(0, 100) else 0
+        val knownTotal = state.total > 0L
         val title =
             if (knownTotal) {
-                getString(R.string.main_update_progress, bytes / BYTES_PER_MB, total / BYTES_PER_MB)
+                getString(R.string.main_update_progress, state.bytes / BYTES_PER_MB, state.total / BYTES_PER_MB)
             } else {
-                getString(R.string.main_update_loading)
+                getString(R.string.main_update_bytes, state.bytes / BYTES_PER_MB)
             }
-        val content = transferText(sampler)
         val builder =
             notification(title)
                 .setOngoing(true)
-                .setProgress(if (knownTotal) 100 else 0, percent, !knownTotal)
+                .setProgress(if (knownTotal) 100 else 0, state.percent ?: 0, !knownTotal)
         if (content != null) {
             builder.setContentText(content)
         }
@@ -157,31 +159,39 @@ class UpdateForegroundService : LifecycleService() {
         startId: Int,
     ): Int {
         super.onStartCommand(intent, flags, startId)
-        if (MangaXPreferencesConfig.mInAppUpdate != true) {
-            // 开关关闭时拒绝新的下载和通知重试，且不改动已在运行的传输。
-            if (transfer == null && job == null) {
-                startForeground(PROGRESS, notification(getString(R.string.main_update_loading)).setOngoing(true).build())
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        val target =
+            UpdateTarget(
+                url = intent?.getStringExtra(LINK).orEmpty(),
+                version = intent?.getLongExtra(VERSION, 0L) ?: 0L,
+                sha256 = intent?.getStringExtra(SHA256),
+            )
+        // 旧通知和重复点击不能打断正在进行的传输。
+        val valid = target.canStart(getCurrentVersionCode(), MangaXPreferencesConfig.mInAppUpdate)
+        if (transfer != null && (!valid || current.value?.target == target)) return START_NOT_STICKY
+        try {
+            startForeground(PROGRESS, notification(getString(R.string.main_update_loading)).setOngoing(true).build())
+        } catch (_: RuntimeException) {
+            if (transfer == null) {
+                if (valid) current.value = UpdateStatus(target, UpdateStage.FAILED)
                 stopSelf(startId)
             }
             return START_NOT_STICKY
         }
-        transfer?.cancel()
-        job?.cancel()
-        transfer = null
-        notifications.cancel(RESULT)
-        startForeground(PROGRESS, notification(getString(R.string.main_update_loading)).setOngoing(true).build())
-        val link = intent?.getStringExtra(LINK)
-        val version = intent?.getLongExtra(VERSION, 0L) ?: 0L
-        if (link.isNullOrBlank() || !isValidUpdateUrl(link) || version <= getCurrentVersionCode()) {
+        if (!valid || intent == null) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
         }
         val task =
-            UpdateDownload(File(cacheDir, UPDATE_CACHE_DIRECTORY), get<OkHttpClient>()) { file, version ->
+            UpdateDownload(File(cacheDir, UPDATE_CACHE_DIRECTORY), get<Call.Factory>()) { file, version ->
                 matchesUpdate(file, version)
             }
+        val previous = transfer
         transfer = task
+        previous?.cancel()
+        job?.cancel()
+        notifications.cancel(RESULT)
+        current.value = UpdateStatus(target, UpdateStage.DOWNLOADING)
         job =
             lifecycleScope.launch {
                 try {
@@ -189,47 +199,31 @@ class UpdateForegroundService : LifecycleService() {
                         withContext(Dispatchers.IO) {
                             writer.withLock {
                                 val sampler = UpdateTransferSampler()
-                                task.download(link, version) { bytes, total ->
-                                    // 每个分片只做基础运算，仅在节流允许时创建通知文本。
+                                task.download(target.url, target.version, target.sha256) { bytes, total ->
                                     if (sampler.sample(bytes, total, SystemClock.elapsedRealtime())) {
-                                        notifyProgress(bytes, total, sampler)
+                                        val state = UpdateStatus(target, UpdateStage.DOWNLOADING, bytes, total)
+                                        val speed = transferText(sampler)
+                                        // 切换来源后，旧任务最后一次进度不能覆盖新任务。
+                                        lifecycleScope.launch {
+                                            if (transfer === task) {
+                                                current.value = state
+                                                runCatching { notifyProgress(state, speed) }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    val install = getInstallIntent(apk)
-                    val pending =
-                        PendingIntent.getActivity(
-                            this@UpdateForegroundService,
-                            0,
-                            install,
-                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                        )
-                    notifications.notify(
-                        RESULT,
-                        notification(getString(R.string.main_update_complete, apk.length() / 1048576.0))
-                            .setContentText(getString(R.string.main_update_install))
-                            .setContentIntent(pending)
-                            .setAutoCancel(true)
-                            .build(),
-                    )
-                    runCatching { startActivity(install) }
+                    if (transfer !== task) return@launch
+                    current.value = UpdateStatus(target, UpdateStage.READY)
+                    if (MangaXPreferencesConfig.mInAppUpdate) offerInstall(apk)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                    if (transfer === task && MangaXPreferencesConfig.mInAppUpdate == true) {
-                        val retryFlags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                        val retryIntent = requireNotNull(intent)
-                        val retry =
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                PendingIntent.getForegroundService(this@UpdateForegroundService, 0, retryIntent, retryFlags)
-                            } else {
-                                PendingIntent.getService(this@UpdateForegroundService, 0, retryIntent, retryFlags)
-                            }
-                        notifications.notify(
-                            RESULT,
-                            notification(getString(R.string.main_update_retry)).setAutoCancel(true).setContentIntent(retry).build(),
-                        )
+                } catch (failure: Exception) {
+                    if (transfer === task) {
+                        val stage = if (failure is InvalidUpdatePackage) UpdateStage.INVALID_PACKAGE else UpdateStage.FAILED
+                        current.value = UpdateStatus(target, stage)
+                        if (MangaXPreferencesConfig.mInAppUpdate) runCatching { offerRetry(intent, stage) }
                     }
                 } finally {
                     if (transfer === task) {
@@ -242,9 +236,60 @@ class UpdateForegroundService : LifecycleService() {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
-        transfer?.cancel()
+    private fun offerInstall(apk: File) {
+        val install = getInstallIntent(apk)
+        val pending = PendingIntent.getActivity(this, 0, install, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // 用户可在下载期间关闭通知，仍应允许从前台确认安装。
+        runCatching {
+            notifications.notify(
+                RESULT,
+                notification(getString(R.string.main_update_complete, apk.length() / BYTES_PER_MB))
+                    .setContentText(getString(R.string.main_update_install))
+                    .setContentIntent(pending)
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }
+        runCatching { startActivity(install) }
+    }
+
+    private fun offerRetry(
+        intent: Intent,
+        stage: UpdateStage,
+    ) {
+        val retryFlags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val retry =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                PendingIntent.getForegroundService(this, 0, intent, retryFlags)
+            } else {
+                PendingIntent.getService(this, 0, intent, retryFlags)
+            }
+        val title = if (stage == UpdateStage.INVALID_PACKAGE) R.string.main_update_invalid_apk else R.string.main_update_retry
+        notifications.notify(
+            RESULT,
+            notification(getString(title)).setAutoCancel(true).setContentIntent(retry).build(),
+        )
+    }
+
+    override fun onTimeout(
+        startId: Int,
+        fgsType: Int,
+    ) {
+        cancelTransfer()
+        stopSelf()
+    }
+
+    private fun cancelTransfer() {
+        val active = transfer ?: return
+        transfer = null
+        active.cancel()
         job?.cancel()
+        // 保留已写入的分片，再次点击同一来源即可续传。
+        current.value = current.value?.copy(stage = UpdateStage.FAILED)
+    }
+
+    override fun onDestroy() {
+        cancelTransfer()
         super.onDestroy()
     }
 }

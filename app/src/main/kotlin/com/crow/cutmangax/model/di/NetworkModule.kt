@@ -10,6 +10,7 @@ import com.crow.mangax.model.MangaXStrings.PMXAPI
 import com.crow.mangax.model.MangaXStrings.URL
 import com.crow.mangax.network.okhttp.MangaXProgressFactory
 import com.crow.mangax.network.okhttp.MangaXProgressResponseBody
+import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -63,6 +64,11 @@ val networkModule =
                 .readTimeout(20, TimeUnit.SECONDS)
                 .debugStatus()
                 .build()
+        }
+
+        // 安装包沿用公开请求通道，禁止携带站点凭据或在重定向时降级到明文。
+        single<Call.Factory> {
+            get<OkHttpClient>(publicHttp).newBuilder().followSslRedirects(false).build()
         }
 
         /**

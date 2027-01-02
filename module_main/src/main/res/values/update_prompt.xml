@@ -2,4 +2,15 @@
 <resources>
     <string name="main_update_ignore">忽略此版本</string>
     <string name="main_update_url_unnamed">节点 %1$d</string>
+    <string name="main_update_download_from">应用内下载 · %1$s</string>
+    <string name="main_update_open_browser">浏览器打开 · %1$s</string>
+    <string name="main_update_downloading_from">正在下载 · %1$s</string>
+    <string name="main_update_retry_from">重试下载 · %1$s</string>
+    <string name="main_update_install_from">继续安装 · %1$s</string>
+    <string name="main_update_percent">%1$d%% · %2$.2f MB / %3$.2f MB</string>
+    <string name="main_update_verifying">正在校验安装包…</string>
+    <string name="main_update_interrupted">下载中断。重试时会尽量从上次的位置继续。</string>
+    <string name="main_update_invalid_apk">安装包校验失败，已停止安装。请重新下载。</string>
+    <string name="main_update_ready">安装包已校验，请在系统提示中确认安装。</string>
+    <string name="main_update_bytes">已下载 %1$.2f MB</string>
 </resources>

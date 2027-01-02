@@ -1,15 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.button.MaterialButton xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/main_update_url_content"
-    style="@style/Widget.Material3.Button.TonalButton"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="@dimen/base_dp10"
-    android:layout_marginBottom="@dimen/base_dp5"
-    android:layout_marginStart="@dimen/base_dp20"
-    android:layout_marginEnd="@dimen/base_dp20"
-    android:gravity="center_vertical"
-    android:textSize="@dimen/base_sp12_5"
-    android:textStyle="bold"
-    tools:text="@string/base_todo_textview" />
+    android:orientation="vertical"
+    android:paddingStart="@dimen/base_dp20"
+    android:paddingEnd="@dimen/base_dp20"
+    android:paddingTop="@dimen/base_dp5"
+    android:paddingBottom="@dimen/base_dp5">
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/main_update_url_content"
+        style="@style/Widget.Material3.Button.TonalButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="start|center_vertical"
+        android:minHeight="48dp"
+        tools:text="@string/main_update_now" />
+
+    <ProgressBar
+        android:id="@+id/main_update_bar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
+        android:max="100"
+        android:visibility="gone"
+        tools:visibility="visible" />
+
+    <TextView
+        android:id="@+id/main_update_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="@dimen/base_dp10"
+        android:paddingEnd="@dimen/base_dp10"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:visibility="gone"
+        tools:text="@string/main_update_verifying"
+        tools:visibility="visible" />
+</LinearLayout>

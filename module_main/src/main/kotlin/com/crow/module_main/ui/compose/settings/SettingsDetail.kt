@@ -99,6 +99,7 @@ internal fun SettingsDetailContent(
     onDynamicRouteSelected: () -> Unit = {},
     /** 软件更新页里的「检查更新」 */
     onCheckUpdate: () -> Unit = {},
+    checkingUpdate: Boolean = false,
     /** 软件更新页里的「版本历史」 */
     onOpenUpdateHistory: () -> Unit = {},
     /** 当前安装版本，形如 `1.0.1 (2)` */
@@ -262,6 +263,7 @@ internal fun SettingsDetailContent(
                     inAppUpdate = inAppUpdate,
                     onInAppUpdateChange = onInAppUpdateChange,
                     onCheckUpdate = onCheckUpdate,
+                    checkingUpdate = checkingUpdate,
                 )
 
             SettingsTab.STORAGE ->

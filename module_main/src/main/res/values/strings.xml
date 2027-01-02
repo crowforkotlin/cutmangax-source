@@ -4,7 +4,7 @@
 	<string name="main_user">用户</string>
 	<string name="main_update_go">前往更新</string>
 	<string name="main_update_time">更新日期：%s</string>
-	<string name="main_update_url_title">更新节点</string>
+	<string name="main_update_url_title">选择更新方式</string>
 	<string name="main_update_cancel">暂不更新</string>
 
 	<string name="main_app">应用</string>

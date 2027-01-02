@@ -2,4 +2,15 @@
 <resources>
     <string name="main_update_ignore">Ignore this version</string>
     <string name="main_update_url_unnamed">Node %1$d</string>
+    <string name="main_update_download_from">Download in app · %1$s</string>
+    <string name="main_update_open_browser">Open in browser · %1$s</string>
+    <string name="main_update_downloading_from">Downloading · %1$s</string>
+    <string name="main_update_retry_from">Retry download · %1$s</string>
+    <string name="main_update_install_from">Install update · %1$s</string>
+    <string name="main_update_percent">%1$d%% · %2$.2f MB / %3$.2f MB</string>
+    <string name="main_update_verifying">Verifying update…</string>
+    <string name="main_update_interrupted">Download interrupted. Retry to resume where possible.</string>
+    <string name="main_update_invalid_apk">The package could not be verified. Download it again.</string>
+    <string name="main_update_ready">Update verified. Confirm installation when prompted.</string>
+    <string name="main_update_bytes">Downloaded %1$.2f MB</string>
 </resources>

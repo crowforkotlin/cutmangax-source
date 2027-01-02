@@ -11,29 +11,28 @@ plugins {
     alias(app.plugins.kotlin.serialization)
 }
 
-// 本地签名配置缺失时的取值约定：只配置 key.path 而缺少其余三项视为配置错误。
-val localProperties: Properties = Properties().apply {
-
-    // 文件在仓库根目录，不是 :app 目录
-    val file = rootProject.file("local.properties")
-
-    if (file.isFile) file.inputStream().use { load(it) }
+// 可在隔离的构建目录引用仓库外的签名配置，避免为每次发版复制密钥或密码。
+val signingPropertiesFile = providers.gradleProperty("cutmangax.signingPropertiesFile").orNull
+    ?.let { rootProject.file(it) }
+    ?: rootProject.file("local.properties")
+val signingProperties = Properties().apply {
+    if (signingPropertiesFile.isFile) signingPropertiesFile.inputStream().use { load(it) }
 }
 
-// key.path 允许相对仓库根目录
-val releaseStoreFile: File? = localProperties.getProperty("key.path")
+// 密钥库路径始终相对配置文件解析，默认仍以仓库根目录为基准。
+val releaseStoreFile: File? = signingProperties.getProperty("key.path")
     ?.takeIf { it.isNotBlank() }
-    ?.let { rootProject.file(it) }
+    ?.let { signingPropertiesFile.parentFile.resolve(it) }
 
-val releaseStorePassword: String? = localProperties.getProperty("key.store.password")
-val releaseKeyPassword: String? = localProperties.getProperty("key.password")
-val releaseKeyAlias: String? = localProperties.getProperty("key.alias")
+val releaseStorePassword: String? = signingProperties.getProperty("key.store.password")
+val releaseKeyPassword: String? = signingProperties.getProperty("key.password")
+val releaseKeyAlias: String? = signingProperties.getProperty("key.alias")
 
 // 只给了 key.path 却缺密码或别名，说明是写了一半的配置，直接报错而不是产出坏签名
 if (releaseStoreFile != null &&
     listOf(releaseStorePassword, releaseKeyPassword, releaseKeyAlias).any { it.isNullOrBlank() }
 ) {
-    error("local.properties 已配置 key.path，但缺少 key.store.password / key.password / key.alias 中的某一项")
+    error("签名配置已指定 key.path，但缺少 key.store.password / key.password / key.alias 中的某一项")
 }
 
 // release 打包是否具备签名条件
@@ -61,7 +60,7 @@ fun signingCertificateSha256(): String {
             .digest(certificate.encoded)
             .joinToString("") { byte -> "%02x".format(byte) }
     } catch (error: Exception) {
-        throw GradleException("无法读取发布签名证书，请检查 local.properties 中的签名配置", error)
+        throw GradleException("无法读取发布签名证书，请检查密钥库和签名配置", error)
     }
 }
 
@@ -235,7 +234,7 @@ gradle.taskGraph.whenReady {
 
     if (releasePackagingTasks.isNotEmpty() && releaseSigningSha256.isBlank()) {
         throw GradleException(
-            "打包 release 需要发布密钥：请在 local.properties 配置 key.path、key.store.password、key.password、key.alias"
+            "打包 release 需要发布密钥：请在签名配置文件中设置 key.path、key.store.password、key.password、key.alias"
         )
     }
 }

@@ -11,6 +11,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.crow.base.application.app
 import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.base.tools.extensions.isLatestVersion
@@ -26,6 +29,7 @@ import com.crow.module_main.databinding.MainUpdateUrlLayoutBinding
 import com.crow.module_main.model.config.UpdateAction
 import com.crow.module_main.model.config.UpdateInfo
 import com.crow.module_main.model.config.UpdateLaunch
+import com.crow.module_main.model.config.UpdateOption
 import com.crow.module_main.model.config.deferUpdatePrompt
 import com.crow.module_main.model.config.nextUpdateAction
 import com.crow.module_main.model.config.prepareUpdateInfo
@@ -33,6 +37,7 @@ import com.crow.module_main.model.config.resolveUpdateLaunch
 import com.crow.module_main.ui.adapter.MainAppUpdateRv
 import com.crow.module_main.ui.view.UpdateForegroundService
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.launch
 
 // 异步 show 已提交但 Fragment 尚未 attach 时 findFragmentByTag 仍为空，
 // 用弱键记录待显示标签防止重复提交，同时避免静态引用持有宿主导致泄露。
@@ -289,6 +294,14 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         }
         pendingNode = savedInstanceState?.getInt("pendingNode", -1) ?: -1
         requestedNotification = savedInstanceState?.getBoolean("requestedNotification") ?: false
+        // 对话框直接由 onCreateDialog 创建，只在可见时更新当前绑定的列表。
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                UpdateForegroundService.status.collect { state ->
+                    (mBinding.updateList.adapter as? MainAppUpdateRv)?.showStatus(state)
+                }
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -320,14 +333,16 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
                     dismiss()
                 }
             },
-            onClick = { position ->
+            onClick = { option ->
+                val position = option.nodeIndex
                 if (pendingNode >= 0) return@initUpdateGoDialog
                 val node = mResponse?.latest?.urls?.getOrNull(position)
                 if (node == null) {
                     stopUpdate(R.string.main_update_cannot_start)
                 } else {
-                    val link = node.url.orEmpty()
-                    when (resolveUpdateLaunch(node.online, MangaXPreferencesConfig.mInAppUpdate == true, link)) {
+                    val link = node.url
+                    val inApp = option.launch == UpdateLaunch.IN_APP && MangaXPreferencesConfig.mInAppUpdate
+                    when (resolveUpdateLaunch(node.online, inApp, link)) {
                         UpdateLaunch.IN_APP -> {
                             // 只有应用内流程记录真实节点下标，权限回调据此继续。
                             pendingNode = position
@@ -344,13 +359,14 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
     private fun initUpdateGoDialog(
         response: UpdateInfo,
         dialogHeight: Int,
-        onClick: (Int) -> Unit,
+        onClick: (UpdateOption) -> Unit,
         onDismiss: () -> Unit,
     ) {
         mBinding.apply {
             close.isGone = response.force
             (updateList.layoutParams as ConstraintLayout.LayoutParams).height = dialogHeight
-            updateList.post { updateList.adapter = MainAppUpdateRv(response.latest.urls.toMutableList(), onClick) }
+            updateList.itemAnimator = null
+            updateList.adapter = MainAppUpdateRv(response.latest, MangaXPreferencesConfig.mInAppUpdate, onClick)
             if (!response.force) {
                 close.setClickListener { onDismiss() }
             }
@@ -392,7 +408,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         if (node == null || resolveUpdateLaunch(node.online, inAppUpdate, node.url) != UpdateLaunch.IN_APP) {
             return stopUpdate(R.string.main_update_cannot_start)
         }
-        val link = node.url.orEmpty()
+        val link = node.url
         try {
             val notifications = NotificationManagerCompat.from(app).areNotificationsEnabled()
             when (nextUpdateAction(notifications, canInstall(), returnedFrom, inAppUpdate)) {
@@ -415,7 +431,9 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
                         Intent(app, UpdateForegroundService::class.java)
                             .putExtra(UpdateForegroundService.LINK, link)
                             .putExtra(UpdateForegroundService.VERSION, latest.versionCode.toLong())
+                            .putExtra(UpdateForegroundService.SHA256, node.sha256)
                     ContextCompat.startForegroundService(app, intent)
+                    if (mResponse?.force == false) deferUpdatePrompt(latest.versionCode)
                 }
             }
         } catch (_: RuntimeException) {

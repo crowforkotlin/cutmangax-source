@@ -100,7 +100,7 @@
     <string name="base_ui_palette_hint">Turn off dynamic colors to use a palette</string>
     <string name="base_ui_custom_color">Custom theme color</string>
     <string name="base_ui_auto_hint">Get notified when an update is available. You can always check manually.</string>
-    <string name="base_ui_update_hint">When in-app update is off, tapping an update node opens its link in the browser.</string>
+    <string name="base_ui_update_hint">Download available packages here and confirm installation. Turn this off to use only the browser.</string>
     <string name="base_ui_fetching">Loading release history…</string>
     <string name="base_ui_no_releases">No releases yet</string>
     <string name="base_ui_collapse">Collapse</string>

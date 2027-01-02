@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.crow.mangax.ui.compose.theme.textOn
+import com.crow.module_main.R
 import com.crow.module_main.model.config.Release
 import com.crow.module_main.model.config.releaseContentOrNull
 import androidx.compose.ui.res.stringResource as uiString
@@ -61,6 +62,7 @@ fun UpdateSettingsScreen(
     inAppUpdate: Boolean = true,
     onInAppUpdateChange: (Boolean) -> Unit = {},
     onCheckUpdate: () -> Unit = {},
+    checkingUpdate: Boolean = false,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         if (!embedded) {
@@ -111,6 +113,7 @@ fun UpdateSettingsScreen(
                         inAppUpdate = inAppUpdate,
                         onInAppUpdateChange = onInAppUpdateChange,
                         onCheckUpdate = onCheckUpdate,
+                        checkingUpdate = checkingUpdate,
                     )
                 }
             }
@@ -131,6 +134,7 @@ fun UpdateSettingsScreen(
                     inAppUpdate = inAppUpdate,
                     onInAppUpdateChange = onInAppUpdateChange,
                     onCheckUpdate = onCheckUpdate,
+                    checkingUpdate = checkingUpdate,
                 )
             }
         }
@@ -147,6 +151,7 @@ private fun UpdateContent(
     inAppUpdate: Boolean,
     onInAppUpdateChange: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
+    checkingUpdate: Boolean,
 ) {
     // 更新内容默认收起：这一页的主线是"看版本 → 决定要不要查新版本"，
     // 一进来就铺满历史版本会把检查更新挤到屏幕外
@@ -177,11 +182,9 @@ private fun UpdateContent(
                 .padding(horizontal = 24.dp),
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End,
     ) {
-        TextButton(onClick = onCheckUpdate) {
+        TextButton(onClick = onCheckUpdate, enabled = !checkingUpdate) {
             Text(
-                text =
-                    androidx.compose.ui.res
-                        .stringResource(com.crow.base.R.string.base_action_check_update),
+                text = uiString(if (checkingUpdate) R.string.main_check_updating else UiR.string.base_action_check_update),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary.textOn(MaterialTheme.colorScheme.surfaceContainerLowest),
             )

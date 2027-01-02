@@ -163,8 +163,8 @@ private fun SettingsRouteContent(
     var inAppUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mInAppUpdate) }
 
     fun checkUpdate() {
+        if (updatePending) return
         updatePending = true
-        toast(context.getString(R.string.main_check_updating))
         vm.input(AppIntent.GetUpdate())
     }
 
@@ -238,6 +238,7 @@ private fun SettingsRouteContent(
                 onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
                 onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
                 onCheckUpdate = ::checkUpdate,
+                checkingUpdate = updatePending,
                 onOpenUpdateHistory = onOpenUpdateHistory,
                 currentVersion = currentVersion,
                 releases = releases,
