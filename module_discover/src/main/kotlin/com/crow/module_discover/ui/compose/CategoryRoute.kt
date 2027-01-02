@@ -36,12 +36,12 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseGridContainer
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
@@ -57,12 +57,14 @@ import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberBrowseGridRows
 import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
 import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.ui.viewmodel.CategoryFilter
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
+import com.crow.module_discover.ui.viewmodel.canReverseTo
 import com.crow.module_discover.ui.viewmodel.resolveBrowsePath
 import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
 import org.koin.compose.viewmodel.koinViewModel
@@ -121,6 +123,21 @@ fun CategoryRoute(
             }
     }
 
+    val comicPager = vm.mCategoryFlowPager
+    val novelPager = vm.mCategoryNovelFlowPager
+    val comicItems = if (!isNovel) comicPager?.collectAsLazyPagingItems() else null
+    val novelItems = if (isNovel) novelPager?.collectAsLazyPagingItems() else null
+    val paging = if (isNovel) novelItems else comicItems
+    val requested =
+        CategoryFilter(
+            isNovel,
+            theme,
+            orderParam(hot = sortByHot, ascending = ascending),
+            if (isNovel) "" else region,
+            author?.takeIf { it.isNotBlank() }.orEmpty(),
+        )
+    val reverse = vm.mCategoryKey?.canReverseTo(requested) == true && paging?.isComplete() == true
+
     // 标签未到时使用已保存的地区，确认失效后才恢复全部。
     LaunchedEffect(theme, author, sortByHot, ascending, isNovel, region, tag) {
         val selectedRegion = if (isNovel) "" else resolveBrowsePath(region, allRegions.takeIf { tag != null })
@@ -134,6 +151,10 @@ fun CategoryRoute(
                 vm.mCategoryFlowPager != null
             }
         if (vm.mCategoryKey == key && hasPager) return@LaunchedEffect
+        val samePager = if (isNovel) novelPager === vm.mCategoryNovelFlowPager else comicPager === vm.mCategoryFlowPager
+        if (hasPager && samePager && paging?.isComplete() == true && vm.mCategoryKey?.canReverseTo(key) == true) {
+            return@LaunchedEffect
+        }
         val offset = gridState.firstVisibleItemIndex
         if (hasPager) gridState.retainVisiblePosition()
         if (isNovel) {
@@ -196,13 +217,17 @@ fun CategoryRoute(
             byHot = sortByHot,
             ascending = ascending,
             onToggleField = { sortByHot = it },
-            onToggleDirection = { ascending = it },
+            onToggleDirection = {
+                gridState.retainVisiblePosition()
+                ascending = it
+            },
         )
 
         if (isNovel) {
-            val items = vm.mCategoryNovelFlowPager?.collectAsLazyPagingItems()
             CategoryGrid(
-                items = items,
+                filterKey = vm.mCategoryKey?.copy(ordering = ""),
+                items = novelItems,
+                reverse = reverse.takeIf { it || vm.mCategoryKey == requested },
                 gridState = gridState,
                 toCard = { item, grid ->
                     ComicCardUiState(
@@ -213,18 +238,14 @@ fun CategoryRoute(
                         author = workNames(item.mAuthor) { it.mName },
                     )
                 },
-                onItemClick = { index, card ->
-                    if (card != null) {
-                        val item = items?.get(index)
-                        onNovelInfo(item?.mName.orEmpty(), item?.mPathWord.orEmpty())
-                    }
-                },
+                onItemClick = { item -> onNovelInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 keyOf = { item -> "category-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
             )
         } else {
-            val items = vm.mCategoryFlowPager?.collectAsLazyPagingItems()
             CategoryGrid(
-                items = items,
+                filterKey = vm.mCategoryKey?.copy(ordering = ""),
+                items = comicItems,
+                reverse = reverse.takeIf { it || vm.mCategoryKey == requested },
                 gridState = gridState,
                 toCard = { item, grid ->
                     ComicCardUiState(
@@ -236,12 +257,7 @@ fun CategoryRoute(
                         categories = workListNames(grid, item.mTheme) { it.mName },
                     )
                 },
-                onItemClick = { index, card ->
-                    if (card != null) {
-                        val item = items?.get(index)
-                        onComicInfo(item?.mName.orEmpty(), item?.mPathWord.orEmpty())
-                    }
-                },
+                onItemClick = { item -> onComicInfo(item.mName.orEmpty(), item.mPathWord.orEmpty()) },
                 keyOf = { item -> "category-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
             )
         }
@@ -252,9 +268,11 @@ fun CategoryRoute(
 @Composable
 private fun <T : Any> CategoryGrid(
     items: LazyPagingItems<T>?,
+    reverse: Boolean?,
+    filterKey: CategoryFilter?,
     gridState: LazyGridState,
     toCard: (T, Boolean) -> ComicCardUiState,
-    onItemClick: (Int, ComicCardUiState?) -> Unit,
+    onItemClick: (T) -> Unit,
     keyOf: (T) -> Any,
 ) {
     val grid = WorkView.Category.grid
@@ -262,51 +280,63 @@ private fun <T : Any> CategoryGrid(
         LoadingSkeletonGrid(grid = grid)
         return
     }
-    val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
-    LazyVerticalGrid(
-        columns = rememberWorkGridCells(grid),
-        state = rememberLoadingGridState(gridState, skeleton),
-        userScrollEnabled = !skeleton,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding =
-            PaddingValues(
-                horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp,
-                vertical = dimensionResource(baseR.dimen.base_dp5),
-            ),
-        verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-        horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+    val rows =
+        rememberBrowseGridRows(
+            filterKey = filterKey,
+            snapshot = items.itemSnapshotList,
+            refresh = items.loadState.refresh,
+            reverse = reverse,
+            gridState = gridState,
+        )
+    val skeleton = rows.size == 0 && items.loadState.refresh is LoadState.Loading
+    BrowseGridContainer(
+        waiting = rows.waiting,
+        onRetry = if (rows.failed) items::retry else null,
     ) {
-        items(
-            count = items.itemCount,
-            key = items.itemKey { item -> keyOf(item) },
-        ) { index ->
-            val raw = items[index]
-            val card = raw?.let { toCard(it, grid) }
-            if (card != null) {
-                ComicListCard(
-                    state = card,
-                    onClick = { onItemClick(index, card) },
-                    modifier = Modifier.fillMaxWidth(),
-                    grid = grid,
-                )
-            } else {
-                CategoryPlaceholder(items, grid = grid)
+        LazyVerticalGrid(
+            columns = rememberWorkGridCells(grid),
+            state = rememberLoadingGridState(gridState, skeleton),
+            userScrollEnabled = !skeleton,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding =
+                PaddingValues(
+                    horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp,
+                    vertical = dimensionResource(baseR.dimen.base_dp5),
+                ),
+            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+        ) {
+            items(
+                count = rows.size,
+                key = rows.keys(keyOf),
+            ) { index ->
+                val raw = rows.read(index, items.itemSnapshotList) { items[it] }
+                if (raw != null) {
+                    ComicListCard(
+                        state = toCard(raw, grid),
+                        onClick = { onItemClick(raw) },
+                        modifier = Modifier.fillMaxWidth(),
+                        grid = grid,
+                    )
+                } else {
+                    CategoryPlaceholder(items, grid = grid)
+                }
             }
-        }
-        // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免重复整行占位
-        if (skeleton) {
-            loadingSkeletonItems(grid)
-        } else if (items.itemCount == 0) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                BrowseGridStatus(
-                    refresh = items.loadState.refresh,
-                    onRetry = { items.retry() },
-                )
+            // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免重复整行占位
+            if (skeleton) {
+                loadingSkeletonItems(grid)
+            } else if (rows.size == 0) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    BrowseGridStatus(
+                        refresh = items.loadState.refresh,
+                        onRetry = { items.retry() },
+                    )
+                }
             }
-        }
-        // 仅已有数据时展示分页页脚，避免空列表重复加载状态
-        if (items.itemCount > 0) {
-            browseGridFooter(items.loadState.append) { items.retry() }
+            // 仅已有数据时展示分页页脚，避免空列表重复加载状态
+            if (items.itemCount > 0) {
+                browseGridFooter(items.loadState.append) { items.retry() }
+            }
         }
     }
 }

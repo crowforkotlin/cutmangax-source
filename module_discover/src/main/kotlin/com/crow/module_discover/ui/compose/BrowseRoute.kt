@@ -45,12 +45,13 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
+import com.crow.base.tools.paging.isFullyLoaded
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
 import com.crow.mangax.tools.language.MangaXChineseConverter
+import com.crow.mangax.ui.compose.BrowseGridContainer
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowseInlineError
 import com.crow.mangax.ui.compose.BrowsePageRetry
@@ -59,6 +60,7 @@ import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
 import com.crow.mangax.ui.compose.animation.TabSlidePager
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.animation.tabSwipe
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
@@ -69,12 +71,13 @@ import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.card.workListNames
 import com.crow.mangax.ui.compose.card.workNames
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberBrowseGridRows
 import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.mangax.ui.compose.theme.MangaXThemeDefaults
 import com.crow.module_discover.R
-import com.crow.module_discover.model.intent.DiscoverIntent
 import com.crow.module_discover.ui.viewmodel.DiscoverQuery
 import com.crow.module_discover.ui.viewmodel.DiscoverViewModel
+import com.crow.module_discover.ui.viewmodel.canReverseTo
 import com.crow.module_discover.ui.viewmodel.resolveBrowseQuery
 import com.crow.module_discover.ui.viewmodel.visibleBrowseTags
 import kotlinx.coroutines.delay
@@ -249,6 +252,10 @@ private fun ComicPane(
     if (retopRequest != null) {
         RetopOnRequest(retopRequest, gridState)
     }
+    val pager = vm.mDiscoverComicHomeFlowPager
+    val items = pager?.collectAsLazyPagingItems()
+    val requested = DiscoverQuery(orderParam(hot = sortByHot, ascending = ascending), themePath, regionPath)
+    val reverse = pager != null && vm.currentComicQuery.canReverseTo(requested) && items?.isComplete() == true
     LaunchedEffect(active, tag, themePath, regionPath, sortByHot, ascending) {
         val query =
             resolveBrowseQuery(
@@ -259,18 +266,21 @@ private fun ComicPane(
             ) ?: return@LaunchedEffect
         themePath = query.theme
         regionPath = query.region
+        if (pager === vm.mDiscoverComicHomeFlowPager && items?.isComplete() == true && vm.currentComicQuery.canReverseTo(query)) {
+            return@LaunchedEffect
+        }
         vm.syncComicQuery(query)
     }
 
-    val pager = vm.mDiscoverComicHomeFlowPager
-    val items = pager?.collectAsLazyPagingItems()
     PaneGrid(
+        filterKey = vm.currentComicQuery.copy(order = ""),
         active = active,
         grid = grid,
         items = items,
         gridState = gridState,
         onRetryTags = { if (vm.mComicTagResp == null) vm.loadComicTags(retry = true) },
-        onRefresh = { vm.input(DiscoverIntent.GetComicHome()) },
+        onRefresh = { if (items == null || reverse) vm.syncComicQuery(requested) else items.refresh() },
+        reverse = reverse.takeIf { it || vm.currentComicQuery == requested },
         filters = {
             if (vm.comicTagsFailed) {
                 BrowseInlineError(message = stringResource(R.string.discover_tag_failed), onRetry = { vm.loadComicTags(retry = true) })
@@ -306,6 +316,7 @@ private fun ComicPane(
                     sortByHot = it
                 },
                 onToggleDirection = {
+                    gridState.retainVisiblePosition()
                     ascending = it
                 },
             )
@@ -358,6 +369,10 @@ private fun NovelPane(
     if (retopRequest != null) {
         RetopOnRequest(retopRequest, gridState)
     }
+    val pager = vm.mDiscoverNovelHomeFlowPager
+    val items = pager?.collectAsLazyPagingItems()
+    val requested = DiscoverQuery(orderParam(hot = sortByHot, ascending = ascending), themePath)
+    val reverse = pager != null && vm.currentNovelQuery.canReverseTo(requested) && items?.isComplete() == true
     LaunchedEffect(active, tag, themePath, sortByHot, ascending) {
         val query =
             resolveBrowseQuery(
@@ -366,18 +381,21 @@ private fun NovelPane(
                 allThemePaths.takeIf { tag != null },
             ) ?: return@LaunchedEffect
         themePath = query.theme
+        if (pager === vm.mDiscoverNovelHomeFlowPager && items?.isComplete() == true && vm.currentNovelQuery.canReverseTo(query)) {
+            return@LaunchedEffect
+        }
         vm.syncNovelQuery(query)
     }
 
-    val pager = vm.mDiscoverNovelHomeFlowPager
-    val items = pager?.collectAsLazyPagingItems()
     PaneGrid(
+        filterKey = vm.currentNovelQuery.copy(order = ""),
         active = active,
         grid = grid,
         items = items,
         gridState = gridState,
         onRetryTags = { if (vm.mNovelTagResp == null) vm.loadNovelTags(retry = true) },
-        onRefresh = { vm.input(DiscoverIntent.GetNovelHome()) },
+        onRefresh = { if (items == null || reverse) vm.syncNovelQuery(requested) else items.refresh() },
+        reverse = reverse.takeIf { it || vm.currentNovelQuery == requested },
         filters = {
             // 类别接口失败时给一句可读提示；成功时不占版面
             if (vm.novelTagsFailed) {
@@ -404,6 +422,7 @@ private fun NovelPane(
                     sortByHot = it
                 },
                 onToggleDirection = {
+                    gridState.retainVisiblePosition()
                     ascending = it
                 },
             )
@@ -442,6 +461,8 @@ private fun <T : Any> PaneGrid(
     gridState: LazyGridState,
     onRetryTags: () -> Unit,
     onRefresh: () -> Unit,
+    reverse: Boolean?,
+    filterKey: DiscoverQuery,
     filters: @Composable () -> Unit,
     itemContent: @Composable (T) -> Unit,
     keyOf: (T) -> Any,
@@ -463,7 +484,7 @@ private fun <T : Any> PaneGrid(
     // 只有"用户下拉"才显示顶部指示器：切换筛选 / 首屏加载走页内转圈，
     // 否则下拉指示器会一闪（先出现再被列表撑回去），观感与番剧 tab 也不一致
     var userRefreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(userRefreshing) {
+    LaunchedEffect(userRefreshing, items) {
         if (!userRefreshing) return@LaunchedEffect
         val startMs = SystemClock.elapsedRealtime()
         withTimeoutOrNull(1200L) {
@@ -483,50 +504,60 @@ private fun <T : Any> PaneGrid(
         onRefresh = {
             userRefreshing = true
             onRetryTags()
-            items.refresh()
+            onRefresh()
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-        val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
-        LazyVerticalGrid(
-            columns = rememberWorkGridCells(grid),
-            state = rememberLoadingGridState(gridState, skeleton),
-            userScrollEnabled = !skeleton,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
-            verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-            horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+        val rows =
+            rememberBrowseGridRows(
+                filterKey = filterKey,
+                snapshot = items.itemSnapshotList,
+                refresh = items.loadState.refresh,
+                reverse = reverse,
+                gridState = gridState,
+            )
+        val skeleton = rows.size == 0 && items.loadState.refresh is LoadState.Loading
+        BrowseGridContainer(
+            waiting = rows.waiting && !userRefreshing,
+            onRetry = if (rows.failed) items::retry else null,
         ) {
-            // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
-            item(key = "browse-filters", span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
-            // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免多段整行占位
-            if (skeleton) {
-                loadingSkeletonItems(grid)
-            } else if (items.itemCount == 0) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    BrowseGridStatus(
-                        refresh = items.loadState.refresh,
-                        onRetry = { items.retry() },
-                    )
+            LazyVerticalGrid(
+                columns = rememberWorkGridCells(grid),
+                state = rememberLoadingGridState(gridState, skeleton),
+                userScrollEnabled = !skeleton,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+                verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+            ) {
+                // 三行筛选必须放进 Column 里再交给网格：直接 `filters()` 会把三个子项叠在同一处
+                item(key = "browse-filters", span = { GridItemSpan(maxLineSpan) }) { Column { filters() } }
+                // 仅无数据时由共用状态项承载加载、失败重试与空结果，避免多段整行占位
+                if (skeleton) {
+                    loadingSkeletonItems(grid)
+                } else if (rows.size == 0) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        BrowseGridStatus(
+                            refresh = items.loadState.refresh,
+                            onRetry = { items.retry() },
+                        )
+                    }
                 }
-            }
-            // 分页列表也给稳定 key（peek 到就拿条目 id，没有就用占位 key），
-            // 这样内容宽度变化（例如宽屏侧栏出现）导致重新分行时，列表会以条目为锚点而不是下标。
-            // key 里不含下标：前插或刷新后同一条目仍沿用原来的 key；占位槽由 itemKey 返回 null 走默认键。
-            items(
-                count = items.itemCount,
-                key = items.itemKey { item -> keyOf(item) },
-            ) { index ->
-                val item = if (active) items[index] else items.peek(index)
-                if (item != null) {
-                    itemContent(item)
-                } else {
-                    PanePlaceholder(items, grid = grid)
+                items(
+                    count = rows.size,
+                    key = rows.keys(keyOf),
+                ) { index ->
+                    val item = rows.read(index, items.itemSnapshotList) { if (active) items[it] else items.peek(it) }
+                    if (item != null) {
+                        itemContent(item)
+                    } else {
+                        PanePlaceholder(items, grid = grid)
+                    }
                 }
-            }
-            // 仅已有数据时展示分页页脚，避免空列表重复加载状态
-            if (items.itemCount > 0) {
-                browseGridFooter(items.loadState.append) { items.retry() }
+                // 仅已有数据时展示分页页脚，避免空列表重复加载状态
+                if (items.itemCount > 0) {
+                    browseGridFooter(items.loadState.append) { items.retry() }
+                }
             }
         }
     }
@@ -586,3 +617,5 @@ internal fun orderParam(
     val field = if (hot) "popular" else "datetime_updated"
     return if (ascending) field else "-$field"
 }
+
+internal fun LazyPagingItems<*>.isComplete(): Boolean = itemSnapshotList.isFullyLoaded(loadState.source)

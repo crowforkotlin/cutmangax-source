@@ -116,6 +116,12 @@ class AnimeViewModel(
     var mAnimePagerFlow: Flow<PagingData<DiscoverPageResult>>? by mutableStateOf(null)
         private set
 
+    internal var discoverQuery by mutableStateOf<AnimeDiscoverQuery?>(null)
+        private set
+
+    internal fun canReuseDiscover(fullyLoaded: Boolean): Boolean =
+        discoverQuery?.canReuseFor(AnimeDiscoverQuery(mOrder, mYear, mTheme), fullyLoaded) == true
+
     /**
      * SearchPageFlow
      *
@@ -335,6 +341,7 @@ class AnimeViewModel(
         val order = mOrder
         val year = mYear
         val theme = mTheme
+        discoverQuery = AnimeDiscoverQuery(order, year, theme)
         mAnimePagerFlow =
             Pager(
                 config =

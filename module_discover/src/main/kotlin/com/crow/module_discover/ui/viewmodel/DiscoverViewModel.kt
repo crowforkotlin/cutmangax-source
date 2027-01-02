@@ -57,6 +57,9 @@ class DiscoverViewModel(
     private var comicQuery = DiscoverQuery("-datetime_updated", "")
     private var novelQuery = DiscoverQuery("-datetime_updated", "")
 
+    internal val currentComicQuery get() = comicQuery
+    internal val currentNovelQuery get() = novelQuery
+
     internal fun syncComicQuery(query: DiscoverQuery) {
         if (comicQuery == query && mDiscoverComicHomeFlowPager != null) return
         comicQuery = query

@@ -35,10 +35,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
+import com.crow.base.tools.paging.isFullyLoaded
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.BrowseGridContainer
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.FilterChoiceRow
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
@@ -50,6 +51,7 @@ import com.crow.mangax.ui.compose.card.ComicListCard
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberBrowseGridRows
 import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.module_anime.R
 import com.crow.module_anime.model.intent.AnimeIntent
@@ -78,6 +80,7 @@ fun AnimeCategoryRoute(
     var sortByHot by rememberSaveable { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(false) }
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
+    val items = vm.mAnimePagerFlow?.collectAsLazyPagingItems()
 
     val allLabel = stringResource(mangaR.string.mangax_all)
     val currentYear =
@@ -112,6 +115,10 @@ fun AnimeCategoryRoute(
         vm.setTheme(theme)
         vm.setYear(year)
         vm.setOrder(ordering())
+        if (items != null && vm.canReuseDiscover(items.itemSnapshotList.isFullyLoaded(items.loadState.source))) {
+            gridState.retainVisiblePosition()
+            return@LaunchedEffect
+        }
         if (vm.mAnimePagerFlow != null) gridState.retainVisiblePosition()
         vm.input(AnimeIntent.DiscoverPageIntent(initialOffset = gridState.firstVisibleItemIndex))
     }
@@ -156,64 +163,79 @@ fun AnimeCategoryRoute(
             byHot = sortByHot,
             ascending = ascending,
             onToggleField = { sortByHot = it },
-            onToggleDirection = { ascending = it },
+            onToggleDirection = {
+                gridState.retainVisiblePosition()
+                ascending = it
+            },
         )
 
-        val items = vm.mAnimePagerFlow?.collectAsLazyPagingItems()
         if (items == null) {
             LoadingSkeletonGrid(grid = grid)
         } else {
-            val skeleton = items.itemCount == 0 && items.loadState.refresh is LoadState.Loading
-            LazyVerticalGrid(
-                columns = rememberWorkGridCells(grid),
-                state = rememberLoadingGridState(gridState, skeleton),
-                userScrollEnabled = !skeleton,
-                contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
-                verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-                horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-                modifier = Modifier.fillMaxSize(),
+            val reversed =
+                vm.discoverQuery?.isReversedFor(ordering()) == true &&
+                    items.itemSnapshotList.isFullyLoaded(items.loadState.source)
+            val rows =
+                rememberBrowseGridRows(
+                    filterKey = vm.discoverQuery?.copy(order = ""),
+                    snapshot = items.itemSnapshotList,
+                    refresh = items.loadState.refresh,
+                    reverse = reversed.takeIf { it || vm.discoverQuery?.order == ordering() },
+                    gridState = gridState,
+                )
+            val skeleton = rows.size == 0 && items.loadState.refresh is LoadState.Loading
+            BrowseGridContainer(
+                waiting = rows.waiting,
+                onRetry = if (rows.failed) items::retry else null,
             ) {
-                items(
-                    count = items.itemCount,
-                    key =
-                        items.itemKey { item ->
-                            "anime-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
-                        },
-                ) { index ->
-                    val item = items[index]
-                    if (item != null) {
-                        ComicListCard(
-                            state =
-                                ComicCardUiState(
-                                    name = item.mName.orEmpty(),
-                                    hot = formatHotValue(item.mPopular),
-                                    time = item.mYears,
-                                    timeLabel = R.string.anime_year,
-                                    cover = item.mCover.orEmpty(),
-                                ),
-                            onClick = { onAnimeInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
-                            modifier = Modifier.fillMaxWidth(),
-                            grid = grid,
-                        )
-                    } else {
-                        AnimeCardPlaceholder(items, grid = grid)
+                LazyVerticalGrid(
+                    columns = rememberWorkGridCells(grid),
+                    state = rememberLoadingGridState(gridState, skeleton),
+                    userScrollEnabled = !skeleton,
+                    contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+                    verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                    horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(
+                        count = rows.size,
+                        key = rows.keys { item -> "anime-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
+                    ) { index ->
+                        val item = rows.read(index, items.itemSnapshotList) { items[it] }
+                        if (item != null) {
+                            ComicListCard(
+                                state =
+                                    ComicCardUiState(
+                                        name = item.mName.orEmpty(),
+                                        hot = formatHotValue(item.mPopular),
+                                        time = item.mYears,
+                                        timeLabel = R.string.anime_year,
+                                        cover = item.mCover.orEmpty(),
+                                    ),
+                                onClick = { onAnimeInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
+                                modifier = Modifier.fillMaxWidth(),
+                                grid = grid,
+                            )
+                        } else {
+                            AnimeCardPlaceholder(items, grid = grid)
+                        }
                     }
-                }
 
-                // 空结果、首次加载与失败重试共用同一全行状态项，失败时不展示异常原文
-                if (skeleton) {
-                    loadingSkeletonItems(grid)
-                } else if (items.itemCount == 0) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        BrowseGridStatus(
-                            refresh = items.loadState.refresh,
-                            onRetry = { items.retry() },
-                        )
-                    }
-                } else {
-                    // 仅已有内容时展示追加页脚，避免空列表与首屏状态重复
-                    browseGridFooter(items.loadState.append) {
-                        items.retry()
+                    // 空结果、首次加载与失败重试共用同一全行状态项，失败时不展示异常原文
+                    if (skeleton) {
+                        loadingSkeletonItems(grid)
+                    } else if (rows.size == 0) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            BrowseGridStatus(
+                                refresh = items.loadState.refresh,
+                                onRetry = { items.retry() },
+                            )
+                        }
+                    } else {
+                        // 仅已有内容时展示追加页脚，避免空列表与首屏状态重复
+                        browseGridFooter(items.loadState.append) {
+                            items.retry()
+                        }
                     }
                 }
             }

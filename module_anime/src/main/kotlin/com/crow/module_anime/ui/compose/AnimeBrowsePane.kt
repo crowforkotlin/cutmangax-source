@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.paging.compose.itemKey
 import com.crow.base.tools.extensions.toast
+import com.crow.base.tools.paging.isFullyLoaded
 import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -54,12 +54,14 @@ import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.tools.extensions.POSTER_GRID_HORIZONTAL_PADDING_DP
 import com.crow.mangax.tools.extensions.POSTER_GRID_SPACING_DP
 import com.crow.mangax.tools.extensions.formatHotValue
+import com.crow.mangax.ui.compose.BrowseGridContainer
 import com.crow.mangax.ui.compose.BrowseGridStatus
 import com.crow.mangax.ui.compose.BrowsePageRetry
 import com.crow.mangax.ui.compose.FilterChoiceRow
 import com.crow.mangax.ui.compose.LoadingSkeletonGrid
 import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.animation.RetopOnRequest
+import com.crow.mangax.ui.compose.animation.retainVisiblePosition
 import com.crow.mangax.ui.compose.browseGridFooter
 import com.crow.mangax.ui.compose.card.ComicCardUiState
 import com.crow.mangax.ui.compose.card.ComicListCard
@@ -67,6 +69,7 @@ import com.crow.mangax.ui.compose.card.WorkGridPlaceholder
 import com.crow.mangax.ui.compose.card.WorkListCardPlaceholder
 import com.crow.mangax.ui.compose.card.rememberWorkGridCells
 import com.crow.mangax.ui.compose.loadingSkeletonItems
+import com.crow.mangax.ui.compose.rememberBrowseGridRows
 import com.crow.mangax.ui.compose.rememberLoadingGridState
 import com.crow.mangax.ui.compose.resourceTextSize
 import com.crow.mangax.ui.compose.shouldShowLoadingSkeleton
@@ -141,7 +144,12 @@ fun AnimeBrowsePane(
     val categories = vm.mCategories
 
     /** 换筛选时保留网格位置，分页加载期间由独立骨架承载。 */
-    fun updateAnime() {
+    fun updateAnime(directionChanged: Boolean = false) {
+        val current = pagingRef.value
+        if (directionChanged && current != null && vm.canReuseDiscover(current.itemSnapshotList.isFullyLoaded(current.loadState.source))) {
+            gridState.retainVisiblePosition()
+            return
+        }
         isLoading = true
         isError = false
         vm.input(AnimeIntent.DiscoverPageIntent())
@@ -239,6 +247,14 @@ fun AnimeBrowsePane(
         }
         // 只认分页流是否建立：筛选结果为 0 条时总数也是 0，不能据此在返回时重复请求
         if (vm.mAnimePagerFlow == null) {
+            vm.setOrder(orderOf(sortByHot, ascending))
+            vm.setYear(if (yearIndex == 0) "" else yearLabels.getOrNull(yearIndex).orEmpty())
+            vm.setTheme(
+                vm.mCategories
+                    .getOrNull(categoryIndex - 1)
+                    ?.pathWord
+                    .orEmpty(),
+            )
             vm.input(AnimeIntent.DiscoverPageIntent())
         }
     }
@@ -342,7 +358,7 @@ fun AnimeBrowsePane(
             userRefreshing = true
             isError = false
             val current = items
-            if (current != null) {
+            if (current != null && vm.discoverQuery?.order == orderOf(sortByHot, ascending)) {
                 current.refresh()
             } else {
                 vm.input(AnimeIntent.DiscoverPageIntent())
@@ -369,117 +385,130 @@ fun AnimeBrowsePane(
                 )
             }
         } else {
+            val reversed =
+                vm.discoverQuery?.isReversedFor(orderOf(sortByHot, ascending)) == true &&
+                    items.itemSnapshotList.isFullyLoaded(items.loadState.source)
+            val rows =
+                rememberBrowseGridRows(
+                    filterKey = MangaXStrings.URL.HotManga to vm.discoverQuery?.copy(order = ""),
+                    snapshot = items.itemSnapshotList,
+                    refresh = items.loadState.refresh,
+                    reverse = reversed.takeIf { it || vm.discoverQuery?.order == orderOf(sortByHot, ascending) },
+                    gridState = gridState,
+                )
             val skeleton =
                 shouldShowLoadingSkeleton(
-                    items.itemCount > 0,
+                    rows.size > 0,
                     isLoading || userRefreshing || items.loadState.refresh is LoadState.Loading,
                     isError || items.loadState.refresh is LoadState.Error,
                 )
-            LazyVerticalGrid(
-                columns = rememberWorkGridCells(grid),
-                state = rememberLoadingGridState(gridState, skeleton),
-                userScrollEnabled = !skeleton,
-                contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
-                verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-                horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
-                modifier = Modifier.fillMaxSize(),
+            BrowseGridContainer(
+                waiting = rows.waiting && !userRefreshing,
+                onRetry = if (rows.failed) items::retry else null,
             ) {
-                // 三行筛选随列表滚动（与漫画 / 轻小说 tab 一致，不置顶）
-                item(key = "anime-browse-filters", span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        FilterChoiceRow(
-                            horizontalPadding = 0.dp,
-                            title = stringResource(R.string.anime_category),
-                            titlePeers = animeFilterTitles(),
-                            allLabel = allLabel,
-                            options = categories.map { it.name },
-                            selected = categoryIndex,
-                            onSelect = { index, _ ->
-                                categoryIndex = index
-                                vm.setTheme(if (index == 0) "" else categories.getOrNull(index - 1)?.pathWord.orEmpty())
-                                updateAnime()
-                            },
-                        )
-                        FilterChoiceRow(
-                            horizontalPadding = 0.dp,
-                            title = stringResource(R.string.anime_year),
-                            titlePeers = animeFilterTitles(),
-                            allLabel = allLabel,
-                            options = yearLabels.drop(1),
-                            selected = yearIndex,
-                            onSelect = { index, label ->
-                                yearIndex = index
-                                vm.setYear(if (index == 0) "" else label)
-                                updateAnime()
-                            },
-                        )
-                        SortRowWithSite(
-                            sortByHot = sortByHot,
-                            ascending = ascending,
-                            onToggleField = { hot ->
-                                sortByHot = hot
-                                vm.setOrder(orderOf(hot, ascending))
-                                updateAnime()
-                            },
-                            onToggleDirection = {
-                                ascending = !ascending
-                                vm.setOrder(orderOf(sortByHot, ascending))
-                                updateAnime()
-                            },
-                            onSiteClick = { openSiteDialog() },
-                        )
+                LazyVerticalGrid(
+                    columns = rememberWorkGridCells(grid),
+                    state = rememberLoadingGridState(gridState, skeleton),
+                    userScrollEnabled = !skeleton,
+                    contentPadding = PaddingValues(horizontal = POSTER_GRID_HORIZONTAL_PADDING_DP.dp),
+                    verticalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                    horizontalArrangement = Arrangement.spacedBy(POSTER_GRID_SPACING_DP.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    // 三行筛选随列表滚动（与漫画 / 轻小说 tab 一致，不置顶）
+                    item(key = "anime-browse-filters", span = { GridItemSpan(maxLineSpan) }) {
+                        Column {
+                            FilterChoiceRow(
+                                horizontalPadding = 0.dp,
+                                title = stringResource(R.string.anime_category),
+                                titlePeers = animeFilterTitles(),
+                                allLabel = allLabel,
+                                options = categories.map { it.name },
+                                selected = categoryIndex,
+                                onSelect = { index, _ ->
+                                    categoryIndex = index
+                                    vm.setTheme(if (index == 0) "" else categories.getOrNull(index - 1)?.pathWord.orEmpty())
+                                    updateAnime()
+                                },
+                            )
+                            FilterChoiceRow(
+                                horizontalPadding = 0.dp,
+                                title = stringResource(R.string.anime_year),
+                                titlePeers = animeFilterTitles(),
+                                allLabel = allLabel,
+                                options = yearLabels.drop(1),
+                                selected = yearIndex,
+                                onSelect = { index, label ->
+                                    yearIndex = index
+                                    vm.setYear(if (index == 0) "" else label)
+                                    updateAnime()
+                                },
+                            )
+                            SortRowWithSite(
+                                sortByHot = sortByHot,
+                                ascending = ascending,
+                                onToggleField = { hot ->
+                                    sortByHot = hot
+                                    vm.setOrder(orderOf(hot, ascending))
+                                    updateAnime()
+                                },
+                                onToggleDirection = {
+                                    ascending = !ascending
+                                    vm.setOrder(orderOf(sortByHot, ascending))
+                                    updateAnime(directionChanged = true)
+                                },
+                                onSiteClick = { openSiteDialog() },
+                            )
+                        }
                     }
-                }
 
-                items(
-                    count = items.itemCount,
-                    key =
-                        items.itemKey { item ->
-                            "anime-${item.mPathWord.ifBlank { item.hashCode().toString() }}"
-                        },
-                ) { index ->
-                    val item = items[index]
-                    if (item != null) {
-                        ComicListCard(
-                            state =
-                                ComicCardUiState(
-                                    name = item.mName.orEmpty(),
-                                    hot = formatHotValue(item.mPopular),
-                                    time = item.mYears,
-                                    timeLabel = R.string.anime_year,
-                                    cover = item.mCover.orEmpty(),
-                                ),
-                            onClick = { openInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
-                            modifier = Modifier.fillMaxWidth(),
-                            grid = grid,
-                        )
+                    items(
+                        count = rows.size,
+                        key = rows.keys { item -> "anime-${item.mPathWord.ifBlank { item.hashCode().toString() }}" },
+                    ) { index ->
+                        val item = rows.read(index, items.itemSnapshotList) { items[it] }
+                        if (item != null) {
+                            ComicListCard(
+                                state =
+                                    ComicCardUiState(
+                                        name = item.mName.orEmpty(),
+                                        hot = formatHotValue(item.mPopular),
+                                        time = item.mYears,
+                                        timeLabel = R.string.anime_year,
+                                        cover = item.mCover.orEmpty(),
+                                    ),
+                                onClick = { openInfo(item.mPathWord.orEmpty(), item.mName.orEmpty()) },
+                                modifier = Modifier.fillMaxWidth(),
+                                grid = grid,
+                            )
+                        } else {
+                            AnimeCardPlaceholder(items, grid = grid)
+                        }
+                    }
+
+                    if (skeleton) {
+                        loadingSkeletonItems(grid)
+                    } else if (rows.size == 0) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            BrowseGridStatus(
+                                refresh = items.loadState.refresh,
+                                loading = isLoading || userRefreshing,
+                                failed = isError,
+                                onRetry = {
+                                    if (items.loadState.refresh is LoadState.Error) {
+                                        items.retry()
+                                        isError = false
+                                    } else {
+                                        isLoading = true
+                                        isError = false
+                                        vm.input(AnimeIntent.DiscoverPageIntent())
+                                    }
+                                },
+                            )
+                        }
                     } else {
-                        AnimeCardPlaceholder(items, grid = grid)
+                        browseGridFooter(items.loadState.append) { items.retry() }
                     }
-                }
-
-                if (skeleton) {
-                    loadingSkeletonItems(grid)
-                } else if (items.itemCount == 0) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        BrowseGridStatus(
-                            refresh = items.loadState.refresh,
-                            loading = isLoading || userRefreshing,
-                            failed = isError,
-                            onRetry = {
-                                if (items.loadState.refresh is LoadState.Error) {
-                                    items.retry()
-                                    isError = false
-                                } else {
-                                    isLoading = true
-                                    isError = false
-                                    vm.input(AnimeIntent.DiscoverPageIntent())
-                                }
-                            },
-                        )
-                    }
-                } else {
-                    browseGridFooter(items.loadState.append) { items.retry() }
                 }
             }
         }
