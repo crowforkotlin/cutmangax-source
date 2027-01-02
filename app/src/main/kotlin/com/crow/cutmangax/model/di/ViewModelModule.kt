@@ -29,7 +29,7 @@ val viewModelModule =
         viewModel { MangaXViewModel() }
         viewModel { HomeViewModel(get(), get()) }
         viewModel { BookshelfViewModel(get()) }
-        viewModel { MainViewModel(get()) }
+        viewModel { MainViewModel(get(), get()) }
         viewModel { DiscoverViewModel(get()) }
         viewModel { BookViewModel(get()) }
         viewModel { MineViewModel(get()) }

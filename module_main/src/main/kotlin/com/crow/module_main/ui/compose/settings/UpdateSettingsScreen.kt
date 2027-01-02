@@ -1,5 +1,6 @@
 package com.crow.module_main.ui.compose.settings
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -39,6 +41,7 @@ import com.crow.module_main.ui.compose.update.ReleaseList
 import com.crow.module_main.ui.compose.update.releaseCards
 import com.crow.module_main.ui.compose.update.releaseEntries
 import com.crow.module_main.ui.viewmodel.ReleaseHistoryState
+import com.crow.module_main.ui.viewmodel.UpdateReport
 import com.crow.base.R as UiR
 
 @Composable
@@ -54,6 +57,7 @@ internal fun UpdateSettingsScreen(
     onInAppUpdateChange: (Boolean) -> Unit,
     onCheckUpdate: () -> Unit,
     updateCheck: UpdateCheck,
+    lastCheck: UpdateReport?,
 ) {
     val listState = rememberLazyListState()
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -67,7 +71,7 @@ internal fun UpdateSettingsScreen(
         ReleaseList(listState) {
             item(key = "settings") {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    CurrentVersionCard(currentVersion, updateCheck, onCheckUpdate)
+                    CurrentVersionCard(currentVersion, updateCheck, lastCheck, onCheckUpdate)
                     SettingsInfoGroup(
                         first = {
                             SettingSwitchRow(
@@ -101,22 +105,15 @@ internal fun UpdateSettingsScreen(
 private fun CurrentVersionCard(
     currentVersion: String,
     updateCheck: UpdateCheck,
+    lastCheck: UpdateReport?,
     onCheckUpdate: () -> Unit,
 ) {
     val versionLabel = stringResource(UiR.string.base_action_current_version)
     val checkingUpdate = updateCheck == UpdateCheck.CHECKING
-    val status =
-        when (updateCheck) {
-            UpdateCheck.IDLE, UpdateCheck.CHECKING -> versionLabel
-            UpdateCheck.CURRENT -> stringResource(R.string.main_update_tips)
-            UpdateCheck.FAILED -> stringResource(R.string.main_update_error)
-            UpdateCheck.NO_CHANNEL -> stringResource(R.string.main_update_no_channel)
-            UpdateCheck.AVAILABLE -> stringResource(R.string.main_update_available)
-        }
     Box(Modifier.fillMaxWidth().settingsLocateEffect(versionLabel).semantics { liveRegion = LiveRegionMode.Polite }) {
         SettingsIdentityCard(
             title = currentVersion.ifBlank { stringResource(UiR.string.base_app_name) },
-            caption = status,
+            caption = updateSummary(updateCheck, lastCheck, versionLabel),
             image = {
                 Icon(Icons.Filled.Update, contentDescription = null, modifier = Modifier.size(56.dp))
             },
@@ -135,6 +132,45 @@ private fun CurrentVersionCard(
             },
         )
     }
+}
+
+@Composable
+private fun updateSummary(
+    state: UpdateCheck,
+    report: UpdateReport?,
+    versionLabel: String,
+): String {
+    val version =
+        report
+            ?.check
+            ?.info
+            ?.latest
+            ?.versionName
+    val status =
+        when (state) {
+            UpdateCheck.IDLE, UpdateCheck.CHECKING -> return versionLabel
+            UpdateCheck.CURRENT ->
+                stringResource(
+                    if (report?.check?.partial ==
+                        true
+                    ) {
+                        R.string.main_update_partial
+                    } else {
+                        R.string.main_update_tips
+                    },
+                )
+            UpdateCheck.FAILED -> stringResource(R.string.main_update_error)
+            UpdateCheck.NO_CHANNEL -> stringResource(R.string.main_update_no_channel)
+            UpdateCheck.AVAILABLE ->
+                if (version.isNullOrBlank()) {
+                    stringResource(R.string.main_update_available)
+                } else {
+                    stringResource(R.string.main_update_version_available, version)
+                }
+        }
+    if (report == null) return status
+    val time = DateUtils.formatDateTime(LocalContext.current, report.checkedAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+    return stringResource(if (report.manual) R.string.main_update_manual_at else R.string.main_update_auto_at, time, status)
 }
 
 @Composable

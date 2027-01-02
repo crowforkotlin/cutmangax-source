@@ -13,7 +13,6 @@
     <string name="main_image_proxy_switch_tips">Image server proxy key</string>
     <string name="main_save_failure">Could not save. Try again.</string>
     <string name="main_update_now">In-app updates</string>
-    <string name="main_update_error_cancel_permission_update">Allow notifications to update the app.</string>
     <string name="main_update_error_cancel_permission_install">Allow app installation to update the app.</string>
     <string name="main_developer_mode">Developer mode</string>
     <string name="main_dynamic">Automatic (recommended)</string>
@@ -53,7 +52,11 @@
     <string name="main_about_crow_cmmunication">Join the group for casual chat or technical discussions. Everyone is welcome!</string>
     <string name="main_about_app_version">Current version: %s</string>
     <string name="main_update_tips">You are up to date.</string>
+    <string name="main_update_version_available">Version %1$s is available.</string>
+    <string name="main_update_auto_at">Automatic check on %1$s\n%2$s</string>
+    <string name="main_update_manual_at">Manual check on %1$s\n%2$s</string>
     <string name="main_update_error">Could not check for updates.</string>
+    <string name="main_update_partial">No update found on the available source. The other source could not be checked.</string>
     <string name="main_save_local">Save to device</string>
     <string name="main_dark_mode">Night mode</string>
     <string name="main_theme">App theme</string>

@@ -32,17 +32,12 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.crow.base.application.GLOBAL_EVENT
-import com.crow.base.application.type.BaseValue
-import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.compose.successFeedback
 import com.crow.base.ui.viewmodel.BaseViewModelStore
-import com.crow.base.ui.viewmodel.BaseViewState
 import com.crow.mangax.database.appMangaXDatabase
 import com.crow.mangax.model.MangaXEvent
 import com.crow.mangax.model.MangaXPreferencesConfig
-import com.crow.mangax.model.MangaXStrings
 import com.crow.mangax.ui.compose.animation.pageEnterTween
 import com.crow.mangax.ui.compose.animation.pageExitTween
 import com.crow.mangax.ui.compose.animation.slideDirection
@@ -51,7 +46,6 @@ import com.crow.mangax.ui.viewmodel.MangaXViewModel
 import com.crow.module_book.model.entity.BookType
 import com.crow.module_book.ui.helper.NovelProgressStore
 import com.crow.module_book.ui.helper.ReadingSync
-import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.compose.update.UpdateHistoryScreen
 import com.crow.module_main.ui.viewmodel.MainViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -138,10 +132,8 @@ private fun SettingsRouteContent(
             SettingsHostActions(activity, scope, isClearing)
         }
 
-    // 只从保留的请求中恢复忙碌状态，进程重建时不能复活已丢失的请求。
-    var updateCheck by remember(vm) {
-        mutableStateOf(if (vm.requestState.value?.state == BaseViewState.Loading) UpdateCheck.CHECKING else UpdateCheck.IDLE)
-    }
+    val checkingUpdate by vm.updates.checkingManually.collectAsStateWithLifecycle()
+    val lastCheck by vm.updates.lastCheck.collectAsStateWithLifecycle()
     val (currentVersion, installedCode) =
         remember(context) {
             runCatching {
@@ -157,38 +149,18 @@ private fun SettingsRouteContent(
     val refreshHistory = remember(vm) { { vm.releaseHistory.load(refresh = true) } }
 
     // 两个开关直接读写偏好：改动即刻生效，不需要"保存"按钮
-    var autoCheckUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mAutoCheckUpdate) }
+    val autoCheckUpdate by MangaXPreferencesConfig.autoCheckUpdate.collectAsStateWithLifecycle()
     var inAppUpdate by remember { mutableStateOf(MangaXPreferencesConfig.mInAppUpdate) }
 
-    fun checkUpdate() {
-        if (updateCheck == UpdateCheck.CHECKING) return
-        updateCheck = UpdateCheck.CHECKING
-        vm.input(AppIntent.GetUpdate())
-    }
+    val updateCheck =
+        when {
+            checkingUpdate -> UpdateCheck.CHECKING
+            lastCheck == null -> UpdateCheck.IDLE
+            else -> updateCheckResult(installedCode, lastCheck?.check?.info)
+        }
 
     LaunchedEffect(vm, subTabName) {
         if (subTab == SettingsTab.UPDATE || historyOpen) vm.releaseHistory.load()
-    }
-
-    // 该实例只接收设置内的手动检查，旋转后仍可处理已排队的结果。
-    LaunchedEffect(vm, installedCode) {
-        vm.output { intent ->
-            if (intent !is AppIntent.GetUpdate) return@output
-            when (intent.mViewState) {
-                BaseViewState.Loading -> updateCheck = UpdateCheck.CHECKING
-                is BaseViewState.Error -> updateCheck = UpdateCheck.FAILED
-                BaseViewState.Success -> {
-                    val response = intent.resp
-                    updateCheck = updateCheckResult(installedCode, response)
-                    if (response != null && updateCheck == UpdateCheck.AVAILABLE) {
-                        FlowBus
-                            .withUnSafety<Any>(GLOBAL_EVENT)
-                            .postViewScope(BaseValue(MangaXStrings.UpdateDialog, response))
-                    }
-                }
-                BaseViewState.Default -> Unit
-            }
-        }
     }
 
     val singlePaneTab = settingsSinglePaneTab(twoPane, subTab)
@@ -217,8 +189,9 @@ private fun SettingsRouteContent(
                 isClearing = isClearing.value,
                 onDynamicSiteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_SITE) },
                 onDynamicRouteSelected = { globalVm.sendEvent(MangaXEvent.UPDATE_ROUTE) },
-                onCheckUpdate = ::checkUpdate,
+                onCheckUpdate = vm::checkUpdates,
                 updateCheck = updateCheck,
+                lastCheck = lastCheck,
                 onOpenUpdateHistory = {
                     locateRequest = null
                     subTabName = SETTINGS_VERSION_HISTORY
@@ -227,10 +200,7 @@ private fun SettingsRouteContent(
                 history = history,
                 onRefreshHistory = refreshHistory,
                 autoCheckUpdate = autoCheckUpdate,
-                onAutoCheckUpdateChange = { value ->
-                    MangaXPreferencesConfig.saveAutoCheckUpdate(value)
-                    autoCheckUpdate = value
-                },
+                onAutoCheckUpdateChange = MangaXPreferencesConfig::saveAutoCheckUpdate,
                 inAppUpdate = inAppUpdate,
                 onInAppUpdateChange = { value ->
                     MangaXPreferencesConfig.saveInAppUpdate(value)

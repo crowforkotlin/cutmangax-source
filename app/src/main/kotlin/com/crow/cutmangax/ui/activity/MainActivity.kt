@@ -1,5 +1,6 @@
 package com.crow.cutmangax.ui.activity
 
+import UpdateDialog
 import android.animation.ValueAnimator
 import android.os.Build
 import android.os.Bundle
@@ -13,15 +14,18 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.viewbinding.ViewBinding
-import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.app
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
 import com.crow.base.tools.extensions.dpToPx
+import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.base.tools.extensions.globalViewModel
 import com.crow.base.tools.extensions.immerureCutoutCompat
+import com.crow.base.tools.extensions.toast
 import com.crow.base.ui.activity.BaseMviActivity
 import com.crow.base.ui.viewmodel.doOnError
 import com.crow.base.ui.viewmodel.doOnSuccess
@@ -40,6 +44,8 @@ import com.crow.module_book.network.BookRepository
 import com.crow.module_book.ui.helper.ReadingSync
 import com.crow.module_main.databinding.MainNoticeLayoutBinding
 import com.crow.module_main.model.config.Notice
+import com.crow.module_main.model.config.UpdateInfo
+import com.crow.module_main.model.config.shouldPromptUpdate
 import com.crow.module_main.model.intent.AppIntent
 import com.crow.module_main.ui.view.initContent
 import com.crow.module_main.ui.view.initFailureView
@@ -56,6 +62,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.get
 import org.koin.androidx.viewmodel.ext.android.viewModel
+import com.crow.module_main.R as MainR
 
 class MainActivity : BaseMviActivity<ViewBinding>() {
     private var mBackDispatcher: OnBackPressedCallback? = null
@@ -200,6 +207,13 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
 
     override fun initObserver(savedInstanceState: Bundle?) {
         lifecycleScope {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                launch { mVm.updates.monitor(MangaXPreferencesConfig.autoCheckUpdate) }
+                mVm.updates.pending.collect { showPendingUpdate() }
+            }
+        }
+
+        lifecycleScope {
             mMangaXVm.mEvent.collectLatest { event ->
                 when (event.first) {
                     MangaXEvent.APP_NOTICE_DIALOG -> {
@@ -257,23 +271,35 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
                             }
                         }
 
-                is AppIntent.GetUpdate ->
-                    intent.mViewState
-                        .doOnSuccess {
-                            lifecycleScope {
-                                FlowBus.withUnSafety<Any>(GLOBAL_EVENT).postViewScope(
-                                    BaseValue(
-                                        MangaXStrings.UpdateDialog,
-                                        intent.resp ?: return@lifecycleScope,
-                                    ),
-                                )
-                            }
-                        }
-
                 else -> Unit
             }
         }
     }
+
+    private fun showPendingUpdate() {
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || isFinishing || isDestroyed) return
+        if (supportFragmentManager.isStateSaved || mNoticeBinding != null) return
+        val monitor = mVm.updates
+        val prompt = monitor.pending.value ?: return
+        val result = prompt.check
+        val info = result?.info
+        if (info == null) {
+            if (prompt.manual) toast(getString(MainR.string.main_update_error))
+        } else if (prompt.manual || shouldShowAutomaticUpdate(info)) {
+            if (!UpdateDialog.show(supportFragmentManager, info, result.partial)) return
+        }
+        monitor.consume(prompt)
+    }
+
+    private fun shouldShowAutomaticUpdate(info: UpdateInfo): Boolean =
+        MangaXPreferencesConfig.mAutoCheckUpdate &&
+            shouldPromptUpdate(
+                currentVersionCode = getCurrentVersionCode(),
+                latestVersionCode = info.latest.versionCode,
+                force = info.force,
+                skippedVersionCode = MangaXPreferencesConfig.mSkipUpdateVersion,
+                forceVersionCode = info.forceVersionCode,
+            )
 
     /** 自动路径只接受比本地已读和本进程已展示版本都新的公告，避免同版重复弹出。 */
     private fun isNoticeNew(version: Long): Boolean =
@@ -283,6 +309,7 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
     /** 自动路径收到公告全文后直接展示；已有弹窗时复用当前窗口，不叠加第二个窗口。 */
     private fun showAutomaticNotice(notice: Notice) {
         if (isFinishing || isDestroyed || !isNoticeNew(notice.version)) return
+        if (UpdateDialog.isShowing(supportFragmentManager)) return
         cancelNoticeRequest()
         displayNotice(ensureNoticeDialog(), notice, cached = false)
     }
@@ -315,6 +342,7 @@ class MainActivity : BaseMviActivity<ViewBinding>() {
                     mNoticeBinding = null
                     mNoticeDialog?.dismiss()
                     mNoticeDialog = null
+                    showPendingUpdate()
                 },
                 retry = {
                     mNoticeBinding?.let { currentBinding ->

@@ -1,12 +1,11 @@
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.LayoutInflater
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentManager
@@ -42,6 +41,9 @@ import kotlinx.coroutines.launch
 // 用弱键记录待显示标签防止重复提交，同时避免静态引用持有宿主导致泄露。
 private object PendingDialogGuard {
     private val pending = java.util.WeakHashMap<FragmentManager, MutableSet<String>>()
+
+    @Synchronized
+    fun isPending(fragmentManager: FragmentManager): Boolean = !pending[fragmentManager].isNullOrEmpty()
 
     @Synchronized
     fun tryAcquireUpdate(fragmentManager: FragmentManager): Boolean {
@@ -82,42 +84,50 @@ private object PendingDialogGuard {
 
 class UpdateDialog : BaseDialogFragment<MainUpdateLayoutBinding>() {
     companion object {
+        fun isShowing(fragmentManager: FragmentManager): Boolean =
+            PendingDialogGuard.isPending(fragmentManager) ||
+                fragmentManager.findFragmentByTag("UpdateDialog") != null ||
+                fragmentManager.findFragmentByTag("UpdateGoDialog") != null
+
         fun show(
             fragmentManager: FragmentManager,
             mResponse: UpdateInfo,
-        ) {
+            partial: Boolean = false,
+        ): Boolean {
             val currentVersionCode = getCurrentVersionCode()
             if (isLatestVersion(current = currentVersionCode, latest = mResponse.latest.versionCode.toLong())) {
-                toast(app.getString(R.string.main_update_tips))
-                return
+                toast(app.getString(if (partial) R.string.main_update_partial else R.string.main_update_tips))
+                return true
             }
             val response = prepareUpdateInfo(currentVersionCode, mResponse)
             if (response == null) {
-                toast(app.getString(R.string.main_update_cannot_start))
-                return
+                toast(app.getString(R.string.main_update_no_channel))
+                return true
             }
             // 宿主已销毁或状态已保存时不提交事务，也不占用待显示标记，便于后续恢复重试。
             if (fragmentManager.isDestroyed) {
                 PendingDialogGuard.release(fragmentManager, "UpdateDialog")
                 PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
-                return
+                return false
             }
-            if (fragmentManager.isStateSaved) return
+            if (fragmentManager.isStateSaved) return false
             val updateShowing = fragmentManager.findFragmentByTag("UpdateDialog") != null
             val goShowing = fragmentManager.findFragmentByTag("UpdateGoDialog") != null
             if (updateShowing) PendingDialogGuard.release(fragmentManager, "UpdateDialog")
             if (goShowing) PendingDialogGuard.release(fragmentManager, "UpdateGoDialog")
-            if (updateShowing || goShowing) return
-            if (!PendingDialogGuard.tryAcquireUpdate(fragmentManager)) return
+            if (updateShowing || goShowing) return true
+            if (!PendingDialogGuard.tryAcquireUpdate(fragmentManager)) return true
             try {
                 // 强制状态已规范化，合法节点随原 Bundle 带入弹窗与重建。
                 UpdateDialog()
                     .also {
                         it.arguments = Bundle().apply { putString("Response", toJson(response)) }
                     }.show(fragmentManager, "UpdateDialog")
+                return true
             } catch (_: IllegalStateException) {
                 // 提交失败时释放占位，避免后续更新检查被永久拦截。
                 PendingDialogGuard.release(fragmentManager, "UpdateDialog")
+                return false
             } catch (error: RuntimeException) {
                 PendingDialogGuard.release(fragmentManager, "UpdateDialog")
                 throw error
@@ -269,14 +279,8 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
 
     private var mResponse: UpdateInfo? = null
     private var pendingNode = -1
-    private var requestedNotification = false
-
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { continueUpdate(UpdateAction.NOTIFICATIONS) }
-    private val notificationSettings =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { continueUpdate(UpdateAction.NOTIFICATIONS) }
     private val installSettings =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { continueUpdate(UpdateAction.INSTALL_PERMISSION) }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { continueUpdate(returnedFromSettings = true) }
 
     override fun isApplyDefaultStyle(): Boolean = false
 
@@ -288,7 +292,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
             mResponse = toTypeEntity<UpdateInfo>(getString("Response"))
         }
         pendingNode = savedInstanceState?.getInt("pendingNode", -1) ?: -1
-        requestedNotification = savedInstanceState?.getBoolean("requestedNotification") ?: false
         // 对话框直接由 onCreateDialog 创建，只在可见时更新当前绑定的列表。
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -303,7 +306,6 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         super.onSaveInstanceState(outState)
         // 只保留原更新列表的下标，系统设置页无需接收下载地址。
         outState.putInt("pendingNode", pendingNode)
-        outState.putBoolean("requestedNotification", requestedNotification)
     }
 
     override fun onStart() {
@@ -374,7 +376,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         try {
             val intent =
                 Intent(Intent.ACTION_VIEW).apply {
-                    data = Uri.parse(link)
+                    data = link.toUri()
                     addCategory(Intent.CATEGORY_BROWSABLE)
                 }
             requireContext().startActivity(intent)
@@ -392,7 +394,7 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
             Settings.Global.getInt(app.contentResolver, Settings.Global.INSTALL_NON_MARKET_APPS, 0) == 1
         }
 
-    private fun continueUpdate(returnedFrom: UpdateAction? = null) {
+    private fun continueUpdate(returnedFromSettings: Boolean = false) {
         val latest = mResponse?.latest ?: return
         val inAppUpdate = MangaXPreferencesConfig.mInAppUpdate == true
         val node = latest.urls.getOrNull(pendingNode)
@@ -402,19 +404,17 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
         }
         val link = node.url
         try {
-            val notifications = NotificationManagerCompat.from(app).areNotificationsEnabled()
-            when (nextUpdateAction(notifications, canInstall(), returnedFrom, inAppUpdate)) {
-                UpdateAction.NOTIFICATIONS -> requestNotifications()
+            // 下载进度也在当前窗口展示，关闭系统通知时无需反复跳转权限页。
+            when (nextUpdateAction(canInstall(), returnedFromSettings, inAppUpdate)) {
                 UpdateAction.INSTALL_PERMISSION -> {
                     val settings =
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${app.packageName}"))
+                            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${app.packageName}".toUri())
                         } else {
                             Intent(Settings.ACTION_SECURITY_SETTINGS)
                         }
                     installSettings.launch(settings)
                 }
-                UpdateAction.NOTIFICATIONS_DENIED -> stopUpdate(R.string.main_update_error_cancel_permission_update)
                 UpdateAction.INSTALL_DENIED -> stopUpdate(R.string.main_update_error_cancel_permission_install)
                 UpdateAction.IN_APP_DISABLED -> stopUpdate(R.string.main_update_cannot_start)
                 UpdateAction.DOWNLOAD -> {
@@ -432,20 +432,5 @@ class UpdateGoDialog : BaseDialogFragment<MainUpdateUrlLayoutBinding>() {
             // 某些系统没有对应的设置页，保留节点列表，让用户可以重新选择。
             stopUpdate(R.string.main_update_cannot_start)
         }
-    }
-
-    private fun requestNotifications() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !requestedNotification) {
-            requestedNotification = true
-            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-            return
-        }
-        val settings =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
-            } else {
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${app.packageName}"))
-            }
-        notificationSettings.launch(settings)
     }
 }

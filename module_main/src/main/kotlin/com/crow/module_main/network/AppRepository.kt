@@ -8,7 +8,6 @@ import com.crow.module_main.model.config.GroupLink
 import com.crow.module_main.model.config.HeaderPatch
 import com.crow.module_main.model.config.Notice
 import com.crow.module_main.model.config.SiteList
-import com.crow.module_main.model.config.UpdateInfo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +40,6 @@ class AppRepository(
     suspend fun site(): Result<SiteList> = read(Repository.SITE, serializer<SiteList>())
 
     private val noticeRequest = SingleFlight<Result<Notice>>()
-    private val updateRequest = SingleFlight<Result<UpdateInfo>>()
 
     suspend fun notice(): Result<Notice> =
         noticeRequest.await {
@@ -61,12 +59,6 @@ class AppRepository(
             loadOnline = { notice() },
         )
     }
-
-    // 自动轮询和手动检查只合并同时发生的请求，不缓存旧版本结果。
-    suspend fun update(): Result<UpdateInfo> =
-        updateRequest.await {
-            read(Repository.UPDATE, serializer<UpdateInfo>())
-        }
 
     suspend fun changelog(): Result<Changelog> = read(Repository.CHANGELOG, serializer<Changelog>())
 

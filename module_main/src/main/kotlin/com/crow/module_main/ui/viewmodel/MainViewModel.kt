@@ -19,11 +19,12 @@ import kotlinx.coroutines.withContext
 /**
  * 主模块的 ViewModel。
  *
- * 配置全部来自签名过的远程 JSON，因此这里没有"解密"步骤：验签在
- * [com.crow.mangax.config.ConfigRepository] 内部完成，拿到的就是可用对象。
+ * 远程配置由 [com.crow.mangax.config.ConfigRepository] 验签。
+ * 版本检查由 [UpdateMonitor] 协调，手动和自动检查共享结果。
  */
 class MainViewModel(
     private val repository: AppRepository,
+    val updates: UpdateMonitor,
 ) : BaseMviViewModel<AppIntent>() {
     init {
         MangaXStrings.URL.CopyManga = MangaXPreferencesConfig.mCopyMangaSite
@@ -34,9 +35,12 @@ class MainViewModel(
     // 两个设置入口共用请求和结果，避免切栏或旋转时重复拉取和消费事件。
     internal val releaseHistory by lazy { ReleaseHistory(viewModelScope, repository::changelog) }
 
+    fun checkUpdates() {
+        launchJob { updates.checkManually() }
+    }
+
     override fun dispatcher(intent: AppIntent) {
         when (intent) {
-            is AppIntent.GetUpdate -> load(intent) { intent.copy(resp = repository.update().getOrThrow()) }
             is AppIntent.GetGroup -> load(intent) { intent.copy(resp = repository.group().getOrThrow()) }
             is AppIntent.GetSite -> load(intent) { intent.copy(resp = repository.site().getOrThrow()) }
             is AppIntent.GetHeaderCopy ->

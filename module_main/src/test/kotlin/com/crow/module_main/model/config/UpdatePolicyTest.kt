@@ -7,27 +7,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * 更新弹窗的提示规则。
- *
- * 后台 `MainService` 每分钟轮询一次 `update.json`，所以"同一版本不重复提示"必须是
- * 明确的数据规则，不能靠界面层的 dialog tag 去凑——tag 只能挡住同一时刻的两个弹窗，
- * 挡不住一分钟后又来一个。
- */
 class UpdatePolicyTest {
-    @Test fun settingsResultAdvancesOnlyAfterPermissionIsGranted() {
-        assertEquals(UpdateAction.NOTIFICATIONS, nextUpdateAction(false, false))
-        assertEquals(UpdateAction.INSTALL_PERMISSION, nextUpdateAction(true, false, UpdateAction.NOTIFICATIONS))
-        assertEquals(UpdateAction.DOWNLOAD, nextUpdateAction(true, true, UpdateAction.INSTALL_PERMISSION))
-        assertEquals(UpdateAction.DOWNLOAD, nextUpdateAction(true, true, UpdateAction.NOTIFICATIONS))
-        assertEquals(UpdateAction.DOWNLOAD, nextUpdateAction(true, true))
+    @Test fun installPermissionAloneAllowsInAppDownload() {
+        assertEquals(UpdateAction.INSTALL_PERMISSION, nextUpdateAction(canInstall = false))
+        assertEquals(UpdateAction.DOWNLOAD, nextUpdateAction(canInstall = true, returnedFromSettings = true))
+        assertEquals(UpdateAction.DOWNLOAD, nextUpdateAction(canInstall = true))
     }
 
-    @Test fun deniedPermissionsDoNotReopenSettings() {
-        assertEquals(UpdateAction.NOTIFICATIONS_DENIED, nextUpdateAction(false, true, UpdateAction.NOTIFICATIONS))
-        assertEquals(UpdateAction.NOTIFICATIONS_DENIED, nextUpdateAction(false, true, UpdateAction.INSTALL_PERMISSION))
-        assertEquals(UpdateAction.INSTALL_DENIED, nextUpdateAction(true, false, UpdateAction.INSTALL_PERMISSION))
-        assertEquals(UpdateAction.INSTALL_PERMISSION, nextUpdateAction(true, false))
+    @Test fun deniedPermissionDoesNotReopenSettings() {
+        assertEquals(UpdateAction.INSTALL_DENIED, nextUpdateAction(canInstall = false, returnedFromSettings = true))
     }
 
     @Test fun `开关与节点类型共同决定是否应用内下载`() {
@@ -144,18 +132,10 @@ class UpdatePolicyTest {
     }
 
     @Test fun `应用内流程中途关闭开关时权限回调直接中止`() {
-        assertEquals(UpdateAction.IN_APP_DISABLED, nextUpdateAction(false, false, null, inAppUpdate = false))
+        assertEquals(UpdateAction.IN_APP_DISABLED, nextUpdateAction(canInstall = false, inAppUpdate = false))
         assertEquals(
             UpdateAction.IN_APP_DISABLED,
-            nextUpdateAction(true, true, UpdateAction.NOTIFICATIONS, inAppUpdate = false),
-        )
-        assertEquals(
-            UpdateAction.IN_APP_DISABLED,
-            nextUpdateAction(true, true, UpdateAction.INSTALL_PERMISSION, inAppUpdate = false),
-        )
-        assertEquals(
-            UpdateAction.IN_APP_DISABLED,
-            nextUpdateAction(false, false, UpdateAction.NOTIFICATIONS, inAppUpdate = false),
+            nextUpdateAction(canInstall = true, returnedFromSettings = true, inAppUpdate = false),
         )
     }
 
@@ -236,7 +216,7 @@ class UpdatePolicyTest {
             listOf(UpdateOption(0, UpdateLaunch.EXTERNAL)),
             updateOptions(listOf(node), inAppUpdate = false),
         )
-        assertEquals(UpdateAction.INSTALL_DENIED, nextUpdateAction(true, false, UpdateAction.INSTALL_PERMISSION))
+        assertEquals(UpdateAction.INSTALL_DENIED, nextUpdateAction(canInstall = false, returnedFromSettings = true))
     }
 
     @Test

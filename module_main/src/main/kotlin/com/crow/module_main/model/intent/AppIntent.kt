@@ -4,14 +4,8 @@ import com.crow.base.ui.viewmodel.mvi.BaseMviIntent
 import com.crow.module_main.model.config.GroupLink
 import com.crow.module_main.model.config.HeaderPatch
 import com.crow.module_main.model.config.SiteList
-import com.crow.module_main.model.config.UpdateInfo
 
 open class AppIntent : BaseMviIntent() {
-    /** 最新版本信息，来自 `update.json`。 */
-    data class GetUpdate(
-        val resp: UpdateInfo? = null,
-    ) : AppIntent()
-
     /** 交流群链接，来自 `group.json`。 */
     data class GetGroup(
         val resp: GroupLink? = null,

@@ -29,7 +29,7 @@ data class DownloadUrl(
     @SerialName("url") val url: String = "",
     /** true 表示指向 APK 直链，可在应用内下载；false 表示跳转浏览器。 */
     @SerialName("online") val online: Boolean = false,
-    /** 可选，来自签名配置，按安装包分别校验。旧配置仍需验证包名、版本和签名。 */
+    /** 公开发布的安装包必须有摘要。旧签名配置仍需验证包名、版本和签名。 */
     @SerialName("sha256") val sha256: String? = null,
 )
 

@@ -55,9 +55,7 @@ fun deferUpdatePrompt(versionCode: Int) {
 fun deferredUpdateVersion(): Int = deferredUpdateVersionCode
 
 internal enum class UpdateAction {
-    NOTIFICATIONS,
     INSTALL_PERMISSION,
-    NOTIFICATIONS_DENIED,
     INSTALL_DENIED,
     DOWNLOAD,
     IN_APP_DISABLED,
@@ -160,17 +158,14 @@ internal fun updateOptions(
 
 /** 设置页的返回码无法说明是否授权。只按当前权限继续，拒绝后等待用户再次主动点击。 */
 internal fun nextUpdateAction(
-    notifications: Boolean,
     canInstall: Boolean,
-    returnedFrom: UpdateAction? = null,
+    returnedFromSettings: Boolean = false,
     inAppUpdate: Boolean = true,
 ): UpdateAction =
     when {
         // 原应用内流程进行中开关被关闭时直接中止，不能借权限回调继续下载或转外部。
         !inAppUpdate -> UpdateAction.IN_APP_DISABLED
-        !notifications && returnedFrom != null -> UpdateAction.NOTIFICATIONS_DENIED
-        !notifications -> UpdateAction.NOTIFICATIONS
-        !canInstall && returnedFrom == UpdateAction.INSTALL_PERMISSION -> UpdateAction.INSTALL_DENIED
+        !canInstall && returnedFromSettings -> UpdateAction.INSTALL_DENIED
         !canInstall -> UpdateAction.INSTALL_PERMISSION
         else -> UpdateAction.DOWNLOAD
     }

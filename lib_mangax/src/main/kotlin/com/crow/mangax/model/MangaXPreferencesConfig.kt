@@ -18,6 +18,8 @@ import com.crow.mangax.tools.extensions.MODE_COPY
 import com.crow.mangax.ui.compose.WorkView
 import com.crow.mangax.ui.compose.normalizeWorkListMask
 import com.crow.mangax.ui.compose.updateWorkListMask
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 // @formatter:off
@@ -421,29 +423,17 @@ object MangaXPreferencesConfig {
         baseMMKV.putLong(APP_NOTICE_VERSION, value)
     }
 
-    /**
-     * 用户点过"暂不更新"的版本号，0 表示没有跳过任何版本。
-     *
-     * 只记录版本号而不是"永久不再提示"：远端下发更大的 versionCode 时比较自然失效，
-     * 新版本该弹还是要弹，否则用户一旦点过暂不更新就再也收不到任何升级提示。
-
-     * 自动检查更新：后台轮询到新版本时是否主动弹窗。
-     *
-     * 关掉只是不再"主动打扰"，设置页里的「检查更新」仍然可用。
-     */
-    val mAutoCheckUpdate: Boolean get() = baseMMKV.getBoolean(APP_AUTO_CHECK_UPDATE, true)
+    // 设置与备份恢复走同一个入口，关闭时立即停止自动检查，保留手动入口。
+    private val autoCheck = MutableStateFlow(baseMMKV.getBoolean(APP_AUTO_CHECK_UPDATE, true))
+    val autoCheckUpdate = autoCheck.asStateFlow()
+    val mAutoCheckUpdate: Boolean get() = autoCheck.value
 
     fun saveAutoCheckUpdate(value: Boolean) {
         baseMMKV.putBoolean(APP_AUTO_CHECK_UPDATE, value)
+        autoCheck.value = value
     }
 
-    /**
-     * 应用内更新：允许在应用里直接下载并安装新版本。
-     *
-     * 当前只有 GitHub Releases 一条源（`urls` 里 `online = true` 的条目）。
-     * 以后要加镜像站时，源列表会跟着 `update.json` 一起下发，这里的开关语义不变：
-     * 关掉就只给浏览器跳转，不开应用内下载。
-     */
+    /** 关闭后所有来源都只提供浏览器入口。 */
     val mInAppUpdate: Boolean get() = baseMMKV.getBoolean(APP_IN_APP_UPDATE, true)
 
     fun saveInAppUpdate(value: Boolean) {

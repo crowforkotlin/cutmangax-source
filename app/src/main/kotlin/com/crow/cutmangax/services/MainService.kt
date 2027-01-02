@@ -5,17 +5,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import com.crow.base.application.GLOBAL_EVENT
 import com.crow.base.application.type.BaseValue
 import com.crow.base.tools.coroutine.FlowBus
-import com.crow.base.tools.extensions.getCurrentVersionCode
 import com.crow.mangax.model.MangaXPreferencesConfig
 import com.crow.mangax.model.MangaXStrings
 import com.crow.module_main.model.config.Notice
-import com.crow.module_main.model.config.hasValidUpdateUrl
-import com.crow.module_main.model.config.shouldPromptUpdate
 import com.crow.module_main.network.AppRepository
-import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,12 +18,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.get
 
-/**
- * 后台轮询远程配置。
- *
- * 只做两件事：公告和版本检查。两者都来自签名过的 JSON，所以这里是
- * "取到就用、取不到就等下一轮"，没有解密、没有密钥协商。
- */
+/** 公告重试间隔与版本检查相互独立。 */
 class MainService : LifecycleService() {
     private var mServiceJob: Job? = null
     private var mObserver: MainServiceObserver? = null
@@ -99,40 +89,12 @@ class MainService : LifecycleService() {
          * @return 是否有未读公告还没被界面消费，调用方据此决定下一轮等多久。
          */
         private suspend fun poll(repository: AppRepository): Boolean {
-            var noticePending = false
-            var failure: Throwable? = null
-            repository.notice().onFailure { failure = it }.onSuccess { notice ->
-                if (notice.isUnread()) {
-                    noticePending = true
-                    // 粘性通道（replay = 1）：界面此刻没订阅也没关系，订阅时会补收最近一条。
-                    FlowBus
-                        .withStick<Any>(FlowBus.ANNOUNCEMENT)
-                        .postViewScope(BaseValue(MangaXStrings.NoticeDialog, notice))
-                }
-            }
-            // 关掉"自动检查更新"就不轮询版本：公告仍照常拉，只是不再主动弹更新窗。
-            // 设置页里的「检查更新」走另一条路径，不受这个开关影响。
-            if (MangaXPreferencesConfig.mAutoCheckUpdate) {
-                repository.update().onFailure { failure = it }.onSuccess { update ->
-                    // 后台轮询只过滤同版本：显式忽略会持久化，暂缓只保留到进程退出。
-                    // 用户主动检查更新走另一条路径，不受忽略与暂缓状态影响。
-                    // 没有合法下载节点时静默跳过，避免重复弹出无法继续的提示。
-                    val shouldPrompt =
-                        shouldPromptUpdate(
-                            currentVersionCode = getCurrentVersionCode(),
-                            latestVersionCode = update.latest.versionCode,
-                            force = update.force,
-                            skippedVersionCode = MangaXPreferencesConfig.mSkipUpdateVersion,
-                            forceVersionCode = update.forceVersionCode,
-                        )
-                    if (!shouldPrompt || !hasValidUpdateUrl(update.latest.urls)) return@onSuccess
-                    FlowBus
-                        .withUnSafety<Any>(GLOBAL_EVENT)
-                        .postViewScope(BaseValue(MangaXStrings.UpdateDialog, update))
-                }
-            }
-            failure?.let { throw it }
-            return noticePending
+            val notice = repository.notice().getOrThrow()
+            if (!notice.isUnread()) return false
+            FlowBus
+                .withStick<Any>(FlowBus.ANNOUNCEMENT)
+                .postViewScope(BaseValue(MangaXStrings.NoticeDialog, notice))
+            return true
         }
 
         /** 本地已读版本小于远端版本即可弹；与 NoticeDialog 的判定保持一致。 */

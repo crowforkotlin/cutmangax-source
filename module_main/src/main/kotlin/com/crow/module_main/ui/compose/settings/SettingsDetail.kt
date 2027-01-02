@@ -10,6 +10,7 @@ import com.crow.mangax.tools.extensions.MangaXThemeExt
 import com.crow.module_book.model.entity.comic.reader.ReaderSetting
 import com.crow.module_main.ui.compose.AboutRoute
 import com.crow.module_main.ui.viewmodel.ReleaseHistoryState
+import com.crow.module_main.ui.viewmodel.UpdateReport
 import com.crow.module_mine.ui.compose.MineRoute
 import com.crow.base.R as UiR
 import com.crow.mangax.R as mangaR
@@ -101,6 +102,7 @@ internal fun SettingsDetailContent(
     /** 软件更新页里的「检查更新」 */
     onCheckUpdate: () -> Unit = {},
     updateCheck: UpdateCheck = UpdateCheck.IDLE,
+    lastCheck: UpdateReport? = null,
     /** 软件更新页里的「版本历史」 */
     onOpenUpdateHistory: () -> Unit = {},
     /** 当前安装版本，形如 `1.0.1 (2)` */
@@ -265,6 +267,7 @@ internal fun SettingsDetailContent(
                     onInAppUpdateChange = onInAppUpdateChange,
                     onCheckUpdate = onCheckUpdate,
                     updateCheck = updateCheck,
+                    lastCheck = lastCheck,
                 )
 
             SettingsTab.STORAGE ->

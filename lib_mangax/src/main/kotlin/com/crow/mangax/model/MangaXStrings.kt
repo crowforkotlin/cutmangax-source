@@ -22,12 +22,26 @@ object MangaXStrings {
     const val ID = "id"
     const val VALUE = "VALUE"
     const val PMXAPI = "PmxApi"
-    const val UpdateDialog = "l"
     const val NoticeDialog = "ll"
     const val FactoryImpl = "FactoryImplementation"
 
     object URL {
-        const val Project = "https://github.com/crowforkotlin/cutmangax-source"
+        private const val PROJECT_PATH = "crowforkotlin/cutmangax-source"
+        const val Project = "https://github.com/$PROJECT_PATH"
+        const val LATEST_RELEASE = "https://api.github.com/repos/$PROJECT_PATH/releases/latest"
+        const val RELEASE_CHECKSUMS = "SHA256SUMS.txt"
+        const val LATEST_CHECKSUMS = "$Project/releases/latest/download/$RELEASE_CHECKSUMS"
+        const val RELEASE_ASSET_HOST = "release-assets.githubusercontent.com"
+
+        fun releasePage(tag: String) = "$Project/releases/tag/$tag"
+
+        fun releaseAsset(
+            tag: String,
+            name: String,
+        ) = "$Project/releases/download/$tag/$name"
+
+        fun releaseConfig(tag: String) =
+            "https://raw.githubusercontent.com/$PROJECT_PATH/refs/tags/$tag/buildSrc/src/main/kotlin/AppConfigs.kt"
 
         // 列表组：实测 `/api/v3/h5/homeIndex2` 可用的五个主机，内容一致。
         // 第一个也是默认值，远程列表全部失败时回退到它。

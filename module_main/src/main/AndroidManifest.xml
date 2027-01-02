@@ -3,8 +3,15 @@
 
     <!-- JobScheduler 持久化周期任务在重启后恢复所需权限。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application>
+        <service
+            android:name=".ui.view.UpdateForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- 仅允许系统以 BIND_JOB_SERVICE 权限绑定该 JobService。 -->
         <service
             android:name="com.crow.module_main.backup.AutoBackupJobService"
