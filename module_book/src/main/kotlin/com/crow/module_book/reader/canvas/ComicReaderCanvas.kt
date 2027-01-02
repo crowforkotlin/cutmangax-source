@@ -51,16 +51,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.crow.module_book.model.entity.comic.reader.ReaderContent
-import com.crow.module_book.reader.chrome.pagedReadPercent
-import com.crow.module_book.reader.chrome.stripReadPercent
 import com.crow.module_book.ui.fragment.comic.reader.ComicCategories
 import com.crow.module_book.ui.viewmodel.ComicViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import com.crow.mangax.R as mangaR
 
 /**
@@ -127,7 +123,7 @@ fun ComicReaderCanvas(
     val items =
         remember(
             chapters,
-            activeChapterId,
+            activeChapterId.takeIf { isStandard },
             readingMode,
             firstPageAlone,
             adjacentError,
@@ -346,15 +342,12 @@ private fun ComicStripCanvas(
                         if (areaAnimation) listState.animateScrollBy(delta) else listState.scrollBy(delta)
                     }
                     ComicCategories.PAGE -> {
-                        val visible = layoutInfo.visibleItemsInfo
-                        val centerInfo =
-                            if (visible.isNotEmpty()) {
-                                val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                                visible.minByOrNull { abs((it.offset + it.size / 2) - mid) } ?: visible.firstOrNull()
-                            } else {
-                                null
-                            }
-                        val centerIdx = centerInfo?.index ?: listState.firstVisibleItemIndex
+                        val centerIdx =
+                            stripCenterIndex(
+                                layoutInfo.visibleItemsInfo,
+                                layoutInfo.viewportStartOffset,
+                                layoutInfo.viewportEndOffset,
+                            ) ?: listState.firstVisibleItemIndex
                         val target =
                             (if (forward) centerIdx + 1 else centerIdx - 1)
                                 .coerceIn(0, items.lastIndex)
@@ -389,54 +382,23 @@ private fun ComicStripCanvas(
             if (visible.isEmpty() || visible.any { info -> !comicLayoutKeyMatches(items, info.index, info.key) }) {
                 null
             } else {
-                val firstVisibleIndex = listState.firstVisibleItemIndex
-                // visible 已非空，用 first() 兜底可保证 firstInfo 非空，避免恒假的空判断警告。
-                val firstInfo = visible.firstOrNull { it.index == firstVisibleIndex } ?: visible.first()
-                val topItem = items.getOrNull(firstInfo.index)
-                if (topItem == null) {
-                    null
-                } else {
-                    val mid = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
-                    val centerInfo = visible.minByOrNull { abs((it.offset + it.size / 2) - mid) } ?: visible.first()
-                    // 反向找同话最后一张实际进入视口的正文图，排除起点在视口下沿之外或非正文的条目。
-                    // 用 lastOrNull 直接逆序查找，避免 asReversed() 产生额外的反向包装对象分配。
-                    val lastVisible =
-                        visible.lastOrNull { info ->
-                            info.offset < layoutInfo.viewportEndOffset &&
-                                (items.getOrNull(info.index) as? ComicCanvasItem.SinglePage)
-                                    ?.chapterId == topItem.chapterId
-                        }
-                    val lastVisibleItem =
-                        lastVisible?.let { items.getOrNull(it.index) as? ComicCanvasItem.SinglePage }
-                    val totalPages = chapterTotals[topItem.chapterId] ?: 0
-                    val percent =
-                        if (lastVisible != null && lastVisibleItem != null) {
-                            stripReadPercent(
-                                pagePos = lastVisibleItem.pagePos,
-                                pageOffset = lastVisible.offset,
-                                pageSize = lastVisible.size,
-                                viewportEndOffset = layoutInfo.viewportEndOffset,
-                                totalPages = totalPages,
-                            )
-                        } else {
-                            stripBoundaryPercent(topItem, totalPages)
-                        }
-                    StripLayoutState(
-                        centerIndex = centerInfo.index,
-                        firstIndex = firstInfo.index,
-                        firstOffset = listState.firstVisibleItemScrollOffset,
-                        chapterId = topItem.chapterId,
-                        pagePos = topItem.pagePos,
-                        percent = percent,
-                    )
-                }
+                val firstIndex = listState.firstVisibleItemIndex
+                val start = layoutInfo.viewportStartOffset
+                val end = layoutInfo.viewportEndOffset
+                StripLayoutState(
+                    centerIndex = stripCenterIndex(visible, start, end) ?: firstIndex,
+                    firstIndex = visible.firstOrNull { it.index == firstIndex }?.index ?: visible.first().index,
+                    firstOffset = listState.firstVisibleItemScrollOffset,
+                    progress = stripCanvasProgress(items, visible, start, end, chapterTotals),
+                )
             }
         }.distinctUntilChanged()
             .collect { state ->
                 if (state == null) return@collect
                 items.getOrNull(state.firstIndex)?.let { viewportAnchor.record(it.key, state.firstOffset) }
-                if (progressTracker.update(state.chapterId, state.pagePos, -state.firstOffset, state.percent)) {
-                    onProgress(state.chapterId, state.pagePos, -state.firstOffset, state.percent)
+                val progress = state.progress
+                if (progress != null && progressTracker.update(progress)) {
+                    onProgress(progress.chapterId, progress.pagePos, progress.offset, progress.percent)
                 }
                 val movedForward =
                     when {
@@ -644,19 +606,28 @@ private fun ComicPagedCanvas(
                 pagerState.layoutInfo.visiblePagesInfo.any {
                     it.index == page && comicLayoutKeyMatches(items, page, it.key)
                 }
-            when {
-                alignedItems !== items || !matches -> Int.MIN_VALUE
-                initialRestore != null && !restoreApplied -> -(page + 1)
-                else -> page + 1
+            if (alignedItems !== items || !matches) {
+                null
+            } else {
+                ComicPagerSample(
+                    index = page,
+                    restored = initialRestore == null || restoreApplied,
+                    settled = !pagerState.isScrollInProgress && pagerState.settledPage == page,
+                )
             }
-        }.filter { it != Int.MIN_VALUE }
+        }.filterNotNull()
             .distinctUntilChanged()
             .collect { sample ->
-                val pageIdx = if (sample < 0) -sample - 1 else sample - 1
-                val restored = sample > 0
+                val pageIdx = sample.index
                 val item = items.getOrNull(pageIdx) ?: return@collect
                 viewportAnchor.record(item.key, fraction = pagerState.currentPageOffsetFraction)
+                val progress = sample.progress(item, chapterTotals[item.chapterId] ?: 0)
+                if (progress != null && progressTracker.update(progress)) {
+                    onProgress(progress.chapterId, progress.pagePos, progress.percent)
+                }
                 val pageChanged = pageIdx != lastPage
+                // 同一页从拖动到停稳只需要提交进度，不重复触发边界加载。
+                if (!pageChanged && hasValidCenterSample) return@collect
                 // 列表重启或恢复完成后的首个有效中心采样沿用最近阅读方向预热。
                 val isForward =
                     if (!hasValidCenterSample) {
@@ -665,36 +636,7 @@ private fun ComicPagedCanvas(
                         pageIdx >= lastPage
                     }
                 val anchorKey = item.key
-                if ((pageChanged || !hasValidCenterSample) && (initialRestore == null || restored)) {
-                    val totalPages = chapterTotals[item.chapterId] ?: 0
-                    val percent =
-                        when (item) {
-                            is ComicCanvasItem.SinglePage ->
-                                pagedReadPercent(
-                                    pagePos = item.pagePos,
-                                    lastActualPagePos = 0,
-                                    totalPages = totalPages,
-                                )
-                            is ComicCanvasItem.DoubleSpread -> {
-                                val lastActualPagePos =
-                                    item.pages
-                                        .lastOrNull()
-                                        ?.mChapterPagePos
-                                        ?.plus(1) ?: 0
-                                pagedReadPercent(
-                                    pagePos = item.pagePos,
-                                    lastActualPagePos = lastActualPagePos,
-                                    totalPages = totalPages,
-                                )
-                            }
-                            else -> null
-                        }
-                    if (progressTracker.update(item.chapterId, item.pagePos, 0, percent)) {
-                        onProgress(item.chapterId, item.pagePos, percent)
-                    }
-                }
-                val restoreReady = initialRestore == null || restored
-                if (!restoreReady) {
+                if (!sample.restored) {
                     // 恢复滚动尚未落定，只更新基线，不触发预取或边界加载。
                     boundaryTracker.holdBaseline()
                     boundaryTracker.onAnchorSample(anchorKey, pageIdx, isForward) { false }
@@ -1014,27 +956,11 @@ private fun TransitionHalfSlot(
     }
 }
 
-/** 顶边锚在章节尾卡时末页已滚出视口仍保持 100；头卡/前置卡尚未看到正文记 0。 */
-private fun stripBoundaryPercent(
-    item: ComicCanvasItem,
-    totalPages: Int,
-): Int {
-    if (totalPages <= 0) return 0
-    return when {
-        item is ComicCanvasItem.StripBanner &&
-            (item.key.startsWith("strip_end_") || item.key.startsWith("strip_tail_")) -> 100
-        item is ComicCanvasItem.StandardNavCard && item.isNext -> 100
-        else -> 0
-    }
-}
-
 private data class StripLayoutState(
     val centerIndex: Int,
     val firstIndex: Int,
     val firstOffset: Int,
-    val chapterId: Int,
-    val pagePos: Int,
-    val percent: Int,
+    val progress: ComicCanvasProgress?,
 )
 
 @Composable
